@@ -37,7 +37,8 @@ function DailySalesSeries({ label, summary, axis, period }: { label: string; sum
 
   return <div className="dashboard-comparison-panel">
     <h4>{label}</h4>
-    <div className="sales-summary"><strong>{yen(total)}</strong><span>{count}点</span><span>{yen(profit)}</span></div>
+    <div className="sales-summary"><strong>{yen(total)}／{count}点</strong></div>
+    <div className="sales-summary"><span>{yen(profit)}{total > 0 && `／${(profit / total * 100).toFixed(1)}%`}</span></div>
     {missing > 0 && <p className="sub">売値がまだ分からない商品が{missing}件あります（0円で表示）。</p>}
     {conflicts.length > 0 && <details className="error">
       <summary>販売記録の不一致 {conflicts.length}件（集計対象外）</summary>{conflicts.join('、')}
