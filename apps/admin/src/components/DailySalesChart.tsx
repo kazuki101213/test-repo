@@ -93,7 +93,14 @@ export default function DailySalesChart({ purchaserName }: { purchaserName: stri
     setLoading(true);
     setError('');
     const timer = setTimeout(() => {
-      void fetchDashboardDailySalesByNotice(from, to)
+      // データベースが混んでいて時間切れになったときは、少し待って2回まで読み直す。
+      const load = (retry: number): Promise<Record<DashboardScope, DailySalesSummary>> =>
+        fetchDashboardDailySalesByNotice(from, to).catch(e => {
+          const message = e instanceof Error ? e.message : String(e);
+          if (!active || retry <= 0 || !/statement timeout/.test(message)) throw e;
+          return new Promise(resolve => setTimeout(resolve, 1500)).then(() => load(retry - 1));
+        });
+      void load(2)
         .then(value => { if (active) setSnapshot({ key, value }); })
         .catch(e => { if (active) setError(e instanceof Error ? e.message : String(e)); })
         .finally(() => { if (active) setLoading(false); });
