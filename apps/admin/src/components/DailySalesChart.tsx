@@ -64,7 +64,7 @@ function DailySalesSeries({ label, summary, axis, period }: { label: string; sum
         </rect>
       </g>)}
     </svg>
-    <p className="sales-day" aria-live="polite">{active && <>{active.date}<br />{yen(active.amount)}／{active.count}点<br />{yen(active.profit ?? 0)}</>}</p>
+    <p className="sales-day" aria-live="polite">{active && <>{active.date}<br />{yen(active.amount)}／{active.count}点<br />{yen(active.profit ?? 0)}{active.amount > 0 && `／${((active.profit ?? 0) / active.amount * 100).toFixed(1)}%`}</>}</p>
   </div>;
 }
 
