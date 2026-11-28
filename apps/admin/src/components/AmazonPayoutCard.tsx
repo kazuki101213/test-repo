@@ -4,7 +4,7 @@ import { fetchAmazonPayoutSummary, type AmazonPayout, type AmazonPayoutSummary }
 
 const ACCOUNTS = ['Amazon1', 'Amazon2'] as const;
 const FEE_LABELS: Record<string, string> = {
-  ShippingService: '配送ラベル代', Refund: '返金', ServiceFee: 'Amazonの料金', DebtRecovery: 'カード等での精算',
+  ShippingService: '配送料', Refund: '返金', ServiceFee: 'Amazonの料金', DebtRecovery: 'カード等での精算',
   Adjustment: '調整', Retrocharge: '調整',
 };
 const FEE_DESCRIPTIONS: Record<string, string> = {
@@ -60,7 +60,8 @@ function PayoutBlock({ payout, owners, open }: { payout: AmazonPayout; owners: A
             const value = line.amount ?? 0;
             return <tr key={`${line.sku ?? ''}-${index}`}>
               <td>{line.serial || '—'}</td>
-              <td>{line.product || notes || '—'}{line.product && notes ? `（${notes}）` : ''}</td>
+              {/* 配送料は型番の代わりに「配送料」と出す（2026-11-29 ユーザー指定）。 */}
+              <td>{line.type === 'ShippingService' ? <>{note}{resent ? `（${resent}）` : ''}</> : <>{line.product || notes || '—'}{line.product && notes ? `（${notes}）` : ''}</>}</td>
               <td>{line.owner_name ? surname(line.owner_name) : '—'}</td>
               <td>{payout.account}</td>
               <td className={`num${value < 0 ? ' payout-negative' : ''}`}>{signed(value)}</td>
