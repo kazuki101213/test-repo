@@ -35,7 +35,9 @@ function PayoutBlock({ payout, owners, open }: { payout: AmazonPayout; owners: A
   return <section className="payout-request" aria-label={`${payout.account} ${date} の振込`}>
     <div className="payout-head">
       {/* 残高がマイナスで、登録カードから引き落とされた回は「カード請求」と出す（2026-11-24 ユーザー指示）。 */}
-      <span>{payout.account}{date && `　${date}`}　{(payout.total ?? 0) < 0 ? `カード請求 ${yen(Math.abs(payout.total ?? 0))}` : `振込 ${yen(payout.total)}`}</span>
+      <span>{payout.account}{date && `　${date}`}　{(payout.total ?? 0) < 0 ? `カード請求 ${yen(Math.abs(payout.total ?? 0))}` : `振込 ${yen(payout.total)}`}
+        {/* 銀行への振込に失敗した回は、Amazonが次の振込に足し戻す（2026-11-29）。 */}
+        {payout.fund_transfer_status === 'Failed' && <span className="payout-failed">（振込失敗・次の振込で受け取り）</span>}</span>
       <span className={matches ? 'payout-match' : 'payout-mismatch'}>{matches ? '✓ 内訳と一致' : `内訳の合計 ${yen(payout.line_total)}`}</span>
     </div>
     <div className="dashboard-comparison">
@@ -47,15 +49,18 @@ function PayoutBlock({ payout, owners, open }: { payout: AmazonPayout; owners: A
     <details className="payout-lines" open={open}>
       <summary>内訳</summary>
       <div className="scroll payout-table" tabIndex={0} role="region" aria-label={`${payout.account} ${date} の振込の内訳`}><table>
-        <thead><tr><th scope="col">商品</th><th scope="col">担当者</th><th scope="col">販売先</th><th scope="col" className="num">振込額</th></tr></thead>
+        <thead><tr><th scope="col">通番号</th><th scope="col">型番</th><th scope="col">担当者</th><th scope="col">販売先</th><th scope="col" className="num">振込額</th></tr></thead>
         <tbody>
           {payout.lines.map((line, index) => {
             const note = line.type === 'Shipment' ? null
               : FEE_DESCRIPTIONS[line.description ?? ''] ?? FEE_LABELS[line.type ?? ''] ?? line.description ?? line.type;
-            const product = [line.serial, line.product].filter(Boolean).join(' ');
+            // 通番号と型番は別の列に分ける（2026-11-29 ユーザー指定）。
+            const resent = line.resent_from ? `${shortDay(line.resent_from)}の振込失敗分` : null;
+            const notes = [note, resent].filter(Boolean).join('・');
             const value = line.amount ?? 0;
             return <tr key={`${line.sku ?? ''}-${index}`}>
-              <td>{product || note || '—'}{product && note ? `（${note}）` : ''}</td>
+              <td>{line.serial || '—'}</td>
+              <td>{line.product || notes || '—'}{line.product && notes ? `（${notes}）` : ''}</td>
               <td>{line.owner_name ? surname(line.owner_name) : '—'}</td>
               <td>{payout.account}</td>
               <td className={`num${value < 0 ? ' payout-negative' : ''}`}>{signed(value)}</td>
