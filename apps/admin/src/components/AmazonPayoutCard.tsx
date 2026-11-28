@@ -34,8 +34,8 @@ function PayoutBlock({ payout, owners, open }: { payout: AmazonPayout; owners: A
     .filter(line => line.owner_code === code && line.type === 'Shipment' && line.serial).map(line => line.serial)).size;
   return <section className="payout-request" aria-label={`${payout.account} ${date} の振込`}>
     <div className="payout-head">
-      {/* 残高がマイナスで、登録カードから引き落とされた回は「カード請求」と出す（2026-11-24 ユーザー指示）。 */}
-      <span>{payout.account}{date && `　${date}`}　{(payout.total ?? 0) < 0 ? `カード請求 ${yen(Math.abs(payout.total ?? 0))}` : `振込 ${yen(payout.total)}`}
+      {/* 残高がマイナスで、登録カードから引き落とされた回は「カード請求」と出す（2026-11-24 ユーザー指示）。販売先名は上のプルダウンにあるので出さない（2026-11-29 ユーザー指定）。 */}
+      <span>{date && `${date}　`}{(payout.total ?? 0) < 0 ? `カード請求 ${yen(Math.abs(payout.total ?? 0))}` : `振込 ${yen(payout.total)}`}
         {/* 銀行への振込に失敗した回は、Amazonが次の振込に足し戻す（2026-11-29）。 */}
         {payout.fund_transfer_status === 'Failed' && <span className="payout-failed">（振込失敗・次の振込で受け取り）</span>}</span>
       <span className={matches ? 'payout-match' : 'payout-mismatch'}>{matches ? '✓ 内訳と一致' : `内訳の合計 ${yen(payout.line_total)}`}</span>
