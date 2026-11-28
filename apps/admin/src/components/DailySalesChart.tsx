@@ -1,81 +1,70 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { yen } from '@bussan/shared';
 import { fetchDashboardDailySalesByNotice, type DashboardScope, type DailySalesSummary } from '../api';
 import { dailySalesRange } from '../sales';
 import DateInput from './DateInput';
 
-function DailySalesSeries({ label, summary, ceiling, profitScale, period }: { label: string; summary: DailySalesSummary; ceiling: number; profitScale: { top: number; bottom: number }; period: string }) {
+// 縦軸は 1・2・5 の切りのいい間隔（例：5万・10万・15万・20万）。
+function niceAxis(max: number, min: number) {
+  const range = Math.max(1, max - Math.min(0, min));
+  const raw = range / 4;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map(m => m * power).find(v => v >= raw) ?? 10 * power;
+  return { step, top: Math.max(step, Math.ceil(max / step) * step), bottom: Math.min(0, Math.floor(min / step) * step) };
+}
+
+function DailySalesSeries({ label, summary, axis, period }: { label: string; summary: DailySalesSummary; axis: { step: number; top: number; bottom: number }; period: string }) {
   const { days, conflicts } = summary;
   const [selected, setSelected] = useState<number | null>(null);
   const active = selected === null ? null : days[selected];
   const total = days.reduce((sum, day) => sum + day.amount, 0);
   const count = days.reduce((sum, day) => sum + day.count, 0);
   const profit = days.reduce((sum, day) => sum + (day.profit ?? 0), 0);
-  const estimated = days.reduce((sum, day) => sum + (day.estimated ?? 0), 0);
   const missing = days.reduce((sum, day) => sum + (day.missing ?? 0), 0);
-  // 利益の棒グラフ：0円の線より上が黒字、下が赤字。
-  const span = Math.max(1, profitScale.top - profitScale.bottom);
-  const zeroY = 20 + profitScale.top / span * 100;
-  const barY = (value: number) => 20 + (profitScale.top - value) / span * 100;
+  // 売上（折れ線）と利益（棒）を同じ縦軸で表示する。利益は0円の線より上が黒字、下が赤字。
+  const span = Math.max(1, axis.top - axis.bottom);
+  const y = (value: number) => 20 + (axis.top - value) / span * 147;
+  const zeroY = y(0);
+  const ticks: number[] = [];
+  for (let v = axis.bottom; v <= axis.top; v += axis.step) ticks.push(v);
   const barWidth = Math.max(4, Math.min(18, 215 / Math.max(1, days.length) * 0.6));
-  const point = (i: number) => ({
-    x: days.length === 1 ? 202 : 95 + i * 215 / Math.max(1, days.length - 1),
-    y: 167 - (days[i]?.amount ?? 0) / ceiling * 132,
-  });
+  const x = (i: number) => days.length === 1 ? 202 : 95 + i * 215 / Math.max(1, days.length - 1);
   const dateIndices = new Set([0, Math.round((days.length - 1) / 2), days.length - 1]);
+  const pick = (i: number) => ({
+    onMouseEnter: () => setSelected(i), onFocus: () => setSelected(i), onClick: () => setSelected(i),
+    onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(i); } },
+  });
 
   return <div className="dashboard-comparison-panel">
     <h4>{label}</h4>
-    <div className="sales-summary"><strong>{yen(total)}</strong><span>{count}商品</span><span>利益 {yen(profit)}</span></div>
-    {(estimated > 0 || missing > 0) && <p className="sub">
-      {estimated > 0 && `取引中${estimated}件の利益は見込みです（販売済になると実際の金額に置き換わります）。`}
-      {missing > 0 && `売値がまだ分からない商品が${missing}件あります（0円で表示）。`}
-    </p>}
+    <div className="sales-summary"><strong>{yen(total)}</strong><span>{count}点</span><span>{yen(profit)}</span></div>
+    {missing > 0 && <p className="sub">売値がまだ分からない商品が{missing}件あります（0円で表示）。</p>}
     {conflicts.length > 0 && <details className="error">
       <summary>販売記録の不一致 {conflicts.length}件（集計対象外）</summary>{conflicts.join('、')}
     </details>}
     <svg viewBox="0 0 336 205" className="sales-chart" role="group"
-      aria-label={`${label} ${period}の日別売上。各日を選択すると金額を表示します。`}>
-      {[0, 1, 2].map(t => <g key={t}>
-        <line x1={95} x2={310} y1={167 - t * 66} y2={167 - t * 66} className="chart-grid" />
-        <text x={90} y={172 - t * 66} textAnchor="end">{yen(ceiling * t / 2)}</text>
+      aria-label={`${label} ${period}の日別売上（折れ線）と利益（棒）。各日を選択すると金額を表示します。`}>
+      {ticks.map(v => <g key={v}>
+        <line x1={95} x2={310} y1={y(v)} y2={y(v)} className="chart-grid" />
+        <text x={90} y={y(v) + 5} textAnchor="end">{yen(v)}</text>
       </g>)}
-      <polyline points={days.map((_, i) => { const p = point(i); return `${p.x},${p.y}`; }).join(' ')} fill="none" stroke="var(--accent)" strokeWidth={3} />
       {days.map((day, i) => {
-        const p = point(i);
-        return <g key={day.date}>
-          {dateIndices.has(i) && <text x={p.x} y={194} textAnchor="middle">{Number(day.date.slice(5, 7))}/{Number(day.date.slice(8, 10))}</text>}
-          <circle cx={p.x} cy={p.y} r={selected === i ? 7 : 4} fill="var(--accent)" />
-          <circle cx={p.x} cy={p.y} r={14} className="chart-hit" tabIndex={0} role="button"
-            aria-label={`${day.date} 売上 ${yen(day.amount)} ${day.count}商品`}
-            onMouseEnter={() => setSelected(i)} onFocus={() => setSelected(i)} onClick={() => setSelected(i)} onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(i); }
-            }}><title>{day.date}：{yen(day.amount)}（{day.count}商品）</title></circle>
-        </g>;
+        const value = day.profit ?? 0;
+        return <rect key={day.date} x={x(i) - barWidth / 2} y={Math.min(y(value), zeroY)} width={barWidth}
+          height={Math.max(value === 0 ? 0 : 1, Math.abs(y(value) - zeroY))}
+          fill={value < 0 ? 'var(--danger)' : 'var(--ok)'} opacity={selected === null || selected === i ? 1 : 0.55} />;
       })}
+      <polyline points={days.map((day, i) => `${x(i)},${y(day.amount)}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth={3} />
+      {days.map((day, i) => <g key={day.date}>
+        {dateIndices.has(i) && <text x={x(i)} y={194} textAnchor="middle">{Number(day.date.slice(5, 7))}/{Number(day.date.slice(8, 10))}</text>}
+        <circle cx={x(i)} cy={y(day.amount)} r={selected === i ? 7 : 4} fill="var(--accent)" />
+        <rect x={x(i) - 14} y={15} width={28} height={160} className="chart-hit" tabIndex={0} role="button"
+          aria-label={`${day.date} 売上 ${yen(day.amount)} ${day.count}点 利益 ${yen(day.profit ?? 0)}`} {...pick(i)}>
+          <title>{day.date}：{yen(day.amount)}／{day.count}点、{yen(day.profit ?? 0)}</title>
+        </rect>
+      </g>)}
     </svg>
-    <h4>利益</h4>
-    <svg viewBox="0 0 336 150" className="sales-chart" role="group"
-      aria-label={`${label} ${period}の日別利益。各日を選択すると金額を表示します。`}>
-      <line x1={95} x2={310} y1={zeroY} y2={zeroY} className="chart-grid" />
-      <text x={90} y={25} textAnchor="end">{yen(profitScale.top)}</text>
-      <text x={90} y={zeroY + 5} textAnchor="end">{yen(0)}</text>
-      {profitScale.bottom < 0 && <text x={90} y={125} textAnchor="end">{yen(profitScale.bottom)}</text>}
-      {days.map((day, i) => {
-        const value = day.profit ?? 0, x = point(i).x - barWidth / 2, y = Math.min(barY(value), zeroY);
-        return <g key={day.date}>
-          {dateIndices.has(i) && <text x={point(i).x} y={145} textAnchor="middle">{Number(day.date.slice(5, 7))}/{Number(day.date.slice(8, 10))}</text>}
-          <rect x={x} y={y} width={barWidth} height={Math.max(value === 0 ? 0 : 1, Math.abs(barY(value) - zeroY))}
-            fill={value < 0 ? 'var(--danger)' : 'var(--ok)'} opacity={selected === null || selected === i ? 1 : 0.55} />
-          <rect x={point(i).x - 14} y={15} width={28} height={110} className="chart-hit" tabIndex={0} role="button"
-            aria-label={`${day.date} 利益 ${yen(value)}`}
-            onMouseEnter={() => setSelected(i)} onFocus={() => setSelected(i)} onClick={() => setSelected(i)} onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(i); }
-            }}><title>{day.date}：利益 {yen(value)}</title></rect>
-        </g>;
-      })}
-    </svg>
-    <p className="sales-day" aria-live="polite">{active ? `${active.date}：売上 ${yen(active.amount)}（${active.count}商品）・利益 ${yen(active.profit ?? 0)}${active.estimated ? '（見込みを含む）' : ''}` : ''}</p>
+    <p className="sales-day" aria-live="polite">{active && <>{active.date}<br />{yen(active.amount)}／{active.count}点<br />{yen(active.profit ?? 0)}</>}</p>
   </div>;
 }
 
@@ -111,15 +100,8 @@ export default function DailySalesChart({ purchaserName }: { purchaserName: stri
     return () => { active = false; clearTimeout(timer); };
   }, [from, to, key, rangeError]);
   const summary = snapshot?.key === key ? snapshot.value : null;
-  const peak = summary ? [summary.all, summary.mine].reduce(
-    (max, series) => series.days.reduce((dailyMax, day) => Math.max(dailyMax, day.amount), max), 1,
-  ) : 1;
-  const ceiling = Math.ceil(peak / 4000) * 4000;
-  const profits = summary ? [summary.all, summary.mine].flatMap(series => series.days.map(day => day.profit ?? 0)) : [];
-  const profitScale = {
-    top: Math.ceil(Math.max(1, ...profits) / 4000) * 4000,
-    bottom: -Math.ceil(Math.max(0, ...profits.map(value => -value)) / 4000) * 4000,
-  };
+  const values = summary ? [summary.all, summary.mine].flatMap(series => series.days.flatMap(day => [day.amount, day.profit ?? 0])) : [];
+  const axis = niceAxis(Math.max(1, ...values), Math.min(0, ...values));
   const period = `${from} 〜 ${to}`;
 
   return <section className="card daily-sales" aria-label="日別売上">
@@ -135,8 +117,8 @@ export default function DailySalesChart({ purchaserName }: { purchaserName: stri
       (loading || !summary) ? <p role="status">売上を読み込み中…</p> : <>
         <p className="sub">{period}</p>
         <div className="dashboard-comparison" key={key}>
-          <DailySalesSeries label="全体" summary={summary.all} ceiling={ceiling} profitScale={profitScale} period={period} />
-          <DailySalesSeries label={purchaserName} summary={summary.mine} ceiling={ceiling} profitScale={profitScale} period={period} />
+          <DailySalesSeries label="全体" summary={summary.all} axis={axis} period={period} />
+          <DailySalesSeries label={purchaserName} summary={summary.mine} axis={axis} period={period} />
         </div>
       </>}
   </section>;
