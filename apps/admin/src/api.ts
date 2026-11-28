@@ -1261,6 +1261,8 @@ export async function fetchProductSaleSummaries(products:Pick<Product,'id'>[]):P
 export type AmazonPayoutLine = {
   serial: string | null; product: string | null; sku: string | null; type: string | null; description: string | null;
   owner_code: string; owner_name: string | null; amount: number | null;
+  /** 振込に失敗した回の分を、この回で受け取ったとき：失敗した回の申請日 */
+  resent_from?: string | null;
 };
 export type AmazonPayout = {
   account: 'Amazon1' | 'Amazon2'; group_id: string; fund_transfer_status: string | null; fund_transfer_date: string | null;

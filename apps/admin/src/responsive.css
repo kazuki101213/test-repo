@@ -370,6 +370,7 @@
 .payout-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; margin:10px 0 4px; color:var(--text); font-weight:600; }
 .payout-head .payout-match { color:var(--ok); font-weight:400; }
 .payout-head .payout-mismatch { color:var(--danger); font-weight:400; }
+.payout-head .payout-failed { color:var(--danger); font-weight:400; }
 .payout-table { border:0; }
 .payout-table table { width:100%; font-size:12px; }
 .payout-table :is(th,td) { padding:5px 4px; }
