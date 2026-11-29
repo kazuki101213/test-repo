@@ -51,7 +51,7 @@ export function createCatalogMarkup() {
           element('span', { 'aria-hidden': 'true' }, '円'),
           element('input', { ...rateAttributes, name: 'target_profit_rate', class: 'catalog-rate', placeholder: '利益率', 'aria-label': '利益率（%）' }),
           element('span', { 'aria-hidden': 'true' }, '%'),
-          element('button', { id: 'save-catalog-price', type: 'submit', class: 'primary' }, '保存')),
+          element('button', { id: 'save-catalog-price', type: 'submit', class: 'primary' }, '変更')), // 2026-11-30 ユーザー指示：保存→変更
         // 2026-11-30 追加の行は2行（付属品・状態｜色｜回転／金額 円｜利益率 %｜追加）。色違い（別ASIN）の追加と同じ並び。
         element('form', { id: 'option-form', class: 'add-rows', hidden: '' },
           element('div', { class: 'reg-row' },

@@ -343,7 +343,7 @@ try {
   await waitPanel('#catalog-status', /登録済み/);
   const registeredPrice = '#catalog-price-form [name="list_price"]';
   assert.match(await panelMarkup(registeredPrice), /Amazonの表示価格 18,900円/);
-  assert.match(await panelMarkup('#save-catalog-price'), />保存<\/button>/);
+  assert.match(await panelMarkup('#save-catalog-price'), />変更<\/button>/);
   assert.equal(await panelNode('#use-amazon-price'), 0);
   const { model: modelBox } = await cdp.send('DOM.getBoxModel', { nodeId: await panelNode('#model-display') });
   const { model: priceBox } = await cdp.send('DOM.getBoxModel', { nodeId: await panelNode(registeredPrice) });
@@ -355,7 +355,7 @@ try {
   await amazon.keyboard.press('Control+a');
   await amazon.keyboard.type('18500');
   await clickPanel('#save-catalog-price');
-  await waitPanel('#catalog-price-status', /販売想定金額・利益率を保存しました/);
+  await waitPanel('#catalog-price-status', /販売想定金額・利益率を変更しました/);
   // 価格を変えたらAmazonの手数料APIで振込想定・仕入れ目標も計算し直す（15,000円以下は75%）。
   assert.deepEqual(await worker.evaluate(() => testLog.pricePatch), { list_price: 18500, target_profit_rate: null, payout_estimate: 15000, target_cost: 11300 });
   assert.equal(await worker.evaluate(() => testLog.feeRequests), 2);

@@ -150,19 +150,19 @@ export function mountCatalogView(root) {
         const rate = Object.assign(document.createElement('input'), { type: 'number', min: '0', max: '99', step: '1', value: entry.target_profit_rate ?? '', placeholder: '利益率', className: 'rate' });
         price.setAttribute('aria-label', '販売想定金額（円）');
         rate.setAttribute('aria-label', '利益率（%）');
-        const save = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: '保存' });
+        const save = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: '変更' });
         save.addEventListener('click', async () => {
           if (saving || checking) return;
           saving = true;
           save.disabled = true;
-          $('#option-status').textContent = '保存しています…';
+          $('#option-status').textContent = '変更しています…';
           try {
             const updated = await send('catalog-update-option', {
               asin: product.asin, id: entry.id, userId, previousPrice: entry.list_price ?? null, price: price.value,
               previousRate: entry.target_profit_rate ?? null, rate: rate.value, payout: entry.payout_estimate ?? null,
             });
             Object.assign(entry, updated);
-            $('#option-status').textContent = '保存しました。';
+            $('#option-status').textContent = '変更しました。';
           } catch (error) {
             $('#option-status').textContent = error.message;
           } finally {
@@ -340,14 +340,14 @@ export function mountCatalogView(root) {
     const controls = [priceInput, rateInput, savePrice];
     for (const control of controls) control.disabled = true;
     const status = $('#catalog-price-status');
-    status.textContent = '保存しています…';
+    status.textContent = '変更しています…';
     try {
       const item = await send('catalog-update-price', {
         asin: product.asin, id: catalogItem.id, userId, previousPrice: catalogItem.list_price, price: priceInput.value,
         previousRate: catalogItem.target_profit_rate ?? null, rate: rateInput.value, payout: catalogItem.payout_estimate ?? null,
       });
       showCatalog(item);
-      status.textContent = '商品リストの販売想定金額・利益率を保存しました。';
+      status.textContent = '商品リストの販売想定金額・利益率を変更しました。';
     } catch (error) {
       status.textContent = error.message;
     } finally {
