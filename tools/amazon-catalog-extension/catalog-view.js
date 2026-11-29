@@ -142,7 +142,6 @@ export function mountCatalogView(root) {
       fields.shipping_category.value = shippingCategory(categories, product.title || keepa?.title || '', packageInfo) || '小';
     }
   }
-  $('#settings').addEventListener('click', () => void send('open-options').catch(error => { keepaMessage = error.message; updateKeepaStatus(); }));
 
   function showCatalog(item) {
     catalogItem = item;
@@ -281,8 +280,8 @@ export function mountCatalogView(root) {
     fetched: 'Keepaから取得しました。',
     cached: '前回取得したデータを表示しています（トークン消費なし）。',
     waiting: 'トークンの回復待ちです。',
-    'missing-key': 'KeepaのAPIキーを読み込めませんでした。管理アプリにログインしてから、もう一度押してください。',
-    'key-rejected': 'Keepa APIキーと利用枠を確認してください。',
+    'missing-key': 'KeepaのAPIキーを読み込めませんでした。開いたKeepa設定でキーを入れるか、管理アプリにログインしてから押し直してください。',
+    'key-rejected': 'Keepa APIキーが使えませんでした。開いたKeepa設定でキーを確認してください。',
     'not-found': 'KeepaにこのASINのデータが見つかりませんでした。',
     unavailable: 'Keepaとの通信に失敗しました。時間をおいて再取得できます。',
   };
@@ -294,6 +293,8 @@ export function mountCatalogView(root) {
       const result = await send('keepa-lookup', { asin: product.asin });
       quota = result.quota;
       keepaMessage = keepaMessages[result.status] || '';
+      // キーが読めない・使えないときは、Keepa設定を開いてキーを入れられるようにする（2026-11-30）。
+      if (result.status === 'missing-key' || result.status === 'key-rejected') await send('open-options').catch(() => {});
       if (result.entry) {
         displayMetrics(result.entry);
         if (result.status !== 'fetched') keepaMessage += ' 取得日時 ' + dateFormat.format(result.entry.savedAt);

@@ -107,7 +107,7 @@ function mountAmazonCatalog(panelStyle) {
       openButton.focus();
     });
     closeButton.id = 'panel-close';
-    controls.append(main.querySelector('#settings'), closeButton);
+    controls.append(closeButton);
     header.append(controls);
     openButton = makeButton('商品リストを表示', () => {
       closed = false;
