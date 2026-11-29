@@ -198,7 +198,8 @@ export async function preparePhotoForUpload(file: File): Promise<File> {
     throw new Error('この写真形式を読み込めません。端末のカメラ設定をJPEGにするか、写真をJPEG形式で保存してから追加してください。');
   }
   try {
-    const maxEdge = 1920;
+    // 1600px is enough for Amazon zoom and model-label reading, and keeps Storage within the free plan.
+    const maxEdge = 1600;
     const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -211,7 +212,7 @@ export async function preparePhotoForUpload(file: File): Promise<File> {
     const toJpeg = (quality: number) => new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('写真をJPEG形式へ変換できませんでした。')), 'image/jpeg', quality);
     });
-    let blob = await toJpeg(0.84);
+    let blob = await toJpeg(0.8);
     if (blob.size > 5 * 1024 * 1024) blob = await toJpeg(0.68);
     if (blob.size > 8 * 1024 * 1024) throw new Error('写真の容量を小さくできませんでした。端末で写真を小さくしてから追加してください。');
     const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60) || 'photo';
@@ -305,6 +306,13 @@ export interface ItemPhoto {
   canDelete?: boolean;
 }
 
+export interface ArchivedPhotos { count: number; driveFolderUrl: string | null }
+// Photos of items sold more than 30 days ago are kept only in Google Drive.
+const archivedPhotos = new Map<string, ArchivedPhotos>();
+export function archivedPhotoInfo(itemId: string, purpose: 'product'|'packing' = 'product'): ArchivedPhotos | null {
+  const info = archivedPhotos.get(itemId + ':' + purpose);
+  return info && info.count > 0 ? info : null;
+}
 export async function fetchPhotoUrls(itemId: string, purpose: 'product'|'packing' = 'product'): Promise<ItemPhoto[]> {
  return sessionRead('photo-list:'+itemId+':'+purpose,0,async user=>{
   const { data, error } = await getSupabase().functions.invoke('delivery-photo-drive', { body: { itemId, action: 'list', purpose } });
@@ -313,6 +321,11 @@ export async function fetchPhotoUrls(itemId: string, purpose: 'product'|'packing
     throw new Error(message || error.message);
   }
   if (!Array.isArray(data?.photos)) throw new Error('同じ通番号の写真を取得できませんでした。');
+  const archived = data?.archived;
+  archivedPhotos.set(itemId + ':' + purpose, {
+    count: Number.isSafeInteger(archived?.count) ? archived.count : 0,
+    driveFolderUrl: typeof archived?.driveFolderUrl === 'string' && archived.driveFolderUrl.startsWith('https://drive.google.com/') ? archived.driveFolderUrl : null,
+  });
   return stablePhotoUrls(user,data.photos as ItemPhoto[]);
  });
 }

@@ -52,6 +52,9 @@ verify_jwt = false
 [functions.delivery-photo-drive]
 verify_jwt = false
 
+[functions.item-photo-archive]
+verify_jwt = false
+
 [functions.delivery-photo-delete]
 verify_jwt = false
 
