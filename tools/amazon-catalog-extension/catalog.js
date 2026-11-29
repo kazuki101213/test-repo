@@ -331,6 +331,31 @@ async function estimateAmounts(asin, price, session, profitRate = null) {
   return { payout_estimate: estimate.payout, target_cost: targetCostFor(price, estimate.payout, profitRate) };
 }
 
+// 2026-11-30 Amazonの商品ページ用：Amazon1・2の出品可否、相場（中古・非常に良い・FBAの中央値）、相場での振込想定。
+export async function catalogInsight(asin) {
+  validateAsin(asin);
+  return request('/functions/v1/amazon-catalog-estimate', await getSession(), {
+    method: 'POST',
+    body: JSON.stringify({ asin, insight: true }),
+    signal: AbortSignal.timeout(48000),
+  });
+}
+
+// 相場を手で直したときの振込想定（登録時と同じ見積もり）。
+export async function catalogPayout(asin, price) {
+  validateAsin(asin);
+  const amount = parseListPrice(price);
+  const estimate = await request('/functions/v1/amazon-catalog-estimate', await getSession(), {
+    method: 'POST',
+    body: JSON.stringify({ asin, price: amount }),
+    signal: AbortSignal.timeout(48000),
+  });
+  if (!Number.isSafeInteger(estimate.payout) || estimate.payout < 0 || estimate.payout > amount) {
+    throw new Error('Amazonの手数料見積もりを確認できませんでした。');
+  }
+  return { payout: estimate.payout };
+}
+
 export async function catalogRegister(asin, input, userId, ownerId, preference) {
   const row = productRow(asin, input);
   const session = await getSession();

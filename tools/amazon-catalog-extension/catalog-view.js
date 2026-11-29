@@ -34,6 +34,82 @@ export function mountCatalogView(root) {
   let saving = false;
   let checkAgain = false;
   let keepaMessage = '';
+  // 2026-11-30 出品○×・相場・振込想定・仕入れ目標（商品ページを開いたときに1回だけ読み込む）。
+  const insight = $('#amazon-insight');
+  const marketInput = $('#market-price');
+  let insightAsin = null;
+  let insightPayout = null;
+  let payoutTimer = null;
+  let payoutRequest = 0;
+  const ruleRate = (payout, rate) => rate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : 17);
+  function showEligibility(id, side, value) {
+    const node = $('#' + id);
+    node.replaceChildren();
+    node.className = 'eligible ' + side + (value === undefined ? '' : value === null ? ' unknown' : value.ok ? ' ok' : ' ng');
+    if (value === undefined) node.textContent = '確認中…';
+    else if (value === null) node.textContent = '出品 確認できません';
+    else if (value.ok) node.textContent = '出品○';
+    else {
+      node.textContent = '出品×';
+      const why = document.createElement('span');
+      why.className = 'why';
+      why.textContent = value.reason || '';
+      node.append(why);
+    }
+  }
+  function showInsightAmounts() {
+    const market = Number(marketInput.value);
+    const ok = Number.isSafeInteger(market) && market > 0 && Number.isSafeInteger(insightPayout);
+    const rate = ok ? ruleRate(insightPayout, catalogItem?.target_profit_rate ?? null) : null;
+    $('#insight-payout').textContent = ok ? yen(insightPayout) : '—';
+    $('#insight-target-label').textContent = rate === null ? '仕入れ目標' : '仕入れ目標（' + rate + '%）';
+    $('#insight-target').textContent = ok ? yen(Math.max(0, insightPayout - Math.round(market * rate / 100))) : '—';
+  }
+  async function loadInsight() {
+    if (!product || insightAsin === product.asin) return;
+    insightAsin = product.asin;
+    insight.hidden = false;
+    showEligibility('eligible-1', 'left');
+    showEligibility('eligible-2', 'right');
+    $('#insight-status').textContent = '';
+    try {
+      const result = await send('catalog-insight', { asin: product.asin });
+      showEligibility('eligible-1', 'left', result.eligibility?.['amazon-1'] ?? null);
+      showEligibility('eligible-2', 'right', result.eligibility?.['amazon-2'] ?? null);
+      if (!marketInput.value && result.market) marketInput.value = result.market;
+      insightPayout = Number.isSafeInteger(result.payout) ? result.payout : null;
+      $('#insight-status').textContent = result.market ? '' : '中古・非常に良い（FBA）の出品がないため、相場を入れてください。';
+      if (marketInput.value && insightPayout === null) await refreshPayout();
+    } catch (error) {
+      showEligibility('eligible-1', 'left', null);
+      showEligibility('eligible-2', 'right', null);
+      $('#insight-status').textContent = error.message;
+      if (error.code === 'login-required') { insight.hidden = true; insightAsin = null; }
+    }
+    showInsightAmounts();
+  }
+  async function refreshPayout() {
+    const market = Number(marketInput.value);
+    const ticket = ++payoutRequest;
+    insightPayout = null;
+    if (!Number.isSafeInteger(market) || market <= 0) { showInsightAmounts(); return; }
+    $('#insight-payout').textContent = '計算中…';
+    try {
+      const result = await send('catalog-payout', { asin: product.asin, price: market });
+      if (ticket !== payoutRequest) return;
+      insightPayout = result.payout;
+      $('#insight-status').textContent = '';
+    } catch (error) {
+      if (ticket !== payoutRequest) return;
+      $('#insight-status').textContent = error.message;
+    }
+    showInsightAmounts();
+  }
+  // 相場を書き換えたら、その金額で振込想定・仕入れ目標を出し直す（下の金額の欄とは別）。
+  marketInput.addEventListener('input', () => {
+    clearTimeout(payoutTimer);
+    payoutTimer = setTimeout(() => { void refreshPayout(); }, 700);
+  });
 
   function options(name, values, placeholder) {
     fields[name].add(new Option(placeholder, ''));
@@ -200,6 +276,8 @@ export function mountCatalogView(root) {
       canRegister = result.canRegister;
       loginLink.hidden = true;
       showCatalog(result.product);
+      if (insightAsin === product.asin) showInsightAmounts();
+      else void loadInsight();
     } catch (error) {
       form.hidden = true;
       priceForm.hidden = true;
@@ -207,6 +285,7 @@ export function mountCatalogView(root) {
       $('#catalog-variants').hidden = true;
       catalogItem = null;
       group = null;
+      if (error.code === 'login-required') { insight.hidden = true; insightAsin = null; }
       loginLink.hidden = error.code !== 'login-required';
       delete $('#catalog-status').dataset.registration;
       $('#catalog-status').textContent = '';
@@ -415,6 +494,7 @@ export function mountCatalogView(root) {
     refresh: check,
     dispose() {
       clearInterval(timer);
+      clearTimeout(payoutTimer);
       document.removeEventListener('visibilitychange', refreshOnFocus);
       window.removeEventListener('focus', refreshOnFocus);
     },

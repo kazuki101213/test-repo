@@ -24,6 +24,19 @@ export function createCatalogMarkup() {
           element('p', { id: 'model-display', class: 'product-title', hidden: '' }),
           // ASINは型番と同じ行の右端（2026-11-30）。
           element('p', { id: 'asin', class: 'meta' })),
+        // 2026-11-30 出品○×（左がAmazon1、右がAmazon2）・相場（手で直せる）・振込想定・仕入れ目標。
+        element('section', { id: 'amazon-insight', hidden: '' },
+          element('div', { class: 'line' },
+            element('span', { id: 'eligible-1', class: 'eligible' }),
+            element('span', { id: 'eligible-2', class: 'eligible' })),
+          element('div', { class: 'line' },
+            element('span', {}, '相場'),
+            element('span', { class: 'market' },
+              element('input', { ...priceAttributes, name: 'market', id: 'market-price', 'aria-label': '相場（円）' }),
+              element('span', { 'aria-hidden': 'true' }, '円'))),
+          element('div', { class: 'line' }, element('span', {}, '振込想定'), element('b', { id: 'insight-payout' })),
+          element('div', { class: 'line' }, element('span', { id: 'insight-target-label' }, '仕入れ目標'), element('b', { id: 'insight-target' })),
+          element('p', { id: 'insight-status', class: 'meta', role: 'status' })),
         element('div', { class: 'meta' },
           element('span', { id: 'amazon-purchases' })),
         // 2026-11-30 登録済みの並び：Keepaの2つのボタン → 保存の行 → 追加の行 → 追加した通りの一覧。
