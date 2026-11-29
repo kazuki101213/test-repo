@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const ts = require('../../../node_modules/typescript');
 const source = fs.readFileSync(__dirname + '/index.ts', 'utf8').replace('if (import.meta.main) Deno.serve(handler);', '');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-const module = { exports: {} };
-new Function('require', 'module', 'exports', compiled)(() => ({ createClient: () => null }), module, module.exports);
-const { archiveBatch } = module.exports;
+const loaded = { exports: {} };
+new Function('require', 'module', 'exports', compiled)(() => ({ createClient: () => null }), loaded, loaded.exports);
+const { archiveBatch } = loaded.exports;
 
 const rows = [
   { id: 'a', item_id: 'i1', storage_path: '1/a.jpg', drive_file_id: 'da', serial: '1', size_bytes: 100 },
