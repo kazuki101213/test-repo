@@ -26,8 +26,10 @@ assert(fn.includes("verify_amazon_cron_token")&&fn.includes('payoutCorrection(ro
 assert(fn.includes('payout <= 10000 ? 23 : payout <= 50000 ? 20 : 17'),'Daily check uses the same profit rule');
 const create=api.slice(api.indexOf('export async function createProduct'));
 assert(create.slice(0,create.indexOf('\n}\n')).includes('amazonProductAmounts(asin, listPrice, profitRate)'),'Admin registration uses the API');
-// targetCostFromPayout の境界
-const t=(p,r=null)=>Math.round(p*(100-(r??(p<=10000?23:p<=50000?20:17)))/100);
-assert.equal(t(20000,15),17000);
-assert.deepEqual([t(10000),t(10001),t(50000),t(50001)],[7700,8001,40000,41501]);
+// targetCostFor：仕入れ目標 ＝ 振込想定 − 販売想定 × 利益率（利益率は販売価格に対する割合。2026-11-29 ユーザー指定）
+assert(helper.includes('payout - Math.round(price * rate / 100)'),'Profit rate is a share of the selling price');
+const t=(price,p,r=null)=>Math.max(0,p-Math.round(price*(r??(p<=10000?23:p<=50000?20:17))/100));
+assert.equal(t(25000,20000,15),16250);
+assert.equal(t(26980,23539),18143);
+assert.deepEqual([t(12000,10000),t(12000,10001),t(60000,50000),t(60000,50001)],[7240,7601,38000,39801]);
 console.log('PASS: price change recalculates payout/target with the Amazon fee API only when the price changes');
