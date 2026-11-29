@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
-import { confirmedOrderItems, japanMarketplace } from './orders.ts';
+import { japanMarketplace, orderSaleLines } from './orders.ts';
 
 const createService = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   db: { schema: 'app' }, auth: { persistSession: false, autoRefreshToken: false },
@@ -48,12 +48,20 @@ async function poll(db: Service, account: AmazonAccountId) {
       const page = await result.json().catch(() => null);
       if (!Array.isArray(page?.orders)) throw new OrderPollError('Amazonの注文一覧を確認できません。');
       checked += page.orders.length;
-      const items = page.orders.flatMap(confirmedOrderItems);
+      const lines = page.orders.map(orderSaleLines);
+      const items = lines.flatMap(line => line.sales);
       for (let offset = 0; offset < items.length; offset += 200) {
         const { data, error } = await db.rpc('record_amazon_sale_page', { p_account: account, p_lease: claim.lease,
           p_rows: items.slice(offset, offset + 200) });
         if (error) throw new OrderPollError('Amazonの販売通知を登録できません。');
         queued += data ?? 0;
+      }
+      // キャンセルされた注文で取引中になった商品は、出品中に戻す。
+      const cancelled = lines.flatMap(line => line.cancelled);
+      for (let offset = 0; offset < cancelled.length; offset += 200) {
+        const { error } = await db.rpc('record_amazon_cancelled_page', { p_account: account, p_lease: claim.lease,
+          p_rows: cancelled.slice(offset, offset + 200) });
+        if (error) throw new OrderPollError('Amazonのキャンセル注文を反映できません。');
       }
       const token = page.pagination?.nextToken;
       if (token === undefined || token === null) break;
