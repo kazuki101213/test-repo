@@ -42,7 +42,9 @@ export function createCatalogMarkup() {
         element('form', { id: 'option-form', class: 'compact-fields', hidden: '' },
           element('input', { name: 'variant_label', maxlength: '80', placeholder: '付属品・状態', 'aria-label': '付属品・状態' }),
           element('input', { ...priceAttributes, name: 'list_price', class: 'money', placeholder: '金額', 'aria-label': '販売想定金額（円）' }),
+          element('span', { class: 'unit', 'aria-hidden': 'true' }, '円'),
           element('input', { ...rateAttributes, name: 'target_profit_rate', class: 'rate', placeholder: '利益率', 'aria-label': '利益率（%）' }),
+          element('span', { class: 'unit', 'aria-hidden': 'true' }, '%'),
           element('button', { id: 'add-option', type: 'submit', class: 'primary' }, '追加')),
         status('option-status'),
         element('div', { id: 'catalog-variants', hidden: '' }),
@@ -64,6 +66,8 @@ export function createCatalogMarkup() {
             field('回転', 'select', 'turnover', {}, 'base-field fit')),
           element('div', { class: 'reg-row' },
             field('販売想定金額（円）', 'input', 'list_price', { ...priceAttributes, placeholder: '金額' }, 'money-field'),
+            element('span', { class: 'unit', 'aria-hidden': 'true' }, '円'),
             field('利益率（%）', 'input', 'target_profit_rate', { ...rateAttributes, placeholder: '利益率' }, 'rate-field'),
+            element('span', { class: 'unit', 'aria-hidden': 'true' }, '%'),
             element('button', { id: 'register', type: 'submit', class: 'primary fit' }, '追加'))))));
 }
