@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { confirmedOrderItems, japanMarketplace } from './orders.ts';
+import { confirmedOrderItems, japanMarketplace, orderSaleLines } from './orders.ts';
 
 const fixture = {
   orderId: '123-1234567-1234567', createdTime: '2026-11-17T04:00:00Z',
@@ -20,8 +20,25 @@ Deno.test('returns confirmed sales from FBA and merchant fulfillment', () => {
   }
 });
 
-Deno.test('ignores pending, cancelled, and non-Japanese orders', () => {
-  for (const state of ['PENDING', 'PENDING_AVAILABILITY', 'CANCELLED', 'UNFULFILLABLE'])
+Deno.test('counts pending (unpaid) FBA orders as sold, but waits for merchant orders to be paid', () => {
+  const items = confirmedOrderItems({ ...fixture, fulfillment: { fulfilledBy: 'AMAZON', fulfillmentStatus: 'PENDING' } });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].line_id, 'item-1');
+  assert.deepEqual(confirmedOrderItems({ ...fixture, fulfillment: { fulfilledBy: 'MERCHANT', fulfillmentStatus: 'PENDING' } }), []);
+});
+
+Deno.test('reports cancelled orders and cancelled lines separately', () => {
+  const whole = orderSaleLines({ ...fixture, fulfillment: { ...fixture.fulfillment, fulfillmentStatus: 'CANCELLED' } });
+  assert.deepEqual(whole.sales, []);
+  assert.deepEqual(whole.cancelled.map(line => line.line_id), ['item-1', 'item-2']);
+  const partial = orderSaleLines(fixture);
+  assert.deepEqual(partial.sales.map(line => line.line_id), ['item-1']);
+  assert.deepEqual(partial.cancelled, [{ order_id: fixture.orderId, line_id: 'item-2', sku: 'cancelled' }]);
+  assert.deepEqual(orderSaleLines({ ...fixture, salesChannel: { marketplaceId: 'other' } }), { sales: [], cancelled: [] });
+});
+
+Deno.test('ignores pre-orders, unfulfillable, cancelled, and non-Japanese orders as sales', () => {
+  for (const state of ['PENDING_AVAILABILITY', 'CANCELLED', 'UNFULFILLABLE'])
     assert.deepEqual(confirmedOrderItems({ ...fixture, fulfillment: { ...fixture.fulfillment, fulfillmentStatus: state } }), []);
   assert.deepEqual(confirmedOrderItems({ ...fixture, salesChannel: { marketplaceId: 'other' } }), []);
 });
