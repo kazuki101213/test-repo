@@ -60,7 +60,7 @@ async function settle(service: Service, token: string | null, row: Row, source: 
     if (payout === null || payout > market) {
       outcome = '手数料の見積もり失敗（反映しない）'; error = 'Amazonの手数料見積もりが返りませんでした';
     } else {
-      const target = nextTarget(row.payout_estimate, row.target_cost, row.target_profit_rate, payout);
+      const target = nextTarget(row.list_price, row.payout_estimate, row.target_cost, row.target_profit_rate, market, payout);
       const { data: saved, error: e } = await service.rpc('price_patrol_apply', {
         p_product_id: row.id, p_source: source, p_old_price: row.list_price, p_new_price: market,
         p_old_payout: row.payout_estimate, p_new_payout: payout, p_old_target: row.target_cost, p_new_target: target,

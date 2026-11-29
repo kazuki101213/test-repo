@@ -333,7 +333,7 @@ try {
   assert.equal(actual.request.shipping_size, '80');
   assert.equal(actual.feeRequests, 1);
   assert.equal(actual.request.payout_estimate, 16500);
-  assert.equal(actual.request.target_cost, 13200);
+  assert.equal(actual.request.target_cost, 12500);
   // 追加した直後は金額・利益率の変更欄を出さない（0.1.23）。商品を開き直すと出る。
   assert.match(await panelMarkup('#catalog-price-form'), /^<form[^>]*hidden/);
   for (const value of [asin, other]) {
@@ -357,7 +357,7 @@ try {
   await clickPanel('#save-catalog-price');
   await waitPanel('#catalog-price-status', /販売想定金額・利益率を保存しました/);
   // 価格を変えたらAmazonの手数料APIで振込想定・仕入れ目標も計算し直す（15,000円以下は75%）。
-  assert.deepEqual(await worker.evaluate(() => testLog.pricePatch), { list_price: 18500, target_profit_rate: null, payout_estimate: 15000, target_cost: 12000 });
+  assert.deepEqual(await worker.evaluate(() => testLog.pricePatch), { list_price: 18500, target_profit_rate: null, payout_estimate: 15000, target_cost: 11300 });
   assert.equal(await worker.evaluate(() => testLog.feeRequests), 2);
   assert.equal(await panelValue(registeredPrice), '18500');
   await worker.evaluate(() => { testLog.row.list_price = 20001; });

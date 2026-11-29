@@ -49,7 +49,8 @@ Deno.test('25%以内なら上げ下げとも反映、超えたら反映しない
 });
 
 Deno.test('仕入れ目標：決まりどおりなら計算し直し、手入力は残す', () => {
-  assertEquals(nextTarget(20000, 16000, null, 22000), 17600);
-  assertEquals(nextTarget(20000, 15000, null, 22000), 15000);
-  assertEquals(nextTarget(20000, 14000, 30, 22000), 15400);
+  // 仕入れ目標 ＝ 振込 − 販売価格 × 利益率（2026-11-29 ユーザー指定）
+  assertEquals(nextTarget(25000, 20000, 15000, null, 27000, 22000), 16600);
+  assertEquals(nextTarget(25000, 20000, 12000, null, 27000, 22000), 12000);
+  assertEquals(nextTarget(25000, 20000, 12500, 30, 27000, 22000), 13900);
 });
