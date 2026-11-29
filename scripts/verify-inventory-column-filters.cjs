@@ -86,10 +86,10 @@ function all(n,out=[]){if(!n||typeof n!=='object')return out;if(Array.isArray(n)
  const fullEditor=all(tree).find(n=>n.props?.item?.id==='2'&&n.props.onClose&&!n.props.field);
  assert.equal(fullEditor.props.item.sold_price,200);assert.equal(fullEditor.props.item.payout_amount,150);
  fullEditor.props.onClose();await settle();
- const heading=all(tree).find(n=>n.props?.['aria-label']==='Amazon返金金額のフィルター');assert(heading);
+ const heading=all(tree).find(n=>n.props?.['aria-label']==='Amazon返金額のフィルター');assert(heading);
  heading.props.onClick({currentTarget:{}});await settle();all(tree).find(n=>n.type==='popup').props.onApply(f(null,'-2000','-1'));await settle();
  assert.equal(all(tree).find(n=>n.props?.role==='table'&&n.props.className==='approved-inventory').props['aria-rowcount'],3);
- all(tree).find(n=>n.props?.['aria-label']==='Amazon返金金額のフィルター').props.onClick({currentTarget:{}});await settle();all(tree).find(n=>n.type==='popup').props.onApply(f([]));await settle();
+ all(tree).find(n=>n.props?.['aria-label']==='Amazon返金額のフィルター').props.onClick({currentTarget:{}});await settle();all(tree).find(n=>n.type==='popup').props.onApply(f([]));await settle();
  assert.equal(all(tree).find(n=>n.props?.role==='table'&&n.props.className==='approved-inventory').props['aria-rowcount'],1,'Keep headings with zero matching rows');
  selector().props.onChange({target:{value:'serial'}});await settle();
  all(tree).find(n=>n.props?.['aria-label']==='在庫を検索').props.onChange({target:{value:'search'}});await settle();

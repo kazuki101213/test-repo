@@ -196,7 +196,7 @@ export default function Inventory({ me, saleItemId }: { me: Staff; saleItemId?: 
         </div>
         {purchaseSync.error && <div className="error">{purchaseSync.error}</div>}
         {draftError && <div className="error">仕入れリストを読み込めませんでした: {draftError}</div>}
-        {purchaseDrafts.length > 0 ? <div className="scroll"><table className="purchase-draft-table"><thead><tr><th>購入日</th><th>商品情報</th><th>仕入先</th><th>購入金額</th><th>商品ID</th><th>販売予定金額</th><th>振込予定金額</th><th>操作</th></tr></thead><tbody>
+        {purchaseDrafts.length > 0 ? <div className="scroll"><table className="purchase-draft-table"><thead><tr><th>購入日</th><th>商品情報</th><th>仕入先</th><th>購入金額</th><th>商品ID</th><th>販売想定価格</th><th>振込想定金額</th><th>操作</th></tr></thead><tbody>
           {purchaseDrafts.map(draft => <tr key={draft.id}><td>{draft.purchased_at || '要入力'}</td><td><a title={draft.title} href={draft.marketplace_url} target="_blank" rel="noreferrer">{Array.from(draft.title).slice(0, 20).join('')}</a><div className="purchase-draft-product-meta">型番 {draft.model_no || '未特定'} / 品番 {draft.product_no ?? '未特定'} / ASIN {draft.asin || '未特定'}</div></td><td><span className="inventory-label" style={inventorySiteStyle(draft.marketplace)}>{draft.account_label || draft.marketplace}</span></td><td>{draft.cost_amount == null ? '要入力' : yen(draft.cost_amount)}</td><td>{draft.marketplace_item_id}</td><td>{draft.planned_price == null ? '未特定' : yen(draft.planned_price)}</td><td>{draft.planned_payout == null ? '未特定' : yen(draft.planned_payout)}</td><td><div className="purchase-draft-actions">
             <button type="button" className="btn primary" onClick={() => { setSelectedPurchaseDraft(draft); setPurchaseOpen(true); window.scrollTo({ top: 0 }); }}>反映</button>
             <button type="button" className="btn" disabled={dismissingDraft !== null} onClick={() => void excludeDraft(draft.id)}>{dismissingDraft === draft.id ? '削除中…' : '削除'}</button>
@@ -412,11 +412,11 @@ function InventoryFullEditDialog({ item, staff, canDelete, onClose, onSaved }: {
 const fieldLabels: Record<InventoryField, string> = {
   is_accessory: '登録区分',
   title: '商品名', asin: 'ASIN', tracking_no: '追跡番号', purchased_at: '仕入日',
-  cost_amount: '仕入金額', planned_price: '販売予定金額', planned_payout: '振込予定金額',
+  cost_amount: '仕入金額', planned_price: '販売想定価格', planned_payout: '振込想定金額',
   packed_on: '作業完了日', shipped_on: '出荷日', status: '販売状態', memo: '仕入担当者からのコメント',
   purchaser_id: '仕入担当者', deliverer_id: '納品担当者', marketplace: '仕入先',
   condition: '商品状態', sales_channel: '販売先', sold_on: '販売日',
-  sold_price: '販売金額', payout_amount: '振込金額', amazon_refund_amount: 'Amazon返金金額',
+  sold_price: '販売価格', payout_amount: '振込金額', amazon_refund_amount: 'Amazon返金額',
   non_amazon_refund_amount: 'Amazon以外からの補填', product_no: '品番', model_no: '型番',
   lot_seq: '通番号', sku: 'SKU', marketplace_item_id: '商品ID', refund_amount: '返金合計', inventory_refund_amount: '在庫の払い戻し',
 };
@@ -465,11 +465,11 @@ function InventoryFieldDialog({ item, field, staff, onClose, onSaved, onFullEdit
       </label>
       {recordingSale && <>
         <label className="field"><span>販売日</span><DateInput value={sale.date} disabled={busy} onChange={e => setSale({ ...sale, date: e.target.value })} /></label>
-        <label className="field"><span>販売金額</span><input type="number" min={0} step={1} value={sale.price} disabled={busy} onChange={e => setSale({ ...sale, price: e.target.value })} /></label>
+        <label className="field"><span>販売価格</span><input type="number" min={0} step={1} value={sale.price} disabled={busy} onChange={e => setSale({ ...sale, price: e.target.value })} /></label>
         <label className="field"><span>振込金額（任意）</span><input type="number" min={0} step={1} value={sale.payout} disabled={busy} onChange={e => setSale({ ...sale, payout: e.target.value })} /></label>
       </>}
-      {changingRecordedSale && <p className="muted">販売日と販売金額が登録されています。商品情報編集で販売記録と販売状態を一緒に変更してください。</p>}
-      {field === 'is_accessory' && value === 'true' && !item.is_accessory && <p className="muted">付属品に変更すると、販売金額と振込金額は自動で空欄になります。</p>}
+      {changingRecordedSale && <p className="muted">販売日と販売価格が登録されています。商品情報編集で販売記録と販売状態を一緒に変更してください。</p>}
+      {field === 'is_accessory' && value === 'true' && !item.is_accessory && <p className="muted">付属品に変更すると、販売価格と振込金額は自動で空欄になります。</p>}
       {error && <div className="error" role="alert">{error}</div>}
       <div className="toolbar inventory-edit-actions">
         {changingRecordedSale

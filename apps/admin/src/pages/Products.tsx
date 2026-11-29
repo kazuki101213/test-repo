@@ -246,7 +246,7 @@ export default function Products({ me }: { me: Staff }) {
           <thead>
             <tr>
               <th className="num">品番</th><th>ASIN</th><th>型番</th><th>メーカー</th><th>色</th><th>付属品・状態</th>
-              {!ownerFilter && <th>管理者</th>}<th>ジャンル</th><th>回転</th><th>Amazon販売金額</th>
+              {!ownerFilter && <th>管理者</th>}<th>ジャンル</th><th>回転</th><th>Amazon販売価格</th>
               <th className="num">販売想定金額</th><th className="num">振込想定金額</th><th className="num">利益率</th><th className="num">利益想定金額</th>
               <th className="num">仕入れ目標金額</th><th>実績</th><th>サイズ</th><th aria-label="選択" />
             </tr>
@@ -267,7 +267,7 @@ export default function Products({ me }: { me: Staff }) {
                   const average = recentAmazonAverage(p.id);
                   const historyCount = summaries[p.id]?.history_count ?? 0;
                   return historyCount > 0
-                    ? <button className="inventory-cell-edit" title={average ? '直近' + average.count + '件のAmazon販売金額の平均' : '販売履歴を表示'} onClick={() => setHistoryProduct(p)}>
+                    ? <button className="inventory-cell-edit" title={average ? '直近' + average.count + '件のAmazon販売価格の平均' : '販売履歴を表示'} onClick={() => setHistoryProduct(p)}>
                         {average ? yen(average.amount) : '—'}{average ? <small>（{average.count}件）</small> : null}
                       </button>
                     : '—';
@@ -375,7 +375,7 @@ export default function Products({ me }: { me: Staff }) {
           <p className="sub">{historyProduct.product_no ? '品番 ' + historyProduct.product_no + ' ・ ' : ''}{historyProduct.model_no || historyProduct.asin}</p>
           {historyLoading&&<p role="status">読み込み中…</p>}{historyError&&<p className="error" role="alert">{historyError}</p>}
           <div className="scroll"><table className="products-table">
-            <thead><tr><th>販売日</th><th>SKU</th><th>販売先</th><th className="num">販売金額</th><th className="num">振込金額</th></tr></thead>
+            <thead><tr><th>販売日</th><th>SKU</th><th>販売先</th><th className="num">販売価格</th><th className="num">振込金額</th></tr></thead>
             <tbody>{(!historyLoading&&!historyError?salesByProduct[historyProduct.id] ?? []:[]).map(sale => <tr key={sale.id}>
               <td>{sale.sold_on}</td><td>{sale.sku}</td><td><ColoredLabel value={sale.sales_channel ?? '—'} /></td>
               <td className="num">{yen(sale.sold_price)}</td><td className="num">{yen(sale.payout_amount)}</td>

@@ -683,13 +683,13 @@ export async function updateInventoryItem(item: InventoryItem, fields: Inventory
       !Number.isSafeInteger(fields.amazon_refund_amount) ||
       !Number.isSafeInteger(fields.non_amazon_refund_amount) || fields.non_amazon_refund_amount < 0 ||
       !Number.isSafeInteger(fields.inventory_refund_amount) || fields.inventory_refund_amount < 0) {
-    throw new Error('Amazon返金金額と返金合計は整数で入力してください。それ以外の金額は0円以上で入力してください。');
+    throw new Error('Amazon返金額と返金合計は整数で入力してください。それ以外の金額は0円以上で入力してください。');
   }
-  if (!!fields.sold_on !== (fields.sold_price !== null)) throw new Error('販売日と販売金額は両方入力してください。');
+  if (!!fields.sold_on !== (fields.sold_price !== null)) throw new Error('販売日と販売価格は両方入力してください。');
   if (fields.status !== item.status) {
     if (!STATUSES.includes(fields.status)) throw new Error('販売状態を選択してください。');
-    if (fields.status === '販売済' && !fields.sold_on) throw new Error('販売日と販売金額を入力してください。');
-    if (fields.status !== '販売済' && fields.sold_on) throw new Error('販売済から変更するには、販売日と販売金額を空欄にしてください。');
+    if (fields.status === '販売済' && !fields.sold_on) throw new Error('販売日と販売価格を入力してください。');
+    if (fields.status !== '販売済' && fields.sold_on) throw new Error('販売済から変更するには、販売日と販売価格を空欄にしてください。');
   }
   if (fields.is_accessory && !item.is_accessory) {
     const { data: possibleParents, error: parentError } = await getSupabase().from('items')
@@ -791,14 +791,14 @@ export async function updateInventoryStatus(
   if (!STATUSES.includes(status)) throw new Error('販売状態を選択してください。');
   if (status === item.status) return;
   if (status !== '販売済' && item.sold_on) {
-    throw new Error('販売日が登録されています。商品情報編集で販売日と販売金額を確認し、販売状態と一緒に変更してください。');
+    throw new Error('販売日が登録されています。商品情報編集で販売日と販売価格を確認し、販売状態と一緒に変更してください。');
   }
   const fields: Partial<Pick<InventoryEdit, 'status' | 'sold_on' | 'sold_price' | 'payout_amount'>> = { status };
   if (status === '販売済') {
     const price = Number(sale?.price);
     const payout = sale?.payout.trim() ? Number(sale.payout) : null;
     if (!sale || !/^\d{4}-\d{2}-\d{2}$/.test(sale.date) || !sale.price.trim() || !Number.isSafeInteger(price) || price < 0) {
-      throw new Error('販売日と販売金額を入力してください。');
+      throw new Error('販売日と販売価格を入力してください。');
     }
     if (payout !== null && (!Number.isSafeInteger(payout) || payout < 0)) {
       throw new Error('振込金額は0円以上の整数を入力してください。');
@@ -858,7 +858,7 @@ export async function updateInventoryField(item: InventoryItem, field: Inventory
   if (field === 'title' && (!text || text.length > 500)) throw new Error('商品名を入力してください。');
   const numbers = new Set<InventoryField>(['cost_amount', 'planned_price', 'planned_payout', 'sold_price', 'payout_amount', 'refund_amount', 'inventory_refund_amount', 'amazon_refund_amount', 'non_amazon_refund_amount']);
   if (numbers.has(field) && text && (!Number.isSafeInteger(Number(text)) || (field !== 'amazon_refund_amount' && Number(text) < 0))) {
-    throw new Error(field === 'amazon_refund_amount' ? 'Amazon返金金額は整数で入力してください（マイナスも入力できます）。' : '金額は0円以上の整数で入力してください。');
+    throw new Error(field === 'amazon_refund_amount' ? 'Amazon返金額は整数で入力してください（マイナスも入力できます）。' : '金額は0円以上の整数で入力してください。');
   }
   if (field === 'cost_amount' && !text) throw new Error('仕入金額を入力してください。');
   const requiredText = new Set<InventoryField>(['title', 'status', 'marketplace']);

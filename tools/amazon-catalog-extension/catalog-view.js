@@ -62,7 +62,7 @@ export function mountCatalogView(root) {
     const ok = Number.isSafeInteger(market) && market > 0 && Number.isSafeInteger(insightPayout);
     const rate = ok ? ruleRate(insightPayout, catalogItem?.target_profit_rate ?? null) : null;
     $('#insight-payout').textContent = ok ? yen(insightPayout) : '—';
-    $('#insight-target-label').textContent = rate === null ? '仕入れ目標' : '仕入れ目標（' + rate + '%）';
+    $('#insight-target-label').textContent = rate === null ? '仕入目標価格' : '仕入目標価格（' + rate + '%）';
     $('#insight-target').textContent = ok ? yen(Math.max(0, insightPayout - Math.round(market * rate / 100))) : '—';
   }
   async function loadInsight() {
@@ -78,7 +78,7 @@ export function mountCatalogView(root) {
       showEligibility('eligible-2', 'right', result.eligibility?.['amazon-2'] ?? null);
       if (!marketInput.value && result.market) marketInput.value = result.market;
       insightPayout = Number.isSafeInteger(result.payout) ? result.payout : null;
-      $('#insight-status').textContent = result.market ? '' : '中古・非常に良い（FBA）の出品がないため、相場を入れてください。';
+      $('#insight-status').textContent = result.market ? '' : '中古・非常に良い（FBA）の出品がないため、相場価格を入れてください。';
       if (marketInput.value && insightPayout === null) await refreshPayout();
     } catch (error) {
       showEligibility('eligible-1', 'left', null);
