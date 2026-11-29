@@ -281,7 +281,7 @@ export function mountCatalogView(root) {
     fetched: 'Keepaから取得しました。',
     cached: '前回取得したデータを表示しています（トークン消費なし）。',
     waiting: 'トークンの回復待ちです。',
-    'missing-key': '「Keepa設定」でAPIキーを登録してください。',
+    'missing-key': 'KeepaのAPIキーを読み込めませんでした。管理アプリにログインしてから、もう一度押してください。',
     'key-rejected': 'Keepa APIキーと利用枠を確認してください。',
     'not-found': 'KeepaにこのASINのデータが見つかりませんでした。',
     unavailable: 'Keepaとの通信に失敗しました。時間をおいて再取得できます。',

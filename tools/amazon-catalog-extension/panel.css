@@ -114,3 +114,10 @@ header { padding: 4px 8px; }
 #catalog-price-form button { margin-left: auto; }
 .compact-fields .rate { flex-basis: 60px; }
 .variant-row input.rate { width: 52px; }
+/* 2026-11-30 Keepaの2つのボタンは囲い・上下の余白なしで1行に並べる。「Keepaのグラフ」もボタンの見た目にする。 */
+.keepa { margin: 4px 0 0; padding: 0; background: none; border-radius: 0; }
+.keepa .status-row { margin: 0; justify-content: flex-start; gap: 6px; flex-wrap: nowrap; }
+.keepa .status-row > button, .keepa .status-row > #chart { padding: 3px 9px; font-size: 12px; line-height: 1.45; white-space: nowrap; }
+.keepa .status-row > #chart { display: inline-block; border: 1px solid #a5b4aa; border-radius: 6px; background: white; color: inherit; text-decoration: none; }
+.keepa #keepa-status { margin: 3px 0 0; }
+.keepa dl { margin: 3px 0 0; }

@@ -1,5 +1,5 @@
 import { asinFromUrl, readAmazonProduct } from './amazon.js';
-import { catalogLookup, catalogOwnerPreference, catalogRegister, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
+import { catalogLookup, catalogOwnerPreference, catalogRegister, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
 import { lookupKeepa } from './keepa.js';
 
 const storage = chrome.storage.local;
@@ -111,7 +111,7 @@ async function handle(message, sender) {
   }
   if (message.type === 'keepa-lookup') {
     await verifySelection(tabId, message.asin);
-    return serializeKeepa(() => lookupKeepa(message.asin, storage));
+    return serializeKeepa(() => lookupKeepa(message.asin, storage, fetch, Date.now, sharedKeepaKey));
   }
   if (message.type === 'catalog-register') {
     await verifySelection(tabId, message.asin);

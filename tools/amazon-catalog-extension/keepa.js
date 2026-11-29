@@ -47,13 +47,15 @@ function fromCache(entry, quota, now, status = 'cached') {
   return { status, quota, entry: usable };
 }
 
-export async function lookupKeepa(asin, storage, request = fetch, clock = Date.now) {
-  const { keepaKey, keepaQuota, keepaCache = {} } = await storage.get(['keepaKey', 'keepaQuota', 'keepaCache']);
+// キーは「Keepa設定」で保存したものを優先し、無ければ管理アプリに登録済みのキー（価格巡回と同じ）を使う（2026-11-30 ユーザー指定）。
+export async function lookupKeepa(asin, storage, request = fetch, clock = Date.now, sharedKey = async () => null) {
+  const { keepaKey: savedKey, keepaQuota, keepaCache = {} } = await storage.get(['keepaKey', 'keepaQuota', 'keepaCache']);
   const now = clock();
   const previous = Object.hasOwn(keepaCache, asin) ? keepaCache[asin] : null;
   if (previous?.data && Object.hasOwn(previous.data, 'packageInfo') && now - previous.savedAt < CACHE_TTL) {
     return fromCache(previous, keepaQuota, now);
   }
+  const keepaKey = savedKey || await sharedKey().catch(() => null);
   if (!keepaKey) return fromCache(previous, keepaQuota, now, 'missing-key');
   if (keepaQuota?.blockedUntil > now) return fromCache(previous, keepaQuota, now, 'waiting');
 

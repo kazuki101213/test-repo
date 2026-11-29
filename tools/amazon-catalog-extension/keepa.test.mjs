@@ -66,3 +66,14 @@ test('a missing key and a network error leave registration independent of Keepa'
   }, () => time);
   assert.equal(unavailable.status, 'unavailable');
 });
+
+test('without a saved key, uses the key registered in the admin app; a saved key still wins', async () => {
+  const shared = async () => 'shared-key';
+  const used = [];
+  const respond = async url => { used.push(new URL(url).searchParams.get('key')); return Response.json({ tokensLeft: 50, products: [{ asin, domainId: 5, model: 'x' }] }); };
+  assert.equal((await lookupKeepa(asin, state({}), respond, () => time, shared)).status, 'fetched');
+  await lookupKeepa(asin, state({ keepaKey: 'saved-key' }), respond, () => time, shared);
+  assert.deepEqual(used, ['shared-key', 'saved-key']);
+  assert.equal((await lookupKeepa(asin, state({}), failRequest, () => time, async () => { throw new Error('login'); })).status, 'missing-key');
+  assert.equal((await lookupKeepa(asin, state({}), failRequest, () => time)).status, 'missing-key');
+});
