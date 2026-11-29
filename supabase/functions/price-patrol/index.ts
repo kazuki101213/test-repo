@@ -1,5 +1,5 @@
 // 商品リストの価格巡回（2026-11-29 ユーザー指定）。pg_cron から5分ごとに呼ばれ、少しずつ進める。
-//   実績あり：Amazon SP-API（中古「非常に良い」FBAの最安値）／実績無し：Keepaのオファー（直近5件の中央値）
+//   実績あり：Amazon SP-API（中古「非常に良い」FBAの中央値。2026-11-29 最安値から変更）／実績無し：Keepaのオファー（直近5件の中央値）
 //   差が25%以内なら販売想定金額を書き換え、振込想定金額・仕入れ目標金額も計算し直す。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
@@ -97,8 +97,8 @@ async function amazonRound(service: Service, started: number, auth: { token: str
       tally['取得失敗'] = (tally['取得失敗'] ?? 0) + 1; continue;
     }
     const offers = (res.body?.payload?.Offers ?? []) as AmazonOffer[];
-    const { price, count } = amazonMarketPrice(offers);
-    const outcome = await settle(service, auth.token, row, 'amazon', price, { fbaVeryGood: count, offers: offers.length });
+    const { price, count, prices } = amazonMarketPrice(offers);
+    const outcome = await settle(service, auth.token, row, 'amazon', price, { fbaVeryGood: count, offers: offers.length, prices });
     tally[outcome] = (tally[outcome] ?? 0) + 1;
     if (outcome === '値上げ' || outcome === '値下げ') await sleep(1100); // 手数料APIの間隔
   }

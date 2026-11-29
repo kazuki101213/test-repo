@@ -26,14 +26,16 @@ Deno.test('Keepa：Prime・ほぼ新品/非常に良い/良い・60日以内の�
   assertEquals(result.price, 29500);
 });
 
-Deno.test('Amazon：中古「非常に良い」のFBA出品だけの最安値（送料込み）', () => {
+Deno.test('Amazon：中古「非常に良い」のFBA出品だけの中央値（送料込み）', () => {
   const r = amazonMarketPrice([
     { SubCondition: 'very_good', IsFulfilledByAmazon: true, ListingPrice: { Amount: 30000 }, Shipping: { Amount: 0 } },
     { SubCondition: 'very_good', IsFulfilledByAmazon: true, ListingPrice: { Amount: 28000 }, Shipping: { Amount: 500 } },
+    { SubCondition: 'very_good', IsFulfilledByAmazon: true, ListingPrice: { Amount: 35000 } },
     { SubCondition: 'very_good', IsFulfilledByAmazon: false, ListingPrice: { Amount: 20000 } },
     { SubCondition: 'good', IsFulfilledByAmazon: true, ListingPrice: { Amount: 19000 } },
   ]);
-  assertEquals(r, { price: 28500, count: 2 });
+  assertEquals(r, { price: 30000, count: 3, prices: [30000, 28500, 35000] });
+  assertEquals(amazonMarketPrice(r.prices.slice(0, 2).map(a => ({ SubCondition: 'very_good', IsFulfilledByAmazon: true, ListingPrice: { Amount: a } }))).price, 29250);
   assertEquals(amazonMarketPrice([]).price, null);
 });
 
