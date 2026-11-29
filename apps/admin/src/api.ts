@@ -1108,7 +1108,7 @@ export async function createProduct(input: ProductRegistrationInput): Promise<vo
 /** 同じASINはデータベースで1件だけ。登録済みの番号を添えて、何をすればよいかを返す。 */
 async function duplicateProductMessage(asin: string): Promise<string> {
   const { data } = await getSupabase().from('products').select('product_no,variant_no,is_active').eq('asin', asin).maybeSingle();
-  const no = data?.product_no != null ? `（番号${data.product_no}${data.variant_no && data.variant_no > 1 ? '-' + data.variant_no : ''}）` : '';
+  const no = data?.product_no != null ? `（番号${data.product_no}）` : '';
   if (data && data.is_active === false) return `ASIN ${asin} は以前に登録して削除済みの商品${no}です。同じASINは新しく登録できません。`;
   return `ASIN ${asin} は商品リストに登録済み${no}です。付属品・状態が違うときは「付属品・状態」を入れて登録してください。`;
 }
