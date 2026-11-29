@@ -163,3 +163,5 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 #catalog-price-form input[name="list_price"] { flex: 1 1 auto; }
 #catalog-price-form input.catalog-rate { flex: 0 0 52px; width: 52px; }
 #catalog-price-form button { flex: 0 0 44px; width: 44px; padding: 2px 0; margin-left: 0; }
+/* 2026-11-30 付属品・状態は半分の幅（上の行の左の欄とそろえる）。残りを色と回転で分ける。 */
+#option-form .reg-row > input[name="variant_label"], #registration .reg-row > .label-field { flex: 0 0 calc(50% - 1.5px) !important; }
