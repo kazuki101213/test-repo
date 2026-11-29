@@ -14,7 +14,7 @@ export function createCatalogMarkup() {
 
   return element('main', {},
     element('header', {},
-      element('h1', {}, '商品リスト', element('span', { id: 'catalog-status', role: 'status' }), element('span', { id: 'catalog-number', class: 'meta' })),
+      element('h1', { 'aria-label': '商品リスト' }, element('span', { id: 'catalog-status', role: 'status' }), element('span', { id: 'catalog-number', class: 'meta' })),
       button('settings', 'Keepa設定', 'link')),
     element('div', { id: 'catalog-panel-body' },
       status('page-status', '商品情報を読み込んでいます…'),
