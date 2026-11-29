@@ -104,10 +104,23 @@ async function amazonRound(service: Service, started: number, auth: { token: str
   }
 }
 
+const KEEPA_RESERVE = 20; // 拡張機能のために残すトークン
+const KEEPA_COST = 14;    // 巡回1件で使う目安
+async function keepaTokensLeft(key: string): Promise<number | null> {
+  try {
+    const r = await fetch('https://api.keepa.com/token?' + new URLSearchParams({ key }), { signal: AbortSignal.timeout(10000) });
+    const body = await r.json().catch(() => null);
+    return typeof body?.tokensLeft === 'number' ? body.tokensLeft : null;
+  } catch { return null; }
+}
+
 async function keepaRound(service: Service, started: number, auth: { token: string } | null, tally: Record<string, number>) {
   const { data: key } = await service.rpc('price_patrol_keepa_key');
   if (typeof key !== 'string' || !key) { tally['Keepaキーなし'] = 1; return; }
   for (let n = 0; n < 4 && Date.now() - started < 100_000; n++) {
+    // 拡張機能の「Keepaのデータ」用に、トークンを残しておく（2026-11-30 ユーザー指定）。残りの確認はトークンを使わない。
+    const left = await keepaTokensLeft(key);
+    if (left !== null && left < KEEPA_RESERVE + KEEPA_COST) { tally['Keepaトークンを残して待機'] = 1; return; }
     const { data, error } = await service.rpc('price_patrol_due', { p_source: 'keepa', p_limit: 1 });
     if (error) throw new Error('実績無しの商品を読み込めませんでした');
     const row = ((data ?? []) as Row[])[0];
@@ -120,7 +133,7 @@ async function keepaRound(service: Service, started: number, auth: { token: stri
     const { price, prices } = keepaMarketPrice(offers, Date.now());
     const outcome = await settle(service, auth?.token ?? null, row, 'keepa', price, { prices, tokens: body.tokensConsumed });
     tally[outcome] = (tally[outcome] ?? 0) + 1;
-    if (typeof body.tokensLeft === 'number' && body.tokensLeft < 14) return; // 次の1件分が無ければ次の回へ
+    if (typeof body.tokensLeft === 'number' && body.tokensLeft < KEEPA_RESERVE + KEEPA_COST) return; // 次の1件分と拡張機能の分が無ければ次の回へ
   }
 }
 

@@ -126,3 +126,12 @@ header { padding: 4px 8px; }
 .keepa .status-row > button, .keepa .status-row > #chart { width: 100%; text-align: center; background: #eaf0e9; border-color: #a5b4aa; }
 /* 2026-11-30 見出しの左の点（移動の目印）は出さない。見出しをドラッグすれば今までどおり動かせる。 */
 header h1::before { content: none; display: none; }
+/* 2026-11-30 登録先は見出しの右、ASINは型番の行の右。入力欄は行ごとに横並びにし、回転と追加はボタンぎりぎりの同じ幅。 */
+header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
+#catalog-summary #asin { margin: 0 0 0 auto; white-space: nowrap; }
+#registration .reg-row { display: flex; gap: 3px; margin-top: 3px; }
+#registration .reg-row > label { flex: 1 1 0; min-width: 0; }
+#registration .reg-row > .fit { flex: 0 0 44px; width: 44px; }
+#registration .reg-row > label.fit select { padding-right: 0; }
+#registration #register.fit { margin: 0; padding: 2px 0; display: block; }
+#registration[data-mode="group"] .base-row { display: none; }
