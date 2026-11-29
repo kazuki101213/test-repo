@@ -124,3 +124,5 @@ header { padding: 4px 8px; }
 /* 2026-11-30 「商品リスト」の文字は出さない。Keepaの2つのボタンは入力欄のように半分ずつの幅で、見出しと同じ背景色にして入力欄と見分ける。 */
 .keepa .status-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .keepa .status-row > button, .keepa .status-row > #chart { width: 100%; text-align: center; background: #eaf0e9; border-color: #a5b4aa; }
+/* 2026-11-30 見出しの左の点（移動の目印）は出さない。見出しをドラッグすれば今までどおり動かせる。 */
+header h1::before { content: none; display: none; }
