@@ -40,6 +40,41 @@ export function estimatePayout(price: number, body: FeeResponse): number | null 
   return Math.max(0, Math.floor(price - fee.Amount - 500));
 }
 
+type Restriction = { reasons?: { message?: string; reasonCode?: string }[] };
+export type Eligibility = { ok: boolean; reason: string | null };
+
+/**
+ * 出品可否（2026-11-30 ユーザー指定の表記）：制限なし → 出品○。制限あり → 出品× と短い理由
+ * （ブランド申請／カテゴリー申請／申請が必要／中古不可／ASINなし／出品不可）。
+ */
+export function listingEligibility(restrictions: Restriction[] | undefined): Eligibility {
+  const reasons = (restrictions ?? []).flatMap(row => row.reasons ?? []);
+  if (!reasons.length) return { ok: true, reason: null };
+  const codes = reasons.map(reason => reason.reasonCode ?? '');
+  const text = reasons.map(reason => reason.message ?? '').join(' ');
+  if (codes.includes('ASIN_NOT_FOUND')) return { ok: false, reason: 'ASINなし' };
+  if (codes.includes('APPROVAL_REQUIRED')) {
+    if (/ブランド|brand/i.test(text)) return { ok: false, reason: 'ブランド申請' };
+    if (/カテゴリ|category/i.test(text)) return { ok: false, reason: 'カテゴリー申請' };
+    return { ok: false, reason: '申請が必要' };
+  }
+  if (/中古|コンディション|condition|used/i.test(text)) return { ok: false, reason: '中古不可' };
+  return { ok: false, reason: '出品不可' };
+}
+
+type Offer = { SubCondition?: string; IsFulfilledByAmazon?: boolean; ListingPrice?: { Amount?: number }; Shipping?: { Amount?: number } };
+
+/** 相場：今出ている中古・非常に良い・FBAの出品（本体＋送料）の中央値。価格巡回と同じ決まり。 */
+export function usedMarket(offers: Offer[] | undefined): { price: number | null; count: number } {
+  const prices = (offers ?? [])
+    .filter(offer => offer.SubCondition === 'very_good' && offer.IsFulfilledByAmazon === true && typeof offer.ListingPrice?.Amount === 'number')
+    .map(offer => Math.round(offer.ListingPrice!.Amount! + (offer.Shipping?.Amount ?? 0)))
+    .sort((a, b) => a - b);
+  const n = prices.length;
+  if (!n) return { price: null, count: 0 };
+  return { price: n % 2 ? prices[(n - 1) / 2] : Math.round((prices[n / 2 - 1] + prices[n / 2]) / 2), count: n };
+}
+
 async function getToken(account: AmazonAccountId) {
   const credentials = amazonCredentials(account);
   const response = await fetch('https://api.amazon.com/auth/o2/token', {
@@ -82,6 +117,64 @@ async function quote(token: string, asin: string, sku: string | undefined, price
 // deno-lint-ignore no-explicit-any
 type Service = SupabaseClient<any, 'app', any>;
 type Tokens = Map<AmazonAccountId, Promise<string | null>>;
+
+function spHeaders(token: string) {
+  return {
+    'x-amz-access-token': token,
+    'x-amz-date': new Date().toISOString().replace(/[:-]|\.\d{3}/g, ''),
+    'User-Agent': 'BussanCatalog/1.0 (Language=TypeScript; Platform=Supabase)',
+  };
+}
+
+async function eligibilityFor(token: string, asin: string, sellerId: string): Promise<Eligibility | null> {
+  const query = new URLSearchParams({ asin, sellerId, marketplaceIds: marketplace, conditionType: 'used_very_good', reasonLocale: 'ja_JP' });
+  const response = await fetch(endpoint + '/listings/2021-08-01/restrictions?' + query, {
+    headers: spHeaders(token), signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) return null;
+  const body = await response.json().catch(() => null);
+  return Array.isArray(body?.restrictions) ? listingEligibility(body.restrictions) : null;
+}
+
+async function marketFor(token: string, asin: string) {
+  const query = new URLSearchParams({ MarketplaceId: marketplace, ItemCondition: 'Used', CustomerType: 'Consumer' });
+  const response = await fetch(endpoint + '/products/pricing/v0/items/' + asin + '/offers?' + query, {
+    headers: spHeaders(token), signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) return null;
+  const body = await response.json().catch(() => null);
+  return Array.isArray(body?.payload?.Offers) ? usedMarket(body.payload.Offers) : null;
+}
+
+/** Amazonの商品ページ用（2026-11-30）：Amazon1・2の出品可否、相場、相場での振込想定。どれかが取れなくても他は返す。 */
+async function pageInsight(service: Service, asin: string) {
+  const tokens: Tokens = new Map();
+  const accounts = amazonAccounts().filter(account => account.configured);
+  const tokenOf = (id: AmazonAccountId) => {
+    if (!tokens.has(id)) tokens.set(id, getToken(id).catch(() => null));
+    return tokens.get(id)!;
+  };
+  const eligibility: Record<string, Eligibility | null> = { 'amazon-1': null, 'amazon-2': null };
+  await Promise.all(accounts.map(async account => {
+    try {
+      const access = await tokenOf(account.id);
+      if (access) eligibility[account.id] = await eligibilityFor(access, asin, amazonCredentials(account.id).sellerId);
+    } catch { /* そのアカウントは「確認できません」のまま */ }
+  }));
+  let market: { price: number | null; count: number } | null = null;
+  for (const account of [...accounts].sort((a, b) => Number(b.id === 'amazon-2') - Number(a.id === 'amazon-2'))) {
+    try {
+      const access = await tokenOf(account.id);
+      if (access) market = await marketFor(access, asin);
+    } catch { market = null; }
+    if (market) break;
+  }
+  let payout: number | null = null;
+  if (market?.price) {
+    try { payout = await estimateFor(service, asin, market.price, tokens); } catch { payout = null; }
+  }
+  return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, payout };
+}
 
 class LookupError extends Error {}
 
@@ -199,6 +292,11 @@ export async function handler(req: Request): Promise<Response> {
 
     const input = await req.json().catch(() => null);
     const { asin, price } = input ?? {};
+    if (input?.insight === true) {
+      if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin)) return respond(400, { error: 'ASINを確認してください。' });
+      const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth, db: { schema: 'app' } });
+      return respond(200, await pageInsight(service, asin));
+    }
     if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin) || !Number.isSafeInteger(price)
       || price < 1 || price > 2147483647) {
       return respond(400, { error: 'ASINと販売想定金額を確認してください。' });

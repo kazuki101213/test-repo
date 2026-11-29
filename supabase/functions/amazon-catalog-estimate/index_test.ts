@@ -1,5 +1,5 @@
 import { assertEquals } from 'https://cdn.jsdelivr.net/gh/denoland/deno_std@0.224.0/assert/mod.ts';
-import { payoutCorrection, targetCostFor } from './index.ts';
+import { listingEligibility, payoutCorrection, targetCostFor, usedMarket } from './index.ts';
 
 Deno.test('rule target: payout minus the profit rate of the selling price (brackets by payout)', () => {
   assertEquals([targetCostFor(12000, 10000, null), targetCostFor(50000, 42775, null), targetCostFor(70000, 60000, null)], [7240, 32775, 48100]);
@@ -28,4 +28,22 @@ Deno.test('an entered profit rate is used', () => {
 Deno.test('a hand-entered target is kept', () => {
   assertEquals(payoutCorrection({ list_price: 40000, payout_estimate: 30000, target_cost: 20000, target_profit_rate: null }, 31000),
     { payout_estimate: 31000, target_cost: 20000, manual_target_kept: true });
+});
+
+Deno.test('eligibility: no restriction is 出品○', () => {
+  assertEquals(listingEligibility([]), { ok: true, reason: null });
+});
+Deno.test('eligibility: short reasons for each restriction', () => {
+  assertEquals(listingEligibility([{ reasons: [{ reasonCode: 'APPROVAL_REQUIRED', message: 'このブランドの出品には承認が必要です' }] }]).reason, 'ブランド申請');
+  assertEquals(listingEligibility([{ reasons: [{ reasonCode: 'APPROVAL_REQUIRED', message: 'このカテゴリーの出品には承認が必要です' }] }]).reason, 'カテゴリー申請');
+  assertEquals(listingEligibility([{ reasons: [{ reasonCode: 'APPROVAL_REQUIRED', message: '承認が必要です' }] }]).reason, '申請が必要');
+  assertEquals(listingEligibility([{ reasons: [{ reasonCode: 'NOT_ELIGIBLE', message: '中古品は出品できません' }] }]).reason, '中古不可');
+  assertEquals(listingEligibility([{ reasons: [{ reasonCode: 'NOT_ELIGIBLE', message: '出品できません' }] }]).reason, '出品不可');
+  assertEquals(listingEligibility([{ reasons: [{ reasonCode: 'ASIN_NOT_FOUND' }] }]), { ok: false, reason: 'ASINなし' });
+});
+Deno.test('market: median of used very good FBA offers including shipping', () => {
+  const offer = (sub: string, fba: boolean, price: number, ship = 0) => ({ SubCondition: sub, IsFulfilledByAmazon: fba, ListingPrice: { Amount: price }, Shipping: { Amount: ship } });
+  assertEquals(usedMarket([offer('very_good', true, 20000), offer('very_good', true, 22000, 0), offer('very_good', true, 21000), offer('good', true, 15000), offer('very_good', false, 9000)]), { price: 21000, count: 3 });
+  assertEquals(usedMarket([offer('very_good', true, 20000), offer('very_good', true, 21001)]), { price: 20501, count: 2 });
+  assertEquals(usedMarket([offer('good', true, 15000)]), { price: null, count: 0 });
 });
