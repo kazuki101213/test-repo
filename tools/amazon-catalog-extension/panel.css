@@ -135,3 +135,15 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 #registration .reg-row > label.fit select { padding-right: 0; }
 #registration #register.fit { margin: 0; padding: 2px 0; display: block; }
 #registration[data-mode="group"] .base-row { display: none; }
+/* 2026-11-30 保存の行の欄・ボタンの高さを、追加の行と同じにする。 */
+#catalog-price-form input { min-height: 24px; padding: 2px 4px; }
+#catalog-price-form button { padding: 2px 8px; }
+/* 2026-11-30 金額・利益率の欄の後ろに「円」「%」を出す（保存の行と同じ）。 */
+#registration .reg-row { align-items: center; }
+#registration .reg-row > .unit { flex: 0 0 auto; }
+#registration .money-field input, #registration .rate-field input { text-align: right; }
+#registration .money-field input, #registration .rate-field input, .compact-fields .money, .compact-fields .rate { text-align: right !important; }
+.compact-fields { align-items: center; }
+.compact-fields .unit { flex: 0 0 auto; }
+#registration input[type=number], .compact-fields input[type=number] { appearance: textfield; }
+#registration input[type=number]::-webkit-inner-spin-button, .compact-fields input[type=number]::-webkit-inner-spin-button { appearance: none; margin: 0; }
