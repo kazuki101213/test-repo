@@ -38,12 +38,12 @@ export type AmazonOffer = {
   ListingPrice?: { Amount?: number }; Shipping?: { Amount?: number };
 };
 
-/** 実績あり：今出ている中古「非常に良い」のFBA出品の最安値（本体＋送料） */
+/** 実績あり：今出ている中古「非常に良い」のFBA出品の中央値（本体＋送料）。2026-11-29 最安値から中央値に変更（ユーザー指定） */
 export function amazonMarketPrice(offers: AmazonOffer[]) {
   const prices = offers
     .filter(o => o.SubCondition === 'very_good' && o.IsFulfilledByAmazon === true && typeof o.ListingPrice?.Amount === 'number')
     .map(o => Math.round(o.ListingPrice!.Amount! + (o.Shipping?.Amount ?? 0)));
-  return { price: prices.length ? Math.min(...prices) : null, count: prices.length };
+  return { price: median(prices), count: prices.length, prices };
 }
 
 /** 今の価格と比べて反映するか。差が25%以内なら上げ下げとも反映、超えたら反映しない。 */
