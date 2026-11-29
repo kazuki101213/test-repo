@@ -224,7 +224,7 @@ export async function handler(req: Request): Promise<Response> {
       const urls: Array<{ id: string; url: string; canDelete: boolean }> = [];
       for (let start = 0; start < photos.length; start += 100) {
         const batch = photos.slice(start, start + 100);
-        const { data: signed, error } = await service.storage.from('item-photos').createSignedUrls(batch.map(photo => photo.storage_path), 3600);
+        const { data: signed, error } = await service.storage.from('item-photos').createSignedUrls(batch.map(photo => photo.storage_path), 10800);
         if (error) throw error;
         for (let index = 0; index < batch.length; index++) {
           const photo = batch[index], url = signed?.[index]?.signedUrl;
