@@ -15,7 +15,7 @@ import type { InventoryField } from '../api';
 import NewPurchase from './NewPurchase';
 import AmazonSalesSync from '../components/AmazonSalesSync';
 import { productCount, productSerial } from '../inventory';
-import { filterInventoryColumns, inventoryColumns, isColumnFilterActive, type ColumnFilters } from '../inventoryFilters';
+import { AMAZON_PRICE_REVISION_FILTERS, filterInventoryColumns, inventoryColumns, isColumnFilterActive, type ColumnFilters } from '../inventoryFilters';
 import InventoryStateFilter from '../components/InventoryStateFilter';
 import InventoryColumnFilter from '../components/InventoryColumnFilter';
 import { fetchAccessoryUsage, reassignAccessoryUsage, type AccessoryUsageContext } from '@bussan/shared';
@@ -130,6 +130,11 @@ export default function Inventory({ me, saleItemId }: { me: Staff; saleItemId?: 
     setInventoryFilters({}); setColumnFilters({}); setOpenColumn(null); setQueryField('serial');
     setQuery(''); setPurchasedFrom(''); setPurchasedTo(''); setPurchaserIds([]); setAssigneeFilterIds([]);
   }
+  // ほかの絞り込みを外してから、Amazonで出品中の在庫だけにする（2026-11-29 ユーザー指定）。
+  function showAmazonPriceRevision() {
+    clearFilters();
+    setInventoryFilters({ sales_channel: [...AMAZON_PRICE_REVISION_FILTERS.sales_channel], status: [...AMAZON_PRICE_REVISION_FILTERS.status] });
+  }
   const filterHeading = (field: string) => <button type="button" className={`inventory-column-heading${isColumnFilterActive(columnFilters[field]) ? ' active' : ''}`}
     aria-label={`${inventoryColumns[field]!.label}のフィルター`} aria-expanded={openColumn?.field === field}
     onClick={event => { const anchor = event.currentTarget; setOpenColumn(current => current?.field === field ? null : { field, anchor }); }}>
@@ -148,6 +153,7 @@ export default function Inventory({ me, saleItemId }: { me: Staff; saleItemId?: 
           在庫登録
         </button>
         {me.role === 'admin' && <AmazonSalesSync onApplied={() => void load()} />}
+        {me.role === 'admin' && <button type="button" className="btn amazon-price-revision" onClick={showAmazonPriceRevision}>Amazon価格改定</button>}
       </div>
       <div className="toolbar inventory-toolbar">
         <div className="inventory-search" role="group" aria-label="在庫検索">
