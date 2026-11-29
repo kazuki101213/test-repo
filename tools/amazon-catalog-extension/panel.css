@@ -147,3 +147,19 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 .compact-fields .unit { flex: 0 0 auto; }
 #registration input[type=number], .compact-fields input[type=number] { appearance: textfield; }
 #registration input[type=number]::-webkit-inner-spin-button, .compact-fields input[type=number]::-webkit-inner-spin-button { appearance: none; margin: 0; }
+/* 2026-11-30 追加の行（2行）と保存の行の幅をそろえる：金額は伸ばし、利益率52px、ボタン44px。 */
+#option-form.add-rows { display: block; margin-top: 0; }
+#option-form .reg-row, #registration .reg-row { display: flex; gap: 3px; margin-top: 3px; align-items: center; }
+#option-form .reg-row > input, #option-form .reg-row > select { flex: 1 1 0; min-width: 0; min-height: 24px; padding: 2px 4px; }
+#option-form .reg-row > .fit, #registration .reg-row > .fit { flex: 0 0 44px; width: 44px; }
+#option-form select.fit, #registration .fit select { padding-right: 0; }
+#option-form button.fit, #registration #register.fit { padding: 2px 0; margin: 0; }
+.money-row > .money, .money-row > .money-field { flex: 1 1 auto !important; }
+.money-row > .rate, .money-row > .rate-field { flex: 0 0 52px !important; width: 52px; }
+.money-row > .unit { flex: 0 0 auto; }
+#option-form input[type=number] { appearance: textfield; text-align: right; }
+#option-form input[type=number]::-webkit-inner-spin-button { appearance: none; margin: 0; }
+#catalog-price-form { gap: 3px; }
+#catalog-price-form input[name="list_price"] { flex: 1 1 auto; }
+#catalog-price-form input.catalog-rate { flex: 0 0 52px; width: 52px; }
+#catalog-price-form button { flex: 0 0 44px; width: 44px; padding: 2px 0; margin-left: 0; }

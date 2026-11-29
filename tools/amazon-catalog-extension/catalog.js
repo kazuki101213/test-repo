@@ -14,7 +14,7 @@ const loginRequired = () => Object.assign(
   new Error('管理アプリのログインが必要です。'), { code: 'login-required' });
 const adminPatterns = adminOrigins.map(origin => origin + '/*');
 const columns = 'id,asin,product_no,model_no,maker,genre,turnover,list_price,payout_estimate,target_profit_rate,is_active,owner_staff_id,color,variant_label,variant_no,shipping_category,shipping_size';
-const optionColumns = 'id,product_id,variant_no,label,list_price,payout_estimate,target_profit_rate,is_active';
+const optionColumns = 'id,product_id,variant_no,label,color,turnover,list_price,payout_estimate,target_profit_rate,is_active';
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 let sessionLookup;
 let retryInBackgroundAfter = 0;
@@ -246,7 +246,7 @@ async function catalogGroup(product, ownerId, model, session) {
     ...rows.map(row => ({ kind: 'product', ...row, label: row.variant_label })),
     ...(Array.isArray(options) ? options : []).map(option => {
       const owner = rows.find(row => row.id === option.product_id);
-      return { kind: 'option', ...option, asin: owner?.asin, color: owner?.color, owner_staff_id: owner?.owner_staff_id, base_no: owner?.product_no };
+      return { kind: 'option', ...option, asin: owner?.asin, color: option.color ?? owner?.color, turnover: option.turnover ?? owner?.turnover, owner_staff_id: owner?.owner_staff_id, base_no: owner?.product_no };
     }),
   ].sort((a, b) => ((a.kind === 'product' ? a.product_no : a.base_no) ?? 0) - ((b.kind === 'product' ? b.product_no : b.base_no) ?? 0)
     || (a.variant_no ?? 1) - (b.variant_no ?? 1));
@@ -346,12 +346,15 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
   }
   const existing = await find(asin, session);
   if (existing) {
-    // 登録済みのASIN：付属品・状態が違えば、その商品の通りとして追加する。同じなら登録済み。
+    // 登録済みのASIN：付属品・状態か色が違えば、その商品の通りとして追加する（色・回転も持つ。2026-11-30）。同じなら登録済み。
     const label = row.variant_label ?? '';
-    if (!existing.is_active || !label || label.toLowerCase() === String(existing.variant_label ?? '').trim().toLowerCase()) {
+    const color = row.color ?? '';
+    const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+    if (!existing.is_active || (!label && !color) || (same(label, existing.variant_label) && same(color, existing.color))) {
       return { product: existing, created: false };
     }
-    const option = { product_id: existing.id, variant_no: 1, label, list_price: row.list_price, target_profit_rate: row.target_profit_rate };
+    const option = { product_id: existing.id, variant_no: 1, label, color: color || null, turnover: row.turnover ?? null,
+      list_price: row.list_price, target_profit_rate: row.target_profit_rate };
     if (option.list_price !== null && option.list_price > 0) {
       Object.assign(option, await estimateAmounts(asin, option.list_price, session, option.target_profit_rate));
     }

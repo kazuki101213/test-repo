@@ -872,15 +872,14 @@ export async function updateInventoryField(item: InventoryItem, field: Inventory
 export type ProductField = 'asin' | 'model_no' | 'product_no' | 'maker' | 'genre' | 'turnover' |
   'list_price' | 'payout_estimate' | 'target_profit_rate' | 'target_cost' | 'has_sold_before' | 'color' | 'variant_label';
 
-/** Remove catalog entries from active lists without breaking historical inventory links. */
+/** 商品リストから本当に消す（2026-11-30 ユーザー指定）。在庫とつながっている商品は消さずに残す。 */
 export async function deleteProducts(ids: string[]): Promise<string[]> {
   const unique = [...new Set(ids)];
   if (!unique.length) return [];
   if (unique.length > 1000) throw new Error('一度に削除できる商品は1000件までです。');
-  const { data, error } = await getSupabase().from('products').update({ is_active: false })
-    .in('id', unique).select('id');
+  const { data, error } = await getSupabase().rpc('delete_catalog_products', { p_ids: unique });
   if (error) throw error;
-  return (data ?? []).map(row => row.id);
+  return ((data ?? []) as { id: string; deleted: boolean }[]).filter(row => row.deleted).map(row => row.id);
 }
 
 /**
@@ -988,7 +987,7 @@ export async function updateProductOption(option: ProductOption, asin: string, f
 export async function deleteProductOptions(ids: string[]): Promise<string[]> {
   const unique = [...new Set(ids)];
   if (!unique.length) return [];
-  const { data, error } = await getSupabase().from('product_options').update({ is_active: false }).in('id', unique).select('id');
+  const { data, error } = await getSupabase().from('product_options').delete().in('id', unique).select('id');
   if (error) throw error;
   return (data ?? []).map(row => row.id);
 }
