@@ -124,10 +124,9 @@ export function mountCatalogView(root) {
   optionForm.elements.turnover.add(new Option('回転', ''));
   for (const item of PRODUCT_TURNOVER) optionForm.elements.turnover.add(typeof item === 'string' ? new Option(item, item) : new Option(item.label, item.value));
   let group = null;
-  // 2026-11-25：商品の行は自分の通し番号だけ。付属品・状態の通り（同じASIN）だけ「番号-枝番」。
-  const numberLabel = (no, variant, count) => no == null ? '' : count > 1 ? no + '-' + (variant ?? 1) : String(no);
-  const entryLabel = entry => entry.kind === 'product' ? String(entry.product_no ?? '') : numberLabel(entry.base_no ?? group?.productNo, entry.variant_no, 2);
-  const variantText = item => [item.color, item.label, item.turnover ? '回転 ' + item.turnover : ''].map(value => String(value ?? '').trim()).filter(Boolean).join('　');
+  // 2026-11-30 ユーザー指示：番号はハイフン（95-2など）を付けず、品番だけ。
+  const entryLabel = entry => String((entry.kind === 'product' ? entry.product_no : entry.base_no ?? group?.productNo) ?? '');
+  const variantText = item => [item.color, item.label, item.turnover].map(value => String(value ?? '').trim()).filter(Boolean).join('　');
 
   // 同じ番号の通りを並べる。このASINの付属品・状態の通りは金額・利益率をその場で保存できる。
   function showGroup(item) {

@@ -16,9 +16,9 @@ const emptyProduct: ProductRegistrationInput = {
   asin: '', model_no: '', maker: '', genre: '', turnover: '', list_price: '', target_profit_rate: '',
   shipping_category: '', shipping_size: '', color: '', variant_label: '',
 };
-/** 番号の表示。同じ番号に通りが2つ以上あれば「352-2」、1つだけなら「352」。 */
-const productNumberLabel = (productNo: number | null | undefined, variantNo: number | null | undefined, variants: number) =>
-  productNo == null ? '—' : variants > 1 ? `${productNo}-${variantNo ?? 1}` : String(productNo);
+/** 番号の表示。品番だけ（通りが複数あってもハイフンは付けない）。 */
+const productNumberLabel = (productNo: number | null | undefined) =>
+  productNo == null ? '—' : String(productNo); // 2026-11-30 ハイフン（95-2など）は付けない
 const activeOptions = (product: Product) => (product.product_options ?? []).filter(option => option.is_active).sort((a, b) => a.variant_no - b.variant_no);
 const shippingSizeLabel = (size: string) => /^\d+$/.test(size) ? `${size}サイズ` : size;
 
@@ -182,11 +182,7 @@ export default function Products({ me }: { me: Staff }) {
   const ownerOption = (owner: ProductCatalogOwner) => <option key={owner.id} value={owner.id}>{ownerNames.get(owner.id)}</option>;
   const selectedRows = rows.filter(row => selected.has(row.id));
   const selectedOptions = rows.flatMap(row => activeOptions(row).filter(option => selected.has('opt:' + option.id)).map(option => ({ row, option })));
-  // 品番は管理者ごとに1から振る（2026-11-25）。同じ番号でも管理者が違えば別の商品。
-  const groupKey = (row: Product) => (row.owner_staff_id ?? '') + ':' + row.product_no;
-  const groupSizes = new Map<string, number>();
-  for (const row of rows) if (row.product_no != null) groupSizes.set(groupKey(row), (groupSizes.get(groupKey(row)) ?? 0) + 1 + activeOptions(row).length);
-  const variantsOf = (row: Product) => Math.max(row.product_no == null ? 1 : groupSizes.get(groupKey(row)) ?? 1, (row.variant_no ?? 1) > 1 ? 2 : 1);
+  // 品番は管理者ごとに1から振る（2026-11-25）。番号はハイフンを付けず品番だけ（2026-11-30）。
   function askDelete() {
     if ((!selectedRows.length && !selectedOptions.length) || loading || busy || deleting) return;
     let remaining = selectedRows.map(row => row.id);
@@ -258,7 +254,7 @@ export default function Products({ me }: { me: Staff }) {
           <tbody>
             {rows.map((p) => (<Fragment key={p.id}>
               <tr>
-                <td className="num"><button type="button" className="inventory-cell-edit" title="クリックして商品情報全体を編集" onClick={() => startFullEdit(p)}>{productNumberLabel(p.product_no, p.variant_no, variantsOf(p))}</button></td>
+                <td className="num"><button type="button" className="inventory-cell-edit" title="クリックして商品情報全体を編集" onClick={() => startFullEdit(p)}>{productNumberLabel(p.product_no)}</button></td>
                 <td><span className="reference-value">{cell(p, 'asin', p.asin)}<a className="inline-reference-link" href={p.amazon_url} target="_blank" rel="noreferrer" aria-label={`${p.asin}をAmazonで開く`}><span className="external-link-arrow" aria-hidden="true" /></a></span></td>
                 <td>{p.model_no?.trim() ? <span className="reference-value">{cell(p, 'model_no', p.model_no)}<a className="inline-reference-link" href={mercariSearchUrl(p.model_no)} target="_blank" rel="noreferrer" aria-label={`${p.model_no}をメルカリで検索`}><span className="external-link-arrow" aria-hidden="true" /></a></span> : cell(p, 'model_no', '—')}</td>
                 <td>{cell(p, 'maker', p.maker ?? '—')}</td>
@@ -289,7 +285,7 @@ export default function Products({ me }: { me: Staff }) {
               {activeOptions(p).map(option => {
                 const editOption = (field: ProductOptionField) => setOptionEditing({ option, asin: p.asin, field, value: String(option[field] ?? '') });
                 return <tr key={option.id} className="product-option-row">
-                  <td className="num">{productNumberLabel(p.product_no, option.variant_no, 2)}</td>
+                  <td className="num">{productNumberLabel(p.product_no)}</td>
                   <td className="sub">{p.asin}</td><td className="sub">{p.model_no ?? ''}</td><td />
                   <td className={option.color?.trim() ? '' : 'sub'}>{option.color?.trim() || p.color?.trim() || ''}</td>
                   <td><button className="inventory-cell-edit" onClick={() => editOption('label')}>{option.label || '—'}</button></td>
