@@ -45,17 +45,20 @@ export function mountCatalogView(root) {
   options('turnover', PRODUCT_TURNOVER, '回転');
   options('shipping_category', PRODUCT_SHIPPING_CATEGORIES, 'サイズ区分');
   const optionForm = $('#option-form');
+  optionForm.elements.turnover.add(new Option('回転', ''));
+  for (const item of PRODUCT_TURNOVER) optionForm.elements.turnover.add(typeof item === 'string' ? new Option(item, item) : new Option(item.label, item.value));
   let group = null;
   // 2026-11-25：商品の行は自分の通し番号だけ。付属品・状態の通り（同じASIN）だけ「番号-枝番」。
   const numberLabel = (no, variant, count) => no == null ? '' : count > 1 ? no + '-' + (variant ?? 1) : String(no);
   const entryLabel = entry => entry.kind === 'product' ? String(entry.product_no ?? '') : numberLabel(entry.base_no ?? group?.productNo, entry.variant_no, 2);
-  const variantText = item => [item.color, item.label].map(value => String(value ?? '').trim()).filter(Boolean).join(' ');
+  const variantText = item => [item.color, item.label, item.turnover ? '回転 ' + item.turnover : ''].map(value => String(value ?? '').trim()).filter(Boolean).join('　');
 
   // 同じ番号の通りを並べる。このASINの付属品・状態の通りは金額・利益率をその場で保存できる。
   function showGroup(item) {
     const list = $('#catalog-variants');
     const count = group?.items.length ?? 0;
-    const mine = Boolean(item?.is_active && item.owner_staff_id === ownerId);
+    // 2026-11-30 別の管理者の商品も、自分の商品と同じように保存・追加できる。
+    const mine = Boolean(item?.is_active);
     const rows = (group?.items ?? []).filter(entry => !(item && entry.kind === 'product' && entry.id === item.id));
     list.replaceChildren(...(count > 1 || !item ? rows : []).map(entry => {
       const row = document.createElement('div');
@@ -103,6 +106,7 @@ export function mountCatalogView(root) {
     }));
     list.hidden = !list.childElementCount;
     optionForm.hidden = !mine || !canRegister;
+    if (item?.turnover) optionForm.elements.turnover.value = item.turnover;
     $('#add-option').textContent = '追加';
     // 未登録で同じ型番がある：色・付属品・状態・金額だけ入れて、その番号に追加する。
     const join = !item && Boolean(group);
@@ -115,7 +119,11 @@ export function mountCatalogView(root) {
       if (first.genre) fields.genre.value = first.genre;
       if (first.turnover) fields.turnover.value = first.turnover;
       if (first.shipping_category) fields.shipping_category.value = first.shipping_category;
-      $('#catalog-status').textContent = group.productNo + 'と同じ型番';
+      // 2026-11-30 同じ型番の別ASIN（色違いなど）も、登録済みと同じ「品番」の表示にする。保存の行も出し、保存で登録する。
+      $('#catalog-status').textContent = '品番 ' + group.productNo;
+      $('#catalog-status').dataset.registration = 'registered';
+      priceForm.hidden = !canRegister;
+      if (!priceInput.value && first.list_price) priceInput.value = first.list_price;
     }
     $('#register').textContent = '追加';
   }
@@ -151,18 +159,17 @@ export function mountCatalogView(root) {
     $('#catalog-price-status').textContent = '';
     $('#catalog-message').textContent = '';
     const status = $('#catalog-status');
-    status.dataset.registration = item ? (item.owner_staff_id === ownerId ? 'registered' : 'other-owner') :
-      (canRegister ? 'unregistered' : '');
-    status.textContent = item ? (item.is_active ? '登録済み' : '登録済み（無効）') : (canRegister ? '未登録' : '');
-    $('#catalog-number').textContent = item?.product_no == null ? '' : '品番 ' + item.product_no;
+    status.dataset.registration = item ? 'registered' : (canRegister ? 'unregistered' : '');
+    status.textContent = item ? (item.product_no == null ? '登録済み' : '品番 ' + item.product_no) : (canRegister ? '未登録' : '');
+    $('#catalog-number').textContent = '';
+    // 登録先は、登録済みならその商品の管理者、未登録なら選んでいる管理者。
+    const shownOwner = owners.find(owner => owner.id === (item?.owner_staff_id ?? ownerId));
+    $('#catalog-destination').textContent = shownOwner ? [shownOwner.code, shownOwner.name].filter(Boolean).join(' ') : '';
     if (item && !fields.model_no.value && item.model_no) {
       fields.model_no.value = item.model_no;
       showModel();
     }
-    if (item && item.owner_staff_id !== ownerId) {
-      const owner = owners.find(candidate => candidate.id === item.owner_staff_id);
-      $('#catalog-message').textContent = (owner?.display_name || owner?.name || '別の管理者') + 'の商品リストに登録されています。';
-    } else if (!item && !canRegister) {
+    if (!item && !canRegister) {
       $('#catalog-message').textContent = '拡張機能のボタンから登録先の管理者を選んでください。';
     }
     form.hidden = Boolean(item) || !canRegister;
@@ -243,6 +250,13 @@ export function mountCatalogView(root) {
 
   priceForm.addEventListener('submit', async event => {
     event.preventDefault();
+    if (!catalogItem && form.dataset.mode === 'group') {
+      // 同じ型番の別ASIN：保存の行の金額・利益率で、このASINを登録する。
+      fields.list_price.value = priceInput.value;
+      fields.target_profit_rate.value = rateInput.value;
+      form.requestSubmit();
+      return;
+    }
     if (!catalogItem?.is_active || checking || saving) return;
     saving = true;
     const controls = [priceInput, rateInput, savePrice];
@@ -311,8 +325,8 @@ export function mountCatalogView(root) {
     event.preventDefault();
     if (!product || !catalogItem?.is_active || !userId || checking || saving) return;
     const values = Object.fromEntries(new FormData(optionForm));
-    if (!String(values.variant_label ?? '').trim()) {
-      $('#option-status').textContent = '付属品・状態を入れてください。';
+    if (!String(values.variant_label ?? '').trim() && !String(values.color ?? '').trim()) {
+      $('#option-status').textContent = '付属品・状態か色を入れてください。';
       return;
     }
     saving = true;
@@ -322,8 +336,9 @@ export function mountCatalogView(root) {
       const result = await send('catalog-register', {
         asin: product.asin, userId, ownerId, product: { ...values, model_no: catalogItem.model_no ?? '', maker: catalogItem.maker ?? '' },
       });
-      if (!result.option) throw new Error(String(values.variant_label).trim() + 'は登録済みです。');
+      if (!result.option) throw new Error([values.color, values.variant_label].map(v => String(v ?? '').trim()).filter(Boolean).join(' ') + 'は登録済みです。');
       optionForm.reset();
+      if (catalogItem?.turnover) optionForm.elements.turnover.value = catalogItem.turnover;
       $('#option-status').textContent = '追加しました。';
       checkAgain = true;
     } catch (error) {

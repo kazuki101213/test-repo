@@ -73,6 +73,9 @@ export interface ProductOption {
   product_id: string;
   variant_no: number;
   label: string;
+  /** 2026-11-30 通りごとの色・回転（空なら商品の値） */
+  color?: string | null;
+  turnover?: string | null;
   list_price: number | null;
   payout_estimate: number | null;
   target_cost: number | null;

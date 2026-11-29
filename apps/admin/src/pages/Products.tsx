@@ -206,10 +206,10 @@ export default function Products({ me }: { me: Staff }) {
         setSelected(current => new Set([...current].filter(id => !deleted.has(id))));
         remaining = remaining.filter(id => !deleted.has(id));
         setRevision(n => n + 1);
-        if (remaining.length) throw new Error(`${remaining.length}件は削除できません。すでに削除済みか、削除権限がありません。`);
+        if (remaining.length) throw new Error(`${remaining.length}件は在庫とつながっているため削除できませんでした。`);
         setMessage('選択した商品を商品リストから削除しました。');
       } finally { deleteLock.current = false; setDeleting(false); }
-    }, '登録済みの在庫・販売履歴は残ります。');
+    }, '削除すると元に戻せません。在庫とつながっている商品は削除されません。');
   }
 
   const fieldLabels: Record<ProductField, string> = {
@@ -291,9 +291,9 @@ export default function Products({ me }: { me: Staff }) {
                 return <tr key={option.id} className="product-option-row">
                   <td className="num">{productNumberLabel(p.product_no, option.variant_no, 2)}</td>
                   <td className="sub">{p.asin}</td><td className="sub">{p.model_no ?? ''}</td><td />
-                  <td className="sub">{p.color?.trim() || ''}</td>
-                  <td><button className="inventory-cell-edit" onClick={() => editOption('label')}>{option.label}</button></td>
-                  {!ownerFilter && <td />}<td /><td /><td />
+                  <td className={option.color?.trim() ? '' : 'sub'}>{option.color?.trim() || p.color?.trim() || ''}</td>
+                  <td><button className="inventory-cell-edit" onClick={() => editOption('label')}>{option.label || '—'}</button></td>
+                  {!ownerFilter && <td />}<td /><td className={option.turnover ? '' : 'sub'}>{option.turnover ?? p.turnover ?? ''}</td><td />
                   <td className="num"><button className="inventory-cell-edit" onClick={() => editOption('list_price')}>{yen(option.list_price)}</button></td>
                   <td className="num">{yen(option.payout_estimate)}</td>
                   <td className="num"><button className="inventory-cell-edit" onClick={() => editOption('target_profit_rate')}>{option.target_profit_rate != null ? option.target_profit_rate + '%' : option.payout_estimate != null ? ruleProfitRate(option.payout_estimate) + '%' : '—'}</button></td>
