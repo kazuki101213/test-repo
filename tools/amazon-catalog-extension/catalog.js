@@ -19,6 +19,15 @@ const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 let sessionLookup;
 let retryInBackgroundAfter = 0;
 
+// 管理アプリに登録済みのKeepa APIキー（価格巡回と同じ）。管理者だけが受け取れる（2026-11-30）。
+let sharedKeepaKeyCache = null;
+export async function sharedKeepaKey() {
+  if (sharedKeepaKeyCache) return sharedKeepaKeyCache;
+  const key = await request('/rest/v1/rpc/catalog_keepa_key', await getSession(), { method: 'POST', body: '{}' });
+  if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{20,128}$/.test(key)) return null;
+  return (sharedKeepaKeyCache = key);
+}
+
 export function validateAsin(asin) {
   if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin)) throw new Error('ASINを確認できません。');
   return asin;
