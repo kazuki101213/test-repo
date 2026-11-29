@@ -3,6 +3,9 @@ import { productModelText, staffDisplayName } from '@bussan/shared';
 import type { InventoryItem } from './api';
 import { productSerial } from './inventory';
 
+// 「Amazon価格改定」ボタンで入れる絞り込み：Amazonの販売先（FBA1・FBA2・自己発送1・自己発送2）で出品中（2026-11-29 ユーザー指定）。
+export const AMAZON_PRICE_REVISION_FILTERS = { sales_channel: ['FBA1', 'FBA2', '自己発送1', '自己発送2'], status: ['出品中'] };
+
 export interface ColumnFilter { values: string[] | null; from: string; to: string }
 export type ColumnFilters = Record<string, ColumnFilter>;
 export interface InventoryColumn { label: string; kind?: 'number' | 'date'; value: (item: InventoryItem) => string | number | null | undefined }
