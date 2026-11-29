@@ -437,10 +437,10 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                   {marketplaceSelectOptions(SALES_DESTINATIONS, salesChannel).map((c) => <option key={c} value={c}>{c}</option>)}
                 </ColoredSelect>
               </label>
-              <label className="field"><span>販売予定価格</span>
+              <label className="field"><span>販売想定価格</span>
                 <input type="number" min={0} value={plannedPrice} onChange={(e) => setPlannedPrice(e.target.value === '' ? '' : Number(e.target.value))} />
               </label>
-              <label className="field"><span>振込予定額</span>
+              <label className="field"><span>振込想定金額</span>
                 <input type="number" min={0} value={plannedPayout} onChange={(e) => setPlannedPayout(e.target.value === '' ? '' : Number(e.target.value))} />
               </label>
             </div>
