@@ -25,6 +25,7 @@ function setup({ many = false, assigned = true, role = 'deliverer' } = {}) {
         if(!state.item_photos.some(row=>row.item_id===target.id&&row.storage_path===storage_path))state.item_photos.push({id:'copy-'+args.p_source_photo_id,item_id:target.id,storage_path,uploaded_by:args.p_staff_id,photo_kind:'product',drive_file_id:null,created_at:new Date().toISOString()});
         return {error:null};
       }
+      if(name==='mark_item_photo_restored'){const row=state.item_photos.find(photo=>photo.id===args.p_id);(state.restored??=[]).push(args.p_id);if(row)row.archived_at=null;return {data:true,error:null};}
       assert.equal(name,'record_packing_photo_notice');state.notices.push(args);return {error:null};
     },
     auth:{getUser:async()=>({data:{user:{id:'user'}}})},
@@ -282,4 +283,23 @@ test('reflection rejects wrong stage/purpose, missing or ambiguous originals, an
  }
  const {state,call}=reflectionSetup();assert.equal((await call('reflect',{purpose:'packing'})).status,409);
  state.items[1].deliverer_id='other';assert.equal((await call('reflect')).status,403);assert.equal(state.google.length,0);
+});
+
+test('Photos moved to Google Drive stay out of the list for sold items and come back for active items',async()=>{
+  const {state,call}=setup({role:'admin'});
+  state.lot_photo_folders[0].drive_folder_id='folder_1234567890';
+  state.item_photos[0].archived_at='2026-11-30T00:00:00Z';
+  state.items[1].status='販売済';
+  let body=await (await call('list')).json();
+  assert.deepEqual(body.photos.map(row=>row.id),['p2']);
+  assert.deepEqual(body.archived,{count:1,driveFolderUrl:'https://drive.google.com/drive/folders/folder_1234567890'});
+  assert.equal(state.signed.includes('photos/old.jpg'),false,'A photo removed from Storage is never signed');
+  assert.deepEqual(state.copies,[]);
+  state.items[1].status='返品処理';
+  body=await (await call('list')).json();
+  assert.deepEqual(body.photos.map(row=>row.id),['p1','p2']);
+  assert.deepEqual(body.archived,{count:0,driveFolderUrl:null});
+  assert.deepEqual(state.copies.map(copy=>copy.path),['photos/old.jpg']);
+  assert.deepEqual(state.restored,['p1']);
+  assert.ok(state.google.some(call=>call.url.includes('/files/old-file?alt=media')));
 });

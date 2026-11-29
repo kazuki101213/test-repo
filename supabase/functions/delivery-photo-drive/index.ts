@@ -11,7 +11,7 @@ const cors = {
 };
 const json = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: cors });
 class RequestError extends Error { constructor(readonly status: number, message: string) { super(message); } }
-type Photo = { id: string; item_id: string; storage_path: string; drive_file_id: string | null; uploaded_by: string | null; created_at?: string; photo_kind?: 'product'|'packing' };
+type Photo = { id: string; item_id: string; storage_path: string; drive_file_id: string | null; uploaded_by: string | null; created_at?: string; photo_kind?: 'product'|'packing'; archived_at?: string | null };
 type DriveFile = { id: string; name?: string; parents?: string[] };
 
 async function allRows<T>(read: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
@@ -163,7 +163,7 @@ export async function handler(req: Request): Promise<Response> {
     const photos: Photo[] = [];
     for (let start = 0; start < memberIds.length; start += 100) {
       photos.push(...await allRows<Photo>((from, to) => service.from('item_photos')
-        .select('id,item_id,storage_path,drive_file_id,uploaded_by,created_at,photo_kind').in('item_id', memberIds.slice(start, start + 100))
+        .select('id,item_id,storage_path,drive_file_id,uploaded_by,created_at,photo_kind,archived_at').in('item_id', memberIds.slice(start, start + 100))
         .order('created_at').order('id').range(from, to)));
     }
     // Batches of related items must share the same oldest-first addition order.
@@ -221,9 +221,35 @@ export async function handler(req: Request): Promise<Response> {
       return json(200,analysis);
     }
     if (action === 'list') {
+      // Photos of long-sold items live only in Google Drive. If the item is active again
+      // (for example a return), copy them back before listing; otherwise just point to Drive.
+      const archived = photos.filter(photo => photo.archived_at);
+      if (archived.length && item.status !== '販売済') {
+        const driveToken = await googleToken();
+        for (const photo of archived) {
+          if (!photo.drive_file_id) continue;
+          const response = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(photo.drive_file_id)}?alt=media`, { headers: { Authorization: `Bearer ${driveToken}` } });
+          if (!response.ok) throw new RequestError(502, `Googleドライブに移した写真を戻せません（HTTP ${response.status}）。もう一度開いてください。`);
+          const blob = await response.blob();
+          const { error: uploadError } = await service.storage.from('item-photos').upload(photo.storage_path, blob, { contentType: blob.type || 'image/jpeg', cacheControl: '3600', upsert: true });
+          if (uploadError) throw new RequestError(502, 'Googleドライブに移した写真を戻せません。もう一度開いてください。');
+          const { error: restoreError } = await service.rpc('mark_item_photo_restored', { p_id: photo.id });
+          if (restoreError) throw restoreError;
+          photo.archived_at = null;
+        }
+      }
+      const visible = photos.filter(photo => !photo.archived_at);
+      const archivedCount = photos.length - visible.length;
+      let driveFolderUrl: string | null = null;
+      if (archivedCount) {
+        const { data: folder } = await service.from('lot_photo_folders').select('drive_folder_id').eq('lot_seq', item.lot_seq).maybeSingle();
+        if (typeof folder?.drive_folder_id === 'string' && /^[\w-]{10,200}$/.test(folder.drive_folder_id)) {
+          driveFolderUrl = `https://drive.google.com/drive/folders/${folder.drive_folder_id}`;
+        }
+      }
       const urls: Array<{ id: string; url: string; canDelete: boolean }> = [];
-      for (let start = 0; start < photos.length; start += 100) {
-        const batch = photos.slice(start, start + 100);
+      for (let start = 0; start < visible.length; start += 100) {
+        const batch = visible.slice(start, start + 100);
         const { data: signed, error } = await service.storage.from('item-photos').createSignedUrls(batch.map(photo => photo.storage_path), 10800);
         if (error) throw error;
         for (let index = 0; index < batch.length; index++) {
@@ -232,7 +258,7 @@ export async function handler(req: Request): Promise<Response> {
           urls.push({ id: photo.id, url, canDelete: staff.role === 'admin' || photo.uploaded_by === profile.staff_id });
         }
       }
-      return json(200, { photos: urls, lotSeq: item.lot_seq });
+      return json(200, { photos: urls, lotSeq: item.lot_seq, archived: { count: archivedCount, driveFolderUrl } });
     }
     if (!photos.length) throw new RequestError(400, '先に商品写真を追加してください。');
 

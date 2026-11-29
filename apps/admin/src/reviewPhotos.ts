@@ -4,7 +4,8 @@ type Photo={id:string;url:string};
 export async function readReviewPhotos(itemId:string){
  const sb=getSupabase();
  const [owned,listed]=await Promise.all([
-  sb.from('item_photos').select('id').eq('item_id',itemId).or('photo_kind.eq.product,photo_kind.is.null').order('created_at').order('id'),
+  // Photos moved to Google Drive (sold more than 30 days ago) are not listed with URLs.
+  sb.from('item_photos').select('id').eq('item_id',itemId).or('photo_kind.eq.product,photo_kind.is.null').is('archived_at',null).order('created_at').order('id'),
   sb.functions.invoke('delivery-photo-drive',{body:{itemId,action:'list',purpose:'product'}}),
  ]);
  if(owned.error)throw owned.error;
@@ -17,5 +18,7 @@ export async function readReviewPhotos(itemId:string){
   if(!url)throw Error('商品写真の一部を読み込めませんでした。もう一度確認画面を開いてください。');
   return url;
  });
- return {photos,lotPhotos,lotSeq:listed.data.lotSeq as number};
+ const archived=listed.data.archived;
+ const driveFolderUrl=typeof archived?.driveFolderUrl==='string'&&archived.driveFolderUrl.startsWith('https://drive.google.com/')?archived.driveFolderUrl as string:null;
+ return {photos,lotPhotos,lotSeq:listed.data.lotSeq as number,archivedCount:Number.isSafeInteger(archived?.count)?archived.count as number:0,driveFolderUrl};
 }
