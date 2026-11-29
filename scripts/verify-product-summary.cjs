@@ -18,7 +18,7 @@ vm.runInNewContext(compile('apps/admin/src/pages/Products.tsx'),ctx);
 async function settle(){for(let i=0;i<25;i++){if(dirty){cursor=0;dirty=false;tree=ctx.exports.default({me});effects.splice(0).forEach(f=>f());}await Promise.resolve();}}
 (async()=>{
  await settle();assert.equal(historyCalls.length,0,'List must not fetch sale history');assert(text(tree).includes('¥301'));assert(text(tree).includes('3件'));
- assert(all(tree).some(node=>node.type==='th'&&text(node)==='Amazon販売金額'));
+ assert(all(tree).some(node=>node.type==='th'&&text(node)==='Amazon販売価格'));
  const form=()=>all(tree).find(node=>node.type==='form');
  const control=label=>all(form()).find(node=>node.type==='label'&&text(node.props.children[0])===label)?.props.children[1];
  assert.equal(control('品番'),undefined);
@@ -43,11 +43,11 @@ assert.deepEqual(all(form()).filter(node=>node.type==='output').map(text),['登�
  owner().props.onChange({target:{value:''}});await settle();
  assert(text(tree).includes('OTHER'));assert(text(tree).includes('MODEL'));
  owner().props.onChange({target:{value:me.id}});await settle();
- all(tree).find(n=>n.type==='button'&&n.props.title==='直近3件のAmazon販売金額の平均').props.onClick();await settle();
+ all(tree).find(n=>n.type==='button'&&n.props.title==='直近3件のAmazon販売価格の平均').props.onClick();await settle();
  assert.equal(historyCalls.length,1);assert.equal(historyCalls[0].length,1);assert.equal(historyCalls[0][0].id,'p');assert(text(tree).includes('sale-SKU'));assert(text(tree).includes('¥270'));
  all(tree).find(n=>n.type==='button'&&text(n)==='閉じる').props.onClick();await settle();
  api.fetchProductSaleHistory=async()=>{throw Error('history unavailable');};
- all(tree).find(n=>n.type==='button'&&n.props.title==='直近3件のAmazon販売金額の平均').props.onClick();await settle();
+ all(tree).find(n=>n.type==='button'&&n.props.title==='直近3件のAmazon販売価格の平均').props.onClick();await settle();
  assert(text(tree).includes('history unavailable'));assert(!text(tree).includes('sale-SKU'),'Failed history must not show a stale record');
  console.log('Product list summary only, same displayed average, selected-product history on demand and visible failure passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});
