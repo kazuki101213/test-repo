@@ -16,8 +16,16 @@ const pure=load('packages/shared/src/readCache.ts');const photos=load('packages/
  const fresh=photos.stablePhotoUrls('one',[image('a','new',false),image('b','new')],1);assert.equal(fresh[0].url,image('a','first').url);assert.equal(fresh[0].canDelete,false);assert.equal(fresh.length,2);
  assert.equal(photos.stablePhotoUrls('one',[image('b','third')],2).length,1,'Deleted photo IDs never reappear');
  assert.equal(photos.stablePhotoUrls('two',[image('a','other')],2)[0].url,image('a','other').url);
- assert.equal(photos.stablePhotoUrls('one',[image('a','expired')],300001)[0].url,image('a','expired').url);
- photos.clearPhotoUrlCache();assert.equal(photos.stablePhotoUrls('one',[image('a','after-clear')],300002)[0].url,image('a','after-clear').url);
+ assert.equal(photos.stablePhotoUrls('one',[image('a','still')],photos.PHOTO_URL_REUSE_MS-1)[0].url,image('a','first').url,'A display URL is reused for 2.5 hours');
+ assert.equal(photos.stablePhotoUrls('one',[image('a','expired')],photos.PHOTO_URL_REUSE_MS+1)[0].url,image('a','expired').url);
+ photos.clearPhotoUrlCache();assert.equal(photos.stablePhotoUrls('one',[image('a','after-clear')],photos.PHOTO_URL_REUSE_MS+2)[0].url,image('a','after-clear').url);
+ {const saved=new Map(),localStorage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+  const first=load('packages/shared/src/photoUrlCache.ts',{},{localStorage});first.stablePhotoUrls('one',[image('p','kept')],1000);
+  const reloaded=load('packages/shared/src/photoUrlCache.ts',{},{localStorage});
+  assert.equal(reloaded.stablePhotoUrls('one',[image('p','renewed')],2000)[0].url,image('p','kept').url,'A reload reuses the saved display URL');
+  assert.equal(reloaded.stablePhotoUrls('two',[image('p','other')],2000)[0].url,image('p','other').url,'Saved URLs stay per user');
+  reloaded.clearPhotoUrlCache();assert.equal(saved.size,0,'Sign-out removes saved URLs');
+  saved.set('bussan-photo-urls-v1','{broken');assert.equal(load('packages/shared/src/photoUrlCache.ts',{},{localStorage}).stablePhotoUrls('one',[image('p','fresh')],3000)[0].url,image('p','fresh').url);}
  let user='one',requests=0,photoRequests=0,token=0,dbPhotos=['a'],failDelete=false,staffRequests=0,productRequests=[];
  const sb={auth:{getSession:async()=>({data:{session:user?{user:{id:user}}:null},error:null})},functions:{invoke:async(name,{body})=>{
   requests++;if(body.action==='list'){photoRequests++;return{data:{photos:dbPhotos.map(id=>image(id,String(++token)))}};}

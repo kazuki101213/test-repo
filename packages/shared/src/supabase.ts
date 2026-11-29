@@ -36,7 +36,9 @@ export function getSupabase(): AppClient {
 
   client = createAppClient(url, key);
   client.auth.onAuthStateChange(event=>{
-    if(['SIGNED_OUT','SIGNED_IN','USER_UPDATED'].includes(event)){invalidateReadCache();clearPhotoUrlCache();}
+    if(['SIGNED_OUT','SIGNED_IN','USER_UPDATED'].includes(event))invalidateReadCache();
+    // Photo URLs are keyed by user, so a focus-time SIGNED_IN must not discard them.
+    if(event==='SIGNED_OUT')clearPhotoUrlCache();
   });
   return client;
 }
