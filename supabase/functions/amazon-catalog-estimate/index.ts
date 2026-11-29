@@ -116,10 +116,14 @@ async function estimateFor(service: Service, asin: string, price: number, tokens
   return null;
 }
 
-/** 管理アプリ・拡張機能と同じ決まり：利益率が入っていればそれ、空欄なら 23%（1万円以下）／20%（5万円以下）／17%。 */
-export function targetCostFor(payout: number, profitRate: number | null): number {
+/**
+ * 管理アプリ・拡張機能と同じ決まり：仕入れ目標金額 ＝ 振込想定金額 － 販売想定金額 × 利益率%。
+ * 利益率は販売価格（販売想定金額）に対する割合（2026-11-29 ユーザー指定）。
+ * 利益率が入っていればそれ、空欄なら 23%（振込1万円以下）／20%（5万円以下）／17%。
+ */
+export function targetCostFor(price: number, payout: number, profitRate: number | null): number {
   const rate = profitRate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : 17);
-  return Math.round(payout * (100 - rate) / 100);
+  return Math.max(0, payout - Math.round(price * rate / 100));
 }
 
 type CheckRow = {
@@ -132,13 +136,13 @@ type CheckRow = {
  * 仕入れ目標金額は、今の値が決まり（利益率）どおり（1円の端数差まで）なら新しい振込から計算し直し、
  * 手で入れた値（決まりと2円以上違う）ならそのまま残す。
  */
-export function payoutCorrection(row: Pick<CheckRow, 'payout_estimate' | 'target_cost' | 'target_profit_rate'>, payout: number) {
+export function payoutCorrection(row: Pick<CheckRow, 'list_price' | 'payout_estimate' | 'target_cost' | 'target_profit_rate'>, payout: number) {
   if (row.payout_estimate === payout) return null;
-  const ruleTarget = row.payout_estimate === null ? null : targetCostFor(row.payout_estimate, row.target_profit_rate);
+  const ruleTarget = row.payout_estimate === null ? null : targetCostFor(row.list_price, row.payout_estimate, row.target_profit_rate);
   const manual = row.target_cost !== null && ruleTarget !== null && Math.abs(row.target_cost - ruleTarget) > 1;
   return {
     payout_estimate: payout,
-    target_cost: manual ? row.target_cost : targetCostFor(payout, row.target_profit_rate),
+    target_cost: manual ? row.target_cost : targetCostFor(row.list_price, payout, row.target_profit_rate),
     manual_target_kept: manual,
   };
 }

@@ -283,9 +283,10 @@ function parseProfitRate(value) {
   return Number(text);
 }
 
-export function targetCostFor(payout, profitRate) {
+// 仕入れ目標金額 ＝ 振込想定金額 － 販売想定金額 × 利益率%（利益率は販売価格（販売想定金額）に対する割合（2026-11-29 ユーザー指定）。）。
+export function targetCostFor(price, payout, profitRate) {
   const rate = profitRate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : 17);
-  return Math.round(payout * (100 - rate) / 100);
+  return Math.max(0, payout - Math.round(price * rate / 100));
 }
 
 export function productRow(asin, input) {
@@ -318,7 +319,7 @@ async function estimateAmounts(asin, price, session, profitRate = null) {
   if (!Number.isSafeInteger(estimate.payout) || estimate.payout < 0 || estimate.payout > price) {
     throw new Error('Amazonの手数料見積もりを確認できませんでした。');
   }
-  return { payout_estimate: estimate.payout, target_cost: targetCostFor(estimate.payout, profitRate) };
+  return { payout_estimate: estimate.payout, target_cost: targetCostFor(price, estimate.payout, profitRate) };
 }
 
 export async function catalogRegister(asin, input, userId, ownerId, preference) {
@@ -391,7 +392,7 @@ export async function updateCatalogPrice(asin, { id, userId, previousPrice, pric
       // 価格を変えた時だけAPIで計算し直す（同じ価格・空欄・0円なら振込はそのまま）。
       // 利益率だけ変えた時は、今の振込想定金額から仕入れ目標金額を計算し直す。
       ...(priceChanged ? await estimateAmounts(asin, listPrice, session, profitRate)
-        : profitRate !== previousRate && Number.isSafeInteger(payout) ? { target_cost: targetCostFor(payout, profitRate) } : {}),
+        : profitRate !== previousRate && Number.isSafeInteger(payout) && Number.isSafeInteger(listPrice) ? { target_cost: targetCostFor(listPrice, payout, profitRate) } : {}),
     }),
   });
   if (rows.length !== 1 || rows[0].id !== id || rows[0].list_price !== listPrice) {
@@ -423,7 +424,7 @@ export async function updateOptionPrice(asin, { id, userId, previousPrice, price
       list_price: listPrice,
       target_profit_rate: profitRate,
       ...(priceChanged ? await estimateAmounts(asin, listPrice, session, profitRate)
-        : profitRate !== previousRate && Number.isSafeInteger(payout) ? { target_cost: targetCostFor(payout, profitRate) } : {}),
+        : profitRate !== previousRate && Number.isSafeInteger(payout) && Number.isSafeInteger(listPrice) ? { target_cost: targetCostFor(listPrice, payout, profitRate) } : {}),
     }),
   });
   if (rows.length !== 1 || rows[0].id !== id) throw new Error('商品リストが変更されたか、編集権限がありません。登録状況を確認してください。');

@@ -886,16 +886,17 @@ export async function deleteProducts(ids: string[]): Promise<string[]> {
 /**
  * 商品リスト登録の拡張機能と同じ計算（2026-11-17 ユーザー指定）：
  * 振込想定金額 ＝ 販売想定金額 − Amazonの手数料見積もり − 500円（Edge Function amazon-catalog-estimate）。
- * 仕入れ目標金額 ＝ 振込想定金額 × (100 － 利益率)%。利益率は商品ごとに入力した値を優先し、
+ * 仕入れ目標金額 ＝ 振込想定金額 － 販売想定金額 × 利益率%（利益率は販売価格（販売想定金額）に対する割合（2026-11-29 ユーザー指定）。以前は振込想定金額に掛けていた）。
+ * 利益率は商品ごとに入力した値を優先し、
  * 空欄なら 23%（1万円以下）／20%（5万円以下）／17%（5万円超）（2026-11-24 ユーザー指定）。
  */
 export function ruleProfitRate(payout: number): number {
   return payout <= 10000 ? 23 : payout <= 50000 ? 20 : 17;
 }
 
-export function targetCostFromPayout(payout: number, profitRate: number | null = null): number {
-  const rate = 100 - (profitRate ?? ruleProfitRate(payout));
-  return Math.round(payout * rate / 100);
+export function targetCostFor(price: number, payout: number, profitRate: number | null = null): number {
+  const rate = profitRate ?? ruleProfitRate(payout);
+  return Math.max(0, payout - Math.round(price * rate / 100));
 }
 
 function parseProfitRate(raw: string): number | null {
@@ -914,7 +915,7 @@ export async function amazonProductAmounts(asin: string, price: number, profitRa
   }
   const payout = data?.payout;
   if (!Number.isSafeInteger(payout) || payout! < 0 || payout! > price) throw new Error('Amazonの手数料見積もりを確認できませんでした。');
-  return { payout_estimate: payout!, target_cost: targetCostFromPayout(payout!, profitRate) };
+  return { payout_estimate: payout!, target_cost: targetCostFor(price, payout!, profitRate) };
 }
 
 export async function updateProductField(product: Product, field: ProductField, value: string): Promise<void> {
@@ -927,8 +928,8 @@ export async function updateProductField(product: Product, field: ProductField, 
     : field === 'has_sold_before' ? next === 'true' : numeric ? next ? Number(next) : null : field === 'asin' ? next : next || null;
   const update: Record<string, unknown> = { [field]: parsed };
   // 利益率を変えたら、今の振込想定金額から仕入れ目標金額を計算し直す（空欄なら決まりの割合）。
-  if (field === 'target_profit_rate' && product.payout_estimate !== null) {
-    update.target_cost = targetCostFromPayout(product.payout_estimate, parsed as number | null);
+  if (field === 'target_profit_rate' && product.payout_estimate !== null && product.list_price !== null) {
+    update.target_cost = targetCostFor(product.list_price, product.payout_estimate, parsed as number | null);
   }
   // 販売想定金額を変えたら、その時だけAmazonの手数料APIで振込想定金額と仕入れ目標金額も計算し直す（2026-11-22 ユーザー指定）。
   if (field === 'list_price' && typeof parsed === 'number' && parsed > 0 && parsed !== product.list_price) {
@@ -968,7 +969,7 @@ export async function updateProductOption(option: ProductOption, asin: string, f
   } else if (field === 'target_profit_rate') {
     const rate = parseProfitRate(next);
     update.target_profit_rate = rate;
-    if (option.payout_estimate !== null) update.target_cost = targetCostFromPayout(option.payout_estimate, rate);
+    if (option.payout_estimate !== null && option.list_price !== null) update.target_cost = targetCostFor(option.list_price, option.payout_estimate, rate);
   } else {
     const price = next ? Number(next) : null;
     if (price !== null && (!Number.isSafeInteger(price) || price < 0)) throw new Error('販売想定金額は0円以上の整数で入力してください。');
@@ -1047,10 +1048,10 @@ export async function updateProductDetails(product: Product, input: ProductDetai
     const amounts = await amazonProductAmounts(asin, listPrice, profitRate);
     payout = amounts.payout_estimate;
     if (!targetEdited) targetCost = amounts.target_cost;
-  } else if (!targetEdited && payout !== null
-    && (profitRate !== (product.target_profit_rate ?? null) || payout !== (product.payout_estimate ?? null))) {
-    // 利益率や振込想定金額を変えたら、仕入れ目標金額を計算し直す（仕入れ目標を手で入れたときはその値を残す）。
-    targetCost = targetCostFromPayout(payout, profitRate);
+  } else if (!targetEdited && payout !== null && listPrice !== null
+    && (profitRate !== (product.target_profit_rate ?? null) || payout !== (product.payout_estimate ?? null) || listPrice !== (product.list_price ?? null))) {
+    // 利益率・振込想定金額・販売想定金額を変えたら、仕入れ目標金額を計算し直す（仕入れ目標を手で入れたときはその値を残す）。
+    targetCost = targetCostFor(listPrice, payout, profitRate);
   }
   if (input.turnover && !PRODUCT_TURNOVER.includes(input.turnover)) throw new Error('回転を選択してください。');
   if (input.shipping_category && !PRODUCT_SHIPPING_CATEGORIES.some(category => category.value === input.shipping_category)) throw new Error('サイズ区分を選択してください。');
