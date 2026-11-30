@@ -7,7 +7,9 @@ begin
  select id into worker from app.staff where code='HH';
  insert into app.items(lot_seq,title,cost_amount,marketplace,marketplace_item_id,purchased_at,purchaser_id,deliverer_id,work_stream,sales_channel)
  values(lot,'BDZ-ZW1500',5000,'ヤフオク','malfunction-yahoo-body','2026-11-24',buyer,worker,'ブルーレイ','FBA') returning * into body;
- update app.items set malfunction_reported=true, malfunction_reported_at=now()-interval '1 hour', inspected_at=now()-interval '30 minutes' where id=body.id;
+ update app.items set malfunction_reported=true, malfunction_reported_at=now()-interval '1 hour', inspected_at=now()-interval '30 minutes', malfunction_comment=E'地上波録画×
+リモコン操作◯
+リモコン発光◯' where id=body.id;
  if exists(select 1 from app.receipt_evaluation_tasks where item_id=body.id) then raise exception 'Task must wait for the yahoo decision'; end if;
  update app.items set workflow_decision='yahoo', malfunction_resolved_at=now() where id=body.id;
  if not exists(select 1 from app.receipt_evaluation_tasks where item_id=body.id and completed_at is null)
