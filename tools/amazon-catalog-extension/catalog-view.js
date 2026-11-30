@@ -105,10 +105,14 @@ export function mountCatalogView(root) {
       if (!marketInput.value && result.market) marketInput.value = result.market;
       insightPayout = Number.isSafeInteger(result.payout) ? result.payout : null;
       // 取れなかった（Amazonの呼び出し制限など）と、出品が無いを分けて出す。
-      const marketFailed = !result.market && (result.trace ?? []).some(line => line.includes('中古の出品'));
-      $('#insight-status').textContent = result.market ? '' : marketFailed
-        ? '相場価格をAmazonから取れませんでした。少し待ってページを開き直すか、相場価格を入れてください。'
-        : 'FBA・非常に良いの出品なし';
+      // 2026-11-30 価格巡回と同じ決まり：実績ありはAmazon（FBA・非常に良いの最安値）、実績無しはKeepa（直近5件の中央値）。
+      const keepa = result.marketSource === 'keepa';
+      const marketFailed = !result.market && (result.trace ?? []).some(line => line.includes(keepa ? 'Keepa' : '中古の出品'));
+      $('#insight-status').textContent = result.market
+        ? (keepa ? '相場価格：Keepaの直近5件の中央値' : '相場価格：FBA・非常に良いの最安値')
+        : marketFailed
+          ? (keepa ? '相場価格をKeepaから取れませんでした。' : '相場価格をAmazonから取れませんでした。') + '少し待ってページを開き直すか、相場価格を入れてください。'
+          : keepa ? 'Keepaに条件に合う出品なし' : 'FBA・非常に良いの出品なし';
       if (marketInput.value && insightPayout === null) await refreshPayout();
     } catch (error) {
       showEligibility('eligible-1', 'left', null);
