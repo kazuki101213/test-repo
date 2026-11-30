@@ -253,3 +253,8 @@
  .app .task-card.approved-delivery-card .delivery-record-actions .workflow-buttons > .workflow-close-break { display:none; }
  .app .task-card.approved-delivery-card .delivery-record-actions .workflow-buttons > .workflow-panel-close { grid-column:2; grid-row:1; margin:0 0 5px; }
 }
+/* 2026-11-30 追跡番号の右の「↗」（配達状況を開く）。番号と同じ行に並べる。 */
+.tracking-link-line { display:inline-flex; align-items:baseline; gap:4px; min-width:0; }
+.tracking-link-line > .copyable-text { display:inline; min-width:0; overflow-wrap:anywhere; }
+.delivery-accessory-details > .tracking-link-line { display:flex; }
+.delivery-independent-record .delivery-accessory-details > .tracking-link-line { grid-column:1; }

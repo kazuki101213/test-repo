@@ -1,4 +1,4 @@
-import { salesChannelLabel } from '@bussan/shared';
+import { openTracking, salesChannelLabel, trackingDigits } from '@bussan/shared';
 import type { ReactNode } from 'react';
 import { inventoryBoxColor, inventoryStaffStyle, inventorySiteStyle, inventoryStatusStyle, inventoryStatusText, inventorySerial, isSeparateAccessory, accessoryDisplayLabel, productModelText, staffDisplayName, noticeProductUrl, jpDate, yen } from '@bussan/shared';
 import type { InventoryItem, InventoryField } from '../api';
@@ -54,7 +54,10 @@ export default function InventoryOverview({items,canPrice,openPhotosFor,heading,
    const profitClass=(n:number|null|undefined)=>n!=null&&n<0?'approved-loss':'approved-profit';
    const trackingContext=['定形外郵便','普通郵便'].includes(i.untracked_shipping_method||'')&&!i.tracking_no
     ? <span className="inventory-untracked-tracking">{untrackedPostageLabel(i)}</span>
-    : button('tracking_no',i.tracking_no||'—','approved-tracking');
+    // 2026-11-30 ユーザー指示：追跡番号の右に「↗」。押すと配送業者を自動で判断して追跡ページを開く。番号を押すと今までどおり編集。
+    : trackingDigits(i.tracking_no)
+     ? <span className="reference-value">{button('tracking_no',i.tracking_no,'approved-tracking')}<a className="inline-reference-link inventory-inline-link" href={`#tracking-${trackingDigits(i.tracking_no)}`} onClick={event=>{event.preventDefault();void openTracking(i.tracking_no,i.purchased_at);}} aria-label={`${i.sku}の配達状況を開く`} title="配達状況を開く（配送業者は自動で判断）"><span className="external-link-arrow" aria-hidden="true"/></a></span>
+     : button('tracking_no',i.tracking_no||'—','approved-tracking');
    return <div key={i.id} className={`approved-inventory-row approved-record${accessory?' approved-accessory':''}${separate?' approved-separate':''}`} role="row" data-item-id={i.id} data-item-status={i.status} data-kind={accessory?(separate?'separate':'bundled'):'body'} style={{backgroundColor:bg}}>
     <div className="approved-identity" role="cell">
      {!accessory&&<button type="button" className="inventory-photo approved-photo" onClick={()=>onFullEdit(saleItem)} title="商品情報編集" aria-label={`${i.sku}の商品情報編集`}>{i.amazon_image_url?<img src={i.amazon_image_url} alt={`${i.title}の商品画像`} loading="lazy"/>:<span>写真なし</span>}</button>}
