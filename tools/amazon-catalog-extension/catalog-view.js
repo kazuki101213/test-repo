@@ -71,17 +71,29 @@ export function mountCatalogView(root) {
     }
     node.append(link);
   }
+  // 利益率：手で入れた値があればそれ、無ければ決まり（商品の利益率、空欄なら23／20／17%）。
+  const insightRate = $('#insight-rate');
+  let rateTouched = false;
   function showInsightAmounts() {
     const market = Number(marketInput.value);
     const ok = Number.isSafeInteger(market) && market > 0 && Number.isSafeInteger(insightPayout);
-    const rate = ok ? ruleRate(insightPayout, catalogItem?.target_profit_rate ?? null) : null;
+    if (!rateTouched) {
+      const base = Number.isSafeInteger(insightPayout) ? insightPayout : market;
+      insightRate.value = Number.isSafeInteger(base) && base > 0 ? ruleRate(base, catalogItem?.target_profit_rate ?? null) : '';
+    }
+    const rate = Number(insightRate.value);
+    const rateOk = insightRate.value !== '' && Number.isSafeInteger(rate) && rate >= 0 && rate <= 99;
     $('#insight-payout').textContent = ok ? yen(insightPayout) : '—';
-    $('#insight-target-label').textContent = rate === null ? '仕入目標価格' : '仕入目標価格（' + rate + '%）';
-    $('#insight-target').textContent = ok ? yen(Math.max(0, insightPayout - Math.round(market * rate / 100))) : '—';
+    $('#insight-target').textContent = ok && rateOk ? yen(Math.max(0, insightPayout - Math.round(market * rate / 100))) : '—';
   }
+  insightRate.addEventListener('input', () => {
+    rateTouched = insightRate.value !== '';
+    showInsightAmounts();
+  });
   async function loadInsight() {
     if (!product || insightAsin === product.asin) return;
     insightAsin = product.asin;
+    rateTouched = false;
     insight.hidden = false;
     showEligibility('eligible-1', 'left');
     showEligibility('eligible-2', 'right');
