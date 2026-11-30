@@ -165,6 +165,28 @@ export function mountCatalogView(root) {
   for (const input of bottomPrices()) input.addEventListener('input', () => {
     if (input.value === '') delete input.dataset.edited; else input.dataset.edited = '1';
   });
+  // 2026-11-30 ユーザー指示：未登録の登録欄に、登録したら付く品番を出す（手で変えたらその番号で登録）。
+  const numberInput = fields.product_no;
+  let numberTimer;
+  let numberTicket = 0;
+  numberInput.addEventListener('input', () => {
+    if (numberInput.value === '') delete numberInput.dataset.edited; else numberInput.dataset.edited = '1';
+  });
+  function refreshNumber() {
+    clearTimeout(numberTimer);
+    numberTimer = setTimeout(async () => {
+      if (form.hidden || !ownerId || numberInput.dataset.edited === '1') return;
+      const ticket = ++numberTicket;
+      try {
+        const next = await send('catalog-number-preview', { asin: product.asin, ownerId, model: fields.model_no.value, maker: fields.maker.value });
+        if (ticket === numberTicket && numberInput.dataset.edited !== '1') numberInput.value = next ?? '';
+      } catch {
+        if (ticket === numberTicket && numberInput.dataset.edited !== '1') numberInput.value = '';
+      }
+    }, 300);
+  }
+  fields.model_no.addEventListener('input', refreshNumber);
+  fields.maker.addEventListener('input', refreshNumber);
   function fillBottomDefaults() {
     for (const input of bottomPrices()) if (input.dataset.edited !== '1') input.value = marketInput.value;
     for (const input of bottomRates()) if (input.value === '') input.value = '20';
@@ -298,6 +320,7 @@ export function mountCatalogView(root) {
     form.hidden = Boolean(item) || !canRegister;
     showGroup(item);
     fillBottomDefaults();
+    if (!item && canRegister) { delete numberInput.dataset.edited; refreshNumber(); }
   }
 
   async function check() {
