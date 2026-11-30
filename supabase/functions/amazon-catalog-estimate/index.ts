@@ -40,8 +40,8 @@ export function estimatePayout(price: number, body: FeeResponse): number | null 
   return Math.max(0, Math.floor(price - fee.Amount - 500));
 }
 
-type Restriction = { reasons?: { message?: string; reasonCode?: string }[] };
-export type Eligibility = { ok: boolean; reason: string | null };
+type Restriction = { reasons?: { message?: string; reasonCode?: string; links?: { resource?: string }[] }[] };
+export type Eligibility = { ok: boolean; reason: string | null; link?: string | null };
 
 /**
  * 出品可否（2026-11-30 ユーザー指定の表記）：制限なし → 出品○。制限あり → 出品× と短い理由
@@ -118,6 +118,16 @@ async function quote(token: string, asin: string, sku: string | undefined, price
 type Service = SupabaseClient<any, 'app', any>;
 type Tokens = Map<AmazonAccountId, Promise<string | null>>;
 
+/** 429（呼び出しが多すぎる）は少し待って2回までやり直す（中古の出品は0.5回/秒しか呼べない）。 */
+async function spGet(token: string, url: string) {
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetch(url, { headers: spHeaders(token), signal: AbortSignal.timeout(8000) });
+    if (response.status !== 429 || attempt >= 2) return response;
+    await response.body?.cancel();
+    await new Promise(resolve => setTimeout(resolve, 2100));
+  }
+}
+
 function spHeaders(token: string) {
   return {
     'x-amz-access-token': token,
@@ -126,24 +136,41 @@ function spHeaders(token: string) {
   };
 }
 
-async function eligibilityFor(token: string, asin: string, sellerId: string): Promise<Eligibility | null> {
-  const query = new URLSearchParams({ asin, sellerId, marketplaceIds: marketplace, conditionType: 'used_very_good', reasonLocale: 'ja_JP' });
-  const response = await fetch(endpoint + '/listings/2021-08-01/restrictions?' + query, {
-    headers: spHeaders(token), signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) return null;
+// 取れなかったときの理由（HTTPの番号とAmazonのエラーコードだけ。認証情報は入れない）。
+type Trace = string[];
+async function failure(trace: Trace, label: string, response: Response) {
   const body = await response.json().catch(() => null);
-  return Array.isArray(body?.restrictions) ? listingEligibility(body.restrictions) : null;
+  const code = body?.errors?.[0]?.code ?? '';
+  trace.push(label + ' ' + response.status + (code ? ' ' + code : ''));
 }
 
-async function marketFor(token: string, asin: string) {
-  const query = new URLSearchParams({ MarketplaceId: marketplace, ItemCondition: 'Used', CustomerType: 'Consumer' });
-  const response = await fetch(endpoint + '/products/pricing/v0/items/' + asin + '/offers?' + query, {
-    headers: spHeaders(token), signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) return null;
+async function eligibilityFor(token: string, asin: string, sellerId: string, trace: Trace, label: string): Promise<Eligibility | null> {
+  const query = new URLSearchParams({ asin, sellerId, marketplaceIds: marketplace, conditionType: 'used_very_good', reasonLocale: 'ja_JP' });
+  const response = await spGet(token, endpoint + '/listings/2021-08-01/restrictions?' + query);
+  if (!response.ok) { await failure(trace, label + ' 出品可否', response); return null; }
   const body = await response.json().catch(() => null);
-  return Array.isArray(body?.payload?.Offers) ? usedMarket(body.payload.Offers) : null;
+  if (!Array.isArray(body?.restrictions)) { trace.push(label + ' 出品可否 形式違い'); return null; }
+  return { ...listingEligibility(body.restrictions), link: approvalLink(body.restrictions) };
+}
+
+/** 申請が要るときにAmazonのAPIが返す申請ページのURL（sellercentral.amazon.co.jp のものだけ使う）。 */
+export function approvalLink(restrictions: Restriction[] | undefined): string | null {
+  for (const row of restrictions ?? []) for (const reason of row.reasons ?? []) for (const link of reason.links ?? []) {
+    try {
+      const url = new URL(link.resource ?? '');
+      if (url.protocol === 'https:' && url.hostname === 'sellercentral.amazon.co.jp') return url.href;
+    } catch { /* 使えないURLは飛ばす */ }
+  }
+  return null;
+}
+
+async function marketFor(token: string, asin: string, trace: Trace, label: string) {
+  const query = new URLSearchParams({ MarketplaceId: marketplace, ItemCondition: 'Used', CustomerType: 'Consumer' });
+  const response = await spGet(token, endpoint + '/products/pricing/v0/items/' + asin + '/offers?' + query);
+  if (!response.ok) { await failure(trace, label + ' 中古の出品', response); return null; }
+  const body = await response.json().catch(() => null);
+  if (!Array.isArray(body?.payload?.Offers)) { trace.push(label + ' 中古の出品 形式違い'); return null; }
+  return usedMarket(body.payload.Offers);
 }
 
 /** Amazonの商品ページ用（2026-11-30）：Amazon1・2の出品可否、相場、相場での振込想定。どれかが取れなくても他は返す。 */
@@ -154,26 +181,29 @@ async function pageInsight(service: Service, asin: string) {
     if (!tokens.has(id)) tokens.set(id, getToken(id).catch(() => null));
     return tokens.get(id)!;
   };
+  const trace: Trace = [];
+  for (const account of amazonAccounts()) if (!account.configured) trace.push(account.label + ' 未設定');
   const eligibility: Record<string, Eligibility | null> = { 'amazon-1': null, 'amazon-2': null };
   await Promise.all(accounts.map(async account => {
     try {
       const access = await tokenOf(account.id);
-      if (access) eligibility[account.id] = await eligibilityFor(access, asin, amazonCredentials(account.id).sellerId);
-    } catch { /* そのアカウントは「確認できません」のまま */ }
+      if (access) eligibility[account.id] = await eligibilityFor(access, asin, amazonCredentials(account.id).sellerId, trace, account.label);
+      else trace.push(account.label + ' ログイン失敗');
+    } catch (error) { trace.push(account.label + ' 出品可否 ' + (error instanceof Error ? error.name : '失敗')); }
   }));
   let market: { price: number | null; count: number } | null = null;
   for (const account of [...accounts].sort((a, b) => Number(b.id === 'amazon-2') - Number(a.id === 'amazon-2'))) {
     try {
       const access = await tokenOf(account.id);
-      if (access) market = await marketFor(access, asin);
-    } catch { market = null; }
+      if (access) market = await marketFor(access, asin, trace, account.label);
+    } catch (error) { market = null; trace.push(account.label + ' 中古の出品 ' + (error instanceof Error ? error.name : '失敗')); }
     if (market) break;
   }
   let payout: number | null = null;
   if (market?.price) {
     try { payout = await estimateFor(service, asin, market.price, tokens); } catch { payout = null; }
   }
-  return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, payout };
+  return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, payout, trace };
 }
 
 class LookupError extends Error {}
