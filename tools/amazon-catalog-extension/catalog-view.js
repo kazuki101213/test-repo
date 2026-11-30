@@ -42,20 +42,34 @@ export function mountCatalogView(root) {
   let payoutTimer = null;
   let payoutRequest = 0;
   const ruleRate = (payout, rate) => rate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : 17);
+  // 2026-11-30 ユーザー指示：出品○×を押すと、セラーセントラルのこのASINの出品ページ（×で申請が要るときは
+  // AmazonのAPIが返した申請ページ）を新しいタブで開く。左がAmazon1、右がAmazon2（それぞれのアカウントでログインして使う）。
+  const sellerLink = (asin, value) => {
+    try {
+      const url = new URL(value?.link || '');
+      if (url.protocol === 'https:' && url.hostname === 'sellercentral.amazon.co.jp') return url.href;
+    } catch { /* 下の出品ページを使う */ }
+    return 'https://sellercentral.amazon.co.jp/abis/listing/syh?asin=' + encodeURIComponent(asin);
+  };
   function showEligibility(id, side, value) {
     const node = $('#' + id);
     node.replaceChildren();
     node.className = 'eligible ' + side + (value === undefined ? '' : value === null ? ' unknown' : value.ok ? ' ok' : ' ng');
-    if (value === undefined) node.textContent = '確認中…';
-    else if (value === null) node.textContent = '出品 確認できません';
-    else if (value.ok) node.textContent = '出品○';
-    else {
-      node.textContent = '出品×';
+    if (value === undefined) { node.textContent = '確認中…'; return; }
+    if (value === null) { node.textContent = '出品 確認できません'; return; }
+    const account = id === 'eligible-1' ? 'Amazon1' : 'Amazon2';
+    const link = Object.assign(document.createElement('a'), {
+      href: sellerLink(product.asin, value), target: '_blank', rel: 'noopener noreferrer',
+      title: account + '：' + (value.ok ? 'セラーセントラルで出品する' : 'セラーセントラルで確認・申請する'),
+    });
+    link.textContent = value.ok ? '出品○' : '出品×';
+    if (!value.ok) {
       const why = document.createElement('span');
       why.className = 'why';
       why.textContent = value.reason || '';
-      node.append(why);
+      link.append(why);
     }
+    node.append(link);
   }
   function showInsightAmounts() {
     const market = Number(marketInput.value);
@@ -78,7 +92,11 @@ export function mountCatalogView(root) {
       showEligibility('eligible-2', 'right', result.eligibility?.['amazon-2'] ?? null);
       if (!marketInput.value && result.market) marketInput.value = result.market;
       insightPayout = Number.isSafeInteger(result.payout) ? result.payout : null;
-      $('#insight-status').textContent = result.market ? '' : '中古・非常に良い（FBA）の出品がないため、相場価格を入れてください。';
+      // 取れなかった（Amazonの呼び出し制限など）と、出品が無いを分けて出す。
+      const marketFailed = !result.market && (result.trace ?? []).some(line => line.includes('中古の出品'));
+      $('#insight-status').textContent = result.market ? '' : marketFailed
+        ? '相場価格をAmazonから取れませんでした。少し待ってページを開き直すか、相場価格を入れてください。'
+        : 'FBA・非常に良いの出品なし';
       if (marketInput.value && insightPayout === null) await refreshPayout();
     } catch (error) {
       showEligibility('eligible-1', 'left', null);

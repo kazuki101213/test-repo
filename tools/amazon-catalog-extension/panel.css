@@ -177,3 +177,5 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 #amazon-insight .market input { width: 96px; min-height: 24px; padding: 2px 4px; text-align: right; appearance: textfield; }
 #amazon-insight .market input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 #insight-status:empty { display: none; }
+/* 2026-11-30 出品○×はセラーセントラルへのリンク。 */
+#amazon-insight .eligible a { color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

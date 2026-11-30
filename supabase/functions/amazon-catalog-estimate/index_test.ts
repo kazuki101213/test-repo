@@ -1,5 +1,5 @@
 import { assertEquals } from 'https://cdn.jsdelivr.net/gh/denoland/deno_std@0.224.0/assert/mod.ts';
-import { listingEligibility, payoutCorrection, targetCostFor, usedMarket } from './index.ts';
+import { approvalLink, listingEligibility, payoutCorrection, targetCostFor, usedMarket } from './index.ts';
 
 Deno.test('rule target: payout minus the profit rate of the selling price (brackets by payout)', () => {
   assertEquals([targetCostFor(12000, 10000, null), targetCostFor(50000, 42775, null), targetCostFor(70000, 60000, null)], [7240, 32775, 48100]);
@@ -46,4 +46,8 @@ Deno.test('market: median of used very good FBA offers including shipping', () =
   assertEquals(usedMarket([offer('very_good', true, 20000), offer('very_good', true, 22000, 0), offer('very_good', true, 21000), offer('good', true, 15000), offer('very_good', false, 9000)]), { price: 21000, count: 3 });
   assertEquals(usedMarket([offer('very_good', true, 20000), offer('very_good', true, 21001)]), { price: 20501, count: 2 });
   assertEquals(usedMarket([offer('good', true, 15000)]), { price: null, count: 0 });
+});
+Deno.test('approval link: only seller central https links are used', () => {
+  assertEquals(approvalLink([{ reasons: [{ reasonCode: 'APPROVAL_REQUIRED', links: [{ resource: 'https://example.com/x' }, { resource: 'https://sellercentral.amazon.co.jp/hz/approvalrequest?asin=B000000001' }] }] }]), 'https://sellercentral.amazon.co.jp/hz/approvalrequest?asin=B000000001');
+  assertEquals(approvalLink([{ reasons: [{ reasonCode: 'APPROVAL_REQUIRED' }] }]), null);
 });
