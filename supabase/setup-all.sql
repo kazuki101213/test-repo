@@ -31706,6 +31706,10 @@ grant select, insert, update on app.tracking_carriers to service_role;
 -- 出品・納品の期限は追跡番号の登録から数えるため、動作確認が遅れると期限が先に来て2つ並んでいた。
 -- 動作確認（または動作不良の報告）が済むまでは動作確認だけを出し、済んだら出品・納品を出す。
 -- 出品・納品の「(N日経過)」は今までどおり追跡番号の登録から数える。納品アプリ・管理アプリの両方に適用。
+-- 同じ考え方で、納品アプリでは、ほかのやること（返信の確認・写真の修正など、notices のどれか）が残っている間も
+-- 出品・納品を出さない（前は写真承認済みのときだけ）。例：2525・2527・2547 で「動作不良への返信（ヤフオク販売お願いします）」と
+-- 「ヤフオク出品お願いします」が並んでいた。返信を確認したら出品・納品が出る。
+-- 原則：1つの商品には、今やるべきやることを1つだけ出す。
 
 create or replace view app.v_delivery_work_tasks
 with (security_invoker = true, security_barrier = true)
@@ -31795,8 +31799,8 @@ UNION ALL
    FROM candidates i
   WHERE i.recorded_at IS NOT NULL AND i.listed_on IS NULL AND (i.channel = ANY (ARRAY['FBA'::app.sales_channel, '自己発送'::app.sales_channel, 'メルカリ'::app.sales_channel, 'ヤフオク'::app.sales_channel, 'ヤフフリ'::app.sales_channel])) AND NOT (EXISTS ( SELECT 1
            FROM notices n
-          WHERE n.item_id = i.id AND n.kind = 'photo_approved'::text)) AND (i.channel <> 'FBA'::app.sales_channel OR NOT workload_private.delivery_fba_confirmed(i.id))
-    -- 動作確認のやることが出ている間は出さない（上の inspection と同じ条件の否定）
+          WHERE n.item_id = i.id)) AND (i.channel <> 'FBA'::app.sales_channel OR NOT workload_private.delivery_fba_confirmed(i.id))
+    -- 動作確認のやることが出ている間は出さない（上の inspection と同じ条件の否定）。ほかのやることがある間も出さない（上の NOT EXISTS）
     AND NOT ((i.status = ANY (ARRAY['受取前'::app.item_status, '検品中'::app.item_status])) AND i.inspected_at IS NULL AND i.malfunction_reported_at IS NULL);
 
 create or replace view app.v_admin_work_deadlines
