@@ -30995,7 +30995,7 @@ with spares as (
      and nullif(btrim(s.marketplace_item_id), '') is not null
 ), open_purchases as (
   select sp.*,
-         row_number() over (partition by sp.market, sp.marketplace_item_id order by sp.created_at, sp.id) as purchase_rank
+         row_number() over (partition by sp.market, sp.marketplace_item_id order by (sp.source_sku is null), sp.created_at, sp.id) as purchase_rank
     from spares sp
    where sp.due_at <= now()
      and not app.purchase_receipt_evaluated(sp.market, sp.marketplace_item_id)
