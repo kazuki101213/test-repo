@@ -55,6 +55,8 @@ export function createCatalogMarkup() {
         // 2026-11-30 変更の行も、下の追加の行と同じ幅（金額＋円｜利益率＋%｜ボタン）にそろえる。
         element('form', { id: 'catalog-price-form', class: 'money-row', hidden: '' },
           element('span', { class: 'money-cell' },
+            // 2026-11-30 ユーザー指示：登録済みでも金額の左に品番。変えて「変更」でその番号へ移す。
+            element('input', { type: 'number', min: '1', max: '99999', step: '1', inputmode: 'numeric', name: 'product_no', class: 'number', placeholder: '品番', 'aria-label': '品番' }),
             element('input', { ...priceAttributes, name: 'list_price', class: 'money', 'aria-label': '販売想定金額（円）' }),
             element('span', { class: 'unit', 'aria-hidden': 'true' }, '円')),
           element('span', { class: 'rate-cell' },
