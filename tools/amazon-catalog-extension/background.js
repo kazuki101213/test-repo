@@ -1,5 +1,5 @@
 import { asinFromUrl, readAmazonProduct } from './amazon.js';
-import { catalogInsight, catalogLookup, catalogOwnerPreference, catalogPayout, catalogRegister, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
+import { catalogInsight, catalogLookup, catalogNumberPreview, catalogOwnerPreference, catalogPayout, catalogRegister, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
 import { lookupKeepa } from './keepa.js';
 
 const storage = chrome.storage.local;
@@ -120,6 +120,10 @@ async function handle(message, sender) {
   if (message.type === 'catalog-payout') {
     await verifySelection(tabId, message.asin);
     return catalogPayout(message.asin, message.price);
+  }
+  if (message.type === 'catalog-number-preview') {
+    await verifySelection(tabId, message.asin);
+    return catalogNumberPreview(message.ownerId, message.model, message.maker);
   }
   if (message.type === 'catalog-register') {
     await verifySelection(tabId, message.asin);

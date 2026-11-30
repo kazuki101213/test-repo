@@ -401,6 +401,13 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
   if (rows[0]?.asin !== asin || !rows[0].id || rows[0].owner_staff_id !== ownerId) {
     throw new Error('保存先を確認できません。商品ページを再読み込みしてください。');
   }
+  // 2026-11-30 品番を手で変えたときは、登録したあとでその番号へ移す（間の商品は1つずつずれる）。
+  const wanted = Number(input.product_no);
+  if (String(input.product_no ?? '').trim() !== '' && Number.isSafeInteger(wanted) && wanted >= 1 && wanted !== rows[0].product_no) {
+    rows[0].product_no = await request('/rest/v1/rpc/move_product_catalog_number', session, {
+      method: 'POST', body: JSON.stringify({ p_product_id: rows[0].id, p_to: wanted }),
+    });
+  }
   return { product: rows[0], created: true };
 }
 
@@ -466,4 +473,13 @@ export async function updateOptionPrice(asin, { id, userId, previousPrice, price
   });
   if (rows.length !== 1 || rows[0].id !== id) throw new Error('商品リストが変更されたか、編集権限がありません。登録状況を確認してください。');
   return rows[0];
+}
+
+// 2026-11-30 登録したら付く品番（DBの決まりと同じ）を、登録前に出す。
+export async function catalogNumberPreview(ownerId, model, maker) {
+  if (typeof ownerId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ownerId)) throw new Error('登録先の管理者を選んでください。');
+  return request('/rest/v1/rpc/preview_product_catalog_number', await getSession(), {
+    method: 'POST',
+    body: JSON.stringify({ p_owner: ownerId, p_model_no: String(model ?? '').trim() || null, p_maker: String(maker ?? '').trim() || null }),
+  });
 }
