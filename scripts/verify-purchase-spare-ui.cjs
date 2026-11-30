@@ -88,6 +88,20 @@ function field(label){const node=all(tree).find(n=>n.type==='label'&&all(n.props
   await realApi.exports.createItem(saved.payload,'spare');assert.match(requests.at(-1).p_item.sku,/^1894aa-/);
  }
  console.log('Main form preserved; atomic spare save retains 1894aa; six eligible delivery assignees passed');
+ // A purchase-list accessory keeps its own purchase when a reserve is also chosen (2557: AC adapter + remote).
+ hooks.splice(0);cursor=0;pending=[];dirty=true;currentSpares=[spare];saved=undefined;
+ api.createItem=async(payload,id)=>{saved={payload,id};return{id:'adapter',sku:'2557-AAMM-20261129-77',accessory_sku:'2557-AAMM-20261129-117'};};
+ selectedDraft={id:'draft-adapter',title:'SONY ACアダプター AC-NB12A',marketplace:'メルカリ',marketplace_item_id:'m-adapter',purchased_at:'2026-11-29',cost_amount:777};
+ await settle();field('作業ライン').props.onChange({target:{value:'付属品'}});await settle();
+ field('通番号').props.onChange({target:{value:'2557'}});await settle();
+ all(tree).find(n=>n.type==='input'&&n.props.name==='purchase-spare'&&n.props.value==='spare').props.onChange();await settle();
+ assert.equal(field('仕入金額（円）').props.value,777,'Purchase-list cost must stay');assert.equal(field('商品ID').props.value,'m-adapter','Purchase-list item must stay');
+ assert(JSON.stringify(tree).includes('2つを同じ通番号に登録します'),'Both accessories must be announced');
+ await all(tree).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await settle();
+ assert(saved);assert.equal(saved.id,'spare');assert.equal(saved.payload.is_accessory,true);assert.equal(saved.payload.cost_amount,777);
+ assert.equal(saved.payload.source_purchase_draft_id,'draft-adapter');assert.equal(saved.payload.marketplace_item_id,'m-adapter');
+ selectedDraft=null;
+ console.log('Purchase-list accessory and reserve are registered together without overwriting the purchase');
  // The requested location is the inventory registration form footer.
  for(const imported of [false,true]){
   hooks.splice(0);cursor=0;pending=[];dirty=true;currentSpares=[];saved=undefined;
