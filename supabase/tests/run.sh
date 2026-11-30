@@ -95,6 +95,7 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/packing_photo_notices.sql"
 
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/delivery_notice_completion.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/delivery_work_deadlines.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/listing_after_inspection.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/admin_work_deadlines.sql"
 
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/yahoo_fault_template_condition.sql"
