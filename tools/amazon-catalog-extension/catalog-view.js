@@ -96,7 +96,7 @@ export function mountCatalogView(root) {
       const marketFailed = !result.market && (result.trace ?? []).some(line => line.includes('中古の出品'));
       $('#insight-status').textContent = result.market ? '' : marketFailed
         ? '相場価格をAmazonから取れませんでした。少し待ってページを開き直すか、相場価格を入れてください。'
-        : '中古・非常に良い（FBA）の出品がないため、相場価格を入れてください。';
+        : 'FBA・非常に良いの出品なし';
       if (marketInput.value && insightPayout === null) await refreshPayout();
     } catch (error) {
       showEligibility('eligible-1', 'left', null);
