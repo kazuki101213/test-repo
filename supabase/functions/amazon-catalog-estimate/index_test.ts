@@ -41,10 +41,10 @@ Deno.test('eligibility: short reasons for each restriction', () => {
   assertEquals(listingEligibility([{ reasons: [{ reasonCode: 'NOT_ELIGIBLE', message: '出品できません' }] }]).reason, '出品不可');
   assertEquals(listingEligibility([{ reasons: [{ reasonCode: 'ASIN_NOT_FOUND' }] }]), { ok: false, reason: 'ASINなし' });
 });
-Deno.test('market: median of used very good FBA offers including shipping', () => {
+Deno.test('market: lowest of used very good FBA offers including shipping (same as price patrol)', () => {
   const offer = (sub: string, fba: boolean, price: number, ship = 0) => ({ SubCondition: sub, IsFulfilledByAmazon: fba, ListingPrice: { Amount: price }, Shipping: { Amount: ship } });
-  assertEquals(usedMarket([offer('very_good', true, 20000), offer('very_good', true, 22000, 0), offer('very_good', true, 21000), offer('good', true, 15000), offer('very_good', false, 9000)]), { price: 21000, count: 3 });
-  assertEquals(usedMarket([offer('very_good', true, 20000), offer('very_good', true, 21001)]), { price: 20501, count: 2 });
+  assertEquals(usedMarket([offer('very_good', true, 20000), offer('very_good', true, 22000, 0), offer('very_good', true, 21000), offer('good', true, 15000), offer('very_good', false, 9000)]), { price: 20000, count: 3 });
+  assertEquals(usedMarket([offer('very_good', true, 20000), offer('very_good', true, 21001)]), { price: 20000, count: 2 });
   assertEquals(usedMarket([offer('good', true, 15000)]), { price: null, count: 0 });
 });
 Deno.test('approval link: only seller central https links are used', () => {

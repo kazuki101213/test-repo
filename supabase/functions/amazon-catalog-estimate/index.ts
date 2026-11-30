@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
+import { amazonMarketPrice, keepaMarketPrice, type KeepaOffer } from '../price-patrol/logic.ts';
 
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
@@ -64,15 +65,10 @@ export function listingEligibility(restrictions: Restriction[] | undefined): Eli
 
 type Offer = { SubCondition?: string; IsFulfilledByAmazon?: boolean; ListingPrice?: { Amount?: number }; Shipping?: { Amount?: number } };
 
-/** 相場：今出ている中古・非常に良い・FBAの出品（本体＋送料）の中央値。価格巡回と同じ決まり。 */
+/** 相場（実績あり）：今出ている中古・非常に良い・FBAの出品（本体＋送料）の最安値。価格巡回と同じ決まり（price-patrol/logic.ts をそのまま使う）。 */
 export function usedMarket(offers: Offer[] | undefined): { price: number | null; count: number } {
-  const prices = (offers ?? [])
-    .filter(offer => offer.SubCondition === 'very_good' && offer.IsFulfilledByAmazon === true && typeof offer.ListingPrice?.Amount === 'number')
-    .map(offer => Math.round(offer.ListingPrice!.Amount! + (offer.Shipping?.Amount ?? 0)))
-    .sort((a, b) => a - b);
-  const n = prices.length;
-  if (!n) return { price: null, count: 0 };
-  return { price: n % 2 ? prices[(n - 1) / 2] : Math.round((prices[n / 2 - 1] + prices[n / 2]) / 2), count: n };
+  const { price, count } = amazonMarketPrice(offers ?? []);
+  return { price, count };
 }
 
 async function getToken(account: AmazonAccountId) {
@@ -174,6 +170,22 @@ async function marketFor(token: string, asin: string, trace: Trace, label: strin
 }
 
 /** Amazonの商品ページ用（2026-11-30）：Amazon1・2の出品可否、相場、相場での振込想定。どれかが取れなくても他は返す。 */
+/** 相場（実績無し）：価格巡回と同じKeepaのオファー（直近5件の中央値）。トークンが足りなければ取らない。 */
+const KEEPA_COST = 14;
+async function keepaMarketFor(service: Service, asin: string, trace: Trace) {
+  const { data: key } = await service.rpc('price_patrol_keepa_key');
+  if (typeof key !== 'string' || !key) { trace.push('Keepa キーなし'); return null; }
+  const token = await fetch('https://api.keepa.com/token?' + new URLSearchParams({ key }), { signal: AbortSignal.timeout(8000) })
+    .then(r => r.json()).catch(() => null);
+  if (typeof token?.tokensLeft === 'number' && token.tokensLeft < KEEPA_COST) { trace.push('Keepa トークン待ち'); return null; }
+  const params = new URLSearchParams({ key, domain: '5', asin, offers: '20', 'only-live-offers': '0', history: '0' });
+  const response = await fetch('https://api.keepa.com/product?' + params, { signal: AbortSignal.timeout(30000) }).catch(() => null);
+  const body = await response?.json().catch(() => null);
+  if (!response?.ok || !Array.isArray(body?.products)) { trace.push('Keepa 取得失敗 ' + (response?.status ?? '')); return null; }
+  const { price, prices } = keepaMarketPrice((body.products[0]?.offers ?? []) as KeepaOffer[], Date.now());
+  return { price, count: prices.length };
+}
+
 async function pageInsight(service: Service, asin: string) {
   const tokens: Tokens = new Map();
   const accounts = amazonAccounts().filter(account => account.configured);
@@ -191,8 +203,13 @@ async function pageInsight(service: Service, asin: string) {
       else trace.push(account.label + ' ログイン失敗');
     } catch (error) { trace.push(account.label + ' 出品可否 ' + (error instanceof Error ? error.name : '失敗')); }
   }));
+  // 価格巡回と同じ：商品リストで実績ありならAmazonの最安値、実績無し（未登録を含む）ならKeepaの中央値。
+  const { data: listed } = await service.from('products').select('has_sold_before').eq('asin', asin).eq('is_active', true).limit(20);
+  const marketSource: 'amazon' | 'keepa' = (listed ?? []).some((row: { has_sold_before: boolean | null }) => row.has_sold_before === true) ? 'amazon' : 'keepa';
   let market: { price: number | null; count: number } | null = null;
-  for (const account of [...accounts].sort((a, b) => Number(b.id === 'amazon-2') - Number(a.id === 'amazon-2'))) {
+  if (marketSource === 'keepa') {
+    try { market = await keepaMarketFor(service, asin, trace); } catch { trace.push('Keepa 取得失敗'); }
+  } else for (const account of [...accounts].sort((a, b) => Number(b.id === 'amazon-2') - Number(a.id === 'amazon-2'))) {
     try {
       const access = await tokenOf(account.id);
       if (access) market = await marketFor(access, asin, trace, account.label);
@@ -203,7 +220,7 @@ async function pageInsight(service: Service, asin: string) {
   if (market?.price) {
     try { payout = await estimateFor(service, asin, market.price, tokens); } catch { payout = null; }
   }
-  return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, payout, trace };
+  return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, marketSource, payout, trace };
 }
 
 class LookupError extends Error {}
