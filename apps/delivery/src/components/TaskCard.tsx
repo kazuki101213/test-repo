@@ -1,4 +1,4 @@
-import { deliveryWorkflowButtons, salesChannelLabel } from '@bussan/shared';
+import { deliveryWorkflowButtons, openTracking, salesChannelLabel, trackingDigits } from '@bussan/shared';
 import { lazy, Suspense, useState, type SyntheticEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { jpDate, canViewDeliveryAssignee, productModelText, inventorySerial, isSeparateAccessory, inventoryBoxColor, inventoryStaffStyle, inventorySiteStyle, inventoryStatusStyle, inventoryStatusText, staffDisplayName, accessoryDisplayLabel, noticeProductUrl } from '@bussan/shared';
 import type { DeliveryInventoryRow, DeliveryTask, Staff, ProductPanel } from '@bussan/shared';
@@ -95,6 +95,8 @@ export default function TaskCard({ readOnly = false, showAssignee = false, task,
   ['納品担当者',staffDisplayName(item.deliverer_name||(item.deliverer_id===staff.id?staffDisplayName(staff):''))||'未設定',true],['仕入先',item.purchase_account_label||item.marketplace,false],['販売先',item.sales_account_label||salesChannelLabel(item.sales_channel)||'—',false],
  ].map(([label,value,person])=><div key={String(label)}><small>{label}</small><span className="inventory-label" style={person?inventoryStaffStyle(String(value)):inventorySiteStyle(String(value))}>{value}</span>{label==="販売先"&&item.flea_listing_account_label&&<span className="inventory-label" style={inventorySiteStyle(item.flea_listing_account_label)}>{item.flea_listing_account_label}（出品記録）</span>}</div>)}</div>;
  const sourceLink=(item:DeliveryTask)=>{const url=noticeProductUrl(item.marketplace,productIdFor(item),item.marketplace_url);return <button type="button" className="task-item-page-link inventory-inline-link" aria-label="仕入先の商品ページを開く" disabled={!isAllowedMarketplaceUrl(item.marketplace,url)} title={isAllowedMarketplaceUrl(item.marketplace,url)?'仕入先の商品ページを開く':'登録されたURLは対応フリマサイトの商品ページではありません'} onClick={()=>{if(isAllowedMarketplaceUrl(item.marketplace,url))window.open(url!,'_blank','noopener,noreferrer');}}><span className="external-link-arrow" aria-hidden="true" /></button>;};
+ // 2026-11-30 ユーザー指示：追跡番号の右に「↗」。押すと配送業者を自動で判断して追跡ページを開く。番号を押すと今までどおりコピー。
+ const tracking=(item:DeliveryTask)=>{const copy=<CopyableText label={trackingLabel(item)} value={item.tracking_no||'—'}/>;if(item.marketplace==='動作品Amazon返品'||!trackingDigits(item.tracking_no))return copy;return <span className="tracking-link-line">{copy}<button type="button" className="task-item-page-link inventory-inline-link" aria-label="配達状況を開く" title="配達状況を開く（配送業者は自動で判断）" onClick={()=>void openTracking(item.tracking_no,item.purchased_at)}><span className="external-link-arrow" aria-hidden="true"/></button></span>;};
  const field=(label:string,value:string,className='')=><span className={`task-detail-field${className?' '+className:''}`}><span>{label}</span><span>{value}</span></span>;
  const source=(item:DeliveryTask)=><span className="task-item-id-line"><CopyableText label={itemIdLabel(item)} value={productIdFor(item)}/>{sourceLink(item)}</span>;
  const comments=(item:DeliveryTask)=>field('仕入担当者からのコメント',item.memo?.trim()?item.memo:'—','purchaser-comment');
@@ -106,7 +108,7 @@ export default function TaskCard({ readOnly = false, showAssignee = false, task,
   </div>
   {people(item)}
   <div className={`delivery-accessory-details${compact?' compact':''}`}>
-   {source(item)}<CopyableText label={trackingLabel(item)} value={item.tracking_no||'—'}/>
+   {source(item)}{tracking(item)}
    {field('仕入日',jpDate(item.purchased_at))}
    {item.status==='返品処理'&&item.return_tracking_no&&field('返送の追跡番号',item.return_tracking_no)}
    {item.is_accessory&&field('利用記録',item.accessory_usage_note?.trim()||'—','delivery-accessory-usage')}
@@ -131,7 +133,7 @@ export default function TaskCard({ readOnly = false, showAssignee = false, task,
   {mainAccessory?<section className="delivery-independent-record" data-item-id={task.id} data-item-status={task.status} style={{backgroundColor:inventoryBoxColor(task.status,task.purchased_at)}}>{accessoryInfo(task)}{controls(task)}</section>:<div className="approved-delivery-body">
    <div className="delivery-main-info">
     <div className="delivery-main-identity"><button type="button" className="task-card-photo-button" disabled={!operate(task)} aria-label={expandedId===task.id&&panel==='photos'?'写真を閉じる':'写真を表示'} aria-expanded={expandedId===task.id} onClick={()=>expandedId===task.id&&panel==='photos'?onClose():openPanel(task,'photos')}>{amazonImageUrl?<img className="task-card-photo" src={amazonImageUrl} alt={`${task.title}の商品画像`} loading="lazy"/>:<span className="task-card-photo task-card-no-photo">写真なし</span>}</button>
-     <div className="delivery-identity-text"><div className="delivery-serial-line">{selectItem(task)}{status(task)}<strong>{inventorySerial(task)}</strong>{badge(bundled.length?'付属品'+bundled.length+'点':'付属品同梱')}</div><div className="delivery-model-line"><b>{modelFor(task)}</b><span>{task.asin||'—'}{task.asin&&<a className="inventory-inline-link" href={`https://www.amazon.co.jp/dp/${encodeURIComponent(task.asin)}`} target="_blank" rel="noopener noreferrer" aria-label={`${task.asin}をAmazonで開く`}><span className="external-link-arrow" aria-hidden="true" /></a>}</span></div><div className="delivery-main-sku"><CopyableText label="SKU" value={task.sku}/></div><div className="delivery-tracking-id"><CopyableText label={trackingLabel(task)} value={task.tracking_no||'—'}/>{source(task)}</div></div>
+     <div className="delivery-identity-text"><div className="delivery-serial-line">{selectItem(task)}{status(task)}<strong>{inventorySerial(task)}</strong>{badge(bundled.length?'付属品'+bundled.length+'点':'付属品同梱')}</div><div className="delivery-model-line"><b>{modelFor(task)}</b><span>{task.asin||'—'}{task.asin&&<a className="inventory-inline-link" href={`https://www.amazon.co.jp/dp/${encodeURIComponent(task.asin)}`} target="_blank" rel="noopener noreferrer" aria-label={`${task.asin}をAmazonで開く`}><span className="external-link-arrow" aria-hidden="true" /></a>}</span></div><div className="delivery-main-sku"><CopyableText label="SKU" value={task.sku}/></div><div className="delivery-tracking-id">{tracking(task)}{source(task)}</div></div>
     </div>
     {people(task)}
     <div className="delivery-main-dates">{field('コンディション',task.condition||'—')}{field('仕入日',jpDate(task.purchased_at))}{field('作業完了日',task.packed_on?jpDate(task.packed_on):'未登録')}

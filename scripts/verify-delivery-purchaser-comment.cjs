@@ -1,7 +1,7 @@
 const fs=require('fs'),ts=require('typescript'),vm=require('vm'),assert=require('node:assert/strict');
 const compile=file=>ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
 const names={exports:{}},presentation={exports:{}};vm.runInNewContext(compile('packages/shared/src/staffNames.ts'),names);vm.runInNewContext(compile('packages/shared/src/inventoryPresentation.ts'),presentation);
-const jsx=(type,props)=>({type,props}),shared={...names.exports,...presentation.exports,jpDate:v=>v||'—',productModelText:t=>t.title};
+const jsx=(type,props)=>({type,props}),shared={trackingDigits:()=>null,openTracking:async()=>{},...names.exports,...presentation.exports,jpDate:v=>v||'—',productModelText:t=>t.title};
 const notices={exports:{},URL};vm.runInNewContext(compile('packages/shared/src/noticeUrl.ts'),notices);Object.assign(shared,notices.exports);
 const channelLabels={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync('packages/shared/src/salesChannels.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,channelLabels);Object.assign(shared,channelLabels.exports);
 const context={exports:{},window:{location:{search:''}},URL,URLSearchParams,require:id=>id==='react'?{useState:v=>[typeof v==='function'?v():v,()=>{}],lazy:()=> 'seller-panel',Suspense:'suspense'}:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='@bussan/shared'?shared:id.endsWith('/WorkflowControls')?{default:'workflow'}:id.endsWith('/TaskDetail')?{default:'detail'}:{}};
