@@ -11,8 +11,8 @@ begin
  insert into app.items(lot_seq,purchaser_id,purchased_at,title,cost_amount,marketplace,sales_channel,marketplace_item_id)
  values(990001,buyer,current_date-20,'yahoo body fixture',1000,'ヤフオク','FBA','s1990000901');
  update app.items set malfunction_reported=true, malfunction_reported_at=now()-interval '2 hours', malfunction_comment=E'地上波録画×
-リモコン操作◯
-リモコン発光○' where lot_seq=990001;
+リモコン操作×
+リモコン全ボタン発光○' where lot_seq=990001;
  update app.items set workflow_decision='yahoo', malfunction_resolved_at=now()-interval '1 hour' where lot_seq=990001;
  -- ヤフオク販売にしていない本体の予備や、元の番号のない予備には出さない。
  insert into app.items(lot_seq,purchaser_id,purchased_at,title,cost_amount,marketplace,sales_channel,marketplace_item_id)
@@ -23,15 +23,15 @@ begin
  values(buyer,'リモコン',300,current_date-30,'メルカリ','m1990000904') returning id into plain_spare;
  if exists(select 1 from app.v_spare_receipt_evaluation_tasks where spare_id in(other_spare,plain_spare)) then raise exception 'Spare without a yahoo malfunction body is shown';end if;
  -- ヤフオク販売にしても、コメントでリモコン関連が◯でない（×・項目なし）なら出さない。
- update app.items set malfunction_reported=true, malfunction_reported_at=now()-interval '2 hours', malfunction_comment=E'リモコン操作×
-リモコン発光◯' where lot_seq=990002;
+ update app.items set malfunction_reported=true, malfunction_reported_at=now()-interval '2 hours', malfunction_comment=E'リモコン操作◯
+リモコン全ボタン発光×' where lot_seq=990002;
  update app.items set workflow_decision='yahoo', malfunction_resolved_at=now()-interval '1 hour' where lot_seq=990002;
  if exists(select 1 from app.v_spare_receipt_evaluation_tasks where spare_id=other_spare) then raise exception 'Remote marked x is shown';end if;
  update app.items set malfunction_comment='録画不可。' where lot_seq=990002;
  if exists(select 1 from app.v_spare_receipt_evaluation_tasks where spare_id=other_spare) then raise exception 'Comment without remote check is shown';end if;
- update app.items set malfunction_comment=E'リモコン操作〇
-リモコン発光◯' where lot_seq=990002;
- if not exists(select 1 from app.v_spare_receipt_evaluation_tasks where spare_id=other_spare) then raise exception 'Remote marked o is not shown';end if;
+ update app.items set malfunction_comment=E'リモコン操作×
+リモコン発光〇' where lot_seq=990002;
+ if not exists(select 1 from app.v_spare_receipt_evaluation_tasks where spare_id=other_spare) then raise exception 'Old wording remote light o is not shown';end if;
  update app.items set malfunction_comment='録画不可。' where lot_seq=990002;
 
  -- 追跡番号あり：取れた時刻が入り、3日たつまでは出ない。
