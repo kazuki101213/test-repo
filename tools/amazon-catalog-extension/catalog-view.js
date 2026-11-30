@@ -94,6 +94,7 @@ export function mountCatalogView(root) {
     if (!product || insightAsin === product.asin) return;
     insightAsin = product.asin;
     rateTouched = false;
+    for (const input of bottomPrices()) delete input.dataset.edited;
     insight.hidden = false;
     showEligibility('eligible-1', 'left');
     showEligibility('eligible-2', 'right');
@@ -114,6 +115,7 @@ export function mountCatalogView(root) {
           ? (keepa ? '相場価格をKeepaから取れませんでした。' : '相場価格をAmazonから取れませんでした。') + '少し待ってページを開き直すか、相場価格を入れてください。'
           : keepa ? 'Keepaに条件に合う出品なし' : 'FBA・非常に良いの出品なし';
       if (marketInput.value && insightPayout === null) await refreshPayout();
+      fillBottomDefaults();
     } catch (error) {
       showEligibility('eligible-1', 'left', null);
       showEligibility('eligible-2', 'right', null);
@@ -143,6 +145,7 @@ export function mountCatalogView(root) {
   marketInput.addEventListener('input', () => {
     clearTimeout(payoutTimer);
     payoutTimer = setTimeout(() => { void refreshPayout(); }, 700);
+    fillBottomDefaults();
   });
 
   function options(name, values, placeholder) {
@@ -155,6 +158,17 @@ export function mountCatalogView(root) {
   options('turnover', PRODUCT_TURNOVER, '回転');
   options('shipping_category', PRODUCT_SHIPPING_CATEGORIES, 'サイズ区分');
   const optionForm = $('#option-form');
+  // 2026-11-30 ユーザー指示：下の追加の行の金額も、相場価格と同じ金額を入れる（手で変えたらそのまま）。
+  // 利益率は初めから20%を入れておく（変えてもよい）。
+  const bottomPrices = () => [fields.list_price, optionForm.elements.list_price];
+  const bottomRates = () => [fields.target_profit_rate, optionForm.elements.target_profit_rate];
+  for (const input of bottomPrices()) input.addEventListener('input', () => {
+    if (input.value === '') delete input.dataset.edited; else input.dataset.edited = '1';
+  });
+  function fillBottomDefaults() {
+    for (const input of bottomPrices()) if (input.dataset.edited !== '1') input.value = marketInput.value;
+    for (const input of bottomRates()) if (input.value === '') input.value = '20';
+  }
   optionForm.elements.turnover.add(new Option('回転', ''));
   for (const item of PRODUCT_TURNOVER) optionForm.elements.turnover.add(typeof item === 'string' ? new Option(item, item) : new Option(item.label, item.value));
   let group = null;
@@ -283,6 +297,7 @@ export function mountCatalogView(root) {
     }
     form.hidden = Boolean(item) || !canRegister;
     showGroup(item);
+    fillBottomDefaults();
   }
 
   async function check() {
@@ -450,6 +465,8 @@ export function mountCatalogView(root) {
       });
       if (!result.option) throw new Error([values.color, values.variant_label].map(v => String(v ?? '').trim()).filter(Boolean).join(' ') + 'は登録済みです。');
       optionForm.reset();
+      delete optionForm.elements.list_price.dataset.edited;
+      fillBottomDefaults();
       if (catalogItem?.turnover) optionForm.elements.turnover.value = catalogItem.turnover;
       $('#option-status').textContent = '追加しました。';
       checkAgain = true;
