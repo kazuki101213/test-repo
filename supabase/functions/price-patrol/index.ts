@@ -52,8 +52,14 @@ async function payoutFor(token: string, asin: string, price: number): Promise<nu
   return Math.max(0, Math.floor(price - fee.Amount - 500));
 }
 
-async function settle(service: Service, token: string | null, row: Row, source: Source, market: number | null, detail: Record<string, unknown>) {
-  const verdict = decide(row.list_price, market);
+async function settle(service: Service, token: string | null, row: Row, source: Source, market: number | null, detail: Record<string, unknown>, base?: number) {
+  // base：今回だけの手動巡回で、巡回が書き換える前の価格と比べるとき（2026-11-30 ユーザー指定・特別対応）。普段は今の価格と比べる。
+  let verdict: ReturnType<typeof decide> = decide(row.list_price, market);
+  if (base !== undefined && market !== null && market !== row.list_price) {
+    const fromBase = decide(base, market);
+    verdict = fromBase.apply === false && fromBase.outcome !== '同じ価格' ? fromBase
+      : { apply: true, outcome: market > row.list_price ? '値上げ' : '値下げ', gap: Math.abs(market - base) / base };
+  }
   let outcome: string = verdict.outcome, error: string | null = null;
   if (verdict.apply && market !== null) {
     const payout = token ? await payoutFor(token, row.asin, market).catch(() => null) : null;
@@ -75,11 +81,26 @@ async function settle(service: Service, token: string | null, row: Row, source: 
   return outcome;
 }
 
-async function amazonRound(service: Service, started: number, auth: { token: string } | null, tally: Record<string, number>) {
+/** 巡回が最初に書き換える前の価格。その後に人が価格を変えていたら使わない（今の価格と比べる）。 */
+async function originalPrices(service: Service, rows: Row[]) {
+  const { data } = await service.from('price_patrol_changes').select('product_id,old_price,new_price,changed_at')
+    .in('product_id', rows.map(r => r.id)).order('changed_at', { ascending: true });
+  const first = new Map<string, number>(), last = new Map<string, number>();
+  for (const c of (data ?? []) as { product_id: string; old_price: number; new_price: number }[]) {
+    if (!first.has(c.product_id)) first.set(c.product_id, Number(c.old_price));
+    last.set(c.product_id, Number(c.new_price));
+  }
+  const base = new Map<string, number>();
+  for (const row of rows) if (first.has(row.id) && last.get(row.id) === Number(row.list_price)) base.set(row.id, first.get(row.id)!);
+  return base;
+}
+
+async function amazonRound(service: Service, started: number, auth: { token: string } | null, tally: Record<string, number>, useOriginal = false) {
   const { data, error } = await service.rpc('price_patrol_due', { p_source: 'amazon', p_limit: 20 });
   if (error) throw new Error('実績ありの商品を読み込めませんでした');
   const rows = (data ?? []) as Row[];
   if (!rows.length || !auth || Date.now() - started > 60_000) return;
+  const base = useOriginal ? await originalPrices(service, rows) : new Map<string, number>();
   const r = await fetch(`${endpoint}/batches/products/pricing/v0/itemOffers`, {
     method: 'POST', headers: spHeaders(auth.token), signal: AbortSignal.timeout(30000),
     body: JSON.stringify({ requests: rows.map(row => ({
@@ -98,7 +119,9 @@ async function amazonRound(service: Service, started: number, auth: { token: str
     }
     const offers = (res.body?.payload?.Offers ?? []) as AmazonOffer[];
     const { price, count, prices } = amazonMarketPrice(offers);
-    const outcome = await settle(service, auth.token, row, 'amazon', price, { fbaVeryGood: count, offers: offers.length, prices });
+    const original = base.get(row.id);
+    const outcome = await settle(service, auth.token, row, 'amazon', price,
+      { fbaVeryGood: count, offers: offers.length, prices, ...(original !== undefined ? { comparedWith: original } : {}) }, original);
     tally[outcome] = (tally[outcome] ?? 0) + 1;
     if (outcome === '値上げ' || outcome === '値下げ') await sleep(1100); // 手数料APIの間隔
   }
@@ -150,7 +173,8 @@ export async function handler(req: Request): Promise<Response> {
   const started = Date.now(), tally: Record<string, number> = {};
   try {
     const auth = await amazonToken();
-    if (input?.only !== 'keepa') await amazonRound(service, started, auth, tally);
+    // baseline:'original' は 2026-11-30 の一回だけの手動巡回用（定期実行は付けないので、普段の決まりは変わらない）。
+    if (input?.only !== 'keepa') await amazonRound(service, started, auth, tally, input?.baseline === 'original');
     if (input?.only !== 'amazon') await keepaRound(service, started, auth, tally);
     return respond(200, { tally, ms: Date.now() - started });
   } catch (e) {
