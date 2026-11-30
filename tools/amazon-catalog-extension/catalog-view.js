@@ -187,6 +187,10 @@ export function mountCatalogView(root) {
   }
   fields.model_no.addEventListener('input', refreshNumber);
   fields.maker.addEventListener('input', refreshNumber);
+  // 登録済みの変更の行：手で触った欄に印を付ける（読み直しで戻さないため）。
+  for (const input of [priceForm.elements.product_no, priceForm.elements.list_price, priceForm.elements.target_profit_rate]) {
+    input.addEventListener('input', () => { input.dataset.edited = '1'; });
+  }
   function fillBottomDefaults() {
     for (const input of bottomPrices()) if (input.dataset.edited !== '1') input.value = marketInput.value;
     for (const input of bottomRates()) if (input.value === '') input.value = '20';
@@ -299,10 +303,19 @@ export function mountCatalogView(root) {
   function showCatalog(item) {
     catalogItem = item;
     priceForm.hidden = !item?.is_active || item.id === justAddedId;
-    priceInput.value = item?.list_price ?? product.amazonPrice ?? '';
-    priceForm.elements.product_no.value = item?.product_no ?? '';
+    // 2026-11-30 ユーザー指示：画面に戻るたびの読み直しで、手で入れた品番・金額・利益率を元に戻さない。
+    // 同じ商品のあいだは手で変えた欄をそのまま残し、商品が変わったか「変更」で保存したときだけ入れ直す。
+    const sameItem = Boolean(item) && priceForm.dataset.itemId === item.id;
+    priceForm.dataset.itemId = item?.id ?? '';
+    const put = (input, value) => {
+      if (sameItem && input.dataset.edited === '1') return;
+      delete input.dataset.edited;
+      input.value = value;
+    };
+    put(priceInput, item?.list_price ?? product.amazonPrice ?? '');
+    put(priceForm.elements.product_no, item?.product_no ?? '');
     priceForm.elements.product_no.hidden = !item;
-    rateInput.value = item?.target_profit_rate ?? '';
+    put(rateInput, item?.target_profit_rate ?? '');
     $('#catalog-price-status').textContent = '';
     $('#catalog-message').textContent = '';
     const status = $('#catalog-status');
@@ -323,7 +336,11 @@ export function mountCatalogView(root) {
     form.hidden = Boolean(item) || !canRegister;
     showGroup(item);
     fillBottomDefaults();
-    if (!item && canRegister) { delete numberInput.dataset.edited; refreshNumber(); }
+    // 未登録の品番：ページ（ASIN）が変わったときだけ手入力を消す。同じページの読み直しでは手入力を残す。
+    if (!item && canRegister) {
+      if (numberInput.dataset.asin !== product.asin) { delete numberInput.dataset.edited; numberInput.dataset.asin = product.asin; }
+      refreshNumber();
+    }
   }
 
   async function check() {
@@ -414,6 +431,7 @@ export function mountCatalogView(root) {
     saving = true;
     const numberField = priceForm.elements.product_no;
     const controls = [numberField, priceInput, rateInput, savePrice];
+    const saved = () => { for (const input of [numberField, priceInput, rateInput]) delete input.dataset.edited; };
     for (const control of controls) control.disabled = true;
     const status = $('#catalog-price-status');
     status.textContent = '変更しています…';
@@ -429,6 +447,7 @@ export function mountCatalogView(root) {
         item.product_no = await send('catalog-move-number', { asin: product.asin, id: item.id, userId, to: wanted });
         moved = true;
       }
+      saved();
       showCatalog(item);
       status.textContent = moved ? '品番を' + item.product_no + 'に変え、販売想定金額・利益率も保存しました。' : '商品リストの販売想定金額・利益率を変更しました。';
     } catch (error) {
