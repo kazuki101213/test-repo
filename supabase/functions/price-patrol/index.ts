@@ -83,10 +83,12 @@ async function settle(service: Service, token: string | null, row: Row, source: 
 
 /** 巡回が最初に書き換える前の価格。その後に人が価格を変えていたら使わない（今の価格と比べる）。 */
 async function originalPrices(service: Service, rows: Row[]) {
-  const { data } = await service.from('price_patrol_changes').select('product_id,old_price,new_price,changed_at')
+  const { data, error } = await service.from('price_patrol_changes').select('product_id,old_price,new_price,changed_at,detail')
     .in('product_id', rows.map(r => r.id)).order('changed_at', { ascending: true });
+  if (error) throw new Error('価格の変更履歴を読み込めませんでした');
   const first = new Map<string, number>(), last = new Map<string, number>();
-  for (const c of (data ?? []) as { product_id: string; old_price: number; new_price: number }[]) {
+  for (const c of (data ?? []) as { product_id: string; old_price: number; new_price: number; detail: { reverted?: string } | null }[]) {
+    if (c.detail?.reverted) continue; // 取り消した変更は数えない
     if (!first.has(c.product_id)) first.set(c.product_id, Number(c.old_price));
     last.set(c.product_id, Number(c.new_price));
   }
