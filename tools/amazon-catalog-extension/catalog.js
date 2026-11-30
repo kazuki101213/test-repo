@@ -483,3 +483,15 @@ export async function catalogNumberPreview(ownerId, model, maker) {
     body: JSON.stringify({ p_owner: ownerId, p_model_no: String(model ?? '').trim() || null, p_maker: String(maker ?? '').trim() || null }),
   });
 }
+
+// 2026-11-30 登録済みの商品の品番を指定の番号へ移す（間の商品は1つずつずれる）。移した後の番号を返す。
+export async function moveCatalogNumber(asin, { id, userId, to }) {
+  validateAsin(asin);
+  const session = await getSession();
+  if (session.userId !== userId) throw new Error('ログイン先が変わりました。登録状況を確認してください。');
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw new Error('登録状況を確認してから変更してください。');
+  if (!Number.isSafeInteger(to) || to < 1) throw new Error('品番は1以上の数字で入れてください。');
+  return request('/rest/v1/rpc/move_product_catalog_number', session, {
+    method: 'POST', body: JSON.stringify({ p_product_id: id, p_to: to }),
+  });
+}

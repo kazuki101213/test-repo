@@ -199,3 +199,6 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 #catalog-price-form.money-row:not([hidden]) { display: grid !important; grid-template-columns: calc(50% - 1.5px) minmax(0, 1fr) 44px; gap: 3px; align-items: center; }
 #catalog-price-form .money-cell > input, #catalog-price-form .rate-cell > input { flex: 1 1 0 !important; width: auto !important; min-width: 0; text-align: right; }
 #catalog-price-form > button { width: 44px; }
+/* 2026-11-30 登録済みの変更の行の品番（4桁が入る幅）。 */
+#catalog-price-form .money-cell > input.number { flex: 0 0 46px !important; width: 46px !important; padding: 2px 3px; text-align: right; }
+#catalog-price-form .money-cell > input.number[hidden] { display: none; }

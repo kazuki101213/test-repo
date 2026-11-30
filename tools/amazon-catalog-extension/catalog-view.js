@@ -300,6 +300,8 @@ export function mountCatalogView(root) {
     catalogItem = item;
     priceForm.hidden = !item?.is_active || item.id === justAddedId;
     priceInput.value = item?.list_price ?? product.amazonPrice ?? '';
+    priceForm.elements.product_no.value = item?.product_no ?? '';
+    priceForm.elements.product_no.hidden = !item;
     rateInput.value = item?.target_profit_rate ?? '';
     $('#catalog-price-status').textContent = '';
     $('#catalog-message').textContent = '';
@@ -310,7 +312,8 @@ export function mountCatalogView(root) {
     // 登録先は、登録済みならその商品の管理者、未登録なら選んでいる管理者。
     const shownOwner = owners.find(owner => owner.id === (item?.owner_staff_id ?? ownerId));
     $('#catalog-destination').textContent = shownOwner ? [shownOwner.code, shownOwner.name].filter(Boolean).join(' ') : '';
-    if (item && !fields.model_no.value && item.model_no) {
+    // 2026-11-30 ユーザー指示：登録済みは、ページの型番ではなく登録した型番を出す（管理アプリで直したらそれを出す）。
+    if (item?.model_no) {
       fields.model_no.value = item.model_no;
       showModel();
     }
@@ -409,7 +412,8 @@ export function mountCatalogView(root) {
     }
     if (!catalogItem?.is_active || checking || saving) return;
     saving = true;
-    const controls = [priceInput, rateInput, savePrice];
+    const numberField = priceForm.elements.product_no;
+    const controls = [numberField, priceInput, rateInput, savePrice];
     for (const control of controls) control.disabled = true;
     const status = $('#catalog-price-status');
     status.textContent = '変更しています…';
@@ -418,8 +422,15 @@ export function mountCatalogView(root) {
         asin: product.asin, id: catalogItem.id, userId, previousPrice: catalogItem.list_price, price: priceInput.value,
         previousRate: catalogItem.target_profit_rate ?? null, rate: rateInput.value, payout: catalogItem.payout_estimate ?? null,
       });
+      // 2026-11-30 品番を変えたら、その番号へ移す（間の商品は1つずつずれる）。
+      const wanted = Number(numberField.value);
+      let moved = false;
+      if (numberField.value !== '' && Number.isSafeInteger(wanted) && wanted >= 1 && wanted !== item.product_no) {
+        item.product_no = await send('catalog-move-number', { asin: product.asin, id: item.id, userId, to: wanted });
+        moved = true;
+      }
       showCatalog(item);
-      status.textContent = '商品リストの販売想定金額・利益率を変更しました。';
+      status.textContent = moved ? '品番を' + item.product_no + 'に変え、販売想定金額・利益率も保存しました。' : '商品リストの販売想定金額・利益率を変更しました。';
     } catch (error) {
       status.textContent = error.message;
     } finally {
