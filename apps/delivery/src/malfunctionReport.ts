@@ -10,7 +10,7 @@ export const RECORDER_MALFUNCTION_NOTE = [
  'DVD再生◯×',
  '初期化◯×',
  'リモコン操作◯×',
- 'リモコン発光◯×',
+ 'リモコン全ボタン発光◯×',
 ].join('\n');
 
 export async function initialMalfunctionNote(task:Pick<DeliveryTask,'asin'|'is_accessory'>):Promise<string>{
