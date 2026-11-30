@@ -53,14 +53,21 @@ export async function handler(req: Request): Promise<Response> {
 
     const results = await Promise.all(carriers.map(async carrier => {
       try { return { carrier, failed: false, ...readResult(carrier, await fetchResult(carrier, no)) }; }
-      catch { return { carrier, failed: true, found: false, firstDate: null }; }
+      catch (error) { return { carrier, failed: true, reason: error instanceof Error ? error.message : String(error), found: false, firstDate: null }; }
     }));
     const chosen = chooseCarrier(results, purchased ?? new Date().toISOString().slice(0, 10));
     if (!chosen) {
+      // ヤマトのサイトはサーバーから暗号化通信がつながらない（HandshakeFailure）。日本郵便・佐川に仕入日に近い記録が
+      // 無ければヤマトとみなして、ヤマトの追跡ページを開く（未登録ならヤマトの画面にそう出る）。推定なので覚えない。
+      const yamatoUnreachable = results.some(result => result.carrier === 'yamato' && result.failed);
+      const othersChecked = results.every(result => result.carrier === 'yamato' || !result.failed);
+      if (yamatoUnreachable && othersChecked) {
+        return respond(200, { carrier: 'yamato', url: carrierUrl('yamato', no), cached: false, assumed: true });
+      }
       return respond(200, {
         carrier: null,
         links: Object.fromEntries(carriers.map(carrier => [carrier, carrierUrl(carrier, no)])),
-        failed: results.filter(result => result.failed).map(result => result.carrier),
+        failed: results.filter(result => result.failed).map(result => result.carrier + ('reason' in result ? '（' + result.reason + '）' : '')),
       });
     }
     await service.from('tracking_carriers').upsert({
