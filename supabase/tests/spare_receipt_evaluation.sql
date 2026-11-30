@@ -1,10 +1,25 @@
--- 予備の付属品として仕入れた購入も、必ず1回だけ受取評価のやることが出ること。
+-- 動作不良からヤフオク販売に回した本体のリモコン（予備）に、1回だけ受取評価のやることが出ること。
+-- それ以外の予備には出ないこと（2026-11-30 ユーザー指摘。予備すべてに出していたのは取り違え）。
 begin;
 do $test$
-declare buyer uuid; first_spare uuid; second_spare uuid; untracked uuid; fresh uuid; body_spare uuid; tracked_at timestamptz;
+declare buyer uuid; other_spare uuid; plain_spare uuid; first_spare uuid; second_spare uuid; untracked uuid; fresh uuid; body_spare uuid; tracked_at timestamptz;
 begin
  select id into buyer from app.staff where code='AA';
  perform set_config('request.jwt.claim.sub',(select user_id::text from app.profiles where staff_id=buyer limit 1),true);
+
+ -- 元の本体（990001）を動作不良 → ヤフオク販売にする。
+ insert into app.items(lot_seq,purchaser_id,purchased_at,title,cost_amount,marketplace,sales_channel,marketplace_item_id)
+ values(990001,buyer,current_date-20,'yahoo body fixture',1000,'ヤフオク','FBA','s1990000901');
+ update app.items set malfunction_reported=true, malfunction_reported_at=now()-interval '2 hours' where lot_seq=990001;
+ update app.items set workflow_decision='yahoo', malfunction_resolved_at=now()-interval '1 hour' where lot_seq=990001;
+ -- ヤフオク販売にしていない本体の予備や、元の番号のない予備には出さない。
+ insert into app.items(lot_seq,purchaser_id,purchased_at,title,cost_amount,marketplace,sales_channel,marketplace_item_id)
+ values(990002,buyer,current_date-20,'normal body fixture',1000,'ヤフオク','FBA','s1990000902');
+ insert into app.spare_accessories(owner_staff_id,title,cost_amount,purchased_at,marketplace,marketplace_item_id,source_sku)
+ values(buyer,'リモコン',300,current_date-30,'ヤフオク','s1990000903','990002-AALL-20261101-1') returning id into other_spare;
+ insert into app.spare_accessories(owner_staff_id,title,cost_amount,purchased_at,marketplace,marketplace_item_id)
+ values(buyer,'リモコン',300,current_date-30,'メルカリ','m1990000904') returning id into plain_spare;
+ if exists(select 1 from app.v_spare_receipt_evaluation_tasks where spare_id in(other_spare,plain_spare)) then raise exception 'Spare without a yahoo malfunction body is shown';end if;
 
  -- 追跡番号あり：取れた時刻が入り、3日たつまでは出ない。
  insert into app.spare_accessories(owner_staff_id,title,cost_amount,purchased_at,marketplace,marketplace_item_id,tracking_no,source_sku)
@@ -22,8 +37,10 @@ begin
  -- 追跡番号が無い購入は購入日から10日後に出る。
  insert into app.spare_accessories(owner_staff_id,title,cost_amount,purchased_at,marketplace,marketplace_item_id)
  values(buyer,'リモコン',300,current_date-11,'メルカリ','m1990000002') returning id into untracked;
+ update app.spare_accessories set source_sku='990001-AALL-20261119-2' where id=untracked;
  insert into app.spare_accessories(owner_staff_id,title,cost_amount,purchased_at,marketplace,marketplace_item_id)
  values(buyer,'リモコン',300,current_date-5,'ヤフフリ','z1990000003') returning id into fresh;
+ update app.spare_accessories set source_sku='990001-AALL-20261125-3' where id=fresh;
  if not exists(select 1 from app.v_spare_receipt_evaluation_tasks where spare_id=untracked) then raise exception 'Untracked spare never shown';end if;
  if exists(select 1 from app.v_spare_receipt_evaluation_tasks where spare_id=fresh) then raise exception 'Untracked spare shown too early';end if;
 
