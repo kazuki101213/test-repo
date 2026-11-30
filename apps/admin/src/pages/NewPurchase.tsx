@@ -199,12 +199,13 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   function selectSpare(id: string) {
     setSpareId(id);
     const spare = availableSpares.find(row => row.id === id);
-    if (spare && workStream === '付属品') fillAccessoryPurchase(spare);
+    // 仕入れリストから開いた付属品は、その仕入れを残したまま予備も別の付属品として登録する。
+    if (spare && workStream === '付属品' && !draft) fillAccessoryPurchase(spare);
   }
 
   function changeWorkStream(next: WorkStream | '') {
     setWorkStream(next);
-    if (next === '付属品' && selectedSpare) fillAccessoryPurchase(selectedSpare);
+    if (next === '付属品' && selectedSpare && !draft) fillAccessoryPurchase(selectedSpare);
   }
   useEffect(() => {
     if ((!isAmazonReturn && !isWorkingAmazonReturn) || lotSeq === '') {
@@ -492,6 +493,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                 </div>
               </fieldset>
               {selectedSpare && workStream !== '付属品' && <p className="sub" style={{ gridColumn: '1 / -1', margin: 0 }}>本体の入力情報を保ち、付属品「{selectedSpare.title}」（{yen(selectedSpare.cost_amount)}）を同じ通番号に登録します。</p>}
+              {selectedSpare && workStream === '付属品' && draft && <p className="sub" style={{ gridColumn: '1 / -1', margin: 0 }}>仕入れリストの付属品「{title || draft.title}」と、予備の付属品「{selectedSpare.title}」（{yen(selectedSpare.cost_amount)}）の2つを同じ通番号に登録します。</p>}
             </div>
             <div className="field" style={{ marginTop: 10 }}>
               <label htmlFor="purchase-handoff">納品担当者への申し送り</label>
