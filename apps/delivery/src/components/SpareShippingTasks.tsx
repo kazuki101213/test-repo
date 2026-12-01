@@ -53,6 +53,11 @@ function ShippingRow({task,staff,management,onChanged}:{
         : `${recipient}へ発送お願いします。`}</span>
     </div>
     {canShip && !editing && <button type="button" className="btn spare-shipping-open" onClick={()=>{setSerialMarked(false);setEditing(true);}}>確認</button>}
+    {/* PCは「題名／リンク／情報」の3行（2026-12-02 ユーザー指定）。スマホは下の今までの表示。 */}
+    <div className="spare-shipping-pc-lines">
+      <div className="spare-shipping-pc-links"><a href={'?itemId='+encodeURIComponent(task.item_id)}>【{task.lot_seq}】</a>{supplierUrl?<a href={supplierUrl} target="_blank" rel="noopener noreferrer" aria-label="仕入先の商品ページを開く">【{task.marketplace_item_id}】</a>:<span>【{task.marketplace_item_id||'商品ID未登録'}】</span>}</div>
+      <div className="spare-shipping-pc-info">{overview && task.sent_at ? <>追跡番号：{task.tracking_no}</> : <>{task.manufacturer || 'メーカー未登録'}、利用記録：{usageLinks}</>}</div>
+    </div>
     <div className="spare-shipping-details">
       <div className="spare-shipping-detail-line"><span>通番号：<a href={'?itemId='+encodeURIComponent(task.item_id)}>{task.lot_seq}</a></span>{!task.sent_at&&<span>利用記録：{usageLinks}</span>}</div>
       {overview && task.sent_at ? <>

@@ -38,6 +38,19 @@ function hasSerialSuffix(task: DeliveryTask): boolean {
 
 export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaDelivery }: { staff: Staff;selectedIds?:string[];onSelectionChange?:(ids:string[])=>void;onFbaDelivery?:()=>void }) {
   const { sectionRef, shippingRef, viewportHeight } = useTaskViewport();
+  // 2026-12-02 ユーザー指定（PC）：在庫一覧とやることを画面の下端まで伸ばし、それぞれの中でスクロールする。
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    if (!workspace) return;
+    const fit = () => { workspace.style.setProperty('--workspace-top', `${Math.max(0, Math.round(workspace.getBoundingClientRect().top + window.scrollY))}px`); };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(document.body);
+    window.addEventListener('resize', fit);
+    return () => { observer.disconnect(); window.removeEventListener('resize', fit); };
+  }, []);
 
   const [filterStaff, setFilterStaff] = useState<InventoryStaff[]>([]);
   const deliverers = deliveryStaffOptions(filterStaff, 'assignee');
@@ -179,7 +192,7 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
 
   return (
     <>
-      <div className="delivery-inventory-workspace">
+      <div className="delivery-inventory-workspace" ref={workspaceRef}>
       <div className="delivery-inventory-sidebar">
       <div className="delivery-inventory-search" role="group" aria-label="在庫検索">
         <select aria-label="検索項目" data-search-field={queryField} value={queryField} onChange={event => { setQueryField(event.target.value as DeliverySearchField | 'deliverer'); setDelivererId(''); setQuery(''); setExpandedId(null); }}>
@@ -221,8 +234,8 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
         <span>{inventory.error&&!inventory.hasPage?'件数未取得':`${shownRows.length} / ${inventory.total}商品`}</span>
         {fbaActions}
       </div>
-      </div>
 
+      <div className="delivery-inventory-list" ref={listRef}>
       {allProducts&&onFbaDelivery&&shownRows.length>0&&<p className="delivery-fba-mobile-hint">
         「全商品」は閲覧用です。「全商品」を解除すると、対象商品を選択できます。
       </p>}
@@ -236,6 +249,8 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
       {shownRows.map(({ task: t, members }) => <TaskCard key={t.id} task={t} readOnly={allProducts || !members.every(canOperate)} showAssignee={allProducts} amazonImageUrl={t.reference_image_url} members={members} originalMarketplaceIds={shown.originalIds} staff={staff} unreadItemIds={unreadItemIds} onDetailOpened={acknowledgeOpened} detailRevision={detailRevision} expandedId={members.some(member => member.id === expandedId) ? expandedId : null} onOpenMember={toggleExpanded} onClose={() => setExpandedId(null)} onTaskChange={updateTask} onOpen={() => toggleExpanded(t.id)} selection={onSelectionChange?{ids:selectedIds,onChange:onSelectionChange}:undefined} />)}
       {inventory.error&&shownRows.length>0&&<div className="error" role="alert">{inventory.error} <button type="button" className="btn" onClick={()=>void inventory.refresh()}>再読み込み</button></div>}
       {inventory.more&&<button type="button" className="btn" disabled={loading||inventory.loadingMore} onClick={inventory.loadMore}>{inventory.loadingMore?'読み込み中…':'さらに表示'}</button>}
+      </div>
+      </div>
     </>
   );
 }
