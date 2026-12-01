@@ -125,7 +125,7 @@ export default function ReturnTasks({staffId}:{staffId:string}){
    ? productModelText({model_no:row.model_no??null,title:row.title??'',marketplace:row.marketplace??''})
    : '';
   return <li key={row.id} className={'delivery-return-task'+(row.kind==='shipping'?' delivery-shipping-task':'')} data-deadline={tone}>
-  <div className="delivery-return-content" data-note-open={noteOpen||undefined}><strong title={baseTitle+elapsed}><span className="delivery-task-title-head">{titleHead}</span>{titleRest&&<><span className="delivery-task-title-break">{'\n'}</span><span className="delivery-task-title-rest">{titleRest}</span></>}</strong>
+  <div className="delivery-return-content" data-note-open={noteOpen||undefined}><strong title={baseTitle+elapsed} tabIndex={0}><span className="delivery-task-title-head">{titleHead}</span>{titleRest&&<><span className="delivery-task-title-break">{'\n'}</span><span className="delivery-task-title-rest">{titleRest}</span></>}</strong>
    {titleRest&&<button type="button" className="delivery-task-note-toggle" aria-expanded={noteOpen} onClick={()=>setOpenNotes(current=>noteOpen?current.filter(id=>id!==row.id):[...current,row.id])}>{noteOpen?'説明を閉じる':'説明あり'}</button>}
    <div className="delivery-return-details"><a href={inventoryUrl}>【{row.sku.match(/^(\d+[a-z]*)(?:[-_]|$)/i)?.[1]?.toLowerCase()||row.lot_seq}】</a>
     <TaskProductLinks products={row.purchase_products} fallback={row}/><span className="delivery-task-info">{model&&model!=='—'?`${model}、${row.sku}`:row.sku}</span></div>
