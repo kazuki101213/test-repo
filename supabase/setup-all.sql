@@ -32292,7 +32292,7 @@ notify pgrst, 'reload schema';
 
 -- 2026-12-02 ユーザー指定：10分ごとの確認をやめ、販売予定金額（商品リストの価格に連動）が変わったときだけAmazonの価格合わせを呼ぶ。
 -- 失敗したものの再確認だけ、1日1回（夜中1:13）に残す。
-select cron.unschedule('amazon-price-follow');
+do $$begin perform cron.unschedule(jobid) from cron.job where jobname='amazon-price-follow';end $$;
 
 create or replace function app.amazon_price_follow_kick()
 returns void
