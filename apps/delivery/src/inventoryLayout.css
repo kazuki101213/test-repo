@@ -8,13 +8,7 @@
   .app :is(.delivery-navigation, .delivery-stock-navigation) > .btn[aria-current=page] { border-bottom-color:var(--accent); color:var(--accent); }
   .topbar { position:static; border:0; background:transparent; }
   .delivery-inventory-workspace, .delivery-inventory-sidebar { display:contents; }
-  .app .inventory-workflow-menu { --workflow-lane-height:30px; --workflow-row-gap:6px; display:grid; gap:var(--workflow-row-gap); padding:12px; align-content:center; margin-top:12px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); overflow:visible; }
-  .inventory-workflow-lane { height:var(--workflow-lane-height); grid-column:1; display:flex; align-items:center; justify-content:center; border-radius:6px; font-size:12px; white-space:nowrap; }
-  .inventory-workflow-lane[data-lane="0"] { grid-row:1; }
-  .inventory-workflow-lane[data-lane="1"] { grid-row:2; }
-  .inventory-workflow-lane[data-lane="2"] { grid-row:3; }
-  .inventory-workflow-lane[data-lane="3"] { grid-row:4; }
-  .inventory-workflow-lane[data-lane="4"] { grid-row:5; }
+  .app .inventory-workflow-menu { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; padding:12px; align-content:start; margin-top:12px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); overflow:visible; }
   .app .inventory-workflow-menu .btn { display:inline-flex; align-items:center; justify-content:center; align-self:center; justify-self:stretch; width:100% !important; min-width:0; height:var(--action-button-min-height,28px); min-height:var(--action-button-min-height,28px); margin:0; font-size:13px; font-weight:400; line-height:1.35; white-space:nowrap; }
   .inventory-mobile-label { display:none; }
   .task-product-summary { display:grid; grid-template-columns:minmax(0,480px) minmax(0,1fr); gap:24px; align-items:start; }
@@ -44,17 +38,7 @@
 }
 @media screen and (max-width:1279px) {
   .app .inventory-workflow-menu { grid-template-columns:repeat(2,minmax(0,1fr)); width:auto; justify-content:stretch; gap:8px; padding:8px; }
-  .inventory-workflow-lane { display:none; }
   .app .inventory-workflow-menu .btn { font-size:14px; }
-  .inventory-workflow-menu > [data-status="work"] { order:1; }
-  .inventory-workflow-menu > [data-status="selling"] { order:2; }
-  .inventory-workflow-menu > [data-status="Amazon返送依頼"] { order:5; }
-  .inventory-workflow-menu > [data-status="販売済"] { order:7; }
-  .inventory-workflow-footer { display:contents; }
-  .inventory-workflow-footer > [data-status="動作不良"] { order:3; }
-  .inventory-workflow-footer > [data-status="返品処理"] { order:4; }
-  .inventory-workflow-footer > [data-status="Amazon補填申請中"] { order:6; }
-  .inventory-workflow-footer > [data-status="all"] { order:8; }
   .task-product-summary { display:block; }
   .task-product-summary .task-card-overview { grid-template-columns:minmax(0,1fr); gap:8px; }
   .task-product-summary .task-photo-action { grid-column:1; grid-row:1; justify-items:start; }
@@ -180,8 +164,6 @@
  .app .task-card:not(.approved-delivery-card) .task-card-photo { width:100%; max-width:80px; }
 }
 
-@media (max-width:1279px) {
- .inventory-workflow-footer > .inventory-all-products { order:9; grid-column:1; }
 }
 
 @media screen and (max-width:359px) {
@@ -195,42 +177,7 @@
 
 
 @media screen and (min-width:1280px) {
-  .app .delivery-inventory-workspace > .inventory-workflow-menu {
-    --return-lane-width:120px;
-    --work-notch-width:calc(var(--return-lane-width) + var(--control-gap));
-    --work-notch-height:calc(var(--workflow-lane-height) + var(--workflow-row-gap));
-    align-self:start; width:100%;
-    grid-template-columns:74px var(--return-lane-width) minmax(24px,.6fr) repeat(2,minmax(56px,1fr)) max-content;
-    grid-template-rows:repeat(5,var(--workflow-lane-height));
-  }
-  .app .inventory-workflow-menu > :is([data-status="work"],[data-status="selling"],[data-status="販売済"]) {
-    grid-row:1 / 6; align-self:stretch; height:auto;
-  }
-  .inventory-workflow-menu > [data-status="work"] {
-    grid-column:2 / 4;
-    position:relative;
-    clip-path:polygon(0 0,100% 0,100% 100%,var(--work-notch-width) 100%,var(--work-notch-width) calc(100% - var(--work-notch-height)),0 calc(100% - var(--work-notch-height)));
-    outline-offset:-3px;
-  }
-  .inventory-workflow-menu > [data-status="work"]::before {
-    content:''; position:absolute; pointer-events:none; left:-1px; bottom:-1px; box-sizing:border-box;
-    width:calc(var(--work-notch-width) + 1px); height:calc(var(--work-notch-height) + 1px);
-    border-top:1px solid; border-right:1px solid; border-color:inherit;
-  }
-  .inventory-workflow-menu > [data-status="work"] > span { transform:translateY(calc(var(--work-notch-height) / -2)); }
-  .inventory-workflow-menu > [data-status="selling"] { grid-column:4; }
-  .inventory-workflow-menu > [data-status="販売済"] { grid-column:5; }
-  .inventory-workflow-menu > [data-status="Amazon返送依頼"] { grid-column:2; grid-row:5; }
-  .inventory-workflow-footer {
-    grid-column:6; grid-row:1 / 6; display:grid;
-    grid-template-columns:max-content max-content; grid-template-rows:repeat(3,30px);
-    gap:6px; align-content:start; margin-left:12px;
-  }
-  .inventory-workflow-footer > .inventory-all-products { grid-column:2; grid-row:1; }
-  .inventory-workflow-footer > [data-status="all"] { grid-column:2; grid-row:2; }
-  .inventory-workflow-footer > [data-status="動作不良"] { grid-column:1; grid-row:1; }
-  .inventory-workflow-footer > [data-status="返品処理"] { grid-column:1; grid-row:2; }
-  .inventory-workflow-footer > [data-status="Amazon補填申請中"] { grid-column:1; grid-row:3; }
+  .app .delivery-inventory-workspace > .inventory-workflow-menu { align-self:start; width:100%; }
 }
 
 /* The left controls size these rows. The todo list scrolls within the same grid area. */

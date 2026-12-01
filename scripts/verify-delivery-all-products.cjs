@@ -11,21 +11,22 @@ const channelLabels={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFi
 const context={exports:{},URLSearchParams,window:{location:{search:''}},require:id=>id==='react'?rt.react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='@bussan/shared'?shared:id.endsWith('/TaskCard')?{default:TaskCard}:id.endsWith('/useTaskViewport')?{useTaskViewport:()=>({})}:id.endsWith('/useInventoryPage')?{useInventoryPage:(value,owner,f)=>{scope=value;filters=f;return{rows:[...(value==='delivery'?[own]:[own,other]),...extraRows].filter(row=>(f.status==='all'||row.status===f.status)&&(!f.states.status?.length||f.states.status.includes(row.status))),total:value==='delivery'?1:2,loading:false,updateRow(){}};}}:id.endsWith('/deliverySearch')?{normalizeSearch:v=>v,deliverySearchFields:[{label:'通番号',value:'serial'}],matchesDeliverySearch:()=>true,deliverySearchValue:()=>''}: {default:()=>{},deliveryErrorMessage:String}};
 vm.runInNewContext(compile('apps/delivery/src/pages/TaskList.tsx'),context);
 const render=()=>{rt.reset();return context.exports.default({staff});},button=(tree,label)=>nodes(tree).find(n=>n.type==='button'&&(n.props.children===label||nodes(n.props.children).some(child=>child.props?.children===label)));
-let tree=render();assert.equal(scope,'delivery');assert.equal(filters.status,'all');assert.deepEqual(Array.from(filters.states.status),['受取前','検品中','商品登録前']);button(tree,'全商品').props.onClick();tree=render();assert.equal(scope,'delivery-all');assert.equal(filters.status,'all');assert.equal(filters.query,'');assert.equal(filters.delivererIds.length,0);
+let tree=render();assert.equal(scope,'delivery');assert.equal(filters.status,'all');assert.equal((filters.states.status??[]).length,0);assert.ok(!button(tree,'作業中')&&!button(tree,'販売中'),'大枠の販売状態ボタンは無い');button(tree,'全商品').props.onClick();tree=render();assert.equal(scope,'delivery-all');assert.equal(filters.status,'all');assert.equal(filters.query,'');assert.equal(filters.delivererIds.length,0);
 function assertOnlyCatalogSelected(tree){assert.equal(button(tree,'全商品').props['aria-pressed'],true);for(const node of nodes(tree).filter(n=>n.type==='button'&&n.props['data-status'])){assert.equal(node.props['aria-pressed'],false,'All products must not also select '+node.props['data-status']);assert.equal(node.props['data-active'],false,'The visual selection must match aria-pressed');}}
 assertOnlyCatalogSelected(tree);
 let cards=nodes(tree).filter(n=>n.type===TaskCard);assert.equal(cards.length,2);assert.equal(cards[0].props.readOnly,true);assert.equal(cards[1].props.readOnly,true);assert.equal(cards[1].props.showAssignee,true);
 assert.ok(!button(tree,'表示中を選択'));assert.ok(!button(tree,'選択解除'));button(tree,'全商品').props.onClick();tree=render();assert.equal(scope,'delivery');
 assert.ok(!button(tree,'表示中を選択'));assert.ok(!button(tree,'選択解除'));
-for(const status of ['work','selling','販売済','動作不良','Amazon返送依頼','Amazon補填申請中','返品処理','all']) {button(tree,'全商品').props.onClick();tree=render();assert.equal(scope,'delivery-all');const stateButton=nodes(tree).find(n=>n.type==='button'&&n.props['data-status']===status);assert.ok(stateButton);stateButton.props.onClick();tree=render();assert.equal(scope,'delivery','Every state button exits the all-products catalog');assert.equal(filters.status,['work','selling'].includes(status)?'all':status);assert.equal(button(tree,'全商品').props['aria-pressed'],false);assert.equal(nodes(tree).find(n=>n.type==='button'&&n.props['data-status']===status).props['aria-pressed'],true);assert.ok(!nodes(tree).some(n=>n.type===TaskCard&&n.props.task.id==='two'),'Other assignees leave the catalog when a state is chosen');}
-// Every underlying status remains distinct; the two buttons select exact server-side groups.
+for(const status of [...shared.STATUSES,'all']) {button(tree,'全商品').props.onClick();tree=render();assert.equal(scope,'delivery-all');const stateButton=nodes(tree).find(n=>n.type==='button'&&n.props['data-status']===status);assert.ok(stateButton);stateButton.props.onClick();tree=render();assert.equal(scope,'delivery','Every state button exits the all-products catalog');assert.equal(filters.status,status);assert.equal(button(tree,'全商品').props['aria-pressed'],false);assert.equal(nodes(tree).find(n=>n.type==='button'&&n.props['data-status']===status).props['aria-pressed'],true);assert.ok(!nodes(tree).some(n=>n.type===TaskCard&&n.props.task.id==='two'),'Other assignees leave the catalog when a state is chosen');}
+// 2026-12-02 大枠（作業中・販売中）を廃止。今ある販売状態がすべてボタンになり、押した状態だけを表示する。
 extraRows=shared.STATUSES.map((status,i)=>({...own,id:'state-'+i,sku:(300+i)+'-EEDD-date',status}));
-for(const [label,statuses] of [['作業中',['受取前','検品中','商品登録前']],['販売中',['出品中','取引中']]]) {
-  tree=render();button(tree,label).props.onClick();tree=render();
-  assert.deepEqual(Array.from(filters.states.status),statuses);
+tree=render();
+assert.deepEqual(nodes(tree).filter(n=>n.type==='button'&&n.props['data-status']).map(n=>n.props['data-status']),[...shared.STATUSES,'all']);
+for(const status of shared.STATUSES) {
+  button(tree,shared.inventoryStatusText(status)).props.onClick();tree=render();
+  assert.equal(filters.status,status);
   const displayed=nodes(tree).filter(n=>n.type===TaskCard).map(n=>n.props.task.status);
-  assert.deepEqual([...new Set(displayed)].sort(),[...statuses].sort());
-  assert.ok(displayed.every(status=>shared.STATUSES.includes(status)));
+  assert.deepEqual([...new Set(displayed)],[status]);
 }
 const detailedFilter=()=>nodes(tree).find(n=>typeof n.type==='function'&&n.props.value&&n.props.onChange);
 button(tree,'全商品').props.onClick();tree=render();
@@ -42,9 +43,9 @@ assert.equal(filterControls.props.children[0],detailedFilter());
 assert.equal(filterControls.props.children[1].props['aria-label'],'仕入日の期間');
 assert.equal(filterControls.props.children[2],button(tree,'全て解除'));
 detailedFilter().props.onChange({status:['検品中','販売済'],marketplace:['ヤフオク']});tree=render();
-// Since 883e686 a group button replaces the detailed state choice but keeps the other detailed filters.
-button(tree,'作業中').props.onClick();tree=render();assert.deepEqual(Array.from(filters.states.status),['受取前','検品中','商品登録前']);assert.deepEqual(Array.from(filters.states.marketplace),['ヤフオク']);
-detailedFilter().props.onChange({status:['販売済']});tree=render();button(tree,'販売中').props.onClick();tree=render();assert.equal(filters.status,'all');assert.deepEqual(Array.from(filters.states.status),['出品中','取引中']);assert.deepEqual(Array.from(filters.states.marketplace??[]),[]);
+// A state button replaces the detailed state choice but keeps the other detailed filters.
+button(tree,'検品中').props.onClick();tree=render();assert.equal(filters.status,'検品中');assert.equal(filters.states.status.length,0);assert.deepEqual(Array.from(filters.states.marketplace),['ヤフオク']);
+detailedFilter().props.onChange({status:['販売済']});tree=render();button(tree,'出品中').props.onClick();tree=render();assert.equal(filters.status,'出品中');assert.equal(filters.states.status.length,0);assert.deepEqual(Array.from(filters.states.marketplace??[]),[]);
 const change=(label,value)=>nodes(tree).find(n=>n.props['aria-label']===label).props.onChange({target:{value}});
 change('検索項目','sku');tree=render();change('在庫を検索','100');tree=render();
 change('仕入日・開始日','2026-11-01');tree=render();change('仕入日・終了日','2026-11-09');tree=render();
