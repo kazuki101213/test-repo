@@ -26,7 +26,7 @@ for(const app of ['admin','delivery']){
  vm.runInNewContext(compile(`apps/${app}/src/components/InventoryStateFilter.tsx`),context);
  let assignee,purchaser;let tree;const render=()=>tree=context.exports.default({value,assignee,purchaser,onChange:next=>value=next});render();
  assert.equal(all(tree).filter(n=>n.type==='details').length,1);assert.equal(all(tree).filter(n=>n.type==='select').length,0);
- assert.deepEqual(all(tree).filter(n=>n.type==='legend').map(text),['仕入先','販売先','販売状態']);
+ assert.deepEqual(all(tree).filter(n=>n.type==='legend').map(text),['販売状態','販売先','仕入先']);
  const toggle=(group,option,checked)=>{const fieldset=all(tree).find(n=>n.type==='fieldset'&&all(n).some(v=>v.type==='legend'&&text(v)===group));const label=all(fieldset).find(n=>n.type==='label'&&text(n)===option);assert(label);all(label).find(n=>n.type==='input').props.onChange({target:{checked}});render();};
  toggle('仕入先','Amazon返品',true);toggle('仕入先','ヤフオク',true);toggle('販売先','FBA1',true);toggle('販売先','自己発送1',true);toggle('販売状態','受取前',true);toggle('販売状態','販売済',true);
  assert.equal(text(all(tree).find(n=>n.type==='summary')),'フィルター（6）');assert.equal(value.marketplace.length,2);assert.equal(value.sales_channel.length,2);assert.equal(value.status.length,2);
@@ -44,7 +44,7 @@ for(const app of ['admin','delivery']){
  assert.equal(text(all(tree).find(n=>n.type==='summary')),'フィルター');
  assignee={value:[],options:[{id:'II',name:'II 久保田 真由'},{id:'LL',name:'LL 土井 花菜'}],onChange:ids=>{assignee.value=ids;}};render();
  purchaser={value:[],options:[{id:'AA',name:'AA 長部 一輝'},{id:'EE',name:'EE 石川 秀樹'}],onChange:ids=>{purchaser.value=ids;}};render();
- assert.deepEqual(all(tree).filter(n=>n.type==='legend').map(text),['仕入担当者','納品担当者','仕入先','販売先','販売状態']);
+ assert.deepEqual(all(tree).filter(n=>n.type==='legend').map(text),['販売状態','販売先','仕入先','仕入担当者','納品担当者']);
  toggle('納品担当者','II 久保田 真由',true);toggle('納品担当者','LL 土井 花菜',true);
  assert.deepEqual(Array.from(assignee.value),['II','LL']);assert.equal(text(all(tree).find(n=>n.type==='summary')),'フィルター（2）');
  toggle('納品担当者','II 久保田 真由',false);assert.deepEqual(Array.from(assignee.value),['LL']);
