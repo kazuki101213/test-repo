@@ -5,7 +5,7 @@
 .delivery-task-note-toggle,.spare-shipping-pc-lines { display:none; }
 @media screen and (min-width:1280px) {
  .app .delivery-inventory-workspace {
-  --inventory-left:clamp(320px,22vw,420px);
+  --inventory-left:clamp(280px,22vw,420px);
   display:grid; grid-template-columns:var(--inventory-left) minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr);
   column-gap:12px; row-gap:10px; height:calc(100dvh - var(--workspace-top,90px) - 12px); min-height:520px; margin-bottom:0;
  }
@@ -58,7 +58,8 @@
  .app .delivery-inventory-list .delivery-independent-record > .delivery-accessory-details { grid-column:5 / 10; grid-row:1; }
 }
 @media screen and (min-width:1280px) and (max-width:1599px) {
- .app .delivery-inventory-list { --c-id:270px; --c-ppl:110px; --c-date:100px; --c-acc:150px; --c-accppl:110px; --c-act:120px; }
+ .app .delivery-inventory-list { --c-id:270px; --c-ppl:110px; --c-date:100px; --c-acc:150px; --c-accppl:110px; --c-act:110px; --c-pad-r:48px; }
+ .app .delivery-inventory-list :is(.approved-delivery-head,.approved-delivery-body,.delivery-independent-record) { --u:max(4px,calc((100cqw - var(--c-sum)) / 9.5)); }
  .app .delivery-inventory-list .approved-delivery-card .task-card-photo-button { flex-basis:80px; width:80px; height:80px; }
  .app .delivery-inventory-list .approved-delivery-card .task-card-photo { width:80px; height:80px; }
  .app .delivery-inventory-list .delivery-independent-record .delivery-accessory-identity { grid-template-columns:80px minmax(0,1fr); }

@@ -117,8 +117,7 @@ export default function ReturnTasks({staffId}:{staffId:string}){
   if(row.kind==='listing_due'&&!tone)return null;
   const baseTitle=displayTaskTitle(row),elapsed=timing&&timing.days>0?`(${timing.days}日経過)`:'';
   // PCでは1行目（題名＋経過日数）だけを出し、続きは「説明あり」で開く（2026-12-02 ユーザー指定）。スマホは全文を出す。
-  const titleBreak=baseTitle.indexOf('
-');
+  const titleBreak=baseTitle.indexOf('\n');
   const titleHead=(titleBreak<0?baseTitle:baseTitle.slice(0,titleBreak))+elapsed,titleRest=titleBreak<0?'':baseTitle.slice(titleBreak+1);
   const noteOpen=openNotes.includes(row.id);
   const inventoryUrl='?itemId='+encodeURIComponent(row.item_id)+(row.kind==='return_request'?'&openComments=1':'');
@@ -126,7 +125,7 @@ export default function ReturnTasks({staffId}:{staffId:string}){
    ? productModelText({model_no:row.model_no??null,title:row.title??'',marketplace:row.marketplace??''})
    : '';
   return <li key={row.id} className={'delivery-return-task'+(row.kind==='shipping'?' delivery-shipping-task':'')} data-deadline={tone}>
-  <div className="delivery-return-content" data-note-open={noteOpen||undefined}><strong><span className="delivery-task-title-head">{titleHead}</span>{titleRest&&<><span className="delivery-task-title-break">{'\n'}</span><span className="delivery-task-title-rest">{titleRest}</span></>}</strong>
+  <div className="delivery-return-content" data-note-open={noteOpen||undefined}><strong title={baseTitle+elapsed}><span className="delivery-task-title-head">{titleHead}</span>{titleRest&&<><span className="delivery-task-title-break">{'\n'}</span><span className="delivery-task-title-rest">{titleRest}</span></>}</strong>
    {titleRest&&<button type="button" className="delivery-task-note-toggle" aria-expanded={noteOpen} onClick={()=>setOpenNotes(current=>noteOpen?current.filter(id=>id!==row.id):[...current,row.id])}>{noteOpen?'説明を閉じる':'説明あり'}</button>}
    <div className="delivery-return-details"><a href={inventoryUrl}>【{row.sku.match(/^(\d+[a-z]*)(?:[-_]|$)/i)?.[1]?.toLowerCase()||row.lot_seq}】</a>
     <TaskProductLinks products={row.purchase_products} fallback={row}/><span className="delivery-task-info">{model&&model!=='—'?`${model}、${row.sku}`:row.sku}</span></div>
