@@ -7,19 +7,22 @@ returns void
 language plpgsql security definer
 set search_path to 'pg_catalog', 'app'
 as $$
+declare
+  v_url text;
+  v_token text;
 begin
-  perform net.http_post(
-    url := rtrim(project_url,'/') || '/functions/v1/amazon-price-follow',
-    headers := jsonb_build_object('Content-Type','application/json','x-amazon-cron-token',token),
-    body := '{}'::jsonb,
-    timeout_milliseconds := 120000
-  )
-  from (
-    select (select decrypted_secret from vault.decrypted_secrets where name='delivery_push_project_url') project_url,
-           (select decrypted_secret from vault.decrypted_secrets where name='amazon_daily_sync_token') token
-  ) config
-  where project_url is not null and token is not null
-    and exists (select 1 from app.amazon_price_follow_due(1));
+  if to_regnamespace('net') is null or to_regnamespace('vault') is null then return; end if;
+  if not exists (select 1 from app.amazon_price_follow_due(1)) then return; end if;
+  execute $q$select (select decrypted_secret from vault.decrypted_secrets where name='delivery_push_project_url'),
+                    (select decrypted_secret from vault.decrypted_secrets where name='amazon_daily_sync_token')$q$
+    into v_url, v_token;
+  if v_url is null or v_token is null then return; end if;
+  execute $q$select net.http_post(url := $1, headers := $2, body := '{}'::jsonb, timeout_milliseconds := 120000)$q$
+    using rtrim(v_url,'/') || '/functions/v1/amazon-price-follow',
+          jsonb_build_object('Content-Type','application/json','x-amazon-cron-token',v_token);
+exception when others then
+  -- 価格合わせを呼べなくても、在庫の更新そのものは止めない（毎日1:13の再確認で拾う）
+  raise warning 'amazon_price_follow_kick: %', sqlerrm;
 end;
 $$;
 revoke all on function app.amazon_price_follow_kick() from public, anon, authenticated;
