@@ -37,6 +37,16 @@ begin
   -- 取り込みの最中（リース有効）は知らせない
   update app.amazon_sale_poll set last_success_at = now() - interval '3 hours', lease_until = now() + interval '3 minutes' where account_id = 'amazon-2';
   n := app.check_scheduled_job_health();
-  if n <> 0 then raise exception 'Leased job notified: %', n; end if;
+  if n <> 0 then raise exception 'Leased sale poll notified: %', n; end if;
+  update app.amazon_seller_inventory_sync set last_snapshot_at = now() - interval '40 hours', lease_until = now() + interval '3 minutes' where account_id = 'amazon-2';
+  n := app.check_scheduled_job_health();
+  if n <> 0 then raise exception 'Leased inventory sync notified: %', n; end if;
+  update app.amazon_fba_return_sync set completed_at = now() - interval '40 hours', lease_until = now() + interval '3 minutes' where account_id = 'amazon-2';
+  n := app.check_scheduled_job_health();
+  if n <> 0 then raise exception 'Leased FBA return sync notified: %', n; end if;
+  -- リースが切れたら（新しい止まり方として）知らせる
+  update app.amazon_fba_return_sync set lease_until = now() - interval '1 minute' where account_id = 'amazon-2';
+  n := app.check_scheduled_job_health();
+  if n <> 1 then raise exception 'Expired lease should notify once, got %', n; end if;
 end $$;
 rollback;
