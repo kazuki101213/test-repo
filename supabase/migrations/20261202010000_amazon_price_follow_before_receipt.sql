@@ -50,7 +50,7 @@ as $$
     left join app.amazon_price_follow f on f.item_id = i.id
    where i.status in ('受取前', '検品中', '商品登録前')
      and l.state in ('accepted', 'verified')
-     and l.sales_channel like 'FBA%'
+     and l.sales_channel::text like 'FBA%'
      and i.planned_price > 0
      and not exists (
        select 1
