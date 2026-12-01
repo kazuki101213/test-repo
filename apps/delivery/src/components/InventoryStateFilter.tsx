@@ -18,6 +18,13 @@ export default function InventoryStateFilter({ value, onChange, purchaser, assig
   return <details ref={container} className="inventory-multi-filter">
     <summary>フィルター{count > 0 ? `（${count}）` : ''}</summary>
     <div className="inventory-multi-filter-panel">
+      {INVENTORY_FILTER_GROUPS.map(group => <fieldset key={group.field}>
+        <legend>{group.label}</legend>
+        {group.values.map(option => <label key={option}><input type="checkbox" checked={value[group.field]?.includes(option) ?? false} onChange={event => {
+          const selected = value[group.field] ?? [];
+          onChange({ ...value, [group.field]: event.target.checked ? [...selected, option] : selected.filter(item => item !== option) });
+        }} /><span>{group.field==='status'?inventoryStatusText(option):option}</span></label>)}
+      </fieldset>)}
       {assigneeGroups.map(({ label, filter }) => filter && <fieldset className="inventory-assignee-filter" key={label}>
         <legend>{label}</legend>
         {filter.options.map(person => <label key={person.id}>
@@ -25,13 +32,6 @@ export default function InventoryStateFilter({ value, onChange, purchaser, assig
             filter.onChange(event.target.checked ? [...filter.value, person.id] : filter.value.filter(id => id !== person.id))} />
           <span>{person.name}</span>
         </label>)}
-      </fieldset>)}
-      {INVENTORY_FILTER_GROUPS.map(group => <fieldset key={group.field}>
-        <legend>{group.label}</legend>
-        {group.values.map(option => <label key={option}><input type="checkbox" checked={value[group.field]?.includes(option) ?? false} onChange={event => {
-          const selected = value[group.field] ?? [];
-          onChange({ ...value, [group.field]: event.target.checked ? [...selected, option] : selected.filter(item => item !== option) });
-        }} /><span>{group.field==='status'?inventoryStatusText(option):option}</span></label>)}
       </fieldset>)}
     </div>
   </details>;
