@@ -21,7 +21,7 @@ for(const status of [...shared.STATUSES,'all']) {button(tree,'全商品').props.
 // 2026-12-02 大枠（作業中・販売中）を廃止。今ある販売状態がすべてボタンになり、押した状態だけを表示する。
 extraRows=shared.STATUSES.map((status,i)=>({...own,id:'state-'+i,sku:(300+i)+'-EEDD-date',status}));
 tree=render();
-assert.deepEqual(nodes(tree).filter(n=>n.type==='button'&&n.props['data-status']).map(n=>n.props['data-status']),[...shared.STATUSES,'all']);
+assert.deepEqual(nodes(tree).filter(n=>n.type==='button'&&n.props['data-status']).map(n=>n.props['data-status']),['受取前','検品中','商品登録前','出品中','取引中','販売済','返品処理','動作不良','Amazon返送依頼','Amazon補填申請中','all']);
 for(const status of shared.STATUSES) {
   button(tree,shared.inventoryStatusText(status)).props.onClick();tree=render();
   assert.equal(filters.status,status);
