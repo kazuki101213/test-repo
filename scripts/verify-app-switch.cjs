@@ -27,7 +27,7 @@ const w={location:{hash:'',pathname:'/',search:''},sessionStorage:{getItem:()=> 
 const notices={exports:{},URLSearchParams};
 vm.runInNewContext(compile('apps/admin/src/taskNotice.ts'),notices);
 const expandKept=n=>!n||typeof n!=='object'?n:Array.isArray(n)?n.map(expandKept):n.type==='KeptPages'?expandKept(n.props.pages[n.props.active]()):{...n,props:{...n.props,children:expandKept(n.props?.children)}};
-const mocks={exports:{},window:w,location:w.location,URLSearchParams,require:name=>name==='./components/KeptPages'?{default:'KeptPages'}:name==='react'?react:name==='react/jsx-runtime'?{jsx,jsxs:jsx}:name==='@bussan/shared'?{...access,loadSession:async()=>session,staffDisplayName:()=>session.staff.name,switchApplication:mode=>switched.push(mode)}:name==='./taskNotice'?notices.exports:name.endsWith('useCompactBidViewport')?{useCompactBidViewport:()=>false}:name.endsWith('.css')?{}:{__esModule:true,default:name.split('/').at(-1)}};
+const mocks={exports:{},window:w,location:w.location,URLSearchParams,require:name=>name==='./components/KeptPages'?{__esModule:true,default:'KeptPages'}:name==='react'?react:name==='react/jsx-runtime'?{jsx,jsxs:jsx}:name==='@bussan/shared'?{...access,loadSession:async()=>session,staffDisplayName:()=>session.staff.name,switchApplication:mode=>switched.push(mode)}:name==='./taskNotice'?notices.exports:name.endsWith('useCompactBidViewport')?{useCompactBidViewport:()=>false}:name.endsWith('.css')?{}:{__esModule:true,default:name.split('/').at(-1)}};
 vm.runInNewContext(compile('apps/'+kind+'/src/App.tsx'),mocks);
 async function settle(){for(let n=0;n<40;n++){if(dirty){cursor=0;dirty=false;tree=expandKept(mocks.exports.default());pending.splice(0).forEach(fn=>fn())}await Promise.resolve()}}
 await settle();
