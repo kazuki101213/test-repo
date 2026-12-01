@@ -12,6 +12,7 @@ import Spares from './pages/Spares';
 import FbaInboundHistory from './components/FbaInboundHistory';
 import { disableDevicePush } from './push';
 import { adminTaskNotice } from './taskNotice';
+import KeptPages from './components/KeptPages';
 
 type Page = 'dashboard' | 'inventory' | 'spares' | 'fba' | 'expenses' | 'products' | 'ledger';
 
@@ -115,13 +116,18 @@ export default function App() {
             ))}
           </nav>
         )}
-        {visiblePage === 'dashboard' && <Dashboard key={session.staff.id} staff={session.staff} userId={session.user.id} />}
-        {visiblePage === 'inventory' && <Inventory me={session.staff} saleItemId={session.staff.role === 'admin' ? saleItemId : null} />}
-        {visiblePage === 'spares' && <Spares me={session.staff} />}
-        {visiblePage === 'fba' && session.staff.role === 'admin' && <FbaInboundHistory />}
-        {visiblePage === 'expenses' && session.staff.role === 'admin' && <ExpenseList revision={0} />}
-        {visiblePage === 'products'  && <Products key={session.staff.id} me={session.staff} />}
-        {visiblePage === 'ledger'    && <Ledger />}
+        {/* 2026-12-02：一度開いたタブは3分間残し、戻ったらすぐ見せる（メルカリのような切り替え） */}
+        <KeptPages active={visiblePage} keep={['dashboard', 'inventory', 'spares', 'fba', 'expenses', 'products', 'ledger']} pages={{
+          dashboard: () => <Dashboard key={session.staff.id} staff={session.staff} userId={session.user.id} />,
+          inventory: () => <Inventory me={session.staff} saleItemId={session.staff.role === 'admin' ? saleItemId : null} />,
+          spares: () => <Spares me={session.staff} />,
+          ...(session.staff.role === 'admin' ? {
+            fba: () => <FbaInboundHistory />,
+            expenses: () => <ExpenseList revision={0} />,
+          } : {}),
+          products: () => <Products key={session.staff.id} me={session.staff} />,
+          ledger: () => <Ledger />,
+        }} />
       </main>
     </div>
   );

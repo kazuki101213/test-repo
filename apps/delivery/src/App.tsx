@@ -11,6 +11,7 @@ import PushSettings from './components/PushSettings';
 import LineSettings from './components/LineSettings';
 import { disableDevicePush } from './push';
 import { useCompactBidViewport } from './hooks/useCompactBidViewport';
+import KeptPages from './components/KeptPages';
 
 const BidCalculator = lazy(() => import('./pages/BidCalculator'));
 const FbaDelivery = lazy(() => import('./pages/FbaDelivery'));
@@ -141,11 +142,19 @@ export default function App() {
         <button type="button" className="btn" aria-current={tab==='fba'?'page':undefined} onClick={()=>navigate('fba')}>FBA納品</button>
         <button type="button" className="btn" aria-current={tab==='spares'?'page':undefined} onClick={()=>navigate('spares')}>予備</button>
       </nav>}
-      {tab === 'notifications' && <div id="notification-settings">
-        <PushSettings key={session.user.id} userId={session.user.id} />
-        <LineSettings key={`line-${session.user.id}`} userId={session.user.id} />
-      </div>}
-      {tab === 'notifications' ? null : tab === 'bid-calculator' ? (['admin','purchaser'].includes(session.staff.role) ? <Suspense fallback={<p>計算ツールを読み込み中…</p>}><BidCalculator /></Suspense> : <p className="error" role="alert">入札計算ツールは管理者・仕入担当者向けです。全在庫を確認できる権限が必要です。</p>) : tab === 'tasks' ? <TaskList staff={session.staff} selectedIds={fbaSelectedIds} onSelectionChange={setFbaSelectedIds} onFbaDelivery={()=>navigate('fba',true)} /> : tab === 'fba' ? <Suspense fallback={<p>納品する商品を読み込み中…</p>}><FbaDelivery key={session.user.id} staff={session.staff} itemIds={fbaSelectedIds} createSelectedDrafts={createFbaDrafts} onSelectionChange={setFbaSelectedIds} /></Suspense> : tab === 'spares' ? <Spares staff={session.staff} /> : invoiceTarget ? <ApprovedInvoiceLink key={session.user.id} staff={session.staff} target={invoiceTarget} onNavigationChange={setInvoiceNavigation} /> : <Invoices key={session.user.id} staff={session.staff} onNavigationChange={setInvoiceNavigation} />}
+      {/* 2026-12-02：一度開いたタブは3分間残し、戻ったらすぐ見せる（メルカリのような切り替え）。
+          請求書（未保存の確認がある）とFBA納品（開くたびに選んだ商品で作る）は今までどおり毎回作り直す。 */}
+      <KeptPages active={tab} keep={['tasks', 'spares', 'bid-calculator', 'notifications']} pages={{
+        tasks: () => <TaskList staff={session.staff} selectedIds={fbaSelectedIds} onSelectionChange={setFbaSelectedIds} onFbaDelivery={()=>navigate('fba',true)} />,
+        fba: () => <Suspense fallback={<p>納品する商品を読み込み中…</p>}><FbaDelivery key={session.user.id} staff={session.staff} itemIds={fbaSelectedIds} createSelectedDrafts={createFbaDrafts} onSelectionChange={setFbaSelectedIds} /></Suspense>,
+        spares: () => <Spares staff={session.staff} />,
+        invoices: () => invoiceTarget ? <ApprovedInvoiceLink key={session.user.id} staff={session.staff} target={invoiceTarget} onNavigationChange={setInvoiceNavigation} /> : <Invoices key={session.user.id} staff={session.staff} onNavigationChange={setInvoiceNavigation} />,
+        'bid-calculator': () => ['admin','purchaser'].includes(session.staff.role) ? <Suspense fallback={<p>計算ツールを読み込み中…</p>}><BidCalculator /></Suspense> : <p className="error" role="alert">入札計算ツールは管理者・仕入担当者向けです。全在庫を確認できる権限が必要です。</p>,
+        notifications: () => <div id="notification-settings">
+          <PushSettings key={session.user.id} userId={session.user.id} />
+          <LineSettings key={`line-${session.user.id}`} userId={session.user.id} />
+        </div>,
+      }} />
     </div>
   );
 }

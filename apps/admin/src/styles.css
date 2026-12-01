@@ -443,3 +443,12 @@ input[type='month'] { padding: 4px 5px; border-radius: 8px; border: 1px solid va
 .invoice-task-rows .malfunction-report-details .malfunction-source-link { min-width:20px; min-height:0; vertical-align:middle; }
 .malfunction-report-extra { margin-top:8px; font-size:13.333px; }
 .malfunction-report-extra summary { cursor:pointer; color:var(--muted); }
+
+/* 2026-12-02：タブの画面を残しておく入れ物。並びや幅に影響しないよう箱を作らず、隠すときだけ消す。
+   表示し直したときは中身を少しだけフェードインして、切り替えを滑らかに見せる。 */
+.kept-page { display: contents; }
+.kept-page[hidden] { display: none; }
+.kept-page > * { animation: kept-page-in 160ms ease-out; }
+@keyframes kept-page-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .kept-page > * { animation: none; } }
+@media print { .kept-page[hidden] { display: none !important; } }
