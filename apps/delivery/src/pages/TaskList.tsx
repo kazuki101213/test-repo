@@ -1,7 +1,7 @@
 import ReturnTasks from '../components/ReturnTasks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DeliveryInventoryRow, DeliveryTask, Staff, InventoryFilters, ItemStatus } from '@bussan/shared';
-import { canViewDeliveryAssignee, deliveryStaffOptions, inventoryPurchaserOptions, inventorySiteStyle, staffDisplayName, matchesInventoryFilters } from '@bussan/shared';
+import { STATUSES, inventoryStatusText, canViewDeliveryAssignee, deliveryStaffOptions, inventoryPurchaserOptions, staffDisplayName, matchesInventoryFilters } from '@bussan/shared';
 import { fetchInventoryStaff, fetchDeliveryItemNotices, markDeliveryItemNoticesRead, type DeliveryItemNotice, type InventoryStaff } from '../api';
 import {useInventoryPage} from '../hooks/useInventoryPage';
 import {fetchTask} from '../api';
@@ -13,18 +13,14 @@ import SpareShippingTasks from '../components/SpareShippingTasks';
 import { useTaskViewport } from '../hooks/useTaskViewport';
 import { deliverySearchFields, deliverySearchValue, matchesDeliverySearch, normalizeSearch, type DeliverySearchField } from '../deliverySearch';
 
-type Filter = 'all' | 'work' | 'selling' | ItemStatus;
-const GROUP_STATUSES: Partial<Record<Filter, ItemStatus[]>> = {
-  work: ['受取前', '検品中', '商品登録前'],
-  selling: ['出品中', '取引中'],
-};
+type Filter = 'all' | ItemStatus;
+// 2026-12-02 ユーザー指定：「作業中」「販売中」などの大枠をやめ、今ある販売状態をすべてそのまま並べる。
+// 並びはユーザー指定：Amazon返品依頼・Amazon補填申請中は返品処理・動作不良の下。STATUSES に無い状態が増えたら末尾に足す。
+const FILTER_ORDER: ItemStatus[] = ['受取前','検品中','商品登録前','出品中','取引中','販売済','返品処理','動作不良','Amazon返送依頼','Amazon補填申請中'];
 const FILTERS: { key: Filter; label: string }[] = [
-  {key:'work',label:'作業中'}, {key:'selling',label:'販売中'},
-  {key:'販売済',label:'販売済'}, {key:'Amazon返送依頼',label:'Amazon返品依頼'},
-];
-const FOOTER_FILTERS: { key: Filter; label: string }[] = [
-  {key:'動作不良',label:'動作不良'}, {key:'Amazon補填申請中',label:'Amazon補填申請中'},
-  {key:'返品処理',label:'返品処理'}, {key:'all',label:'すべて'},
+  ...[...FILTER_ORDER.filter(status => STATUSES.includes(status)), ...STATUSES.filter(status => !FILTER_ORDER.includes(status))]
+    .map(status => ({ key: status, label: inventoryStatusText(status) })),
+  {key:'all',label:'すべて'},
 ];
 
 function serialNumber(task: DeliveryTask): string {
@@ -51,7 +47,7 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
   const [purchaserIds, setPurchaserIds] = useState<string[]>([]);
   const [purchasedFrom, setPurchasedFrom] = useState('');
   const [purchasedTo, setPurchasedTo] = useState('');
-  const [filter, setFilter] = useState<Filter>(() => canViewDeliveryAssignee(staff) ? 'all' : 'work');
+  const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [inventoryFilters, setInventoryFilters] = useState<InventoryFilters>({});
   const [queryField, setQueryField] = useState<DeliverySearchField | 'deliverer'>('serial');
@@ -59,14 +55,8 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
   const [replyTaskError, setReplyTaskError] = useState<string | null>(null);
   const [notices, setNotices] = useState<DeliveryItemNotice[]>([]);
   const effectiveDelivererIds = canViewDeliveryAssignee(staff) ? (assigneeFilterIds.length ? assigneeFilterIds : queryField === 'deliverer' && delivererId ? [delivererId] : []) : [];
-  const groupedStatuses = GROUP_STATUSES[filter];
-  // Use the existing server-side status array, retaining all other filter fields.
-  // For disjoint detailed statuses, keep both conditions so the server returns zero.
-  const overlappingStatuses = groupedStatuses?.filter(status => !inventoryFilters.status?.length || inventoryFilters.status.includes(status));
-  const requestStates = overlappingStatuses?.length ? {...inventoryFilters, status: overlappingStatuses} : inventoryFilters;
-  const requestStatus = groupedStatuses ? (overlappingStatuses?.length ? 'all' : groupedStatuses[0]) : filter;
   const inventory=useInventoryPage<DeliveryInventoryRow>(allProducts?'delivery-all':'delivery',staff.id,{
-    status:requestStatus, states:requestStates, queryField, query:queryField==='deliverer'?'':query,
+    status:filter, states:inventoryFilters, queryField, query:queryField==='deliverer'?'':query,
     purchaserIds, delivererIds:effectiveDelivererIds, from:purchasedFrom, to:purchasedTo,
     sort:!allProducts&&filter==='all'?'serial':undefined,
   });
@@ -139,10 +129,10 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
       if(activeCompletion&&members.some(member=>member.id===activeCompletion.itemId))return true;
       if (queryField !== 'deliverer' && q && !members.some(member => matchesDeliverySearch(deliverySearchValue(member, queryField, originalIds), queryField, query))) return false;
       if (!members.some(member => matchesInventoryFilters(member, inventoryFilters))) return false;
-      return filter === 'all' || members.some(member=>groupedStatuses?groupedStatuses.includes(member.status):member.status===filter);
+      return filter === 'all' || members.some(member=>member.status===filter);
     });
     return { rows, originalIds };
-  }, [tasks, filter, groupedStatuses, query, queryField, staff.role, staff.code, effectiveDelivererIds.join(','), inventoryFilters,activeCompletion]);
+  }, [tasks, filter, query, queryField, staff.role, staff.code, effectiveDelivererIds.join(','), inventoryFilters,activeCompletion]);
   const shownRows = shown.rows;
   const canOperate = (task: DeliveryTask) => staff.role === 'admin' || task.deliverer_id === staff.id;
   function selectState(next: Filter) {
@@ -224,16 +214,8 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
       </div>
 
       <div className="filters task-filters inventory-workflow-menu" role="group" aria-label="販売状態で絞り込み">
-        {['FBA','自己発送','メルカリ','ヤフオク','Amazon返品'].map((channel,index) => <span key={channel} className="inventory-workflow-lane" data-lane={index} style={inventorySiteStyle(channel)}>{channel}</span>)}
-        {FILTERS.map((f) => (
-          <button
-            key={f.key} type="button" className="btn" data-status={f.key} data-active={!allProducts && filter === f.key} aria-pressed={!allProducts && filter === f.key}
-            onClick={() => selectState(f.key)}
-          >
-            <span>{f.label}</span>
-          </button>
-        ))}
-        <div className="inventory-workflow-footer">{FOOTER_FILTERS.map(f => <button key={f.key} type="button" className="btn" data-status={f.key} data-active={!allProducts && filter === f.key} aria-pressed={!allProducts && filter === f.key} onClick={() => selectState(f.key)}>{f.label}</button>)}{['admin','purchaser','deliverer'].includes(staff.role) && <button type="button" className="btn inventory-all-products" data-scope="all" data-active={allProducts} aria-pressed={allProducts} onClick={toggleAllProducts}>全商品</button>}</div>
+        {FILTERS.map(f => <button key={f.key} type="button" className="btn" data-status={f.key} data-active={!allProducts && filter === f.key} aria-pressed={!allProducts && filter === f.key} onClick={() => selectState(f.key)}>{f.label}</button>)}
+        {['admin','purchaser','deliverer'].includes(staff.role) && <button type="button" className="btn inventory-all-products" data-scope="all" data-active={allProducts} aria-pressed={allProducts} onClick={toggleAllProducts}>全商品</button>}
       </div>
       <div className={'export-actions delivery-inventory-actions'+(shownRows.length ? ' delivery-inventory-actions-with-header' : '')}>
         <span>{inventory.error&&!inventory.hasPage?'件数未取得':`${shownRows.length} / ${inventory.total}商品`}</span>
@@ -242,7 +224,7 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
       </div>
 
       {allProducts&&onFbaDelivery&&shownRows.length>0&&<p className="delivery-fba-mobile-hint">
-        「全商品」は閲覧用です。「作業中」に切り替えると、対象商品を選択できます。
+        「全商品」は閲覧用です。「全商品」を解除すると、対象商品を選択できます。
       </p>}
       {replyTaskError && <div className="error">{replyTaskError}</div>}
       {error && <div className="error" role="alert">{error}</div>}
