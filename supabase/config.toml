@@ -117,3 +117,6 @@ verify_jwt = false
 
 [functions.tracking-carrier]
 verify_jwt = false
+
+[functions.amazon-price-follow]
+verify_jwt = false
