@@ -56,8 +56,25 @@ function pause(ms: number, signal?: AbortSignal | null) {
   });
 }
 
-/** Supabase クライアントに渡す fetch。連発した読み込みだけを遅らせる。 */
-export function createGuardedFetch(base: FetchLike = (input, init) => fetch(input, init), now: () => number = () => Date.now()): FetchLike {
+// 2026-12-02：iPhoneのSafariで、アプリに戻った直後や電波の切り替わりで通信が途中で切れると
+// 「TypeError: Load failed」で読み込みが失敗し、画面に赤いエラーが出ていた。
+// 読み込み（データを変えないもの）に限り、通信が切れたときと、混雑で中継が応答しなかったときだけ、少し待って読み直す。
+export const READ_RETRY_DELAYS_MS = [1_000, 3_000];
+const RETRY_STATUSES = new Set([502, 503, 504, 520, 522, 524, 544]);
+
+/** fetch 自体が失敗した（通信が切れた）エラーか。中止（AbortError）は含めない。 */
+export function isNetworkFailure(cause: unknown): boolean {
+  const error = cause as { name?: unknown; message?: unknown } | null;
+  if (!error || typeof error !== 'object' || error.name !== 'TypeError' || typeof error.message !== 'string') return false;
+  return /Load failed|Failed to fetch|NetworkError|network connection was lost|fetch failed/i.test(error.message);
+}
+
+/** Supabase クライアントに渡す fetch。連発した読み込みだけを遅らせ、通信が切れた読み込みは読み直す。 */
+export function createGuardedFetch(
+  base: FetchLike = (input, init) => fetch(input, init),
+  now: () => number = () => Date.now(),
+  retryDelays: number[] = READ_RETRY_DELAYS_MS,
+): FetchLike {
   return async (input, init) => {
     const key = guardedReadKey(input, init);
     const wait = key ? readGuardDelay(key, now()) : 0;
@@ -65,6 +82,21 @@ export function createGuardedFetch(base: FetchLike = (input, init) => fetch(inpu
       if (!warned.has(key)) { warned.add(key); console.warn('同じ読み込みが続いているため間隔を空けます', key.slice(0, 200)); }
       await pause(wait, init?.signal);
     }
-    return base(input, init);
+    // 書き込み・認証は二重に送らないよう、読み直さない。Request オブジェクトは本文を使い切るので対象外。
+    if (!key || (typeof input === 'object' && !(input instanceof URL))) return base(input, init);
+    for (let attempt = 0; ; attempt++) {
+      const last = attempt >= retryDelays.length;
+      try {
+        const response = await base(input, init);
+        if (last || !RETRY_STATUSES.has(response.status)) return response;
+        // 読み直す前に、使わない応答の本文を捨てて接続を空ける（Codex検証の指摘）
+        await response.body?.cancel().catch(() => undefined);
+      } catch (cause) {
+        if (last || init?.signal?.aborted || !isNetworkFailure(cause)) throw cause;
+      }
+      // 待ち時間を0〜50%ずらし、同時に失敗した読み込みの読み直しが一度に重ならないようにする（Codex検証の指摘）
+      const delay = retryDelays[attempt] ?? 0;
+      await pause(delay + Math.round(delay * Math.random() * 0.5), init?.signal);
+    }
   };
 }

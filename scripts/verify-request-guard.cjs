@@ -2,9 +2,9 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
 const compile=f=>ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const warnings=[];
-const ctx={exports:{},URL,DOMException,Request,Response,setTimeout,clearTimeout,console:{warn:(...a)=>warnings.push(a.join(' '))}};
+const ctx={exports:{},Math,URL,DOMException,Request,Response,setTimeout,clearTimeout,console:{warn:(...a)=>warnings.push(a.join(' '))}};
 vm.runInNewContext(compile('packages/shared/src/requestGuard.ts'),ctx);
-const {guardedReadKey,readGuardDelay,resetReadGuard,createGuardedFetch,READ_GUARD_LIMIT,READ_GUARD_PAUSE_MS,READ_GUARD_WINDOW_MS}=ctx.exports;
+const {isNetworkFailure,guardedReadKey,readGuardDelay,resetReadGuard,createGuardedFetch,READ_GUARD_LIMIT,READ_GUARD_PAUSE_MS,READ_GUARD_WINDOW_MS}=ctx.exports;
 const base='https://x.supabase.co';
 
 // 対象：GET/HEADと read_/list_ のRPC。書き込み・認証・ストレージは対象外。
@@ -53,5 +53,39 @@ assert.ok(sent<=READ_GUARD_LIMIT+30,`5分で${sent}回に抑えられる（対�
   await assert.rejects(pending);
   assert.equal(calls.length,READ_GUARD_LIMIT+50,'中止した読み込みは送らない');
   assert.equal(warnings.length,1,'警告は1回だけ');
+
+  // 2026-12-02：通信が切れた読み込みは少し待って読み直す。書き込みは読み直さない。
+  assert.ok(isNetworkFailure(new TypeError('Load failed')));
+  assert.ok(isNetworkFailure(new TypeError('Failed to fetch')));
+  assert.ok(!isNetworkFailure(new DOMException('Aborted','AbortError')));
+  assert.ok(!isNetworkFailure(new Error('boom')));
+  resetReadGuard();
+  let fails=0;const seen=[];
+  const flaky=createGuardedFetch(async(input,init)=>{seen.push(init?.method??'GET');if(fails-->0)throw new TypeError('Load failed');return new Response('[]');},()=>0,[1,1]);
+  fails=1;assert.equal((await flaky(`${base}/rest/v1/rpc/read_dashboard_purchaser_summary`,{method:'POST',body:'{}'})).status,200,'1回切れても読み直して成功');
+  assert.equal(seen.length,2);
+  fails=2;seen.length=0;assert.equal((await flaky(`${base}/rest/v1/v_stock_summary?select=*`)).status,200,'2回切れても成功');
+  assert.equal(seen.length,3);
+  fails=5;seen.length=0;await assert.rejects(flaky(`${base}/rest/v1/v_stock_summary?select=*`),/Load failed/,'3回目も切れたらエラーを返す');
+  assert.equal(seen.length,3,'読み直しは2回まで');
+  fails=1;seen.length=0;await assert.rejects(flaky(`${base}/rest/v1/rpc/save_delivery_description`,{method:'POST',body:'{}'}),/Load failed/,'書き込みは読み直さない');
+  assert.equal(seen.length,1);
+  fails=1;seen.length=0;await assert.rejects(flaky(`${base}/auth/v1/user`),/Load failed/,'認証は読み直さない');
+  assert.equal(seen.length,1);
+  // 中止された読み込みは読み直さない。
+  const ac=new AbortController();fails=1;seen.length=0;
+  const aborting=createGuardedFetch(async()=>{ac.abort();throw new TypeError('Load failed');},()=>0,[1,1]);
+  await assert.rejects(aborting(`${base}/rest/v1/v_stock_summary`,{signal:ac.signal}));
+  // 中継の混雑（504・544）は読み直す。500（DBのエラー）はそのまま返す。
+  let statuses=[544,200];seen.length=0;
+  const gw=createGuardedFetch(async()=>{seen.push(1);return new Response('{}',{status:statuses.shift()});},()=>0,[1,1]);
+  assert.equal((await gw(`${base}/rest/v1/v_stock_summary`)).status,200);
+  statuses=[500,200];assert.equal((await gw(`${base}/rest/v1/v_stock_summary`)).status,500,'500は読み直さない');
+  statuses=[504,504,504];assert.equal((await gw(`${base}/rest/v1/v_stock_summary`)).status,504,'読み直しても駄目なら最後の応答を返す');
+  // 読み直す前に、使わない応答の本文を捨てる。
+  let cancelled=0;const bodies=[502,200];
+  const gw2=createGuardedFetch(async()=>{const st=bodies.shift();const r=new Response(new ReadableStream({start(){},cancel(){cancelled++;}}),{status:st});return r;},()=>0,[1,1]);
+  assert.equal((await gw2(`${base}/rest/v1/v_stock_summary`)).status,200);
+  assert.equal(cancelled,1,'502の本文は捨てる');
   console.log('verify-request-guard: ok');
 })().catch(error=>{console.error(error);process.exit(1);});
