@@ -1,6 +1,7 @@
 // 価格巡回の決まり（2026-11-29 ユーザー指定）。外部と通信しない部分だけをここに置く。
 
-export const MAX_GAP = 0.25;
+// 2026-12-01 ユーザー指定：25%から10%に変更。
+export const MAX_GAP = 0.10;
 const KEEPA_EPOCH_MINUTES = 21564000;
 export const keepaMinutesToMs = (minutes: number) => (minutes + KEEPA_EPOCH_MINUTES) * 60000;
 
@@ -46,12 +47,12 @@ export function amazonMarketPrice(offers: AmazonOffer[]) {
   return { price: prices.length ? Math.min(...prices) : null, count: prices.length, prices };
 }
 
-/** 今の価格と比べて反映するか。差が25%以内なら上げ下げとも反映、超えたら反映しない。 */
+/** 今の価格と比べて反映するか。差が10%以内なら上げ下げとも反映、超えたら反映しない。 */
 export function decide(current: number, market: number | null) {
   if (market === null) return { apply: false, outcome: '相場なし' } as const;
   if (market === current) return { apply: false, outcome: '同じ価格' } as const;
   const gap = Math.abs(market - current) / current;
-  if (gap > MAX_GAP) return { apply: false, outcome: '25%超の差（反映しない）', gap } as const;
+  if (gap > MAX_GAP) return { apply: false, outcome: '10%超の差（反映しない）', gap } as const;
   return { apply: true, outcome: market > current ? '値上げ' : '値下げ', gap } as const;
 }
 

@@ -1,6 +1,6 @@
 // 商品リストの価格巡回（2026-11-29 ユーザー指定）。pg_cron から5分ごとに呼ばれ、少しずつ進める。
 //   実績あり：Amazon SP-API（中古「非常に良い」FBAの最安値。2026-11-30 中央値から戻した）／実績無し：Keepaのオファー（直近5件の中央値）
-//   差が25%以内なら販売想定金額を書き換え、振込想定金額・仕入れ目標金額も計算し直す。
+//   差が10%以内なら（2026-12-01 25%から変更）販売想定金額を書き換え、振込想定金額・仕入れ目標金額も計算し直す。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
 import { amazonMarketPrice, decide, keepaMarketPrice, nextTarget, type AmazonOffer, type KeepaOffer } from './logic.ts';

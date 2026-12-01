@@ -39,11 +39,12 @@ Deno.test('Amazon：中古「非常に良い」のFBA出品だけの最安値（
   assertEquals(amazonMarketPrice([]).price, null);
 });
 
-Deno.test('25%以内なら上げ下げとも反映、超えたら反映しない', () => {
-  assertEquals(decide(20000, 25000).apply, true);
-  assertEquals(decide(20000, 25001).apply, false);
-  assertEquals(decide(20000, 15000).apply, true);
-  assertEquals(decide(20000, 14999).apply, false);
+Deno.test('10%以内なら上げ下げとも反映、超えたら反映しない', () => {
+  assertEquals(decide(20000, 22000).apply, true);
+  assertEquals(decide(20000, 22001).apply, false);
+  assertEquals(decide(20000, 18000).apply, true);
+  assertEquals(decide(20000, 17999).apply, false);
+  assertEquals(decide(20000, 25000).outcome, '10%超の差（反映しない）');
   assertEquals(decide(20000, 20000).apply, false);
   assertEquals(decide(20000, null).apply, false);
 });
