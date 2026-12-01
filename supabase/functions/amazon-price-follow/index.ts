@@ -41,7 +41,7 @@ export async function handler(req: Request): Promise<Response> {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false }, db: { schema: 'app' } });
   const { data: ok } = await db.rpc('verify_amazon_cron_token', { p_token: token });
   if (ok !== true) return respond(401, { error: '認証失敗' });
-  const { data: due, error } = await db.rpc('amazon_price_follow_due', { p_limit: 10 });
+  const { data: due, error } = await db.rpc('amazon_price_follow_due', { p_limit: 30 });
   if (error) return respond(503, { error: '対象を読めない' });
   const apis = new Map<string, Awaited<ReturnType<typeof amazon>>>(), results: Obj[] = [];
   for (const d of (due ?? []) as Due[]) {
