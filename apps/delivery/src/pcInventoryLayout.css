@@ -71,8 +71,9 @@
  .app .delivery-return-content[data-note-open] > strong { white-space:normal; overflow:visible; }
  .app .delivery-return-content[data-note-open] .delivery-task-title-rest { display:block; white-space:pre-wrap; font-weight:400; margin-top:4px; }
  .app .delivery-task-note-toggle { display:inline-block; width:auto; min-height:0; margin:2px 0 0; padding:0 6px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:11px; line-height:18px; cursor:pointer; }
- .app .delivery-return-details { display:flex; flex-direction:row; flex-wrap:wrap; gap:0 2px; margin-top:2px; }
- .app .delivery-return-details > .delivery-task-info { flex-basis:100%; }
+ .app .delivery-return-details { display:block; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ .app .delivery-return-details > :is(a,.task-product-links) { display:inline; }
+ .app .delivery-return-details > .delivery-task-info { display:block; overflow:hidden; text-overflow:ellipsis; }
  .app .delivery-spare-shipping-task > .spare-shipping-details { display:none; }
  .app .delivery-spare-shipping-task > .spare-shipping-pc-lines { display:block; grid-column:1; grid-row:2; min-width:0; }
  .app .spare-shipping-pc-lines a { color:var(--accent); }
