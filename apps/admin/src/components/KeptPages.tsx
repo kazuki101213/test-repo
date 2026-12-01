@@ -11,6 +11,8 @@ export default function KeptPages({ active, pages, keep }: {
   const [kept, setKept] = useState<KeptPageTimes>(() => ({ [active]: null }));
   const shown = useRef(active);
   const scroll = useRef<Record<string, number>>({});
+  // 切り替える瞬間（新しい画面を描く前）の位置も記録する。スクロールの知らせが届く前に切り替えても戻せるように。
+  if (shown.current !== active) scroll.current[shown.current] = window.scrollY;
 
   // 開いている画面のスクロール位置を覚えておく（切り替えた後では位置が変わってしまうため、その都度記録する）。
   useEffect(() => {
