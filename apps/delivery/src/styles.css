@@ -348,3 +348,12 @@ textarea { min-height: 80px; resize: vertical; }
 .task-product-links > a,.task-product-links > span { overflow-wrap:anywhere; }
 
 .operation-progress{margin-top:10px;padding:10px 12px;border:1px solid var(--border,#cfc6b5);border-radius:8px;line-height:1.6;overflow-wrap:anywhere}.operation-progress strong{display:block}.operation-progress[data-phase=complete]{background:#edf3e9;color:#35543b}.operation-progress[data-phase=failed]{background:#fae9e5;color:#8d3b2e}.operation-progress time{font-variant-numeric:tabular-nums}
+
+/* 2026-12-02：タブの画面を残しておく入れ物。並びや幅に影響しないよう箱を作らず、隠すときだけ消す。
+   表示し直したときは中身を少しだけフェードインして、切り替えを滑らかに見せる。 */
+.kept-page { display: contents; }
+.kept-page[hidden] { display: none; }
+.kept-page > * { animation: kept-page-in 160ms ease-out; }
+@keyframes kept-page-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .kept-page > * { animation: none; } }
+@media print { .kept-page[hidden] { display: none !important; } }

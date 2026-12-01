@@ -51,9 +51,9 @@
 .amazon-unreflected-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
 
 @media screen and (min-width:1024px) {
- .layout:has(> main > .expense-workspace) { display:flex; flex-direction:column; height:100dvh; }
- .layout:has(> main > .expense-workspace) > .app-navigation-bar { flex:none; align-self:stretch; }
- .layout > main:has(> .expense-workspace) {
+ .layout:has(> main > .expense-workspace), .layout:has(> main > .kept-page:not([hidden]) > .expense-workspace) { display:flex; flex-direction:column; height:100dvh; }
+ .layout:has(> main > .expense-workspace) > .app-navigation-bar, .layout:has(> main > .kept-page:not([hidden]) > .expense-workspace) > .app-navigation-bar { flex:none; align-self:stretch; }
+ .layout > main:has(> .expense-workspace), .layout > main:has(> .kept-page:not([hidden]) > .expense-workspace) {
   display:flex; flex-direction:column; flex:1 1 auto; min-height:0; padding-bottom:14px;
  }
  .expense-workspace {

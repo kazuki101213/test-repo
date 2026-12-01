@@ -77,8 +77,8 @@
  .layout .registration-workspace.with-expense { grid-template-columns:minmax(0,1fr); }
  .layout .registration-workspace > .registration-form { grid-row:1; position:static; }
 }
-html:has(.registration-workspace) { scrollbar-gutter:stable; }
-.layout:has(.registration-workspace) { align-content:start; }
+html:has(.kept-page:not([hidden]) .registration-workspace) { scrollbar-gutter:stable; }
+.layout:has(.kept-page:not([hidden]) .registration-workspace) { align-content:start; }
 
 .layout .spare-reference-footer { display:grid; grid-template-columns:minmax(0,1fr) max-content; gap:10px; align-items:center; }
 .layout .spare-reference-footer .spare-reference-heading { display:flex; grid-column:1 / -1; align-items:center; justify-content:space-between; gap:10px; }

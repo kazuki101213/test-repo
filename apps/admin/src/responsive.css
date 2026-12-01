@@ -34,7 +34,7 @@
 @media screen {
   .layout { width:100%; grid-template-columns:208px minmax(0,1fr); }
   .layout > main { width:100%; padding:20px 24px 64px; }
-  .layout main > *, .layout .card, .layout .grid > *, .layout fieldset, .layout label { min-width:0; }
+  .layout main > *, .layout main > .kept-page > *, .layout .card, .layout .grid > *, .layout fieldset, .layout label { min-width:0; }
   .layout main input, .layout main select, .layout main textarea { min-width:0; max-width:100%; }
   .layout .btn, .layout .nav { min-height:var(--action-button-min-height,44px); white-space:nowrap; }
   .layout main input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([aria-hidden=true]):not(.calendar-native-picker), .layout main select { min-height:var(--input-min-height); }

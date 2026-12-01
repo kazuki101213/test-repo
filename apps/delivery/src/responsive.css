@@ -18,7 +18,7 @@
 }
 @media screen {
   .app, .app:has(.invoices) { width:100%; max-width:none; padding:0 24px 96px; }
-  .app > *, .app .card, .app fieldset, .app label { min-width:0; }
+  .app > *, .app > .kept-page > *, .app .card, .app fieldset, .app label { min-width:0; }
   .app input, .app select, .app textarea { min-width:0; max-width:100%; }
   .app select, .app input:not([type=checkbox]):not([type=radio]):not([type=file]):not([aria-hidden=true]):not(.calendar-native-picker) { min-height:var(--input-min-height); }
   .app .btn { white-space:nowrap; }
