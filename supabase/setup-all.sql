@@ -32296,10 +32296,11 @@ do $$begin perform cron.unschedule(jobid) from cron.job where jobname='amazon-pr
 
 create or replace function app.amazon_price_follow_kick()
 returns void
-language sql security definer
+language plpgsql security definer
 set search_path to 'pg_catalog', 'app'
 as $$
-  select net.http_post(
+begin
+  perform net.http_post(
     url := rtrim(project_url,'/') || '/functions/v1/amazon-price-follow',
     headers := jsonb_build_object('Content-Type','application/json','x-amazon-cron-token',token),
     body := '{}'::jsonb,
@@ -32311,6 +32312,7 @@ as $$
   ) config
   where project_url is not null and token is not null
     and exists (select 1 from app.amazon_price_follow_due(1));
+end;
 $$;
 revoke all on function app.amazon_price_follow_kick() from public, anon, authenticated;
 
