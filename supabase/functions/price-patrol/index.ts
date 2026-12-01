@@ -1,9 +1,10 @@
 // 商品リストの価格巡回（2026-11-29 ユーザー指定）。pg_cron から5分ごとに呼ばれ、少しずつ進める。
-//   実績あり：Amazon SP-API（中古「非常に良い」FBAの最安値。2026-11-30 中央値から戻した）／実績無し：Keepaのオファー（直近5件の中央値）
+//   2026-12-01 ユーザー指定：全部Keepaで4日に1回。実績あり：FBA・非常に良い・60日以内の中央値／実績無し：Prime・直近5件の中央値
+//   （Amazon SP-APIの最安値で見る amazonRound は、only:'amazon' を付けて手で呼んだときだけ動く）
 //   差が10%以内なら（2026-12-01 25%から変更）販売想定金額を書き換え、振込想定金額・仕入れ目標金額も計算し直す。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
-import { amazonMarketPrice, decide, keepaMarketPrice, nextTarget, type AmazonOffer, type KeepaOffer } from './logic.ts';
+import { amazonMarketPrice, decide, keepaFbaVeryGoodPrice, keepaMarketPrice, nextTarget, type AmazonOffer, type KeepaOffer } from './logic.ts';
 
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
@@ -12,7 +13,7 @@ const respond = (status: number, body: unknown) => new Response(JSON.stringify(b
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 // deno-lint-ignore no-explicit-any
 type Service = SupabaseClient<any, 'app', any>;
-type Row = { id: string; asin: string; list_price: number; payout_estimate: number | null; target_cost: number | null; target_profit_rate: number | null };
+type Row = { id: string; asin: string; list_price: number; payout_estimate: number | null; target_cost: number | null; target_profit_rate: number | null; has_sold_before?: boolean };
 type Source = 'amazon' | 'keepa';
 
 async function amazonToken(): Promise<{ id: AmazonAccountId; token: string } | null> {
@@ -146,8 +147,9 @@ async function keepaRound(service: Service, started: number, auth: { token: stri
     // 拡張機能の「Keepaのデータ」用に、トークンを残しておく（2026-11-30 ユーザー指定）。残りの確認はトークンを使わない。
     const left = await keepaTokensLeft(key);
     if (left !== null && left < KEEPA_RESERVE + KEEPA_COST) { tally['Keepaトークンを残して待機'] = 1; return; }
-    const { data, error } = await service.rpc('price_patrol_due', { p_source: 'keepa', p_limit: 1 });
-    if (error) throw new Error('実績無しの商品を読み込めませんでした');
+    // 実績あり・実績無しをまとめて、確認が古い順に（2026-12-01 4日に1回）
+    const { data, error } = await service.rpc('price_patrol_due_all', { p_limit: 1 });
+    if (error) throw new Error('巡回する商品を読み込めませんでした');
     const row = ((data ?? []) as Row[])[0];
     if (!row) return;
     const params = new URLSearchParams({ key, domain: '5', asin: row.asin, offers: '20', 'only-live-offers': '0', history: '0' });
@@ -155,8 +157,10 @@ async function keepaRound(service: Service, started: number, auth: { token: stri
     const body = await r.json().catch(() => ({}));
     if (r.status === 429 || !body?.products) { tally['Keepaトークン待ち'] = (tally['Keepaトークン待ち'] ?? 0) + 1; return; }
     const offers = (body.products[0]?.offers ?? []) as KeepaOffer[];
-    const { price, prices } = keepaMarketPrice(offers, Date.now());
-    const outcome = await settle(service, auth?.token ?? null, row, 'keepa', price, { prices, tokens: body.tokensConsumed });
+    const sold = row.has_sold_before === true;
+    const { price, prices } = sold ? keepaFbaVeryGoodPrice(offers, Date.now()) : keepaMarketPrice(offers, Date.now());
+    const outcome = await settle(service, auth?.token ?? null, row, 'keepa', price,
+      { rule: sold ? '実績あり：FBA・非常に良い・60日の中央値' : '実績無し：Prime・直近5件の中央値', prices, tokens: body.tokensConsumed });
     tally[outcome] = (tally[outcome] ?? 0) + 1;
     if (typeof body.tokensLeft === 'number' && body.tokensLeft < KEEPA_RESERVE + KEEPA_COST) return; // 次の1件分と拡張機能の分が無ければ次の回へ
   }
@@ -176,7 +180,7 @@ export async function handler(req: Request): Promise<Response> {
   try {
     const auth = await amazonToken();
     // baseline:'original' は 2026-11-30 の一回だけの手動巡回用（定期実行は付けないので、普段の決まりは変わらない）。
-    if (input?.only !== 'keepa') await amazonRound(service, started, auth, tally, input?.baseline === 'original');
+    if (input?.only === 'amazon') await amazonRound(service, started, auth, tally, input?.baseline === 'original');
     if (input?.only !== 'amazon') await keepaRound(service, started, auth, tally);
     return respond(200, { tally, ms: Date.now() - started });
   } catch (e) {

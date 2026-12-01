@@ -6,7 +6,7 @@ const KEEPA_EPOCH_MINUTES = 21564000;
 export const keepaMinutesToMs = (minutes: number) => (minutes + KEEPA_EPOCH_MINUTES) * 60000;
 
 export type KeepaOffer = {
-  condition?: number; isPrime?: boolean; lastSeen?: number; offerCSV?: number[];
+  condition?: number; isPrime?: boolean; isFBA?: boolean; lastSeen?: number; offerCSV?: number[];
 };
 
 export function median(values: number[]): number | null {
@@ -32,6 +32,17 @@ export function keepaMarketPrice(offers: KeepaOffer[], nowMs: number) {
     .sort((a, b) => b.lastSeen - a.lastSeen)
     .slice(0, 5);
   return { price: median(picked.map(o => o.price)), prices: picked.map(o => o.price) };
+}
+
+/** 実績あり（2026-12-01 ユーザー指定でAmazon APIの最安値から変更）：Keepaのオファーのうち、FBA・非常に良い(3)・最終確認60日以内の全部の中央値 */
+export function keepaFbaVeryGoodPrice(offers: KeepaOffer[], nowMs: number) {
+  const from = nowMs - 60 * 86400000;
+  const prices = offers
+    .filter(o => o.isFBA === true && o.condition === 3 && o.lastSeen && keepaMinutesToMs(o.lastSeen) >= from)
+    .sort((a, b) => b.lastSeen! - a.lastSeen!)
+    .map(o => lastOfferPrice(o.offerCSV))
+    .filter((p): p is number => p !== null);
+  return { price: median(prices), prices };
 }
 
 export type AmazonOffer = {

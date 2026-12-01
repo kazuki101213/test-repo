@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { amazonMarketPrice, decide, keepaMarketPrice, keepaMinutesToMs, median, nextTarget } from './logic.ts';
+import { amazonMarketPrice, decide, keepaFbaVeryGoodPrice, keepaMarketPrice, keepaMinutesToMs, median, nextTarget } from './logic.ts';
 
 const now = keepaMinutesToMs(8370000);
 const daysAgo = (d: number) => 8370000 - d * 1440;
@@ -24,6 +24,19 @@ Deno.test('Keepa：Prime・ほぼ新品/非常に良い/良い・60日以内の�
   const result = keepaMarketPrice(offers, now);
   assertEquals(result.prices, [30000, 31000, 29500, 28000, 27000]);
   assertEquals(result.price, 29500);
+});
+
+Deno.test('Keepa（実績あり）：FBA・非常に良い・60日以内の全部の中央値', () => {
+  const fba = (condition: number, isFBA: boolean, d: number, price: number, ship = 0) => ({ ...offer(condition, true, d, price, ship), isFBA });
+  const result = keepaFbaVeryGoodPrice([
+    fba(3, true, 1, 20000), fba(3, true, 10, 21000), fba(3, true, 30, 19000, 300), fba(3, true, 59, 23000), // 4件とも使う
+    fba(3, false, 0, 15000), // FBAでない出品は除く
+    fba(4, true, 0, 15000), fba(2, true, 0, 40000), // 良い・ほぼ新品は除く
+    fba(3, true, 61, 10000), // 60日より前は除く
+  ], now);
+  assertEquals(result.prices, [20000, 21000, 19300, 23000]);
+  assertEquals(result.price, 20500);
+  assertEquals(keepaFbaVeryGoodPrice([], now).price, null);
 });
 
 Deno.test('Amazon：中古「非常に良い」のFBA出品だけの最安値（送料込み）', () => {
