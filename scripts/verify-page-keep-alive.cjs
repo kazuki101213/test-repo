@@ -17,7 +17,7 @@ kept=switchKeptPage({dashboard:null,inventory:1},'dashboard','ledger',1+PAGE_KEE
 assert.deepEqual(plain(kept),{dashboard:1+PAGE_KEEP_ALIVE_MS,ledger:null},'切り替えのときにも古い画面を外す');
 assert.deepEqual(plain(keptPageKeys({a:null},'b',['a','b','c'])),['a','b'],'初めて開く画面も描く');
 assert.deepEqual(plain(pruneKeptPages({a:null,b:5,c:6},Number.POSITIVE_INFINITY)),{a:null},'アプリを裏に回したら今の画面だけ残す');
-for(const app of ['admin','delivery']){const src=fs.readFileSync(`apps/${app}/src/components/KeptPages.tsx`,'utf8');assert.match(src,/visibilityState === 'hidden'\) setKept\(current => pruneKeptPages\(current, Number\.POSITIVE_INFINITY\)\)/);assert.match(src,/delete scroll\.current\[key\]/);}
+for(const app of ['admin','delivery']){const src=fs.readFileSync(`apps/${app}/src/components/KeptPages.tsx`,'utf8');assert.match(src,/visibilityState === 'hidden'\) setKept\(current => pruneKeptPages\(current, Number\.POSITIVE_INFINITY\)\)/);assert.match(src,/delete scroll\.current\[key\]/);assert.match(src,/if \(shown\.current !== active\) scroll\.current\[shown\.current\] = window\.scrollY;/);}
 assert.match(fs.readFileSync('apps/admin/src/responsive.css','utf8'),/\.layout main > \.kept-page > \*/,'入れ物の中の画面にも幅の決まりを当てる');
 // 両アプリがこの仕組みでタブを描き、請求書とFBA納品（納品アプリ）は残さないこと。
 const admin=fs.readFileSync('apps/admin/src/App.tsx','utf8'),delivery=fs.readFileSync('apps/delivery/src/App.tsx','utf8');
