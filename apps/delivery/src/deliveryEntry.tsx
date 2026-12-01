@@ -18,3 +18,4 @@ createRoot(document.getElementById('root')!).render(
 import './inventoryLayout.css';
 
 import './listingLayout.css';
+import './pcInventoryLayout.css';

@@ -58,6 +58,7 @@ const pendingWorkStatuses=['受取前','検品中','商品登録前'];
 export default function ReturnTasks({staffId}:{staffId:string}){
  const [rows,setRows]=useState<ReturnTask[]>([]),[error,setError]=useState(''),[pending,setPending]=useState<string[]>([]);
  const [now,setNow]=useState(Date.now());
+ const [openNotes,setOpenNotes]=useState<string[]>([]);
  const locks=useRef(new Set<string>());
  const completed=useRef(new Set<string>());
  async function complete(row:ReturnTask){
@@ -114,15 +115,20 @@ export default function ReturnTasks({staffId}:{staffId:string}){
   const timing=taskTiming(row,now);
   const tone=timing?.tone;
   if(row.kind==='listing_due'&&!tone)return null;
-  const title=displayTaskTitle(row)+(timing&&timing.days>0?`(${timing.days}日経過)`:'');
+  const baseTitle=displayTaskTitle(row),elapsed=timing&&timing.days>0?`(${timing.days}日経過)`:'';
+  // PCでは1行目（題名＋経過日数）だけを出し、続きは「説明あり」で開く（2026-12-02 ユーザー指定）。スマホは全文を出す。
+  const titleBreak=baseTitle.indexOf('\n');
+  const titleHead=(titleBreak<0?baseTitle:baseTitle.slice(0,titleBreak))+elapsed,titleRest=titleBreak<0?'':baseTitle.slice(titleBreak+1);
+  const noteOpen=openNotes.includes(row.id);
   const inventoryUrl='?itemId='+encodeURIComponent(row.item_id)+(row.kind==='return_request'?'&openComments=1':'');
   const model=row.kind==='inspection'||row.kind==='return_request'
    ? productModelText({model_no:row.model_no??null,title:row.title??'',marketplace:row.marketplace??''})
    : '';
   return <li key={row.id} className={'delivery-return-task'+(row.kind==='shipping'?' delivery-shipping-task':'')} data-deadline={tone}>
-  <div className="delivery-return-content"><strong>{title}</strong>
+  <div className="delivery-return-content" data-note-open={noteOpen||undefined}><strong title={baseTitle+elapsed} tabIndex={0}><span className="delivery-task-title-head">{titleHead}</span>{titleRest&&<><span className="delivery-task-title-break">{'\n'}</span><span className="delivery-task-title-rest">{titleRest}</span></>}</strong>
+   {titleRest&&<button type="button" className="delivery-task-note-toggle" aria-expanded={noteOpen} onClick={()=>setOpenNotes(current=>noteOpen?current.filter(id=>id!==row.id):[...current,row.id])}>{noteOpen?'説明を閉じる':'説明あり'}</button>}
    <div className="delivery-return-details"><a href={inventoryUrl}>【{row.sku.match(/^(\d+[a-z]*)(?:[-_]|$)/i)?.[1]?.toLowerCase()||row.lot_seq}】</a>
-    <TaskProductLinks products={row.purchase_products} fallback={row}/><span>{model&&model!=='—'?`${model}、${row.sku}`:row.sku}</span></div>
+    <TaskProductLinks products={row.purchase_products} fallback={row}/><span className="delivery-task-info">{model&&model!=='—'?`${model}、${row.sku}`:row.sku}</span></div>
   </div>
   {row.kind==='reply'?<button type="button" className="btn" disabled={pending.includes(row.id)} onClick={()=>void complete(row)}>{pending.includes(row.id)?'更新中…':'確認'}</button>:<a className="btn" href={inventoryUrl}>確認</a>}
  </li>;})}</>;

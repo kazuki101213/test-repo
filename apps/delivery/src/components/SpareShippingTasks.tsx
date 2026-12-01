@@ -61,6 +61,11 @@ function ShippingRow({task,staff,management,onChanged}:{
         <div className="spare-shipping-detail-line"><span>{task.manufacturer || 'メーカー未登録'}</span><span>{supplierUrl?<a href={supplierUrl} target="_blank" rel="noopener noreferrer" aria-label="仕入先の商品ページを開く">{task.marketplace_item_id}</a>:task.marketplace_item_id||'商品ID未登録'}</span></div>
       </>}
     </div>
+    {/* PCは「題名／リンク／情報」の3行（2026-12-02 ユーザー指定）。スマホは下の今までの表示。 */}
+    <div className="spare-shipping-pc-lines">
+      <div className="spare-shipping-pc-links"><a href={'?itemId='+encodeURIComponent(task.item_id)}>【{task.lot_seq}】</a>{supplierUrl?<a href={supplierUrl} target="_blank" rel="noopener noreferrer" aria-label="仕入先の商品ページを開く">【{task.marketplace_item_id}】</a>:<span>【{task.marketplace_item_id||'商品ID未登録'}】</span>}</div>
+      <div className="spare-shipping-pc-info">{overview && task.sent_at ? <>追跡番号：{task.tracking_no}</> : <>{task.manufacturer || 'メーカー未登録'}、利用記録：{usageLinks}</>}</div>
+    </div>
     {editing && canShip && <form className="spare-shipping-form" onSubmit={event=>{event.preventDefault();void act();}}>
       <div className="spare-shipping-reference">通番号/利用記録：{task.lot_seq} / {task.usage_note || '—'}</div>
       <label className="spare-shipping-confirmation"><input type="checkbox" required checked={serialMarked}
