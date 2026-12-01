@@ -26,9 +26,10 @@ const react={lazy:()=> 'BidCalculator',Suspense:'Suspense',useState(initial){con
 const w={location:{hash:'',pathname:'/',search:''},sessionStorage:{getItem:()=> 'delivery'},addEventListener(){},removeEventListener(){},confirm:()=>false};
 const notices={exports:{},URLSearchParams};
 vm.runInNewContext(compile('apps/admin/src/taskNotice.ts'),notices);
-const mocks={exports:{},window:w,location:w.location,URLSearchParams,require:name=>name==='react'?react:name==='react/jsx-runtime'?{jsx,jsxs:jsx}:name==='@bussan/shared'?{...access,loadSession:async()=>session,staffDisplayName:()=>session.staff.name,switchApplication:mode=>switched.push(mode)}:name==='./taskNotice'?notices.exports:name.endsWith('useCompactBidViewport')?{useCompactBidViewport:()=>false}:name.endsWith('.css')?{}:{__esModule:true,default:name.split('/').at(-1)}};
+const expandKept=n=>!n||typeof n!=='object'?n:Array.isArray(n)?n.map(expandKept):n.type==='KeptPages'?expandKept(n.props.pages[n.props.active]()):{...n,props:{...n.props,children:expandKept(n.props?.children)}};
+const mocks={exports:{},window:w,location:w.location,URLSearchParams,require:name=>name==='./components/KeptPages'?{default:'KeptPages'}:name==='react'?react:name==='react/jsx-runtime'?{jsx,jsxs:jsx}:name==='@bussan/shared'?{...access,loadSession:async()=>session,staffDisplayName:()=>session.staff.name,switchApplication:mode=>switched.push(mode)}:name==='./taskNotice'?notices.exports:name.endsWith('useCompactBidViewport')?{useCompactBidViewport:()=>false}:name.endsWith('.css')?{}:{__esModule:true,default:name.split('/').at(-1)}};
 vm.runInNewContext(compile('apps/'+kind+'/src/App.tsx'),mocks);
-async function settle(){for(let n=0;n<40;n++){if(dirty){cursor=0;dirty=false;tree=mocks.exports.default();pending.splice(0).forEach(fn=>fn())}await Promise.resolve()}}
+async function settle(){for(let n=0;n<40;n++){if(dirty){cursor=0;dirty=false;tree=expandKept(mocks.exports.default());pending.splice(0).forEach(fn=>fn())}await Promise.resolve()}}
 await settle();
 if(kind==='admin'&&role!=='deliverer'){
  const navigation=label=>all(tree).find(n=>n.type==='nav'&&n.props['aria-label']===label);
@@ -52,7 +53,7 @@ if(kind==='admin'&&role!=='deliverer'){
   const actions=all(tree).find(n=>n.props?.className==='app-session-actions');
   assert.deepEqual(all(actions).filter(n=>n.type==='button'||n.type==='p').map(text),['納品アプリへ','ログアウト','検証（管理者）']);
   const expenseStyles=fs.readFileSync('apps/admin/src/components/ExpenseSelection.css','utf8');
-  assert.match(expenseStyles,/\.layout:has\(> main > \.expense-workspace\) > \.app-navigation-bar\s*\{[^}]*align-self:\s*stretch/);
+  assert.match(expenseStyles,/\.layout:has\(> main > \.kept-page:not\(\[hidden\]\) > \.expense-workspace\) > \.app-navigation-bar\s*\{[^}]*align-self:\s*stretch/);
  }
  all(tree).find(n=>n.type==='button'&&text(n)==='納品アプリへ').props.onClick();assert.deepEqual(switched,['delivery']);
 }

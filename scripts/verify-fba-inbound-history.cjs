@@ -48,7 +48,7 @@ eq(summary,{draft:1,open:1,receivedThisMonth:1,itemsThisMonth:4});
 // FBA納品は在庫の切り替えで予備の右のタブ。管理者だけが開ける。読み取り専用のRPCで、管理者以外は拒否する。
 const app=fs.readFileSync('apps/admin/src/App.tsx','utf8');
 assert.match(app,/\{ key: 'spares', label: '予備' \},[^{]*\{ key: 'fba', label: 'FBA納品' \}/);
-assert.match(app,/visiblePage === 'fba' && session\.staff\.role === 'admin' && <FbaInboundHistory \/>/);
+assert.match(app,/\.\.\.\(session\.staff\.role === 'admin' \? \{\s*fba: \(\) => <FbaInboundHistory \/>/);
 const page=fs.readFileSync('apps/admin/src/pages/Inventory.tsx','utf8');
 assert.doesNotMatch(page,/在庫一覧|inventory-view-tabs|FbaInboundHistory/);
 const sql=fs.readFileSync('supabase/migrations/20261121040000_admin_fba_inbound_history.sql','utf8');

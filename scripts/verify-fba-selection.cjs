@@ -77,13 +77,15 @@ tree=cardHarness.renderOnce(()=>card({...props,readOnly:true}));assert(nodes(tre
  assert(!text(tree).includes('このグループの納品を作成'));
  assert.equal(nodes(tree).filter(n=>n.type==='article').length,0);
  const a=harness(),session={user:{id:'fixture-user'},staff};
- const App=load('apps/delivery/src/App.tsx',{'react':a.react,'react/jsx-runtime':{jsx,jsxs:jsx},'@bussan/shared':{...shared,loadSession:async()=>session,canOpenManagement:()=>false},'./pages/TaskList':{default:'Inventory'},'./hooks/useCompactBidViewport':{useCompactBidViewport:()=>false}},{URLSearchParams,window:{location:{hash:'',pathname:'/',search:''},addEventListener(){},removeEventListener(){}},history:{pushState(){},replaceState(){}}}).default;
- let appTree=await a.settle(()=>App()),inventory=nodes(appTree).find(n=>n.type==='Inventory');assert(inventory);inventory.props.onSelectionChange(['main']);appTree=await a.settle(()=>App());inventory=nodes(appTree).find(n=>n.type==='Inventory');assert.deepEqual(Array.from(inventory.props.selectedIds),['main']);inventory.props.onFbaDelivery();appTree=await a.settle(()=>App());const destination=nodes(appTree).find(n=>n.props?.itemIds);assert(destination);assert.equal(destination.props.createSelectedDrafts,true);assert.deepEqual(Array.from(destination.props.itemIds),['main']);
+ // 2026-12-02：タブの画面は KeptPages の入れ物に入る。テストでは今開いているタブの画面を取り出して確かめる。
+ const expandKept=n=>!n||typeof n!=='object'?n:Array.isArray(n)?n.map(expandKept):n.type==='KeptPages'?expandKept(n.props.pages[n.props.active]()):{...n,props:{...n.props,children:expandKept(n.props?.children)}};
+ const App=load('apps/delivery/src/App.tsx',{'react':a.react,'react/jsx-runtime':{jsx,jsxs:jsx},'@bussan/shared':{...shared,loadSession:async()=>session,canOpenManagement:()=>false},'./pages/TaskList':{default:'Inventory'},'./components/KeptPages':{default:'KeptPages'},'./hooks/useCompactBidViewport':{useCompactBidViewport:()=>false}},{URLSearchParams,window:{location:{hash:'',pathname:'/',search:''},addEventListener(){},removeEventListener(){}},history:{pushState(){},replaceState(){}}}).default;
+ let appTree=await a.settle(()=>expandKept(App())),inventory=nodes(appTree).find(n=>n.type==='Inventory');assert(inventory);inventory.props.onSelectionChange(['main']);appTree=await a.settle(()=>expandKept(App()));inventory=nodes(appTree).find(n=>n.type==='Inventory');assert.deepEqual(Array.from(inventory.props.selectedIds),['main']);inventory.props.onFbaDelivery();appTree=await a.settle(()=>expandKept(App()));const destination=nodes(appTree).find(n=>n.props?.itemIds);assert(destination);assert.equal(destination.props.createSelectedDrafts,true);assert.deepEqual(Array.from(destination.props.itemIds),['main']);
  const stockMenu=nodes(appTree).find(n=>n.type==='nav'&&n.props['aria-label']==='在庫の切り替え');
  nodes(stockMenu).find(n=>n.type==='button'&&text(n)==='在庫').props.onClick();
- appTree=await a.settle(()=>App());assert.deepEqual(Array.from(nodes(appTree).find(n=>n.type==='Inventory').props.selectedIds),['main'],'Returning to inventory retains checkmarks');
+ appTree=await a.settle(()=>expandKept(App()));assert.deepEqual(Array.from(nodes(appTree).find(n=>n.type==='Inventory').props.selectedIds),['main'],'Returning to inventory retains checkmarks');
  nodes(appTree).find(n=>n.type==='button'&&text(n)==='FBA納品').props.onClick();
- appTree=await a.settle(()=>App());
+ appTree=await a.settle(()=>expandKept(App()));
  assert.equal(nodes(appTree).find(n=>n.props?.itemIds).props.createSelectedDrafts,false,'Opening the history tab has no create intent');
  console.log('FBA inventory selection, bundle boundaries, role/state recheck, account grouping and actual App navigation preserve selected IDs without marketplace writes');
 })().catch(e=>{console.error(e);process.exitCode=1});
