@@ -6,7 +6,7 @@ const KEEPA_EPOCH_MINUTES = 21564000;
 export const keepaMinutesToMs = (minutes: number) => (minutes + KEEPA_EPOCH_MINUTES) * 60000;
 
 export type KeepaOffer = {
-  condition?: number; isPrime?: boolean; isFBA?: boolean; lastSeen?: number; offerCSV?: number[];
+  condition?: number; isPrime?: boolean; isFBA?: boolean; lastSeen?: number; offerCSV?: number[]; sellerId?: string;
 };
 
 export function median(values: number[]): number | null {
@@ -43,6 +43,26 @@ export function keepaFbaVeryGoodPrice(offers: KeepaOffer[], nowMs: number) {
     .map(o => lastOfferPrice(o.offerCSV))
     .filter((p): p is number => p !== null);
   return { price: median(prices), prices };
+}
+
+// 2026-12-02 精度の見直し（ユーザー指示「精度が悪いので見直す方法をCodexと話し合って解決して」）。
+//   FBA非常に良いが1件だけのとき外れ値をそのまま相場にしていた／自分たちのFBA出品を相場に入れていた／
+//   60日前の売れ残りの言い値まで入っていた、が原因。Codexと話し合って次の決まりにした：
+//   ・自分たち（Amazon1・Amazon2）の出品は除く
+//   ・最終確認が7日以内の、今出ている出品だけ
+//   ・ほぼ新品／非常に良い／良い（実績ありはFBA、実績なしはPrime）
+//   ・3件以上あるときだけ中央値。2件以下は書き換えない（「出品が少ない」と記録）
+export const LIVE_DAYS = 7;
+export const MIN_OFFERS = 3;
+export function keepaLivePrice(offers: KeepaOffer[], nowMs: number, ownSellerIds: ReadonlySet<string>, sold: boolean) {
+  const from = nowMs - LIVE_DAYS * 86400000;
+  const prices = offers
+    .filter(o => (sold ? o.isFBA === true : o.isPrime === true) && [2, 3, 4].includes(o.condition ?? 0)
+      && o.lastSeen && keepaMinutesToMs(o.lastSeen) >= from && !(o.sellerId && ownSellerIds.has(o.sellerId)))
+    .map(o => lastOfferPrice(o.offerCSV))
+    .filter((p): p is number => p !== null)
+    .sort((a, b) => a - b);
+  return { price: prices.length >= MIN_OFFERS ? median(prices) : null, prices, enough: prices.length >= MIN_OFFERS };
 }
 
 export type AmazonOffer = {
