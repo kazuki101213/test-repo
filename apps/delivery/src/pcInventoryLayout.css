@@ -7,7 +7,7 @@
  .app .delivery-inventory-workspace {
   --inventory-left:clamp(280px,22vw,420px);
   display:grid; grid-template-columns:var(--inventory-left) minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr);
-  column-gap:12px; row-gap:10px; height:calc(100dvh - var(--workspace-top,90px) - 12px); min-height:520px; margin-bottom:0;
+  column-gap:12px; row-gap:10px; height:calc(100dvh - var(--workspace-top,90px)); min-height:520px; margin-bottom:0;
  }
  .app .delivery-inventory-sidebar .delivery-inventory-search { grid-column:1 / -1; grid-row:1; width:auto; justify-self:start; margin:0; flex-wrap:nowrap; }
  .app .delivery-inventory-workspace > .export-actions { grid-column:2; grid-row:1; justify-self:end; align-self:center; position:relative; z-index:1; margin:0; }
@@ -25,7 +25,7 @@
 
  /* 在庫一覧の列。中身の列は決まった幅、空きは --u（余った幅を 1+1+4+1+1.5+…=9.5 で割った幅）で配分する。 */
  .app .delivery-inventory-list {
-  --c-id:310px; --c-ppl:120px; --c-date:110px; --c-acc:170px; --c-accppl:120px; --c-act:130px; --c-pad-l:12px; --c-pad-r:56px;
+  --c-id:350px; --c-ppl:120px; --c-date:110px; --c-acc:170px; --c-accppl:120px; --c-act:130px; --c-pad-l:12px; --c-pad-r:56px;
   --c-sum:calc(var(--c-id) + var(--c-ppl) + var(--c-date) + var(--c-acc) + var(--c-accppl) + var(--c-act) + var(--c-pad-l) + var(--c-pad-r));
  }
  .app .delivery-inventory-list :is(.approved-delivery-head,.approved-delivery-body,.delivery-independent-record) {
@@ -41,7 +41,9 @@
  .app .delivery-inventory-list .approved-delivery-head > .delivery-head-bundled { grid-column:7 / 10; display:grid; grid-template-columns:var(--c-acc) var(--u) var(--c-accppl); column-gap:0; }
  .app .delivery-inventory-list .delivery-head-bundled > :nth-child(2) { grid-column:3; }
  .app .delivery-inventory-list .approved-delivery-head > .delivery-head-action { grid-column:11; }
- /* 本体の行 */
+ /* 本体の行（型番・SKU・追跡番号/商品IDは1行に収める。2026-12-02 ユーザー指定） */
+ .app .delivery-inventory-list .delivery-identity-text :is(.delivery-serial-line,.delivery-model-line,.delivery-main-sku,.delivery-tracking-id) { flex-wrap:nowrap; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ .app .delivery-inventory-list .delivery-identity-text :is(.delivery-model-line,.delivery-tracking-id) > * { flex:none; }
  .app .delivery-inventory-list .approved-delivery-body > .delivery-main-info { display:contents; }
  .app .delivery-inventory-list .delivery-main-info > .delivery-main-identity { grid-column:1; grid-row:1; }
  .app .delivery-inventory-list .delivery-main-info > .delivery-people { grid-column:3; grid-row:1; }
@@ -58,7 +60,8 @@
  .app .delivery-inventory-list .delivery-independent-record > .delivery-accessory-details { grid-column:5 / 10; grid-row:1; }
 }
 @media screen and (min-width:1280px) and (max-width:1599px) {
- .app .delivery-inventory-list { --c-id:270px; --c-ppl:110px; --c-date:100px; --c-acc:150px; --c-accppl:110px; --c-act:110px; --c-pad-r:48px; }
+ .app .delivery-inventory-workspace { --inventory-left:260px; }
+ .app .delivery-inventory-list { --c-id:300px; --c-ppl:100px; --c-date:90px; --c-acc:140px; --c-accppl:100px; --c-act:110px; --c-pad-r:48px; }
  .app .delivery-inventory-list :is(.approved-delivery-head,.approved-delivery-body,.delivery-independent-record) { --u:max(4px,calc((100cqw - var(--c-sum)) / 9.5)); }
  .app .delivery-inventory-list .approved-delivery-card .task-card-photo-button { flex-basis:80px; width:80px; height:80px; }
  .app .delivery-inventory-list .approved-delivery-card .task-card-photo { width:80px; height:80px; }
@@ -68,10 +71,11 @@
 /* やること：題名／リンク／情報 の3行（PC）。長い説明は「説明あり」で開く。 */
 @media screen and (min-width:1280px) {
  .app .delivery-return-content > strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
- .app .delivery-return-content .delivery-task-title-break,.app .delivery-return-content .delivery-task-title-rest { display:none; }
+ .app .delivery-return-content :is(.delivery-task-title-before,.delivery-task-title-break,.delivery-task-title-rest) { display:none; }
  .app .delivery-return-content[data-note-open] > strong { white-space:normal; overflow:visible; }
  .app .delivery-return-content > strong:focus-visible { white-space:normal; overflow:visible; outline:2px solid var(--accent); outline-offset:2px; }
- .app .delivery-return-content[data-note-open] .delivery-task-title-rest { display:block; white-space:pre-wrap; font-weight:400; margin-top:4px; }
+ .app .delivery-return-content[data-note-open] :is(.delivery-task-title-before,.delivery-task-title-rest) { display:block; white-space:pre-wrap; font-weight:400; }
+ .app .delivery-return-content[data-note-open] .delivery-task-title-rest { margin-top:4px; }
  .app .delivery-task-note-toggle { display:inline-block; width:auto; min-height:0; margin:2px 0 0; padding:0 6px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:11px; line-height:18px; cursor:pointer; }
  .app .delivery-return-details { display:block; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
  .app .delivery-return-details > :is(a,.task-product-links) { display:inline; }
@@ -80,4 +84,11 @@
  .app .delivery-spare-shipping-task > .spare-shipping-pc-lines { display:block; grid-column:1; grid-row:2; min-width:0; }
  .app .spare-shipping-pc-lines a { color:var(--accent); }
  .app .spare-shipping-pc-info { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+}
+
+/* PCの在庫画面ではページ下の余白（スマホの下部メニュー用）を詰め、ページ全体がスクロールしないようにする。 */
+@media screen and (min-width:1280px) {
+ /* 在庫の画面が表示されているときだけ（ほかのタブでは隠して残しているため :not([hidden]) で絞る） */
+ .app:has(> .kept-page:not([hidden]) .delivery-inventory-workspace) { padding-bottom:0; }
+ html:has(.app > .kept-page:not([hidden]) .delivery-inventory-workspace) { overflow-y:hidden; }
 }
