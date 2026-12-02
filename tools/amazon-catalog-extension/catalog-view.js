@@ -3,6 +3,12 @@ import {
 } from './product-estimates.js';
 import { catalogShippingSize, shippingCategory } from './shipping.js';
 
+// 2026-12-02 型番からメルカリの検索結果のURLを作る。Amazonの型番に混じる見えない文字（向きの印など）は除く。
+export function mercariSearchUrl(model) {
+  const keyword = String(model ?? '').replace(/[​-‏‪-‮⁠-⁤﻿]/g, '').trim();
+  return 'https://jp.mercari.com/search?keyword=' + encodeURIComponent(keyword);
+}
+
 export function mountCatalogView(root) {
   const $ = selector => root.querySelector(selector);
   const form = $('#registration');
@@ -288,6 +294,10 @@ export function mountCatalogView(root) {
     const model = fields.model_no.value.trim();
     $('#model-display').textContent = model;
     $('#model-display').hidden = !model;
+    const mercari = $('#mercari-search');
+    mercari.hidden = !model;
+    if (model) mercari.href = mercariSearchUrl(model);
+    else mercari.removeAttribute('href');
   }
   fields.model_no.addEventListener('input', showModel);
   fields.shipping_category.addEventListener('change', () => { shippingCategoryEdited = true; });

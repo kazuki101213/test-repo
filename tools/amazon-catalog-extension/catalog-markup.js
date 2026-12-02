@@ -22,6 +22,8 @@ export function createCatalogMarkup() {
       element('section', { id: 'product', hidden: '' },
         element('div', { id: 'catalog-summary' },
           element('p', { id: 'model-display', class: 'product-title', hidden: '' }),
+          // 2026-12-02 ユーザー指示：型番の右に斜め上矢印のボタン。押すとその型番のメルカリ検索結果を別タブで開く。
+          element('a', { id: 'mercari-search', target: '_blank', rel: 'noopener noreferrer', title: 'メルカリで検索', 'aria-label': 'この型番をメルカリで検索', hidden: '' }, '↗'),
           // ASINは型番と同じ行の右端（2026-11-30）。
           element('p', { id: 'asin', class: 'meta' })),
         // 2026-11-30 出品○×（左がAmazon1、右がAmazon2）・相場（手で直せる）・振込想定・仕入れ目標。
