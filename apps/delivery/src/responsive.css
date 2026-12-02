@@ -11,7 +11,7 @@
 @media screen and (min-width:1024px) {
   .accessory-options { grid-auto-flow:column; grid-template-rows:repeat(var(--accessory-rows),auto); }
   .spare-mobile-list { display:none; }
-  .spare-desktop-table { display:block; overflow:auto; max-height:68vh; margin-top:14px; border:1px solid var(--border); border-radius:10px; }
+  .spare-desktop-table { display:block; overflow:auto; max-height:calc(68 * var(--app-vh,1vh)); margin-top:14px; border:1px solid var(--border); border-radius:10px; }
   .spare-desktop-table table { width:100%; min-width:1100px; border-collapse:collapse; text-align:left; }
   .spare-desktop-table th, .spare-desktop-table td { padding:8px; border-bottom:1px solid var(--border); white-space:nowrap; }
   .spare-desktop-table th { position:sticky; top:0; z-index:1; color:var(--muted); background:var(--surface); font-size:12px; font-weight:500; }
@@ -195,7 +195,7 @@
 .seller-photo label { width:100%; display:grid; justify-items:center; gap:4px; }
 .seller-photo-order { display:flex; gap:6px; }
 .seller-photo-order .btn { min-width:44px; min-height:44px; padding:4px 10px; }
-.workflow-confirmation { width:min(420px,calc(100% - 24px)); max-height:calc(100dvh - 24px); overflow:auto; margin:auto; padding:20px; border:1px solid var(--border); border-radius:var(--radius); background:var(--surface); color:var(--text); }
+.workflow-confirmation { width:min(420px,calc(100% - 24px)); max-height:calc(calc(100 * var(--app-vh,1dvh)) - 24px); overflow:auto; margin:auto; padding:20px; border:1px solid var(--border); border-radius:var(--radius); background:var(--surface); color:var(--text); }
 .workflow-confirmation::backdrop { background:#0005; }
 .workflow-confirmation h3 { margin:0 0 12px; font-size:18px; }
 .workflow-confirmation-buttons { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }

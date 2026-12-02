@@ -78,7 +78,7 @@
 .receipt-detail-scroll { overflow:auto; margin:12px 0; }
 .receipt-detail-table { width:max-content; border-collapse:collapse; font-size:12px; }
 .receipt-detail-table th,.receipt-detail-table td { padding:8px; border:0; border-bottom:1px solid var(--border); vertical-align:top; overflow-wrap:anywhere; }
-.receipt-detail-table td:nth-child(2) { max-width:min(32rem, 60vw); }
+.receipt-detail-table td:nth-child(2) { max-width:min(32rem, calc(60 * var(--app-vw,1vw))); }
 .receipt-detail-table td:not(:nth-child(2)) { white-space:nowrap; }
 .receipt-detail-table .receipt-amount { text-align:right; }
 .receipt-detail-table .receipt-excluded { display:block; color:var(--muted); }

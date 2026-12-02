@@ -39,7 +39,7 @@
  .layout nav.management-navigation,.app nav.delivery-navigation { column-gap:20px !important; }
 }
 @media screen and (max-width:1023px) {
- :root { --search-item-width:108px; --search-field-width:clamp(96px,calc(var(--control-viewport-width,100vw) - 174px),260px); }
+ :root { --search-item-width:108px; --search-field-width:clamp(96px,calc(var(--control-viewport-width,calc(100 * var(--app-vw,1vw))) - 174px),260px); }
  :is(.layout .management-navigation,.app .delivery-navigation) { overflow-x:auto; }
 }
 

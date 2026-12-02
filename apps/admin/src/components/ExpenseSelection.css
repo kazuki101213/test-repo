@@ -22,7 +22,7 @@
  .expense-column { padding:8px; overflow-wrap:anywhere; }
  .layout .expense-entry-bottom { flex-wrap:wrap; }
 }
-.expense-delete-confirmation { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:12px; padding:20px; width:520px; max-width:calc(100vw - 24px); max-height:85vh; overflow:auto; }
+.expense-delete-confirmation { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:12px; padding:20px; width:520px; max-width:calc(calc(100 * var(--app-vw,1vw)) - 24px); max-height:calc(85 * var(--app-vh,1vh)); overflow:auto; }
 .expense-delete-confirmation::backdrop { background:#0006; }
 .expense-delete-confirmation ul { padding-left:20px; overflow-wrap:anywhere; }
 .expense-delete-confirmation .toolbar { display:flex; flex-wrap:wrap; gap:8px; }
@@ -51,7 +51,7 @@
 .amazon-unreflected-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
 
 @media screen and (min-width:1024px) {
- .layout:has(> main > .expense-workspace), .layout:has(> main > .kept-page:not([hidden]) > .expense-workspace) { display:flex; flex-direction:column; height:100dvh; }
+ .layout:has(> main > .expense-workspace), .layout:has(> main > .kept-page:not([hidden]) > .expense-workspace) { display:flex; flex-direction:column; height:calc(100 * var(--app-vh,1dvh)); }
  .layout:has(> main > .expense-workspace) > .app-navigation-bar, .layout:has(> main > .kept-page:not([hidden]) > .expense-workspace) > .app-navigation-bar { flex:none; align-self:stretch; }
  .layout > main:has(> .expense-workspace), .layout > main:has(> .kept-page:not([hidden]) > .expense-workspace) {
   display:flex; flex-direction:column; flex:1 1 auto; min-height:0; padding-bottom:14px;

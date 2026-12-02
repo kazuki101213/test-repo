@@ -1,5 +1,6 @@
 import React from 'react';
 import '@bussan/shared/controlViewport';
+import '@bussan/shared/appFit';
 import { startReleaseRefresh } from '@bussan/shared/releaseRefresh';
 import { createRoot } from 'react-dom/client';
 import './styles.css';

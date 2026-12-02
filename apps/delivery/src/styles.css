@@ -144,7 +144,7 @@ textarea { min-height: 80px; resize: vertical; }
 }
 .empty { text-align: center; color: var(--muted); padding: 48px 0; }
 
-.login { max-width: 360px; margin: 15vh auto; padding: 0 16px; }
+.login { max-width: 360px; margin: calc(15 * var(--app-vh,1vh)) auto; padding: 0 16px; }
 .login h1 { font-size: 20px; }
 .login .card > * + * { margin-top: 10px; }
 
@@ -220,7 +220,7 @@ textarea { min-height: 80px; resize: vertical; }
 .task-member-row.task-member-accessory > .task-member-date { padding-left:0; }
 .staff-scope { margin:8px 0; }
 .task-filters { flex-wrap: wrap; gap: 4px; overflow: visible; padding-bottom: 0; }
-.task-filters .btn { flex: 0 1 auto; min-width: 0; font-size: 13px; padding: 7px clamp(3px, 1vw, 9px); min-height: 36px; }
+.task-filters .btn { flex: 0 1 auto; min-width: 0; font-size: 13px; padding: 7px clamp(3px, calc(1 * var(--app-vw,1vw)), 9px); min-height: 36px; }
 .export-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .export-actions .btn { font-size: 12px; padding: 7px 9px; min-height: 34px; }
 @media (max-width: 420px) { .product-overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; } .description-options { grid-template-columns: minmax(0, 1fr); } }
@@ -303,7 +303,7 @@ textarea { min-height: 80px; resize: vertical; }
 
 .inventory-multi-filter { position:relative; flex:0 0 auto; }
 .inventory-multi-filter summary { cursor:pointer; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); color:var(--text); }
-.inventory-multi-filter-panel { position:absolute; right:0; top:calc(100% + 6px); z-index:30; width:min(300px, calc(100vw - 32px)); max-height:calc(60dvh - var(--input-min-height)); overflow:auto; padding:12px; background:var(--surface); border:1px solid var(--border); border-radius:10px; box-shadow:0 6px 20px #0002; }
+.inventory-multi-filter-panel { position:absolute; right:0; top:calc(100% + 6px); z-index:30; width:min(300px, calc(calc(100 * var(--app-vw,1vw)) - 32px)); max-height:calc(calc(60 * var(--app-vh,1dvh)) - var(--input-min-height)); overflow:auto; padding:12px; background:var(--surface); border:1px solid var(--border); border-radius:10px; box-shadow:0 6px 20px #0002; }
 .inventory-multi-filter-panel fieldset { margin:12px 0 0; padding:8px; border:1px solid var(--border); min-width:0; }
 .inventory-multi-filter-panel fieldset:first-child { margin-top:0; }
 .inventory-multi-filter-panel label { display:flex; align-items:center; gap:8px; padding:6px 0; cursor:pointer; }
@@ -315,13 +315,13 @@ textarea { min-height: 80px; resize: vertical; }
 .workflow-report-photo-list .btn { margin-left:8px; }
 
 @media (max-width: 640px), (pointer: coarse) {
-  .inventory-multi-filter-panel { position: fixed; z-index: 1200; left: 0; right: auto; top: 8px; width: min(300px, 55vw); max-width: calc(100vw - 96px); max-height: calc(100dvh - 16px - var(--input-min-height)); box-sizing: border-box; }
+  .inventory-multi-filter-panel { position: fixed; z-index: 1200; left: 0; right: auto; top: 8px; width: min(300px, calc(55 * var(--app-vw,1vw))); max-width: calc(calc(100 * var(--app-vw,1vw)) - 96px); max-height: calc(calc(100 * var(--app-vh,1dvh)) - 16px - var(--input-min-height)); box-sizing: border-box; }
 }
 
 
 /* The default layout must remain scrollable at other zoom levels. */
-.bid-calculator-frame { display: block; width: 100%; height: calc(100dvh - 145px); min-height: 600px; border: 0; border-radius: 8px; }
-.app.app-bid-calculator { height: 100dvh; padding-bottom: 8px; display: flex; flex-direction: column; overflow: hidden; }
+.bid-calculator-frame { display: block; width: 100%; height: calc(calc(100 * var(--app-vh,1dvh)) - 145px); min-height: 600px; border: 0; border-radius: 8px; }
+.app.app-bid-calculator { height: calc(100 * var(--app-vh,1dvh)); padding-bottom: 8px; display: flex; flex-direction: column; overflow: hidden; }
 .app-bid-calculator > .topbar, .app-bid-calculator > nav { flex-shrink: 0; }
 .app-bid-calculator > .invoice-tabs { margin: 8px 0; }
 .app-bid-calculator .bid-calculator-page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }

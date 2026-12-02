@@ -27,11 +27,11 @@ body {
 
 button, input, select, textarea { font: inherit; }
 
-.layout { display: grid; grid-template-columns: 208px 1fr; min-height: 100vh; }
+.layout { display: grid; grid-template-columns: 208px 1fr; min-height: calc(100 * var(--app-vh,1vh)); }
 @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } .sidebar { position: static !important; } }
 
 .sidebar {
-  position: sticky; top: 0; align-self: start; height: 100vh;
+  position: sticky; top: 0; align-self: start; height: calc(100 * var(--app-vh,1vh));
   background: var(--surface); border-right: 1px solid var(--border);
   padding: 16px 12px; display: flex; flex-direction: column; gap: 4px;
 }
@@ -89,8 +89,8 @@ h2 { font-family: inherit; font-size: 20px; margin: 0 0 4px; }
 .dashboard-metric-pair { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dashboard-metric-divider { color: var(--muted); }
 .document-review-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; }
-.monthly-detail.invoice-review { width:min(1400px,96vw); }
-.review-receipts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; max-height:65vh; overflow:auto; }
+.monthly-detail.invoice-review { width:min(1400px,calc(96 * var(--app-vw,1vw))); }
+.review-receipts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; max-height:calc(65 * var(--app-vh,1vh)); overflow:auto; }
 .review-receipts img { width:100%; height:280px; object-fit:contain; background:var(--surface-2); }
 .review-receipts span { display:block; overflow-wrap:anywhere; font-size:12px; }
 .review-receipts .receipt-pdf-link { width:100%; height:280px; }
@@ -107,7 +107,7 @@ th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--bor
 th { color: var(--muted); font-weight: 500; font-size: 12px; position: sticky; top: 0; background: var(--surface); }
 td.num, th.num { text-align: right; }
 tbody tr:hover { background: var(--surface-2); }
-.scroll { overflow: auto; max-height: 68vh; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.scroll { overflow: auto; max-height: calc(68 * var(--app-vh,1vh)); border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 
 .sku { font-family: inherit; font-size: 12px; color: var(--accent); }
 .products-table { min-width: 1120px; }
@@ -145,7 +145,7 @@ label.field > input, label.field > select, label.field > textarea { width: 100%;
 .ok { background: #e6ecdf; border: 1px solid var(--ok); color: #3f5839; padding: 10px 12px; border-radius: 8px; margin: 12px 0; }
 .empty { color: var(--muted); padding: 40px 0; text-align: center; }
 
-.login { max-width: 360px; margin: 16vh auto; }
+.login { max-width: 360px; margin: calc(16 * var(--app-vh,1vh)) auto; }
 .login .card > * + * { margin-top: 10px; }
 .login input { width: 100%; }
 
@@ -158,7 +158,7 @@ label.field > input, label.field > select, label.field > textarea { width: 100%;
 .inventory-top-scroll { position: sticky; top: 0; z-index: 12; height: 22px; margin: 0 0 4px; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .inventory-top-scroll > div { pointer-events: none; }
 @media (min-width: 861px) {
-  .inventory-workspace { min-height: calc(100dvh - 84px); }
+  .inventory-workspace { min-height: calc(calc(100 * var(--app-vh,1dvh)) - 84px); }
   .inventory-list { display: flex; flex-direction: column; min-height: 0; }
   .inventory-list > .scroll { flex: none; }
 }
@@ -211,12 +211,12 @@ label.field > input, label.field > select, label.field > textarea { width: 100%;
 .inventory-comment { display: grid; grid-template-rows: repeat(2, 18px); width: 10em; max-width: 100%; line-height: 18px; white-space: nowrap; text-overflow: clip; }
 .inventory-comment span { display: block; overflow: hidden; text-overflow: clip; }
 .inventory-sale-status > span { display: block; white-space: nowrap; }
-.inventory-comment-panel { width: min(440px, 100vw); margin: auto; overflow-wrap: anywhere; }
-.inventory-full-edit-panel { width: min(1000px, 96vw); max-height: 94vh; overflow: auto; margin: auto; }
+.inventory-comment-panel { width: min(440px, calc(100 * var(--app-vw,1vw))); margin: auto; overflow-wrap: anywhere; }
+.inventory-full-edit-panel { width: min(1000px, calc(96 * var(--app-vw,1vw))); max-height: calc(94 * var(--app-vh,1vh)); overflow: auto; margin: auto; }
 .inventory-bottom-scroll { overflow: auto; scrollbar-width: none; touch-action: pan-x pan-y pinch-zoom; }
 .inventory-bottom-scroll::-webkit-scrollbar { display: none; }
 @media (max-width: 620px) {
-  .inventory-bottom-scroll { overflow-x: auto; overflow-y: auto; max-height: 68dvh; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y pinch-zoom; }
+  .inventory-bottom-scroll { overflow-x: auto; overflow-y: auto; max-height: calc(68 * var(--app-vh,1dvh)); scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y pinch-zoom; }
   .inventory-bottom-scroll::-webkit-scrollbar { display: none; }
   .inventory-top-scroll { display: none; }
 }
@@ -228,7 +228,7 @@ label.field > input, label.field > select, label.field > textarea { width: 100%;
 .purchase-panel .card { padding: 12px; }
 .purchase-panel .sku { overflow-wrap: anywhere; }
 .inventory-edit-overlay { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.65); display: flex; justify-content: flex-end; align-items: stretch; }
-.inventory-edit-panel { width: min(720px, 100vw); overflow: auto; border-radius: 0; }
+.inventory-edit-panel { width: min(720px, calc(100 * var(--app-vw,1vw))); overflow: auto; border-radius: 0; }
 .inventory-edit-panel .field { margin-bottom: 10px; }
 .product-search-results { max-height: 180px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
 .product-search-results button { display: block; width: 100%; padding: 8px; text-align: left; border: 0; border-bottom: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; }
@@ -263,15 +263,15 @@ label.field > input, label.field > select, label.field > textarea { width: 100%;
 .expense-month-group > h4 { margin: 12px 0 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); font-size: 13px; }
 .expense-entries li { padding: 12px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .expense-entries .expense-hint { margin-top: 4px; white-space: pre-wrap; }
-.expense-table { max-height: 40vh; }
-.expense-list .expense-table { max-height: 65vh; }
+.expense-table { max-height: calc(40 * var(--app-vh,1vh)); }
+.expense-list .expense-table { max-height: calc(65 * var(--app-vh,1vh)); }
 td.detail-description { white-space: normal; min-width: 200px; max-width: 400px; overflow-wrap: anywhere; }
 .metric-link { border: 0; background: transparent; color: inherit; padding: 4px 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 4px; font-variant-numeric: tabular-nums; }
 .metric-link:hover { color: var(--accent); }
 .metric-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.monthly-detail { width: min(1200px, 94vw); max-height: 90vh; overflow: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+.monthly-detail { width: min(1200px, calc(94 * var(--app-vw,1vw))); max-height: calc(90 * var(--app-vh,1vh)); overflow: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
 .monthly-detail::backdrop { background: rgba(0, 0, 0, .6); }
-.monthly-detail .scroll { max-height: 48vh; margin-bottom: 16px; }
+.monthly-detail .scroll { max-height: calc(48 * var(--app-vh,1vh)); margin-bottom: 16px; }
 .monthly-detail-totals { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 16px 0; }
 .monthly-detail-totals span { color: var(--muted); }
 .monthly-detail-totals strong { color: var(--text); }
@@ -280,7 +280,7 @@ td.detail-description { white-space: normal; min-width: 200px; max-width: 400px;
 }
 @media (max-width: 860px) {
   .inventory-workspace.with-purchase { grid-template-columns: minmax(360px, 1fr) 340px; overflow-x: auto; }
-  .purchase-panel { max-height: calc(100dvh - 24px); }
+  .purchase-panel { max-height: calc(calc(100 * var(--app-vh,1dvh)) - 24px); }
 }
 input[type='month'] { padding: 4px 5px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
 .dashboard-charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
@@ -315,15 +315,15 @@ input[type='month'] { padding: 4px 5px; border-radius: 8px; border: 1px solid va
 }
 .photo-review-tasks { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
 .photo-review-tasks h4 { margin: 0 0 8px; }
-.photo-review-panel { width: min(850px, 94vw); max-height: 90vh; overflow: auto; }
+.photo-review-panel { width: min(850px, calc(94 * var(--app-vw,1vw))); max-height: calc(90 * var(--app-vh,1vh)); overflow: auto; }
 .photo-review-actions { display: flex; align-items: center; gap: 8px; }
 .photo-review-icon { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 8px; font-size: 22px; }
 .photo-review-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 12px 0; }
 .photo-review-gallery img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--surface-2); border-radius: 8px; }
 
 
-.product-history-panel { width: min(860px, 100vw); max-height: calc(100dvh - 32px); overflow: auto; margin: auto; }
-@media (max-width: 700px) { .product-history-panel { width: 100vw; max-height: 100dvh; margin: 0; } }
+.product-history-panel { width: min(860px, calc(100 * var(--app-vw,1vw))); max-height: calc(calc(100 * var(--app-vh,1dvh)) - 32px); overflow: auto; margin: auto; }
+@media (max-width: 700px) { .product-history-panel { width: calc(100 * var(--app-vw,1vw)); max-height: calc(100 * var(--app-vh,1dvh)); margin: 0; } }
 
 .invoice-task-rows .malfunction-task-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid var(--border); }
 .invoice-task-rows .malfunction-task-row > div { min-width:0; flex:1; }
@@ -416,13 +416,13 @@ input[type='month'] { padding: 4px 5px; border-radius: 8px; border: 1px solid va
 .inventory-multi-filter summary { cursor:pointer; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); color:var(--text); }
 .layout .inventory-registration-actions > .btn,
 .layout .amazon-sales-update > .btn { background:var(--surface-2); color:var(--text); border-color:var(--border); }
-.inventory-multi-filter-panel { position:absolute; right:0; top:calc(100% + 6px); z-index:30; width:min(300px, calc(100vw - 32px)); max-height:60dvh; overflow:auto; padding:12px; background:var(--surface); border:1px solid var(--border); border-radius:10px; box-shadow:0 6px 20px #0002; }
+.inventory-multi-filter-panel { position:absolute; right:0; top:calc(100% + 6px); z-index:30; width:min(300px, calc(calc(100 * var(--app-vw,1vw)) - 32px)); max-height:calc(60 * var(--app-vh,1dvh)); overflow:auto; padding:12px; background:var(--surface); border:1px solid var(--border); border-radius:10px; box-shadow:0 6px 20px #0002; }
 .inventory-multi-filter-panel fieldset { margin:12px 0 0; padding:8px; border:1px solid var(--border); min-width:0; }
 .inventory-multi-filter-panel label { display:flex; align-items:center; gap:8px; padding:6px 0; cursor:pointer; }
 .inventory-multi-filter-panel input[type=checkbox] { width:18px; height:18px; margin:0; flex:0 0 18px; }
 
 @media (max-width: 640px), (pointer: coarse) {
-  .inventory-multi-filter-panel { position: fixed; z-index: 1200; left: 8px; right: 8px; top: 8px; width: auto; max-width: none; max-height: calc(100dvh - 16px); box-sizing: border-box; }
+  .inventory-multi-filter-panel { position: fixed; z-index: 1200; left: 8px; right: 8px; top: 8px; width: auto; max-width: none; max-height: calc(calc(100 * var(--app-vh,1dvh)) - 16px); box-sizing: border-box; }
 }
 
 
@@ -455,14 +455,14 @@ input[type='month'] { padding: 4px 5px; border-radius: 8px; border: 1px solid va
 
 /* 2026-12-02 ユーザー指定：パソコンの商品リスト・古物台帳は、表を画面の下端まで広げる（大きい画面で下が余っていた） */
 @media screen and (min-width: 761px) {
-  .layout .ledger-scroll { max-height: calc(100dvh - 120px); }
-  .layout .product-list-scroll { max-height: calc(100dvh - 140px); }
+  .layout .ledger-scroll { max-height: calc(calc(100 * var(--app-vh,1dvh)) - 120px); }
+  .layout .product-list-scroll { max-height: calc(calc(100 * var(--app-vh,1dvh)) - 140px); }
   .layout:has(.kept-page:not([hidden]) :is(.ledger-scroll, .product-list-scroll)) main { padding-bottom: 12px; }
 }
 
 /* 2026-12-02 ユーザー指定：パソコンの商品リストで、スクロールしなくても「商品登録」ボタンを押せるようにする。
    右の商品登録の欄を画面の高さに収め、欄の中だけスクロール。ボタンは欄の下に固定。 */
 @media screen and (min-width: 761px) {
-  .layout .registration-workspace > .registration-form.product-entry { max-height: calc(100dvh - 64px); overflow-y: auto; overscroll-behavior: contain; }
+  .layout .registration-workspace > .registration-form.product-entry { max-height: calc(calc(100 * var(--app-vh,1dvh)) - 64px); overflow-y: auto; overscroll-behavior: contain; }
   .layout .product-entry > .registration-actions { position: sticky; bottom: -14px; z-index: 2; margin: 10px -16px -14px !important; padding: 10px 16px 14px; background: var(--surface); border-top: 1px solid var(--border); }
 }

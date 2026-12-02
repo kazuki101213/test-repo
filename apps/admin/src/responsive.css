@@ -72,8 +72,8 @@
   .layout .scroll, .layout .inventory-top-scroll, .layout .inventory-bottom-scroll, .layout .expense-columns-scroll, .layout .sales-chart-scroll { min-width:0; max-width:100%; }
   .layout .products-table { min-width:960px; }
   .layout th, .layout td { padding:8px; }
-  .layout .inventory-edit-overlay > .card { max-width:calc(100vw - 24px); }
-  .layout .monthly-detail { max-width:calc(100vw - 24px); }
+  .layout .inventory-edit-overlay > .card { max-width:calc(calc(100 * var(--app-vw,1vw)) - 24px); }
+  .layout .monthly-detail { max-width:calc(calc(100 * var(--app-vw,1vw)) - 24px); }
   .layout .error, .layout .sku, .layout .sub, .layout .who { overflow-wrap:anywhere; }
   .layout .ledger-toolbar { grid-template-columns:150px 16px 150px auto auto auto; }
 }
@@ -113,7 +113,7 @@
   .layout .ledger-toolbar { grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr); }
   .layout .ledger-toolbar > .btn { grid-column:span 1; }
   .layout .ledger-toolbar > span:has(+ .btn) { grid-column:span 1; }
-  .layout .inventory-full-edit-panel { width:calc(100vw - 24px); }
+  .layout .inventory-full-edit-panel { width:calc(calc(100 * var(--app-vw,1vw)) - 24px); }
 }
 @media screen and (max-width:599px) {
   .layout .grid.kpi { grid-template-columns:minmax(0,1fr); }
