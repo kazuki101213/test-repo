@@ -124,17 +124,20 @@ export async function fetchCards(purpose: 'purchase' | 'expense' = 'purchase'): 
  });
 }
 
-export async function fetchStockSummary(): Promise<StockSummary | null> {
-  const { data, error } = await getSupabase().from('v_stock_summary').select('*').maybeSingle();
+// 2026-12-02：ダッシュボードの集計は、DBが利用者ごとに60秒残した結果を返す（read_dashboard_cached）。
+// 何回開いても60秒以内なら集計し直さないので、DB全体が詰まらない。fresh は残した結果を使わずに計算し直す。
+async function readDashboardCached<T>(name: string, args: Record<string, unknown> = {}, fresh = false): Promise<T> {
+  const { data, error } = await getSupabase().rpc('read_dashboard_cached', { p_name: name, p_args: args, p_fresh: fresh });
   if (error) throw error;
-  return (data as StockSummary) ?? null;
+  return data as T;
 }
 
-export async function fetchMonthly(): Promise<MonthlySummary[]> {
-  const { data, error } = await getSupabase()
-    .from('v_monthly_summary').select('*').not('month', 'is', null).order('month', { ascending: false });
-  if (error) throw error;
-  return (data ?? []) as MonthlySummary[];
+export async function fetchStockSummary(fresh = false): Promise<StockSummary | null> {
+  return (await readDashboardCached<StockSummary | null>('stock', {}, fresh)) ?? null;
+}
+
+export async function fetchMonthly(fresh = false): Promise<MonthlySummary[]> {
+  return (await readDashboardCached<MonthlySummary[] | null>('monthly', {}, fresh)) ?? [];
 }
 
 export const workloadMetrics = [
@@ -161,16 +164,12 @@ export type DashboardPurchaserSummary = {
   workload: Omit<DelivererWorkload, 'deliverer_name'>[];
 };
 
-export async function fetchDashboardPurchaseForecast(month: string): Promise<Record<DashboardScope, number>> {
-  const { data, error } = await getSupabase().rpc('read_dashboard_purchase_forecast', { p_month: `${month}-01` });
-  if (error) throw new Error(error.message);
-  return data as Record<DashboardScope, number>;
+export async function fetchDashboardPurchaseForecast(month: string, fresh = false): Promise<Record<DashboardScope, number>> {
+  return readDashboardCached<Record<DashboardScope, number>>('purchase_forecast', { month: `${month}-01` }, fresh);
 }
 
-export async function fetchDashboardPurchaserSummary(): Promise<DashboardPurchaserSummary> {
-  const { data, error } = await getSupabase().rpc('read_dashboard_purchaser_summary');
-  if (error) throw new Error(error.message);
-  return data as DashboardPurchaserSummary;
+export async function fetchDashboardPurchaserSummary(fresh = false): Promise<DashboardPurchaserSummary> {
+  return readDashboardCached<DashboardPurchaserSummary>('purchaser_summary', {}, fresh);
 }
 
 export async function fetchFbaInboundHistory(): Promise<FbaHistoryPlan[]> {
@@ -179,10 +178,8 @@ export async function fetchFbaInboundHistory(): Promise<FbaHistoryPlan[]> {
   return Array.isArray(data) ? data as FbaHistoryPlan[] : [];
 }
 
-export async function fetchWorkload(): Promise<DelivererWorkload[]> {
-  const { data, error } = await getSupabase().from('v_deliverer_stock_workload').select('*').order('deliverer_name');
-  if (error) throw error;
-  return (data ?? []) as DelivererWorkload[];
+export async function fetchWorkload(fresh = false): Promise<DelivererWorkload[]> {
+  return (await readDashboardCached<DelivererWorkload[] | null>('workload', {}, fresh)) ?? [];
 }
 
 export interface ItemFilter {
@@ -1133,9 +1130,7 @@ export async function fetchDashboardDailySales(from: string, to: string): Promis
 
 /** 日別売上・利益（「売れました」通知の日で集計。取引中は通知のときの売値と見込みの利益）。 */
 export async function fetchDashboardDailySalesByNotice(from: string, to: string): Promise<Record<DashboardScope, DailySalesSummary>> {
-  const { data, error } = await getSupabase().rpc('read_dashboard_daily_sales_by_notice', { p_from: from, p_to: to });
-  if (error) throw new Error(error.message);
-  return data as Record<DashboardScope, DailySalesSummary>;
+  return readDashboardCached<Record<DashboardScope, DailySalesSummary>>('daily_sales_by_notice', { from, to });
 }
 
 export async function fetchProducts(query?: string, ownerStaffId?: string): Promise<Product[]> {
@@ -1271,16 +1266,15 @@ export type AmazonPayout = {
 export type AmazonPayoutSummary = { owners: { code: string; name: string }[]; payouts: AmazonPayout[] };
 
 export async function fetchAmazonPayoutSummary(): Promise<AmazonPayoutSummary> {
-  const { data, error } = await getSupabase().rpc('read_amazon_payout_summary');
-  if (error) throw new Error(error.code === '42501' ? 'Amazonの振込は管理者だけが見られます。' : 'Amazonの振込を読み込めませんでした。時間をおいて再読み込みしてください。');
-  return data as AmazonPayoutSummary;
+  try { return await readDashboardCached<AmazonPayoutSummary>('amazon_payout_summary'); }
+  catch (cause) {
+    throw new Error((cause as { code?: string })?.code === '42501' ? 'Amazonの振込は管理者だけが見られます。' : 'Amazonの振込を読み込めませんでした。時間をおいて再読み込みしてください。');
+  }
 }
 
 export type DashboardSellThrough = { from: string; to: string } & Record<DashboardScope, { items: number; sold: number }>;
 
 /** はけ率：31〜60日前に仕入れた本体のうち、仕入れから30日以内に売れた割合（全体・担当者）。 */
-export async function fetchDashboardSellThrough(): Promise<DashboardSellThrough> {
-  const { data, error } = await getSupabase().rpc('read_dashboard_sell_through');
-  if (error) throw new Error(error.message);
-  return data as DashboardSellThrough;
+export async function fetchDashboardSellThrough(fresh = false): Promise<DashboardSellThrough> {
+  return readDashboardCached<DashboardSellThrough>('sell_through', {}, fresh);
 }
