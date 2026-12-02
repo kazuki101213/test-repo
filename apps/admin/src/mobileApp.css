@@ -88,3 +88,63 @@
   .layout main .product-list .toolbar.product-search-toolbar > input[type=search] { order: -1; flex: 1 1 100% !important; width: auto !important; max-width: none !important; }
   .layout main .product-list .toolbar.product-search-toolbar > select { max-width: none; }
 }
+
+/* 2026-12-02 ユーザー指定（続き）：
+   ・在庫の「検索・絞り込み」ボタンにもほかと同じように名前を出す
+   ・仕入れリストは「在庫登録」を押したときだけ出す
+   ・予備：予備登録と検索はマーク付きのボタンで開く（ふだんは隠す）
+   ・FBA納品：上の数字4つは小さく横並び、検索・絞り込みはボタンから下に出す */
+@media screen and (max-width: 760px) {
+  .inventory-filter-toggle { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+  .inventory-filter-toggle svg { width: 17px !important; height: 17px !important; color: var(--accent); }
+  .inventory-filter-toggle[aria-expanded="true"] svg { color: #fff; }
+  .inventory-filter-toggle > span { font-size: 11px; font-weight: 600; letter-spacing: -.04em; white-space: nowrap; }
+  .layout .inventory-workspace:not(.with-purchase) .purchase-draft-panel { display: none !important; }
+
+  /* マーク付きのボタンの並び（予備・FBA納品） */
+  .mobile-tiles { display: flex !important; gap: 6px; margin: 0 0 10px; }
+  .mobile-tile {
+    position: relative; flex: 1 1 0; min-width: 0; height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 0 2px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    font: inherit; font-size: 11px; font-weight: 600; letter-spacing: -.03em; white-space: nowrap; cursor: pointer; box-shadow: 0 1px 2px rgba(52, 47, 40, .08);
+  }
+  .mobile-tile svg { width: 17px; height: 17px; color: var(--accent); }
+  .mobile-tile.primary, .mobile-tile[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .mobile-tile.primary svg, .mobile-tile[aria-expanded="true"] svg { color: #fff; }
+  .mobile-tile:disabled { opacity: .55; }
+  .mobile-tile[data-active="true"]::after { content: ''; position: absolute; top: 7px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+
+  /* 予備 */
+  .layout .spare-workspace { display: flex !important; flex-direction: column; gap: 10px; }
+  .layout .spare-workspace > .mobile-tiles { order: -2; margin: 0; }
+  .layout .spare-workspace > .spare-entry { order: -1; }
+  .layout .spare-workspace:not(.entry-open) > .spare-entry { display: none !important; }
+  .layout .spare-workspace > .spare-list { order: 0; }
+  .layout .spare-search:not(.filters-open) > :not(.btn) { display: none !important; }
+  .layout .spare-search:not(.filters-open):not(:has(> .btn)) { display: none !important; }
+
+  /* FBA納品：数字4つは横並びで小さく */
+  .fba-history-summary { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; margin-bottom: 10px; }
+  .fba-history-summary > div { padding: 7px 4px !important; border-radius: 12px !important; align-items: center; text-align: center; gap: 1px !important; }
+  .fba-history-summary span { font-size: 10px !important; line-height: 1.2; letter-spacing: -.04em; }
+  .fba-history-summary strong { font-size: 17px !important; }
+  .fba-history-toolbar:not(.filters-open) > :not(.sub) { display: none !important; }
+  .fba-history-toolbar:not(.filters-open) > .sub { margin-left: auto; }
+  .fba-history-toolbar.filters-open > :is(.btn, .sub) { display: none !important; }
+
+  /* 下から出る「検索・絞り込み」（予備・FBA納品） */
+  .layout :is(.spare-search, .fba-history-toolbar).filters-open {
+    position: fixed !important; left: 0; right: 0; bottom: 0; z-index: 70; display: flex !important; flex-wrap: wrap !important; align-items: center;
+    gap: 12px !important; max-height: 85dvh; overflow-y: auto; margin: 0 !important; width: auto !important; max-width: none !important; grid-template-columns: none !important;
+    padding: 8px 16px calc(22px + env(safe-area-inset-bottom, 0px)) !important;
+    background: #f7f3ea; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, .2);
+  }
+  .layout :is(.spare-search, .fba-history-toolbar).filters-open > * { grid-column: auto !important; grid-row: auto !important; }
+  .layout :is(.spare-search, .fba-history-toolbar).filters-open > select { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; height: 42px; border-radius: 999px !important; }
+  .layout :is(.spare-search, .fba-history-toolbar).filters-open > input[type=search] { order: 1; flex: 1 1 100% !important; width: auto !important; max-width: none !important; min-width: 0 !important; height: 42px; }
+  .layout .spare-search.filters-open > select { order: 1; flex: 0 0 auto !important; }
+  .layout .spare-search.filters-open > input[type=search] { flex: 1 1 0 !important; }
+  .layout .spare-search.filters-open > .btn { order: 2; }
+  .layout .fba-history-toolbar.filters-open > select { order: 2; }
+  .layout .fba-history-toolbar.filters-open > .fba-history-check { order: 3; flex: 1 1 100%; }
+}

@@ -31,6 +31,9 @@ const emptyForm = (owner: Staff | null): SpareAccessoryInput => ({
 export default function Spares({ me }: { me: Staff }) {
   const confirmation = useTaskConfirmation();
   const [rows, setRows] = useState<SpareAccessory[]>([]);
+  // スマホ：予備登録と検索は上のボタンで開く（2026-12-02 ユーザー指定）
+  const [entryOpen, setEntryOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [query, setQuery] = useState('');
   const [queryField, setQueryField] = useState<SpareSearchField>('title');
@@ -212,10 +215,16 @@ export default function Spares({ me }: { me: Staff }) {
   const selection = (row: SpareAccessory) => me.role === 'admin' && <label className="expense-selection"><input type="checkbox" aria-label={`${row.title}${row.source_sku ? `（${row.source_sku}）` : ''}を選択`} checked={selected.has(row.id)} disabled={deleting || confirmation.pending} onChange={event => { const checked = event.target.checked; setSelected(current => { const next = new Set(current); if (checked) next.add(row.id); else next.delete(row.id); return next; }); }} /></label>;
 
 
-  return <section className="dashboard-workspace with-expense registration-workspace spare-workspace">
+  return <section className={`dashboard-workspace with-expense registration-workspace spare-workspace${entryOpen ? ' entry-open' : ''}${searchOpen ? ' search-open' : ''}`}>
     {confirmation.confirmation}
+    <div className="mobile-tiles mobile-only">
+      <button type="button" className="mobile-tile primary" aria-expanded={entryOpen} onClick={() => setEntryOpen(open => !open)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>予備登録</span></button>
+      <button type="button" className="mobile-tile" aria-label="検索・絞り込み" aria-expanded={searchOpen} data-active={query.trim() !== ''} onClick={() => setSearchOpen(open => !open)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg><span>検索・絞り込み</span></button>
+    </div>
+    {searchOpen && <button type="button" className="filter-sheet-backdrop mobile-only" aria-label="検索・絞り込みを閉じる" onClick={() => setSearchOpen(false)} />}
     <div className="card dashboard-content spare-list">
-    <div className="spare-search spare-toolbar" role="group" aria-label="予備検索">
+    <div className={`spare-search spare-toolbar${searchOpen ? ' filters-open' : ''}`} role="group" aria-label="予備検索">
+      <div className="filter-sheet-head mobile-only"><strong>検索・絞り込み</strong><button type="button" className="filter-sheet-close" onClick={() => setSearchOpen(false)}>閉じる</button></div>
       <select aria-label="予備の検索項目" value={queryField} onChange={event => { setSelected(new Set()); setQueryField(event.target.value as SpareSearchField); setQuery(''); setOwnerId(''); }}>
         {spareSearchFields.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}
       </select>
