@@ -28,3 +28,15 @@ export function catalogShippingSize(category, packageInfo) {
   if (category === 'モ') return '140';
   return parcelSize(packageInfo);
 }
+
+// 2026-12-02 ユーザー指示：入札計算ツールが計算できない商品（回転などが空）を商品リストに入れない。
+// 型番・メーカー・ジャンル・回転・販売想定金額がそろわないと追加できない。足りない項目名を返す。
+export function missingCatalogFields(values) {
+  const text = key => String(values?.[key] ?? '').trim();
+  const price = Number(text('list_price'));
+  return [
+    ['model_no', '型番'], ['maker', 'メーカー'], ['genre', 'ジャンル'], ['turnover', '回転'],
+  ].filter(([key]) => !text(key)).map(([, label]) => label)
+    .concat(Number.isSafeInteger(price) && price > 0 ? [] : ['販売想定金額']);
+}
+

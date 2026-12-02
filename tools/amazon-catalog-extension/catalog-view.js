@@ -1,7 +1,7 @@
 import {
   PRODUCT_GENRES, PRODUCT_TURNOVER, PRODUCT_SHIPPING_CATEGORIES,
 } from './product-estimates.js';
-import { catalogShippingSize, shippingCategory } from './shipping.js';
+import { catalogShippingSize, missingCatalogFields, shippingCategory } from './shipping.js';
 
 // 2026-12-02 型番からメルカリの検索結果のURLを作る。Amazonの型番に混じる見えない文字（向きの印など）は除く。
 export function mercariSearchUrl(model) {
@@ -519,6 +519,12 @@ export function mountCatalogView(root) {
       $('#option-status').textContent = '付属品・状態か色を入れてください。';
       return;
     }
+    // 通りの追加は、本体の型番・メーカー・ジャンルを引き継ぐので、回転と金額だけを確かめる
+    const optionMissing = missingCatalogFields({ ...values, model_no: '-', maker: '-', genre: '-' });
+    if (optionMissing.length) {
+      $('#option-status').textContent = optionMissing.join('・') + 'を入れてください（入札計算ツールで計算できないため追加できません）。';
+      return;
+    }
     saving = true;
     $('#add-option').disabled = true;
     $('#option-status').textContent = '追加しています…';
@@ -548,6 +554,11 @@ export function mountCatalogView(root) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!product || !userId || !ownerId || !canRegister || checking || saving) return;
+    const missing = missingCatalogFields(Object.fromEntries(new FormData(form)));
+    if (missing.length) {
+      $('#catalog-message').textContent = missing.join('・') + 'を入れてください（入札計算ツールで計算できないため追加できません）。';
+      return;
+    }
     saving = true;
     $('#register').disabled = true;
     $('#catalog-message').textContent = '登録しています…';
