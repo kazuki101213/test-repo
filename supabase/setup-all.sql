@@ -33073,7 +33073,10 @@ comment on function app.is_standalone_accessory_serial(text, integer) is '注意
 -- を持ち続ける。そのあいだ画面の読み込みが read_at の更新や順番待ちで待たされることがあった。
 -- 対策：
 --   ・画面の read_at の更新は、鍵がかかっている行をとばす（skip locked）。読む結果はそのまま返る（読むだけなら待たない）。
+--   ・結果の書き込みも、ほかの処理が使用中の行はとばす（skip locked）。計算した結果はそのまま画面に返す。
 --   ・計算し直し（p_fresh）は順番待ちの鍵を取らない。裏の定期実行が画面を待たせない。
+--   ・後から終わった古い計算で新しい結果を上書きしない（Codex検証の指摘）。computed_at は計算したトランザクションの
+--     開始時刻（now()）で、すでにある結果より新しいときだけ書き換える。
 
 create or replace function app.dashboard_cache_get(p_name text, p_args jsonb, p_max_age_seconds integer)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
@@ -33093,6 +33096,32 @@ begin
   where c.user_id = auth.uid() and c.name = p_name and c.args = p_args
     and c.computed_at > now() - make_interval(secs => p_max_age_seconds);
   return v_payload;
+end $$;
+
+create or replace function app.dashboard_cache_put(p_name text, p_args jsonb, p_payload jsonb)
+returns void language plpgsql volatile security definer set search_path = '' as $$
+declare v_existing timestamptz;
+begin
+  if auth.uid() is null then return; end if;
+  select c.computed_at into v_existing from app.dashboard_result_cache c
+  where c.user_id = auth.uid() and c.name = p_name and c.args = p_args
+  for update skip locked;
+  if found then
+    -- now() はこの計算をしたトランザクションの開始時刻。すでにある結果より新しい計算のときだけ書き換える。
+    if v_existing <= now() then
+      update app.dashboard_result_cache c set payload = p_payload, computed_at = now()
+      where c.user_id = auth.uid() and c.name = p_name and c.args = p_args;
+    end if;
+  elsif not exists (select 1 from app.dashboard_result_cache c
+                    where c.user_id = auth.uid() and c.name = p_name and c.args = p_args) then
+    insert into app.dashboard_result_cache (user_id, name, args, payload, computed_at, read_at)
+    values (auth.uid(), p_name, p_args, p_payload, now(), now())
+    on conflict (user_id, name, args) do nothing;
+  end if;
+  -- 行がほかの処理で使用中のときは書かない（待たない）。その処理が新しい結果を書く。
+  if random() < 0.05 then
+    delete from app.dashboard_result_cache where read_at < now() - interval '1 day';
+  end if;
 end $$;
 
 create or replace function app.read_dashboard_cached(p_name text, p_args jsonb default '{}'::jsonb, p_fresh boolean default false)
