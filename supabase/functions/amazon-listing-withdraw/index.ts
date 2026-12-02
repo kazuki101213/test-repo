@@ -75,6 +75,14 @@ export async function withdrawListing(db: any, input: Obj, connect: (id: AmazonA
     .update({ state: 'failed', note: 'ユーザー指示で出品取消中（Amazonの出品を削除中）：' + reason })
     .eq('request_id', r.request_id).eq('state', r.state).select('request_id').maybeSingle();
   if (reserveError || !reserved) throw new Stop(409, '受付が変更されています。開き直してください。');
+  if (!before) {
+    // もともとAmazonに出品が無い：確保したあとにもう一度読み、無いことを確かめる
+    const again = await api.get(r.sku).catch(() => undefined);
+    if (again !== null) {
+      const { data: back } = await db.from('amazon_listing_submissions').update({ state: r.state, note: r.note }).eq('request_id', r.request_id).eq('state', 'failed').select('request_id').maybeSingle();
+      throw new Stop(409, 'Amazonの出品の状態が変わったため取り消しませんでした' + (back ? '（受付は元に戻しました）。' : '（受付を元に戻せませんでした。受付を確認してください）。'));
+    }
+  }
   if (before) {
     // 確保したあとにもう一度Amazonを読み、購入可能になっていないか・ASINが同じかを確かめてから消す
     const again = await api.get(r.sku).catch(() => undefined);
