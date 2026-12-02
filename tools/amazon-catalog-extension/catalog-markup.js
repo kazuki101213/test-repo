@@ -5,6 +5,17 @@ export function createCatalogMarkup() {
     node.append(...children);
     return node;
   }
+  // 2026-12-02 斜め上矢印。文字の「↗」は矢じりが細く「／」に見えるので、線の太い図形で描く。
+  function arrowIcon() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    for (const [name, value] of Object.entries({ viewBox: '0 0 12 12', width: '12', height: '12', fill: 'none', stroke: 'currentColor',
+      'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(name, value);
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M3 9 9 3M4.5 3H9v4.5');
+    svg.append(path);
+    return svg;
+  }
   const button = (id, label, className = '') => element('button', { id, type: 'button', class: className }, label);
   const status = (id, label = '') => element('p', { id, role: 'status' }, label);
   const field = (label, tag, name, attributes = {}, className = '') =>
@@ -23,7 +34,7 @@ export function createCatalogMarkup() {
         element('div', { id: 'catalog-summary' },
           element('p', { id: 'model-display', class: 'product-title', hidden: '' }),
           // 2026-12-02 ユーザー指示：型番の右に斜め上矢印のボタン。押すとその型番のメルカリ検索結果を別タブで開く。
-          element('a', { id: 'mercari-search', target: '_blank', rel: 'noopener noreferrer', title: 'メルカリで検索', 'aria-label': 'この型番をメルカリで検索', hidden: '' }, '↗'),
+          element('a', { id: 'mercari-search', target: '_blank', rel: 'noopener noreferrer', title: 'メルカリで検索', 'aria-label': 'この型番をメルカリで検索', hidden: '' }, arrowIcon()),
           // ASINは型番と同じ行の右端（2026-11-30）。
           element('p', { id: 'asin', class: 'meta' })),
         // 2026-11-30 出品○×（左がAmazon1、右がAmazon2）・相場（手で直せる）・振込想定・仕入れ目標。
