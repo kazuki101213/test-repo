@@ -13,7 +13,8 @@ for (const direct of ["from('v_stock_summary')", "from('v_monthly_summary')", "f
   "rpc('read_dashboard_daily_sales_by_notice'", "rpc('read_amazon_payout_summary'"]) {
   assert.ok(!api.includes(direct), `直接の読み込みが残っていない：${direct}`);
 }
-assert.match(sql, /dashboard_cache_get\(p_name, v_args, 60\)/, '60秒以内は残した結果を使う');
+assert.match(sql, /dashboard_cache_get\(p_name, v_key, 60\)/, '60秒以内は残した結果を使う');
+assert.match(sql, /'_role', app\.current_role\(\)::text, '_staff', app\.current_staff_id\(\)/, '権限が変わったら前の結果を使わない');
 assert.match(sql, /pg_advisory_xact_lock/, '同じ集計は1本ずつ');
 assert.match(sql, /security invoker/, '計算は呼んだ人の権限');
 const dash = fs.readFileSync('apps/admin/src/pages/Dashboard.tsx', 'utf8');

@@ -50,6 +50,8 @@ returns jsonb language plpgsql volatile security invoker set search_path = '' as
 declare
   v_uid uuid := auth.uid();
   v_args jsonb := coalesce(p_args, '{}'::jsonb);
+  -- 残す鍵には今の権限（役割・担当者）も入れる。権限が変わったら前の結果は使わない（Codex検証の指摘）。
+  v_key jsonb := coalesce(p_args, '{}'::jsonb) || jsonb_build_object('_role', app.current_role()::text, '_staff', app.current_staff_id());
   v_hit jsonb;
   v_result jsonb;
 begin
@@ -61,13 +63,13 @@ begin
     raise exception 'ダッシュボードの項目名が違います：%', p_name using errcode = '22023';
   end if;
   if not coalesce(p_fresh, false) then
-    v_hit := app.dashboard_cache_get(p_name, v_args, 60);
+    v_hit := app.dashboard_cache_get(p_name, v_key, 60);
     if v_hit is not null then return v_hit -> 'v'; end if;
   end if;
   -- 同じ人の同じ集計は1本ずつ。先に計算した結果ができていればそれを使う。
-  perform pg_advisory_xact_lock(hashtextextended('dashboard_cache:' || v_uid::text || ':' || p_name || ':' || v_args::text, 0));
+  perform pg_advisory_xact_lock(hashtextextended('dashboard_cache:' || v_uid::text || ':' || p_name || ':' || v_key::text, 0));
   if not coalesce(p_fresh, false) then
-    v_hit := app.dashboard_cache_get(p_name, v_args, 60);
+    v_hit := app.dashboard_cache_get(p_name, v_key, 60);
     if v_hit is not null then return v_hit -> 'v'; end if;
   end if;
 
@@ -84,7 +86,7 @@ begin
     when 'amazon_payout_summary' then app.read_amazon_payout_summary()
   end;
 
-  perform app.dashboard_cache_put(p_name, v_args, jsonb_build_object('v', v_result));
+  perform app.dashboard_cache_put(p_name, v_key, jsonb_build_object('v', v_result));
   return v_result;
 end $$;
 
