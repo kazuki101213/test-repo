@@ -3,6 +3,7 @@ import { yen } from '@bussan/shared';
 import { fetchCards, saveExpense, updateExpense } from '../api';
 import { expenseCategories, expenseCategoryLabel, type ExpenseInput } from '../expenses';
 import DateInput from './DateInput';
+import { errorMessage } from '../errorMessage';
 
 
 export default function ExpensePanel({ onSaved, onBusyChange, onClose, initial, template }: { onSaved: (saved: ExpenseInput) => void; onBusyChange: (busy: boolean) => void; onClose?: () => void; initial?: ExpenseInput; template?: { id: string; category: '固定費' | '外注費'; name: string; card_id: string | null; month: string; amount?: number | null } }) {
@@ -26,7 +27,7 @@ export default function ExpensePanel({ onSaved, onBusyChange, onClose, initial, 
   useEffect(() => {
     let active = true;
     fetchCards('expense').then(c => { if (active) setCards(c); })
-      .catch(e => { if (active) setError(e instanceof Error ? e.message : String(e)); });
+      .catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
   }, []);
 
@@ -48,7 +49,7 @@ export default function ExpensePanel({ onSaved, onBusyChange, onClose, initial, 
       if (initial || template) setOriginal(input);
       else { id.current = crypto.randomUUID(); setName(''); setAmount(''); }
       onSaved(input);
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { setError(errorMessage(e)); }
     finally { saving.current = false; setBusy(false); onBusyChange(false); }
   }
 

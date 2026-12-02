@@ -8,6 +8,7 @@ import AskulExpenseImport from './AskulExpenseImport';
 import AskulMaterialAnalysis from './AskulMaterialAnalysis';
 import AmazonUnreflectedPayments from './AmazonUnreflectedPayments';
 import './ExpenseSelection.css';
+import { errorMessage } from '../errorMessage';
 
 type ExpenseCategory = typeof expenseCategories[number];
 type SelectionAction =
@@ -63,7 +64,7 @@ export default function ExpenseList({ revision }: { revision: number }) {
     let active = true;
     setCardsLoading(true); setCardsError('');
     fetchCards('expense').then(data => { if (active) setCards(data); })
-      .catch(cause => { if (active) setCardsError(cause instanceof Error ? cause.message : String(cause)); })
+      .catch(cause => { if (active) setCardsError(errorMessage(cause)); })
       .finally(() => { if (active) setCardsLoading(false); });
     return () => { active = false; };
   }, [cardsRevision]);
@@ -111,7 +112,7 @@ export default function ExpenseList({ revision }: { revision: number }) {
       }
       setSelectionAction(null);
       setSavedRevision(value => value + 1);
-    } catch (cause) { setDeleteError(cause instanceof Error ? cause.message : String(cause)); }
+    } catch (cause) { setDeleteError(errorMessage(cause)); }
     finally { deleteLock.current = false; setDeleting(false); }
   }
   const [fieldEdit, setFieldEdit] = useState<{ row: ExpenseInput; field: ExpenseField; value: string } | null>(null);
@@ -119,7 +120,7 @@ export default function ExpenseList({ revision }: { revision: number }) {
     if (!fieldEdit) return;
     setExpenseBusy(true); setError('');
     try { await updateExpenseField(fieldEdit.row, fieldEdit.field, fieldEdit.value); setFieldEdit(null); setSavedRevision(value => value + 1); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    catch (cause) { setError(errorMessage(cause)); }
     finally { setExpenseBusy(false); }
   }
   const editCell = (row: ExpenseInput, field: ExpenseField, label: string) => <button type="button" className="expense-edit" aria-label={field === 'card_id' ? row.name + 'の支払い方法を編集' : undefined} disabled={expenseBusy || !!selectionAction} onClick={() => { setFieldEdit({ row, field, value: field === 'category' ? expenseCategoryLabel(row.category) : String(row[field] ?? '') }); setError(''); }}>{label}</button>;
@@ -127,13 +128,13 @@ export default function ExpenseList({ revision }: { revision: number }) {
     let active = true;
     setLoading(true); setError('');
     Promise.all([fetchExpenses(), fetchExpenseDrafts()]).then(([data, pending]) => { if (active) { setRows(data); setDrafts(pending); setSelected(new Set()); } })
-      .catch(e => { if (active) setError(e instanceof Error ? e.message : String(e)); })
+      .catch(e => { if (active) setError(errorMessage(e)); })
       .finally(() => { if (active) setLoading(false); });
     setReimbursementStatus({loading:true});
     fetchExpenseReimbursements().then(data => {
       if (active) { setReimbursements(data); setSelectedReimbursements(new Set()); setReimbursementStatus({loading:false}); }
     }).catch(e => {
-      if (active) setReimbursementStatus({loading:false,error:e instanceof Error ? e.message : String(e)});
+      if (active) setReimbursementStatus({loading:false,error:errorMessage(e)});
     });
     return () => { active = false; };
   }, [revision, savedRevision]);

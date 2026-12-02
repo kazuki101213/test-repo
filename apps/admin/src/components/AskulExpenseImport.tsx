@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { askulCsvMaxBytes, findAskulDeliveryAssignee, parseAskulExpenseReport, staffDisplayName, yen, type AskulExpenseInput } from '@bussan/shared';
 import { fetchAskulDeliveryProfiles, fetchStaff, importAskulExpenses } from '../api';
+import { errorMessage } from '../errorMessage';
 
 export default function AskulExpenseImport({ onClose, onSaved }: {
   onClose: () => void;
@@ -40,7 +41,7 @@ export default function AskulExpenseImport({ onClose, onSaved }: {
         setRows(report.rows);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorMessage(cause));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -55,7 +56,7 @@ export default function AskulExpenseImport({ onClose, onSaved }: {
     try {
       onSaved(await importAskulExpenses(rows));
     } catch (cause) {
-      setError((cause instanceof Error ? cause.message : String(cause)) + ' 同じCSVで再実行できます。');
+      setError((errorMessage(cause)) + ' 同じCSVで再実行できます。');
     } finally {
       lock.current = false;
       setBusy(false);

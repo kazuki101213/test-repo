@@ -3,6 +3,7 @@ import { isPlainObject, readDeviceCache, writeDeviceCache, yen } from '@bussan/s
 import { fetchDashboardDailySalesByNotice, type DashboardScope, type DailySalesSummary } from '../api';
 import { dailySalesRange } from '../sales';
 import DateInput from './DateInput';
+import { errorMessage } from '../errorMessage';
 
 // 縦軸は 1・2・5 の切りのいい間隔（例：5万・10万・15万・20万）。
 function niceAxis(max: number, min: number) {
@@ -90,7 +91,7 @@ export default function DailySalesChart({ purchaserName, cacheUser }: { purchase
   const key = from + ':' + to;
   const rangeError = useMemo(() => {
     try { dailySalesRange([], from, to); return ''; }
-    catch (e) { return e instanceof Error ? e.message : String(e); }
+    catch (e) { return errorMessage(e); }
   }, [from, to]);
   useEffect(() => {
     if (rangeError) return;
@@ -107,7 +108,7 @@ export default function DailySalesChart({ purchaserName, cacheUser }: { purchase
         });
       void load(2)
         .then(value => { if (active) { setSnapshot({ key, value }); if (!range) writeDeviceCache(cacheUser, 'daily-sales-7d', { key, value }); } })
-        .catch(e => { if (active) setError(e instanceof Error ? e.message : String(e)); })
+        .catch(e => { if (active) setError(errorMessage(e)); })
         .finally(() => { if (active) setLoading(false); });
     }, 200);
     return () => { active = false; clearTimeout(timer); };

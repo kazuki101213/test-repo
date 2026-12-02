@@ -5,6 +5,7 @@ import type { LedgerDisplayRow } from '../api';
 import { downloadCsv } from '../csv';
 import { purchaseItemUrl } from '../purchaseUrl';
 import DateInput from '../components/DateInput';
+import { errorMessage } from '../errorMessage';
 
 
 function firstOfYear(): string {
@@ -30,7 +31,7 @@ export default function Ledger() {
     }
     setLoading(true); setError(null);
     void fetchLedger(from, to).then(data=>{if(active)setRows(data);})
-      .catch(e=>{if(active){setRows([]);setError(e instanceof Error ? e.message : String(e));}})
+      .catch(e=>{if(active){setRows([]);setError(errorMessage(e));}})
       .finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;};
   }, [from,to]);
