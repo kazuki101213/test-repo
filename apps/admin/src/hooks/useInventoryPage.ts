@@ -14,6 +14,7 @@ export function useInventoryPage<T extends {id:string}>(scope:InventoryScope,own
  const limit=all?10000:window.key===key?window.limit:50;
  const [state,setState]=useState<{key:string;page?:InventoryPage<T>;loading:boolean;error:string|null}>(()=>({key,page:cachedInventoryPage<T>(key),loading:true,error:null}));
  const refreshRef=useRef<()=>Promise<void>>(async()=>{});
+ const firstLoad=useRef(true);
  const requestQueue=useRef<Promise<void>>(Promise.resolve());
  useEffect(()=>{
   let active=true,busy=false;
@@ -54,7 +55,8 @@ export function useInventoryPage<T extends {id:string}>(scope:InventoryScope,own
   refreshRef.current=()=>refresh(true);
   const visible=()=>{if(document.visibilityState==='visible')void refresh();};
   // Debounce typing, and reuse fingerprints on tab return instead of loading the catalog again.
-  const initial=setTimeout(()=>void refresh(true),filterDebounceMs);
+  // 2026-12-02：開いた最初は待たずに読み込む（待つのは、検索の入力中に読み込みが連発しないため）。
+  const initial=setTimeout(()=>void refresh(true),firstLoad.current?0:filterDebounceMs);firstLoad.current=false;
   const timer=setInterval(visible,300000);
   windowGlobal().addEventListener('focus',visible);document.addEventListener('visibilitychange',visible);
   return()=>{active=false;clearTimeout(initial);clearInterval(timer);windowGlobal().removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);};

@@ -68,7 +68,7 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
   const [replyTaskError, setReplyTaskError] = useState<string | null>(null);
   const [notices, setNotices] = useState<DeliveryItemNotice[]>([]);
   const effectiveDelivererIds = canViewDeliveryAssignee(staff) ? (assigneeFilterIds.length ? assigneeFilterIds : queryField === 'deliverer' && delivererId ? [delivererId] : []) : [];
-  const inventory=useInventoryPage<DeliveryInventoryRow>(allProducts?'delivery-all':'delivery',staff.id,{
+  const inventory=useInventoryPage<DeliveryInventoryRow>(allProducts?'delivery-all':'delivery',`${staff.id}|${staff.role}`,{
     status:filter, states:inventoryFilters, queryField, query:queryField==='deliverer'?'':query,
     purchaserIds, delivererIds:effectiveDelivererIds, from:purchasedFrom, to:purchasedTo,
     sort:!allProducts&&filter==='all'?'serial':undefined,

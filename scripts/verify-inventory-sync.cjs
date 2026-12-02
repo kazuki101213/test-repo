@@ -1,7 +1,9 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
 const compile=f=>ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 let calls=[],response,queue=[];const sb={rpc:(name,args)=>{const call={name,args};calls.push(call);return {abortSignal(signal){call.signal=signal;return this;},then(resolve){return Promise.resolve(queue.length?queue.shift():response).then(resolve);}};}};
-const sync={exports:{},require:name=>name==='./staffNames'?{staffDisplayName:x=>x||''}:{getSupabase:()=>sb},Date,Map,Error};vm.runInNewContext(compile('packages/shared/src/inventorySync.ts'),sync);
+// 2026-12-02：端末への保存は、この確認では端末の保存先が無い状態（何も残さない・読まない）で動かす。
+const device={exports:{},Date,JSON,globalThis:{}};vm.runInNewContext(compile('packages/shared/src/deviceCache.ts'),device);
+const sync={exports:{},require:name=>name==='./staffNames'?{staffDisplayName:x=>x||''}:name==='./deviceCache'?device.exports:{getSupabase:()=>sb},Date,Map,Error};vm.runInNewContext(compile('packages/shared/src/inventorySync.ts'),sync);
 const {mergeInventoryPage,cachedInventoryPage,rememberInventoryPage,fetchInventoryPage}=sync.exports;
 const plain=x=>JSON.parse(JSON.stringify(x));
 assert.deepEqual(plain(mergeInventoryPage([{id:'a',title:'old'},{id:'gone'}],{ids:['b','a'],rows:[{id:'b'},{id:'a',title:'new'}]})),[{id:'b'},{id:'a',title:'new'}]);

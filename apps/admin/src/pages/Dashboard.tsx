@@ -79,7 +79,7 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
     purchaseForecast?: Record<DashboardScope, number> | null; sellThrough?: DashboardSellThrough | null; workload?: DelivererWorkload[];
   };
   const cacheKey = `dashboard:${staff.id}:${staff.role}:${thisMonth}`;
-  const [cached] = useState(() => readDeviceCache<DashboardCache>(userId, cacheKey, (value): value is DashboardCache =>
+  const [cached] = useState(() => readDeviceCache<DashboardCache>(staff.id, cacheKey, (value): value is DashboardCache =>
     isPlainObject(value)
     && (value.months === undefined || Array.isArray(value.months))
     && (value.workload === undefined || Array.isArray(value.workload))
@@ -98,7 +98,7 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
   const remember = (key: string, part: DashboardCache) => {
     if (latest.current.key !== key) latest.current = { key, value: {} };
     latest.current.value = { ...latest.current.value, ...part };
-    writeDeviceCache(userId, key, latest.current.value);
+    writeDeviceCache(staff.id, key, latest.current.value);
   };
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ month: string; metric: MonthlyMetric; scope: DashboardScope } | null>(null);
@@ -129,7 +129,7 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
       .catch((e) => { if (active) setError(cached ? `最新の数字を読み込めませんでした（表示は前回の数字です）。${errorMessage(e)}` : errorMessage(e)); })
       .finally(() => { if (active) setRefreshing(false); });
     return () => { active = false; };
-  }, [expenseRevision, staff.id, thisMonth, cacheKey, userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [expenseRevision, staff.id, thisMonth, cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mineByMonth = new Map(mine?.months.map(row => [row.month, row]));
   const mineByDeliverer = new Map(mine?.workload.map(row => [row.deliverer_id, row]));
@@ -184,7 +184,7 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
               </div>)}
             </div>
           </div>
-          {isAdmin && <AmazonPayoutCard cacheUser={userId} />}
+          {isAdmin && <AmazonPayoutCard cacheUser={staff.id} />}
           <div className="card purchase-summary-card">
             <h3>今月仕入</h3>
             <div className="dashboard-comparison">
@@ -213,7 +213,7 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
         </section>}
 
         <div className="dashboard-charts">
-          <DailySalesChart key={staff.id} purchaserName={scopeNames.mine} cacheUser={userId} />
+          <DailySalesChart key={staff.id} purchaserName={scopeNames.mine} cacheUser={staff.id} />
           <div className="card workload-card">
             <h3>納品担当者の稼働</h3>
             <p className="dashboard-scope-legend">{comparisonLabel}</p>
