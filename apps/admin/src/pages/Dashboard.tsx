@@ -109,14 +109,16 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
     const key = cacheKey;
     setError(null);
     setRefreshing(true);
+    // 経費を承認した直後（expenseRevision>0）は、DBに残した60秒分の結果を使わずに計算し直す。
+    const fresh = expenseRevision > 0;
     // 読み直しの間は前の数字を出したままにする（消して「—」にしない）。
-    void fetchDashboardSellThrough()
+    void fetchDashboardSellThrough(fresh)
       .then(value => { if (active) { setSellThrough(value); remember(key, { sellThrough: value }); } })
       .catch(() => { if (active) setSellThrough(null); });
-    void retryOnTimeout(() => fetchDashboardPurchaseForecast(thisMonth))
+    void retryOnTimeout(() => fetchDashboardPurchaseForecast(thisMonth, fresh))
       .then(value => { if (active) { setPurchaseForecast(value); remember(key, { purchaseForecast: value }); } })
       .catch((e) => { if (active) setError(errorMessage(e)); });
-    Promise.all([retryOnTimeout(fetchStockSummary), retryOnTimeout(fetchMonthly), retryOnTimeout(fetchWorkload), retryOnTimeout(fetchDashboardPurchaserSummary)])
+    Promise.all([retryOnTimeout(() => fetchStockSummary(fresh)), retryOnTimeout(() => fetchMonthly(fresh)), retryOnTimeout(() => fetchWorkload(fresh)), retryOnTimeout(() => fetchDashboardPurchaserSummary(fresh))])
       .then(([s, m, w, purchaser]) => {
         if (active) {
           setStock(s);

@@ -1,0 +1,21 @@
+// 2026-12-02：ダッシュボードの集計はDBが60秒残した結果を使う（read_dashboard_cached）。
+// 画面が頼む項目名がDBの許可リストにあること、重い集計を直接読む書き方が残っていないことを確かめる。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const api = fs.readFileSync('apps/admin/src/api.ts', 'utf8');
+const sql = fs.readFileSync('supabase/migrations/20261202060000_dashboard_result_cache.sql', 'utf8');
+const allowed = [...sql.match(/p_name not in \(([^)]*)\)/s)[1].matchAll(/'([a-z_]+)'/g)].map(m => m[1]);
+const used = [...api.matchAll(/readDashboardCached<[^>]*(?:<[^>]*>[^>]*)*>\('([a-z_]+)'/g)].map(m => m[1]);
+assert.deepEqual([...new Set(used)].sort(), [...allowed].sort(), '画面で使う項目とDBの許可リストが一致');
+for (const name of allowed) assert.ok(new RegExp(`when '${name}' then`).test(sql), `${name} の計算がある`);
+for (const direct of ["from('v_stock_summary')", "from('v_monthly_summary')", "from('v_deliverer_stock_workload')",
+  "rpc('read_dashboard_purchaser_summary'", "rpc('read_dashboard_purchase_forecast'", "rpc('read_dashboard_sell_through'",
+  "rpc('read_dashboard_daily_sales_by_notice'", "rpc('read_amazon_payout_summary'"]) {
+  assert.ok(!api.includes(direct), `直接の読み込みが残っていない：${direct}`);
+}
+assert.match(sql, /dashboard_cache_get\(p_name, v_args, 60\)/, '60秒以内は残した結果を使う');
+assert.match(sql, /pg_advisory_xact_lock/, '同じ集計は1本ずつ');
+assert.match(sql, /security invoker/, '計算は呼んだ人の権限');
+const dash = fs.readFileSync('apps/admin/src/pages/Dashboard.tsx', 'utf8');
+assert.match(dash, /const fresh = expenseRevision > 0;/, '経費の承認後は計算し直す');
+console.log('dashboard cache ok:', allowed.join(', '));
