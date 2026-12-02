@@ -87,7 +87,7 @@ export async function catalogOnlyWait(listing:Obj,item:ListingItem,api:{put:(sku
   schedules?.length!==1||schedules[0].value_with_tax!==item.planned_price||schedules[0].start_at||schedules[0].end_at||
   !(a.fulfillment_availability??[]).some((v:Obj)=>v.fulfillment_channel_code===channel))return false;
  const preview=await api.put(item.sku,listingBody(item,{attributes:a}),true);
- return !!preview&&['VALID','ACCEPTED'].includes(preview.status)&&issues(preview).length===0&&(preview.sku===undefined||preview.sku===item.sku);
+ return !!preview&&['VALID','ACCEPTED'].includes(preview.status)&&issues(preview).length===0&&preview.sku===item.sku;
 }
 const catalogFieldNames:Record<string,string>={model_name:'型番',customer_package_type:'梱包の種類',variation_theme:'バリエーション',product_accolade:'受賞表示'};
 export function inheritedCatalogNote(listing:Obj):string{
