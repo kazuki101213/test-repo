@@ -80,7 +80,6 @@ export default function WorkflowControls({task,onChanged,onError,onPanel,onClose
  const closeForm=()=>{templateRequest.current++;setLoadingReportTemplate(false);setReportTemplate('');setForm(null);setNote('');setPhotos([]);setHasPhysicalDamage(false);};
  return <div className="workflow-controls" aria-label={`${task.sku}の操作`}>
   <div className="workflow-buttons">{photoButtons.length>0?<><div className="workflow-photo-buttons">{photoButtonContent}</div>{buttons.filter(button=>!besidePhoto.includes(button.key)).map(renderButton)}</>:buttons.map(renderButton)}{(formOpen||onClosePanel)&&<><span className="workflow-close-break" aria-hidden="true"/><button type="button" className="btn ghost seller-close workflow-panel-close" disabled={formOpen&&busy} onClick={formOpen?closeForm:onClosePanel}>閉じる</button></>}</div>
-  {task.status==='商品登録前'&&task.photo_review_approved!==true&&buttons.some(button=>['listing','listing_complete'].includes(button.key))&&<p className="workflow-photo-approval" role="status">写真承認待ち：管理アプリで商品写真の承認が必要です。承認されるまで出品・出品完了は押せません。</p>}
   {form&&buttons.some(button=>button.key===form.key)&&<div className="workflow-action-form">
    <label>{form.key==='report'?form.label+'の内容':'理由'}<textarea value={note} maxLength={2000} rows={reportTemplate?10:undefined} disabled={busy} onChange={event=>{noteEdited.current=true;setNote(event.target.value);}} /></label>
    {loadingReportTemplate&&<p className="muted" role="status">確認項目を準備中…</p>}
