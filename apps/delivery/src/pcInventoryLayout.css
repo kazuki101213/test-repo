@@ -25,7 +25,7 @@
 
  /* 在庫一覧の列。中身の列は決まった幅、空きは --u（余った幅を 1+1+4+1+1.5+…=9.5 で割った幅）で配分する。 */
  .app .delivery-inventory-list {
-  --c-id:310px; --c-ppl:120px; --c-date:110px; --c-acc:170px; --c-accppl:120px; --c-act:130px; --c-pad-l:12px; --c-pad-r:56px;
+  --c-id:350px; --c-ppl:120px; --c-date:110px; --c-acc:170px; --c-accppl:120px; --c-act:130px; --c-pad-l:12px; --c-pad-r:56px;
   --c-sum:calc(var(--c-id) + var(--c-ppl) + var(--c-date) + var(--c-acc) + var(--c-accppl) + var(--c-act) + var(--c-pad-l) + var(--c-pad-r));
  }
  .app .delivery-inventory-list :is(.approved-delivery-head,.approved-delivery-body,.delivery-independent-record) {
@@ -41,7 +41,9 @@
  .app .delivery-inventory-list .approved-delivery-head > .delivery-head-bundled { grid-column:7 / 10; display:grid; grid-template-columns:var(--c-acc) var(--u) var(--c-accppl); column-gap:0; }
  .app .delivery-inventory-list .delivery-head-bundled > :nth-child(2) { grid-column:3; }
  .app .delivery-inventory-list .approved-delivery-head > .delivery-head-action { grid-column:11; }
- /* 本体の行 */
+ /* 本体の行（型番・SKU・追跡番号/商品IDは1行に収める。2026-12-02 ユーザー指定） */
+ .app .delivery-inventory-list .delivery-identity-text :is(.delivery-serial-line,.delivery-model-line,.delivery-main-sku,.delivery-tracking-id) { flex-wrap:nowrap; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ .app .delivery-inventory-list .delivery-identity-text :is(.delivery-model-line,.delivery-tracking-id) > * { flex:none; }
  .app .delivery-inventory-list .approved-delivery-body > .delivery-main-info { display:contents; }
  .app .delivery-inventory-list .delivery-main-info > .delivery-main-identity { grid-column:1; grid-row:1; }
  .app .delivery-inventory-list .delivery-main-info > .delivery-people { grid-column:3; grid-row:1; }
@@ -58,7 +60,8 @@
  .app .delivery-inventory-list .delivery-independent-record > .delivery-accessory-details { grid-column:5 / 10; grid-row:1; }
 }
 @media screen and (min-width:1280px) and (max-width:1599px) {
- .app .delivery-inventory-list { --c-id:270px; --c-ppl:110px; --c-date:100px; --c-acc:150px; --c-accppl:110px; --c-act:110px; --c-pad-r:48px; }
+ .app .delivery-inventory-workspace { --inventory-left:260px; }
+ .app .delivery-inventory-list { --c-id:300px; --c-ppl:100px; --c-date:90px; --c-acc:140px; --c-accppl:100px; --c-act:110px; --c-pad-r:48px; }
  .app .delivery-inventory-list :is(.approved-delivery-head,.approved-delivery-body,.delivery-independent-record) { --u:max(4px,calc((100cqw - var(--c-sum)) / 9.5)); }
  .app .delivery-inventory-list .approved-delivery-card .task-card-photo-button { flex-basis:80px; width:80px; height:80px; }
  .app .delivery-inventory-list .approved-delivery-card .task-card-photo { width:80px; height:80px; }
