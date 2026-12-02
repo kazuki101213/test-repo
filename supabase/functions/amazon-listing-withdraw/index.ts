@@ -59,20 +59,32 @@ export async function withdrawListing(db: any, input: Obj, connect: (id: AmazonA
   if (inbound?.length) throw new Stop(409, 'FBAの納品プランに入っているため取り消せません。');
   const api = await connect(r.account_id);
   if (api.sellerId !== r.seller_id) throw new Stop(409, '受付時の出品者と一致しません。');
+  // FBAの在庫は、Amazonに出品が残っていてもいなくても必ず0を確かめる
+  if ((await api.fbaQuantity(r.sku)) !== 0) throw new Stop(409, 'FBAに在庫があるため取り消せません。');
   const before = await api.get(r.sku);
   if (before) {
     const summary = (before.summaries ?? []).find((s: Obj) => s.marketplaceId === marketplace);
-    if (summary?.status?.includes('BUYABLE')) throw new Stop(409, 'Amazonで購入できる状態のため取り消せません。');
-    if (summary?.asin && summary.asin !== r.asin) throw new Stop(409, 'AmazonのASINが受付と一致しません。');
-    if ((await api.fbaQuantity(r.sku)) !== 0) throw new Stop(409, 'FBAに在庫があるため取り消せません。');
-    const result = await api.remove(r.sku);
-    if (result.status !== 'ACCEPTED' || (result.issues ?? []).some((i: Obj) => i.severity === 'ERROR')) throw new Stop(422, 'Amazonが削除を受け付けませんでした。');
+    if (!summary || !Array.isArray(summary.status) || summary.asin !== r.asin) throw new Stop(409, 'Amazonの出品の状態・ASINを確認できないため取り消せません。');
+    if (summary.status.includes('BUYABLE')) throw new Stop(409, 'Amazonで購入できる状態のため取り消せません。');
   }
-  const note = 'ユーザー指示で出品取消（Amazonの出品を削除）：' + input.reason.trim().slice(0, 200);
-  const { data: saved, error: saveError } = await db.from('amazon_listing_submissions').update({ state: 'failed', note })
+  // 先に受付を「取消中」にして（同じ受付への二重操作を防ぐ）、Amazonが削除を受け付けなければ元に戻す
+  const reason = input.reason.trim().slice(0, 200);
+  const { data: reserved, error: reserveError } = await db.from('amazon_listing_submissions')
+    .update({ state: 'failed', note: 'ユーザー指示で出品取消中（Amazonの出品を削除中）：' + reason })
     .eq('request_id', r.request_id).eq('state', r.state).select('request_id').maybeSingle();
-  if (saveError || !saved) throw new Stop(503, 'Amazonの削除は受け付けられましたが、受付の取消を保存できませんでした。');
+  if (reserveError || !reserved) throw new Stop(409, '受付が変更されています。開き直してください。');
+  if (before) {
+    try {
+      const result = await api.remove(r.sku);
+      if (result.status !== 'ACCEPTED' || (result.issues ?? []).some((i: Obj) => i.severity === 'ERROR')) throw new Stop(422, 'Amazonが削除を受け付けませんでした。');
+    } catch (e) {
+      await db.from('amazon_listing_submissions').update({ state: r.state, note: r.note }).eq('request_id', r.request_id).eq('state', 'failed');
+      throw e;
+    }
+  }
   let after: Obj | null | 'unknown' = 'unknown'; try { after = await api.get(r.sku); } catch { /* 削除は非同期のことがある */ }
+  await db.from('amazon_listing_submissions').update({ note: 'ユーザー指示で出品取消（Amazonの出品を削除' + (after === null || !before ? '・確認済み' : '・受付済み') + '）：' + reason })
+    .eq('request_id', r.request_id).eq('state', 'failed');
   return { withdrawn: true, sku: r.sku, amazonDeleted: before ? (after === null ? 'confirmed' : 'accepted') : 'already-absent' };
 }
 
