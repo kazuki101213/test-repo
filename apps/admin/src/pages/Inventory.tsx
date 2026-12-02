@@ -161,6 +161,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
         {me.role === 'admin' && <button type="button" className="btn amazon-price-revision" onClick={showAmazonPriceRevision}>Amazon価格改定</button>}
         <button type="button" className="inventory-filter-toggle mobile-only" aria-label="検索・絞り込み" aria-expanded={filtersOpen} data-active={filtersActive} onClick={() => setFiltersOpen(open => !open)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+          <span>検索・絞り込み</span>
         </button>
       </div>
       {filtersOpen && <button type="button" className="filter-sheet-backdrop mobile-only" aria-label="検索・絞り込みを閉じる" onClick={() => setFiltersOpen(false)} />}

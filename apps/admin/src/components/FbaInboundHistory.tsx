@@ -21,6 +21,8 @@ export default function FbaInboundHistory() {
   const [query, setQuery] = useState('');
   const [showCancelled, setShowCancelled] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  // スマホ：検索・絞り込みはボタンで下から出す（2026-12-02 ユーザー指定）
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -42,7 +44,13 @@ export default function FbaInboundHistory() {
       <div><span>受領済み（今月）</span><strong>{summary.receivedThisMonth}</strong></div>
       <div><span>納品した点数（今月）</span><strong>{summary.itemsThisMonth}</strong></div>
     </div>
-    <div className="toolbar fba-history-toolbar">
+    <div className="mobile-tiles mobile-only">
+      <button type="button" className="mobile-tile" disabled={loading} onClick={() => void load()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4" /></svg><span>再読み込み</span></button>
+      <button type="button" className="mobile-tile" aria-label="検索・絞り込み" aria-expanded={filtersOpen} data-active={account !== '' || state !== '' || query.trim() !== '' || showCancelled} onClick={() => setFiltersOpen(current => !current)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg><span>検索・絞り込み</span></button>
+    </div>
+    {filtersOpen && <button type="button" className="filter-sheet-backdrop mobile-only" aria-label="検索・絞り込みを閉じる" onClick={() => setFiltersOpen(false)} />}
+    <div className={`toolbar fba-history-toolbar${filtersOpen ? ' filters-open' : ''}`}>
+      <div className="filter-sheet-head mobile-only"><strong>検索・絞り込み</strong><button type="button" className="filter-sheet-close" onClick={() => setFiltersOpen(false)}>閉じる</button></div>
       <select aria-label="FBAアカウント" value={account} onChange={event => setAccount(event.target.value)}>
         <option value="">すべてのアカウント</option>
         {accounts.map(value => <option key={value} value={value}>{value}</option>)}
