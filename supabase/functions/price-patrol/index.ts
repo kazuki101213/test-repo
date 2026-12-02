@@ -141,20 +141,21 @@ async function keepaTokensLeft(key: string): Promise<number | null> {
   } catch { return null; }
 }
 
-/** 自分たち（Amazon1・Amazon2）のSeller ID。相場から自分の出品を除くため（2026-12-02） */
-function ownSellerIds(): Set<string> {
+/** 自分たち（Amazon1・Amazon2）のSeller ID。相場から自分の出品を除くため（2026-12-02）。
+ *  ログイン情報の有無に関係なく、2つともSeller IDが読めたときだけ返す（片方が抜けると自社の出品が混ざるため。Codex検証の指摘） */
+function ownSellerIds(): Set<string> | null {
   const ids = new Set<string>();
-  for (const account of amazonAccounts().filter(a => a.configured)) {
-    try { const id = amazonCredentials(account.id).sellerId; if (id) ids.add(id); } catch { /* 設定の無いアカウントは飛ばす */ }
+  for (const account of amazonAccounts()) {
+    try { const id = amazonCredentials(account.id, false).sellerId; if (id) ids.add(id); } catch { /* 読めないときは下で止める */ }
   }
-  return ids;
+  return ids.size === amazonAccounts().length ? ids : null;
 }
 
 async function keepaRound(service: Service, started: number, auth: { token: string } | null, tally: Record<string, number>) {
   const { data: key } = await service.rpc('price_patrol_keepa_key');
   if (typeof key !== 'string' || !key) { tally['Keepaキーなし'] = 1; return; }
   const ownSellers = ownSellerIds();
-  if (!ownSellers.size) { tally['自社のSeller IDが読めない（巡回しない）'] = 1; return; }
+  if (!ownSellers) { tally['自社のSeller IDが2つとも読めない（巡回しない）'] = 1; return; }
   for (let n = 0; n < 4 && Date.now() - started < 100_000; n++) {
     // 拡張機能の「Keepaのデータ」用に、トークンを残しておく（2026-11-30 ユーザー指定）。残りの確認はトークンを使わない。
     const left = await keepaTokensLeft(key);
