@@ -46,10 +46,8 @@ header h1::before {
 #catalog-summary > p { min-width: 0; }
 /* 型番は少なくとも9文字分の幅を取り、入らないときは登録先・金額欄を次の行へ回す（縦に1文字ずつ潰れないように）。 */
 #catalog-summary > .product-title { flex: 1 1 auto; min-width: 9em; }
-/* 2026-12-02 型番のすぐ右にメルカリ検索の斜め上矢印。型番は文字の幅だけ取り、ASINは右端のまま。 */
-#catalog-summary > .product-title:has(+ #mercari-search:not([hidden])) { flex: 0 1 auto; }
-#mercari-search { flex: 0 0 auto; margin-right: auto; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 1px solid #a5b4aa; border-radius: 6px; background: #eaf0e9; color: #25563d; font-size: 13px; font-weight: 700; line-height: 1; text-decoration: none; }
-#mercari-search:hover { background: #dce7da; }
+/* 2026-12-02 型番の文字のすぐ後ろに矢印だけ（枠・背景なし）。管理アプリの商品リストと同じ見た目。 */
+#mercari-search { display: inline-flex; align-items: center; padding: 0 3px; color: #25563d; text-decoration: none; vertical-align: -0.12em; }
 #mercari-search[hidden] { display: none; }
 #catalog-destination { margin-left: auto; flex-shrink: 0; white-space: nowrap; }
 #catalog-destination:empty { display: none; }

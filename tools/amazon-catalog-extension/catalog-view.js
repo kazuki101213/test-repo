@@ -292,7 +292,7 @@ export function mountCatalogView(root) {
 
   function showModel() {
     const model = fields.model_no.value.trim();
-    $('#model-display').textContent = model;
+    $('#model-text').textContent = model;
     $('#model-display').hidden = !model;
     const mercari = $('#mercari-search');
     mercari.hidden = !model;

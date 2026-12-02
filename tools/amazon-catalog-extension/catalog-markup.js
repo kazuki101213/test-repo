@@ -9,10 +9,11 @@ export function createCatalogMarkup() {
   function arrowIcon() {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
-    for (const [name, value] of Object.entries({ viewBox: '0 0 12 12', width: '12', height: '12', fill: 'none', stroke: 'currentColor',
-      'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(name, value);
+    // 管理アプリの .external-link-arrow と同じ図形（16四方、線1.6）。
+    for (const [name, value] of Object.entries({ viewBox: '0 0 16 16', width: '1em', height: '1em', fill: 'none', stroke: 'currentColor',
+      'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(name, value);
     const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', 'M3 9 9 3M4.5 3H9v4.5');
+    path.setAttribute('d', 'M4 12L12 4M6 4h6v6');
     svg.append(path);
     return svg;
   }
@@ -32,9 +33,11 @@ export function createCatalogMarkup() {
       status('page-status', '商品情報を読み込んでいます…'),
       element('section', { id: 'product', hidden: '' },
         element('div', { id: 'catalog-summary' },
-          element('p', { id: 'model-display', class: 'product-title', hidden: '' }),
-          // 2026-12-02 ユーザー指示：型番の右に斜め上矢印のボタン。押すとその型番のメルカリ検索結果を別タブで開く。
-          element('a', { id: 'mercari-search', target: '_blank', rel: 'noopener noreferrer', title: 'メルカリで検索', 'aria-label': 'この型番をメルカリで検索', hidden: '' }, arrowIcon()),
+          // 2026-12-02 ユーザー指示：型番の右に矢印だけ（管理アプリの商品リストと同じ形）。押すとその型番のメルカリ検索結果を別タブで開く。
+          // 矢印は型番の文字のすぐ後ろに置き、ASINを同じ行の右端から押し出さない。
+          element('p', { id: 'model-display', class: 'product-title', hidden: '' },
+            element('span', { id: 'model-text' }),
+            element('a', { id: 'mercari-search', target: '_blank', rel: 'noopener noreferrer', title: 'メルカリで検索', 'aria-label': 'この型番をメルカリで検索', hidden: '' }, arrowIcon())),
           // ASINは型番と同じ行の右端（2026-11-30）。
           element('p', { id: 'asin', class: 'meta' })),
         // 2026-11-30 出品○×（左がAmazon1、右がAmazon2）・相場（手で直せる）・振込想定・仕入れ目標。
