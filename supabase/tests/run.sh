@@ -181,3 +181,4 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/reply_notice_expires_after_2_days
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/expense_recurring_drafts.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/scheduled_job_health.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receipt_price_follows_amazon.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/sale_notice_profit.sql"
