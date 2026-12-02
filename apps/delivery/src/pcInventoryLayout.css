@@ -71,6 +71,13 @@
 /* やること：題名／リンク／情報 の3行（PC）。長い説明は「説明あり」で開く。 */
 @media screen and (min-width:1280px) {
  .app .delivery-return-content > strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ /* 「説明あり」は題名と同じ行の右に置き、3行に収める */
+ .app .delivery-return-content { display:grid; grid-template-columns:minmax(0,max-content) auto; column-gap:6px; align-items:center; }
+ .app .delivery-return-content > strong { grid-column:1; grid-row:1; }
+ .app .delivery-return-content > .delivery-task-note-toggle { grid-column:2; grid-row:1; justify-self:start; margin:0; }
+ .app .delivery-return-content > .delivery-return-details { grid-column:1 / -1; }
+ .app .delivery-return-content[data-note-open] > strong { grid-column:1 / -1; grid-row:2; }
+ .app .delivery-return-content[data-note-open] > .delivery-task-note-toggle { grid-row:1; grid-column:1; }
  .app .delivery-return-content :is(.delivery-task-title-before,.delivery-task-title-break,.delivery-task-title-rest) { display:none; }
  .app .delivery-return-content[data-note-open] > strong { white-space:normal; overflow:visible; }
  .app .delivery-return-content > strong:focus-visible { white-space:normal; overflow:visible; outline:2px solid var(--accent); outline-offset:2px; }
