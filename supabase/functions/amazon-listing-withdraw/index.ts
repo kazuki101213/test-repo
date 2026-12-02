@@ -76,18 +76,26 @@ export async function withdrawListing(db: any, input: Obj, connect: (id: AmazonA
     .eq('request_id', r.request_id).eq('state', r.state).select('request_id').maybeSingle();
   if (reserveError || !reserved) throw new Stop(409, '受付が変更されています。開き直してください。');
   if (before) {
-    try {
-      const result = await api.remove(r.sku);
-      if (result.status !== 'ACCEPTED' || (result.issues ?? []).some((i: Obj) => i.severity === 'ERROR')) throw new Stop(422, 'Amazonが削除を受け付けませんでした。');
-    } catch (e) {
-      if (e instanceof Stop && e.status === 422) {
-        // Amazonがはっきり断ったときだけ元に戻す
-        await db.from('amazon_listing_submissions').update({ state: r.state, note: r.note }).eq('request_id', r.request_id).eq('state', 'failed');
-      } else {
+    // 確保したあとにもう一度Amazonを読み、購入可能になっていないか・ASINが同じかを確かめてから消す
+    const again = await api.get(r.sku).catch(() => undefined);
+    const againSummary = again ? (again.summaries ?? []).find((s: Obj) => s.marketplaceId === marketplace) : null;
+    if (again === undefined || (again && (!againSummary || !Array.isArray(againSummary.status) || againSummary.asin !== r.asin || againSummary.status.includes('BUYABLE')))) {
+      const { data: back } = await db.from('amazon_listing_submissions').update({ state: r.state, note: r.note }).eq('request_id', r.request_id).eq('state', 'failed').select('request_id').maybeSingle();
+      throw new Stop(409, 'Amazonの出品の状態が変わったため取り消しませんでした' + (back ? '（受付は元に戻しました）。' : '（受付を元に戻せませんでした。受付を確認してください）。'));
+    }
+    if (again) {
+      let result: Obj | null = null, unknown = false;
+      try { result = await api.remove(r.sku); } catch { unknown = true; }
+      if (unknown) {
         // 通信の失敗など結果が分からないときは「取消中」のまま残し、Amazonの出品を確かめ直せるようにする
-        await db.from('amazon_listing_submissions').update({ note: 'ユーザー指示で出品取消中（Amazonの削除結果を確認できず。Amazonの出品を確かめてください）：' + reason }).eq('request_id', r.request_id).eq('state', 'failed');
+        const { data: noted } = await db.from('amazon_listing_submissions').update({ note: 'ユーザー指示で出品取消中（Amazonの削除結果を確認できず。Amazonの出品を確かめてください）：' + reason }).eq('request_id', r.request_id).eq('state', 'failed').select('request_id').maybeSingle();
+        return { withdrawn: false, sku: r.sku, amazonDeleted: 'unknown', noteSaved: !!noted };
       }
-      throw e;
+      if (result?.status !== 'ACCEPTED' || (result?.issues ?? []).some((i: Obj) => i.severity === 'ERROR')) {
+        // Amazonがはっきり断ったときだけ元に戻す
+        const { data: back } = await db.from('amazon_listing_submissions').update({ state: r.state, note: r.note }).eq('request_id', r.request_id).eq('state', 'failed').select('request_id').maybeSingle();
+        throw new Stop(422, 'Amazonが削除を受け付けませんでした' + (back ? '（受付は元に戻しました）。' : '（受付を元に戻せませんでした。受付を確認してください）。'));
+      }
     }
   }
   let after: Obj | null | 'unknown' = 'unknown'; try { after = await api.get(r.sku); } catch { /* 削除は非同期のことがある */ }

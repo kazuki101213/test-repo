@@ -44,7 +44,7 @@ Deno.test('withdraw restores the receipt when Amazon rejects the delete', async 
   assert(failed && s.deletes === 1 && s.r.state === 'accepted' && s.r.note === 'orig', JSON.stringify(s.r));
 });
 Deno.test('withdraw keeps the receipt cancelling when the delete result is unknown', async () => {
-  const s = setup({ timeout: true }); let failed = false;
-  try { await withdrawListing(s.db, input, async () => s.api); } catch { failed = true; }
-  assert(failed && s.r.state === 'failed' && s.r.note.includes('確認できず'), JSON.stringify(s.r));
+  const s = setup({ timeout: true });
+  const res: any = await withdrawListing(s.db, input, async () => s.api);
+  assert(res.withdrawn === false && res.amazonDeleted === 'unknown' && res.noteSaved && s.r.state === 'failed' && s.r.note.includes('確認できず'), JSON.stringify(s.r));
 });
