@@ -88,6 +88,7 @@
 
 /* PCの在庫画面ではページ下の余白（スマホの下部メニュー用）を詰め、ページ全体がスクロールしないようにする。 */
 @media screen and (min-width:1280px) {
- .app:has(.delivery-inventory-workspace) { padding-bottom:0; }
- html:has(.delivery-inventory-workspace),body:has(.delivery-inventory-workspace) { overflow-y:hidden; }
+ /* 在庫の画面が表示されているときだけ（ほかのタブでは隠して残しているため :not([hidden]) で絞る） */
+ .app:has(> .kept-page:not([hidden]) .delivery-inventory-workspace) { padding-bottom:0; }
+ html:has(.app > .kept-page:not([hidden]) .delivery-inventory-workspace) { overflow-y:hidden; }
 }
