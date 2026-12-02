@@ -434,16 +434,16 @@ Deno.test('A receipt whose price was later followed on Amazon matches the curren
  assert(!sameReceiptContent(i,{...base,followed_price:(i.planned_price??0)+1}),'a different followed price must not match');
 });
 
-Deno.test('preview-listing only runs a validation preview and never writes',async()=>{
- for(const variant of ['ok','invalid','registered','conflict','notReady']){
+Deno.test('preview-listing only runs a validation preview with the listing photos and never writes',async()=>{
+ for(const variant of ['ok','invalid','registered','conflict','notReady','unapproved']){
   const i={...item(),status:variant==='notReady'?'出品中':'商品登録前'};
   let writes=0,previews=0;
-  const svc:any={rpc:async()=>({data:true}),from(){const q:any={select(){return q},eq(){return q},single:async()=>({data:i}),update(){writes++;return q},insert(){writes++;return q}};return q;}};
+  const svc:any={rpc:async()=>({data:variant!=='unapproved'}),storage:{from:()=>({createSignedUrls:async(paths:string[])=>{assert(paths.join(',')==='photo.jpg');return{data:[{signedUrl:photoUrl}]};}})},from(table:string){const q:any={select(){return q},eq(){return q},order(){return q},single:async()=>({data:i}),update(){writes++;return q},insert(){writes++;return q},upsert(){writes++;return q},delete(){writes++;return q},then(resolve:any){return Promise.resolve(table==='item_photos'?{data:[{id:photoId,storage_path:'photo.jpg'}]}:{}).then(resolve);}};return q;}};
   const remote=variant==='registered'?listing(i):variant==='conflict'?{...listing(i),offers:[{marketplaceId:market,offerType:'B2C',price:{currencyCode:'JPY',amount:1}}]}:null;
-  const api:any={sellerId:'seller',get:async()=>remote,catalog:async()=>({asin:i.asin,attributes:{}}),put:async(_sku:string,_payload:any,preview:boolean)=>{assert(preview===true);previews++;return variant==='invalid'?{status:'INVALID',issues:[{severity:'ERROR',code:'90000',message:'bad'}]}:{status:'VALID',issues:[]};}};
+  const api:any={sellerId:'seller',get:async()=>remote,catalog:async()=>({asin:i.asin,attributes:{}}),put:async(_sku:string,payload:any,preview:boolean)=>{assert(preview===true);assert(payload.attributes.main_offer_image_locator[0].media_location===photoUrl);previews++;return variant==='invalid'?{status:'INVALID',issues:[{severity:'ERROR',code:'90000',message:'bad'}]}:{status:'VALID',issues:[]};}};
   const result:any=await previewListing(svc,{action:'preview-listing',itemId:id},async()=>api);
   assert(writes===0,variant);
-  assert(result.result===({ok:'ok',invalid:'error',registered:'registered',conflict:'conflict',notReady:'skip'} as any)[variant],variant+':'+result.result);
+  assert(result.result===({ok:'ok',invalid:'error',registered:'registered',conflict:'conflict',notReady:'skip',unapproved:'photo-unapproved'} as any)[variant],variant+':'+result.result);
   assert(previews===(['ok','invalid'].includes(variant)?1:0),variant);
   if(variant==='invalid')assert(result.errors[0].startsWith('90000'));
  }

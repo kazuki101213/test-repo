@@ -418,15 +418,25 @@ export async function previewListing(svc:any,input:Obj,connect=amazon){
  if(input?.action!=='preview-listing'||!uuid(input.itemId))throw new SafeError(400,'対象商品を指定してください。');
  const {data:item,error}=await svc.from('items').select(columns).eq('id',input.itemId).single();
  if(error||!item)throw new SafeError(404,'商品が見つかりません。');
- if(item.status!=='商品登録前'||!item.asin)return{itemId:item.id,sku:item.sku,result:'skip',note:'商品登録前でないかASINがありません。'};
- const {data:approved}=await svc.rpc('listing_photos_approved',{p_item_id:item.id});
+ const base={itemId:item.id,sku:item.sku};
+ if(item.status!=='商品登録前')return{...base,result:'skip',note:'商品登録前ではありません。'};
+ if(!item.asin)return{...base,result:'skip',note:'ASINがありません。'};
+ // 本番の出品と同じく、写真の承認がなければ出品できない（Amazonのエラーではないので分けて返す）
+ const {data:approved,error:approvalError}=await svc.rpc('listing_photos_approved',{p_item_id:item.id});
+ if(approvalError||approved!==true)return{...base,result:'photo-unapproved',note:'管理アプリで商品写真の承認が必要です。'};
+ // 本番の出品画面の既定と同じく、商品写真の先頭6枚を付けて事前チェックする
+ const {data:photos,error:photoError}=await svc.from('item_photos').select('id,storage_path').eq('item_id',item.id).eq('photo_kind','product').order('sort_order').order('created_at');
+ if(photoError||!photos?.length)return{...base,result:'error',note:'商品写真を確認できません。'};
+ const {data:signed,error:signError}=await svc.storage.from('item-photos').createSignedUrls(photos.slice(0,6).map((p:Obj)=>p.storage_path),600);
+ if(signError||!signed?.length||signed.some((p:Obj)=>!p.signedUrl))return{...base,result:'error',note:'Amazon用の商品写真を準備できません。'};
  const api=await connect(accountFor(item.sales_channel));
  const remote=await api.get(item.sku);
- if(remote)return{itemId:item.id,sku:item.sku,photosApproved:approved===true,result:verifiedListing(remote,item)?'registered':'conflict',note:verifiedListing(remote,item)?'同じ内容でAmazonに登録済みです。':'同じSKUがAmazonにありますが、ASIN・価格・コンディション・配送方式が一致しません。'};
+ if(remote)return{...base,result:verifiedListing(remote,item)?'registered':'conflict',note:verifiedListing(remote,item)?'同じ内容でAmazonに登録済みです（出品で受付を作り、確認に進みます）。':'同じSKUがAmazonにありますが、ASIN・価格・コンディション・配送方式が一致しません。'};
  const catalog=await api.catalog(item.asin);
- if(catalog.asin!==item.asin)return{itemId:item.id,sku:item.sku,photosApproved:approved===true,result:'error',note:'Amazonの商品情報のASINが一致しません。'};
- const preview=await api.put(item.sku,listingBody(item,catalog),true);const errors=issues(preview);
- return{itemId:item.id,sku:item.sku,photosApproved:approved===true,result:['VALID','ACCEPTED'].includes(preview?.status??'')&&!errors.length?'ok':'error',status:preview?.status??null,errors};
+ if(catalog.asin!==item.asin)return{...base,result:'error',note:'Amazonの商品情報のASINが一致しません。'};
+ const payload=listingBody(item);Object.assign(payload.attributes,offerImages(signed.map((p:Obj)=>p.signedUrl)));Object.assign(payload.attributes,listingBody(item,catalog).attributes);
+ const preview=await api.put(item.sku,payload,true);const errors=issues(preview);
+ return{...base,result:['VALID','ACCEPTED'].includes(preview?.status??'')&&!errors.length?'ok':'error',status:preview?.status??null,errors};
 }
 export async function revalidateAsinOffer(svc:any,input:Obj,connect=amazon){
  if(input.action!=='revalidate-asin-offer'||!uuid(input.itemId)||!uuid(input.requestId))throw new SafeError(400,'対象の受付を指定してください。');
