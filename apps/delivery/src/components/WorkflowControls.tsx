@@ -31,8 +31,8 @@ export default function WorkflowControls({task,onChanged,onError,onPanel,onClose
  };
  const besidePhoto=photoActions[task.status]??[];
  const renderPlainButton=(button:WorkflowButton)=><button key={button.key} type="button" className="btn" data-action={button.key} data-direction={workflowButtonDirection(button.key)} data-wide={button.label.length > 7} disabled={busy||button.disabled||(['listing','listing_complete'].includes(button.key)&&task.photo_review_approved!==true)} title={button.disabled?'管理アプリから仕入先確認の連絡後に操作できます':['listing','listing_complete'].includes(button.key)&&task.photo_review_approved!==true?'管理アプリで商品写真の承認が必要です':undefined} onClick={()=>choose(button)}>{button.label}</button>;
- // 2026-12-02 ユーザー指示：写真が未承認のときは、出品ボタンの横に「写真承認待ち」だけを出す
- const renderButton=(button:WorkflowButton)=>button.key==='listing'&&task.status==='商品登録前'&&task.photo_review_approved!==true?<span key={button.key} className="workflow-listing-wrap">{renderPlainButton(button)}<span className="workflow-photo-wait">写真承認待ち</span></span>:renderPlainButton(button);
+ // 2026-12-02 ユーザー指示：写真が未承認のときは、出品ボタン（FBAでは listing_complete が「出品」）の横に「写真承認待ち」だけを出す。2つあれば最初の1つだけ
+ const renderButton=(button:WorkflowButton)=>button.key===buttons.find(b=>['listing','listing_complete'].includes(b.key))?.key&&task.status==='商品登録前'&&task.photo_review_approved!==true?<span key={button.key} className="workflow-listing-wrap">{renderPlainButton(button)}<span className="workflow-photo-wait">写真承認待ち</span></span>:renderPlainButton(button);
  const photoButtons=buttons.filter(button=>besidePhoto.includes(button.key));
  const splitPhotoButtons=task.status==='取引中'||task.status==='動作不良';
  const photoButtonContent=splitPhotoButtons?<>
