@@ -15,7 +15,7 @@ export function appFitScale(): number {
   return Number(document.documentElement.style.getPropertyValue('--app-fit')) || 1;
 }
 
-if (typeof document !== 'undefined' && typeof window !== 'undefined' && document.documentElement && !document.documentElement.dataset.appFitReady) {
+if (typeof document !== 'undefined' && typeof window !== 'undefined' && typeof window.addEventListener === 'function' && document.documentElement?.style && document.documentElement.dataset && !document.documentElement.dataset.appFitReady) {
   const root = document.documentElement;
   root.dataset.appFitReady = '1';
   const update = () => {
