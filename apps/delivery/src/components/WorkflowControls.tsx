@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {initialMalfunctionNote} from '../malfunctionReport';
 import {deliveryWorkflowButtons,sendsSupplierReturnMessage,workflowButtonDirection} from '@bussan/shared';
 import type {DeliveryTask,InventoryAction,ProductPanel,WorkflowButton} from '@bussan/shared';
-import {performInventoryAction,submitMalfunctionReport,completeSupplierReturn,completeDeliveryWork,completeDeliveryCompensation} from '../api';
+import {performInventoryAction,submitMalfunctionReport,completeSupplierReturn,completeDeliveryWork,completeDeliveryCompensation,fetchPhotoReview} from '../api';
 import type {ReportAttachment} from '../api';
 import WorkflowConfirmation from './WorkflowConfirmation';
 import WorkDateConfirmation from './WorkDateConfirmation';
@@ -15,6 +15,13 @@ export default function WorkflowControls({task,onChanged,onError,onPanel,onClose
  const templateRequest=useRef(0),noteEdited=useRef(false);
  useEffect(()=>()=>{templateRequest.current++;},[task.id]);
  const [confirming,setConfirming]=useState<WorkflowButton|null>(null);
+ // 2026-12-02 ユーザー指示：「写真承認待ち」は、写真を送って管理アプリの承認を待っているときだけ出す（写真を送っていないときは出さない）
+ const [photoWaiting,setPhotoWaiting]=useState(false);
+ useEffect(()=>{
+  let live=true;setPhotoWaiting(false);
+  if(task.status==='商品登録前'&&task.photo_review_approved!==true)fetchPhotoReview(task.id).then(r=>{if(live)setPhotoWaiting(!!r?.submitted_at&&!r.approved_at&&!r.rejected_at);}).catch(()=>{});
+  return()=>{live=false;};
+ },[task.id,task.status,task.photo_review_approved]);
  const [hasPhysicalDamage,setHasPhysicalDamage]=useState(false);
  const [photos,setPhotos]=useState<ReportAttachment[]>([]);
  const photoInput=useRef<HTMLInputElement>(null);
@@ -31,8 +38,8 @@ export default function WorkflowControls({task,onChanged,onError,onPanel,onClose
  };
  const besidePhoto=photoActions[task.status]??[];
  const renderPlainButton=(button:WorkflowButton)=><button key={button.key} type="button" className="btn" data-action={button.key} data-direction={workflowButtonDirection(button.key)} data-wide={button.label.length > 7} disabled={busy||button.disabled||(['listing','listing_complete'].includes(button.key)&&task.photo_review_approved!==true)} title={button.disabled?'管理アプリから仕入先確認の連絡後に操作できます':['listing','listing_complete'].includes(button.key)&&task.photo_review_approved!==true?'管理アプリで商品写真の承認が必要です':undefined} onClick={()=>choose(button)}>{button.label}</button>;
- // 2026-12-02 ユーザー指示：写真が未承認のときは、出品ボタン（FBAでは listing_complete が「出品」）の横に「写真承認待ち」だけを出す。2つあれば最初の1つだけ
- const renderButton=(button:WorkflowButton)=>button.key===buttons.find(b=>['listing','listing_complete'].includes(b.key))?.key&&task.status==='商品登録前'&&task.photo_review_approved!==true?<span key={button.key} className="workflow-listing-wrap">{renderPlainButton(button)}<span className="workflow-photo-wait">写真承認待ち</span></span>:renderPlainButton(button);
+ // 2026-12-02 ユーザー指示：写真を送って承認待ちのときは、出品ボタン（FBAでは listing_complete が「出品」）の横に「写真承認待ち」だけを出す。2つあれば最初の1つだけ
+ const renderButton=(button:WorkflowButton)=>button.key===buttons.find(b=>['listing','listing_complete'].includes(b.key))?.key&&task.status==='商品登録前'&&task.photo_review_approved!==true&&photoWaiting?<span key={button.key} className="workflow-listing-wrap">{renderPlainButton(button)}<span className="workflow-photo-wait">写真承認待ち</span></span>:renderPlainButton(button);
  const photoButtons=buttons.filter(button=>besidePhoto.includes(button.key));
  const splitPhotoButtons=task.status==='取引中'||task.status==='動作不良';
  const photoButtonContent=splitPhotoButtons?<>
