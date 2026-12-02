@@ -12,6 +12,7 @@ import LineSettings from './components/LineSettings';
 import { disableDevicePush } from './push';
 import { useCompactBidViewport } from './hooks/useCompactBidViewport';
 import KeptPages from './components/KeptPages';
+import AppTabIcon from './components/AppTabIcon';
 
 const BidCalculator = lazy(() => import('./pages/BidCalculator'));
 const FbaDelivery = lazy(() => import('./pages/FbaDelivery'));
@@ -54,6 +55,10 @@ export default function App() {
   const [invoiceTarget, setInvoiceTarget] = useState(approvedInvoiceTarget);
   const [tab, setTab] = useState<Tab>(() => invoiceTarget ? 'invoices' : window.location.hash === '#bid-calculator' ? 'bid-calculator' : 'tasks');
   const [invoiceNavigation, setInvoiceNavigation] = useState<'busy' | 'dirty' | null>(null);
+  // スマホ：右上の人のマークのメニューと、在庫の「検索・絞り込み」（2026-12-02）
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [stockFiltersOpen, setStockFiltersOpen] = useState(false);
+  const [stockFiltersActive, setStockFiltersActive] = useState(false);
   const compactBidViewport = useCompactBidViewport();
   const canLeave = () => invoiceNavigation !== 'busy' && (invoiceNavigation !== 'dirty' || window.confirm('保存していない請求書の変更を破棄しますか？'));
   function navigate(next: Tab, createDrafts = false) {
@@ -67,6 +72,8 @@ export default function App() {
       setInvoiceTarget(null);
     }
     if (next === 'fba') setCreateFbaDrafts(createDrafts);
+    setAccountOpen(false);
+    setStockFiltersOpen(false);
     setTab(next);
     if(next === 'bid-calculator') history.pushState(null,'',window.location.pathname+window.location.search+'#bid-calculator');
     else if(window.location.hash === '#bid-calculator') history.replaceState(null,'',window.location.pathname+window.location.search);
@@ -123,29 +130,34 @@ export default function App() {
   const inventoryTab=tab==='tasks'||tab==='fba'||tab==='spares';
   return (
     <div className={tab === 'bid-calculator' && compactBidViewport ? 'app app-bid-calculator' : 'app'}>
-      <header className="topbar app-navigation-bar no-print">
+      <header className={`topbar app-navigation-bar no-print${accountOpen ? ' account-open' : ''}`}>
         <nav className="row invoice-tabs delivery-navigation" aria-label="納品アプリのメニュー">
-          <button type="button" className="btn ghost" data-tab="tasks" disabled={invoiceNavigation === 'busy'} aria-current={inventoryTab ? 'page' : undefined} onClick={() => navigate('tasks')}>在庫</button>
-          <button type="button" className="btn ghost" data-tab="invoices" disabled={invoiceNavigation === 'busy'} aria-current={tab === 'invoices' ? 'page' : undefined} onClick={() => navigate('invoices')}>請求書・領収書</button>
-          {['admin','purchaser'].includes(session.staff.role) && <button type="button" className="btn ghost" data-tab="bid-calculator" disabled={invoiceNavigation === 'busy'} aria-current={tab === 'bid-calculator' ? 'page' : undefined} onClick={() => navigate('bid-calculator')}>入札計算ツール</button>}
-          <button type="button" className="btn ghost" data-tab="notifications" disabled={invoiceNavigation === 'busy'} aria-current={tab === 'notifications' ? 'page' : undefined} aria-controls="notification-settings" onClick={() => navigate('notifications')}>通知設定</button>
+          <button type="button" className="btn ghost" data-tab="tasks" disabled={invoiceNavigation === 'busy'} aria-current={inventoryTab ? 'page' : undefined} onClick={() => navigate('tasks')}><AppTabIcon name="tasks" />在庫</button>
+          <button type="button" className="btn ghost" data-tab="invoices" disabled={invoiceNavigation === 'busy'} aria-current={tab === 'invoices' ? 'page' : undefined} onClick={() => navigate('invoices')}><AppTabIcon name="invoices" />請求書・領収書</button>
+          {['admin','purchaser'].includes(session.staff.role) && <button type="button" className="btn ghost" data-tab="bid-calculator" disabled={invoiceNavigation === 'busy'} aria-current={tab === 'bid-calculator' ? 'page' : undefined} onClick={() => navigate('bid-calculator')}><AppTabIcon name="bid-calculator" />入札計算ツール</button>}
+          <button type="button" className="btn ghost" data-tab="notifications" disabled={invoiceNavigation === 'busy'} aria-current={tab === 'notifications' ? 'page' : undefined} aria-controls="notification-settings" onClick={() => navigate('notifications')}><AppTabIcon name="notifications" />通知設定</button>
         </nav>
         <div className="app-session-actions">
           {canOpenManagement(session.staff) && <button type="button" className="btn ghost" disabled={invoiceNavigation === 'busy'} onClick={() => { if (canLeave()) switchApplication('management'); }}>管理アプリへ</button>}
           <button type="button" className="btn ghost" disabled={invoiceNavigation === 'busy'} onClick={() => void logout()}>ログアウト</button>
           <span className="who">{staffDisplayName(session.staff)}</span>
         </div>
+        <button type="button" className="mobile-account-button" aria-label="アカウント" aria-expanded={accountOpen} onClick={() => setAccountOpen(open => !open)}>
+          <AppTabIcon name="account" className="" />
+        </button>
       </header>
+      {accountOpen && <button type="button" className="mobile-account-backdrop" aria-label="メニューを閉じる" onClick={() => setAccountOpen(false)} />}
       {error && <p className="error" role="alert">{error}</p>}
       {inventoryTab&&<nav className="row delivery-stock-navigation no-print" aria-label="在庫の切り替え">
         <button type="button" className="btn" aria-current={tab==='tasks'?'page':undefined} onClick={()=>navigate('tasks')}>在庫</button>
         <button type="button" className="btn" aria-current={tab==='fba'?'page':undefined} onClick={()=>navigate('fba')}>FBA納品</button>
         <button type="button" className="btn" aria-current={tab==='spares'?'page':undefined} onClick={()=>navigate('spares')}>予備</button>
+        {tab==='tasks'&&<button type="button" className="stock-filter-toggle mobile-only" aria-label="検索・絞り込み" aria-expanded={stockFiltersOpen} data-active={stockFiltersActive} onClick={()=>setStockFiltersOpen(open=>!open)}><AppTabIcon name="sliders" className="" /></button>}
       </nav>}
       {/* 2026-12-02：一度開いたタブは3分間残し、戻ったらすぐ見せる（メルカリのような切り替え）。
           請求書（未保存の確認がある）とFBA納品（開くたびに選んだ商品で作る）は今までどおり毎回作り直す。 */}
       <KeptPages active={tab} keep={['tasks', 'spares', 'bid-calculator', 'notifications']} pages={{
-        tasks: () => <TaskList staff={session.staff} selectedIds={fbaSelectedIds} onSelectionChange={setFbaSelectedIds} onFbaDelivery={()=>navigate('fba',true)} />,
+        tasks: () => <TaskList staff={session.staff} selectedIds={fbaSelectedIds} onSelectionChange={setFbaSelectedIds} onFbaDelivery={()=>navigate('fba',true)} filtersOpen={stockFiltersOpen} onFiltersClose={()=>setStockFiltersOpen(false)} onFiltersActiveChange={setStockFiltersActive} />,
         fba: () => <Suspense fallback={<p>納品する商品を読み込み中…</p>}><FbaDelivery key={session.user.id} staff={session.staff} itemIds={fbaSelectedIds} createSelectedDrafts={createFbaDrafts} onSelectionChange={setFbaSelectedIds} /></Suspense>,
         spares: () => <Spares staff={session.staff} />,
         invoices: () => invoiceTarget ? <ApprovedInvoiceLink key={session.user.id} staff={session.staff} target={invoiceTarget} onNavigationChange={setInvoiceNavigation} /> : <Invoices key={session.user.id} staff={session.staff} onNavigationChange={setInvoiceNavigation} />,

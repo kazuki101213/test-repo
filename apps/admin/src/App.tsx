@@ -13,6 +13,7 @@ import FbaInboundHistory from './components/FbaInboundHistory';
 import { disableDevicePush } from './push';
 import { adminTaskNotice } from './taskNotice';
 import KeptPages from './components/KeptPages';
+import AppTabIcon from './components/AppTabIcon';
 
 type Page = 'dashboard' | 'inventory' | 'spares' | 'fba' | 'expenses' | 'products' | 'ledger';
 
@@ -38,8 +39,11 @@ export default function App() {
   const [notice] = useState(() => adminTaskNotice(globalThis.location?.search ?? ''));
   const [saleItemId, setSaleItemId] = useState(notice?.kind === 'sale' ? notice.itemId : null);
   const [page, setPage] = useState<Page>(() => saleItemId ? 'inventory' : 'dashboard');
+  // スマホで右上の人のマークを押したときに開くメニュー（2026-12-02）
+  const [accountOpen, setAccountOpen] = useState(false);
   function navigate(next: Page) {
     setSaleItemId(null);
+    setAccountOpen(false);
     setPage(next);
   }
   const visiblePage: Page = session && canOpenManagementPage(session.staff, page) ? page : 'inventory';
@@ -90,11 +94,11 @@ export default function App() {
 
   return (
     <div className="layout">
-      <header className="sidebar app-navigation-bar">
+      <header className={`sidebar app-navigation-bar${accountOpen ? ' account-open' : ''}`}>
         <nav className="management-navigation" aria-label="管理アプリのメニュー">
           {NAV.filter(n => canOpenManagementPage(session.staff, n.key)).map((n) => (
             <button key={n.key} type="button" className="nav" aria-current={activeMainPage === n.key ? 'page' : undefined} data-active={activeMainPage === n.key} onClick={() => navigate(n.key)}>
-              {n.label}
+              <AppTabIcon name={n.key} />{n.label}
             </button>
           ))}
         </nav>
@@ -103,7 +107,11 @@ export default function App() {
           <button type="button" className="btn ghost" onClick={() => void logout()}>ログアウト</button>
           <p className="who">{staffDisplayName(session.staff)}<span className="management-role">（{session.staff.role === 'admin' ? '管理者' : '仕入担当'}）</span></p>
         </div>
+        <button type="button" className="mobile-account-button" aria-label="アカウント" aria-expanded={accountOpen} onClick={() => setAccountOpen(open => !open)}>
+          <AppTabIcon name="account" className="" />
+        </button>
       </header>
+      {accountOpen && <button type="button" className="mobile-account-backdrop" aria-label="メニューを閉じる" onClick={() => setAccountOpen(false)} />}
 
       <main>
         {error && <p className="error" role="alert">{error}</p>}

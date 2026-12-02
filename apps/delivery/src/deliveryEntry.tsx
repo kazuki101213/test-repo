@@ -19,3 +19,4 @@ import './inventoryLayout.css';
 
 import './listingLayout.css';
 import './pcInventoryLayout.css';
+import './mobileApp.css';

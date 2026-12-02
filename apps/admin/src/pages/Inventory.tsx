@@ -71,6 +71,8 @@ export default function Inventory({ me, saleItemId }: { me: Staff; saleItemId?: 
   const items=inventory.rows,count=inventory.total,loading=inventory.loading;
   const viewItems=useMemo(()=>filterInventoryColumns(items.filter(item=>matchesInventoryFilters(item,inventoryFilters)),columnFilters),[items,columnFilters,inventoryFilters]);
   const [purchaseOpen, setPurchaseOpen] = useState(false);
+  // スマホ：検索・期間・フィルター・全て解除は右端のボタンから下に出す画面にまとめる（2026-12-02）
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const purchasePanel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -140,6 +142,8 @@ export default function Inventory({ me, saleItemId }: { me: Staff; saleItemId?: 
     onClick={event => { const anchor = event.currentTarget; setOpenColumn(current => current?.field === field ? null : { field, anchor }); }}>
     {inventoryColumns[field]!.label}<span aria-hidden="true">{isColumnFilterActive(columnFilters[field]) ? ' ▾✓' : ' ▾'}</span>
   </button>;
+  const filtersActive = activeColumnCount > 0 || query.trim() !== '' || purchasedFrom !== '' || purchasedTo !== '' || purchaserIds.length > 0 || assigneeFilterIds.length > 0
+    || Object.values(inventoryFilters).some(value => Array.isArray(value) ? value.length > 0 : !!value);
   const countLabel = loading
     ? (items.length ? `${(activeColumnCount ? productCount(viewItems) : count).toLocaleString()}商品を表示・残りを読み込み中…` : '読み込み中…')
     : inventory.error && !inventory.hasPage ? '件数未取得'
@@ -154,8 +158,13 @@ export default function Inventory({ me, saleItemId }: { me: Staff; saleItemId?: 
         </button>
         {me.role === 'admin' && <AmazonSalesSync onApplied={() => void load()} />}
         {me.role === 'admin' && <button type="button" className="btn amazon-price-revision" onClick={showAmazonPriceRevision}>Amazon価格改定</button>}
+        <button type="button" className="inventory-filter-toggle mobile-only" aria-label="検索・絞り込み" aria-expanded={filtersOpen} data-active={filtersActive} onClick={() => setFiltersOpen(open => !open)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+        </button>
       </div>
-      <div className="toolbar inventory-toolbar">
+      {filtersOpen && <button type="button" className="filter-sheet-backdrop mobile-only" aria-label="検索・絞り込みを閉じる" onClick={() => setFiltersOpen(false)} />}
+      <div className={`toolbar inventory-toolbar${filtersOpen ? ' filters-open' : ''}`}>
+        <div className="filter-sheet-head mobile-only"><strong>検索・絞り込み</strong><button type="button" className="filter-sheet-close" onClick={() => setFiltersOpen(false)}>閉じる</button></div>
         <div className="inventory-search" role="group" aria-label="在庫検索">
           <select aria-label="検索項目" value={queryField} onChange={event => { setQueryField(event.target.value as InventorySearchField); setQuery(''); }}>
             {inventorySearchFields.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}
