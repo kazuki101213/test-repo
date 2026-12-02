@@ -37,7 +37,7 @@ async function amazon(id: AmazonAccountId): Promise<WithdrawApi> {
       const d = await r.json().catch(() => null); if (!r.ok || !d) throw new Stop(502, 'FBAの在庫を読めません（HTTP ' + r.status + '）。');
       if (!Array.isArray(d.payload?.inventorySummaries)) throw new Stop(502, 'FBAの在庫を確認できません。');
       const rows = d.payload.inventorySummaries.filter((v: Obj) => v.sellerSku === sku);
-      if (rows.some((v: Obj) => typeof v.totalQuantity !== 'number' || !Number.isFinite(v.totalQuantity))) throw new Stop(502, 'FBAの在庫数を確認できません。');
+      if (!rows.length || rows.some((v: Obj) => !Number.isSafeInteger(v.totalQuantity) || v.totalQuantity < 0)) throw new Stop(502, 'このSKUのFBA在庫数を確認できません。');
       return rows.reduce((s: number, v: Obj) => s + v.totalQuantity, 0);
     },
     async remove(sku) {
