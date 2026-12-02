@@ -9,7 +9,7 @@
 @media screen and (max-width: 760px) {
   :root { --mobile-tab-height: 64px; --mobile-tab-gap: calc(10px + env(safe-area-inset-bottom, 0px)); }
   :root { --mobile-top-height: calc(46px + env(safe-area-inset-top, 0px)); }
-  body { padding-top: var(--mobile-top-height); padding-bottom: calc(var(--mobile-tab-height) + var(--mobile-tab-gap) + 24px); }
+  body { padding-top: calc(var(--mobile-top-height) + 6px); padding-bottom: calc(var(--mobile-tab-height) + var(--mobile-tab-gap) + 24px); }
   .mobile-only { display: revert; }
 
   /* 上の帯：右上に人のマーク。在庫ではサブのタブと商品数も同じ行（2026-12-02） */
@@ -83,7 +83,7 @@
   /* サブのタブ（在庫・予備・FBA納品）は今までどおり下線。スクロールしても上に残す */
   :is(.management-inventory-navigation, .delivery-stock-navigation) {
     position: fixed !important; top: env(safe-area-inset-top, 0px); left: 12px; right: 56px; z-index: 36; height: 46px;
-    display: flex !important; flex-wrap: nowrap !important; align-items: center; gap: 16px !important;
+    display: flex !important; flex-wrap: nowrap !important; align-items: center !important; gap: 16px !important;
     margin: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; overflow: visible !important;
   }
   :is(.management-inventory-navigation, .delivery-stock-navigation) > .stock-count { display: inline; white-space: nowrap; font-size: 12px; color: var(--muted); }
