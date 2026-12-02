@@ -33,6 +33,18 @@ export default function BidCalculator() {
     return () => window.removeEventListener('resize', syncLayout);
   }, [syncLayout]);
 
+  // 2026-12-02 ユーザー指定（PC）：計算ツールを画面の下端まで伸ばし、下に余白を残さない。上端の位置を測ってCSSに渡す。
+  useEffect(() => {
+    const target = frame.current;
+    if (!target) return;
+    const fit = () => target.style.setProperty('--bid-frame-top', `${Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY))}px`);
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(target);
+    window.addEventListener('resize', fit);
+    return () => { observer.disconnect(); window.removeEventListener('resize', fit); };
+  }, []);
+
   useEffect(() => {
     let active = true;
     const sb = getSupabase();
