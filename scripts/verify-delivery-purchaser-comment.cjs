@@ -22,6 +22,9 @@ for(const staff of [{id:'own',code:'AA',role:'admin'},{id:'own',code:'XX',role:'
 }
 const blank=context.exports.default({task:{...body,memo:' '},members:[{...body,memo:' '}],originalMarketplaceIds:new Map(),staff:{id:'own',role:'deliverer'},unreadItemIds:new Set()});assert.equal(text(nodes(blank).find(n=>n.props?.className==='task-detail-field purchaser-comment').props.children[1]),'—');
 const usage=context.exports.default({task:body,members:[body,{...bundled,accessory_usage_note:'2380',memo:'2380'},{...separate,memo:null,accessory_usage_note:' '}],originalMarketplaceIds:new Map(),staff:{id:'own',role:'deliverer'},unreadItemIds:new Set()});
-assert.deepEqual(nodes(usage).filter(n=>n.props?.className==='task-detail-field delivery-accessory-usage').map(n=>text(n.props.children[1])),['2380','—']);
-assert.equal(nodes(usage).filter(n=>n.props?.className==='task-detail-field purchaser-comment').length,1);
+// 2026-12-02：付属品の利用記録は別の行にせず、コメントと同じ1行にまとめる（同じ内容は重ねない）。
+assert(!nodes(usage).some(n=>n.props?.className==='task-detail-field delivery-accessory-usage'));
+assert.deepEqual(nodes(usage).filter(n=>n.props?.className==='task-detail-field purchaser-comment').map(n=>text(n.props.children[1])),[body.memo,'2380','—']);
+const merged=context.exports.default({task:body,members:[body,{...bundled,accessory_usage_note:'2530',memo:'利用記録:2530'},{...separate,memo:'箱なし',accessory_usage_note:'2447'}],originalMarketplaceIds:new Map(),staff:{id:'own',role:'deliverer'},unreadItemIds:new Set()});
+assert.deepEqual(nodes(merged).filter(n=>n.props?.className==='task-detail-field purchaser-comment').map(n=>text(n.props.children[1])),[body.memo,'利用記録:2530','箱なし 利用記録:2447']);
 console.log('Approved staff/source labels, original comments, no financial disclosure, separate-item actions/listing SKU and read-only permissions passed');

@@ -100,6 +100,9 @@ export default function TaskCard({ readOnly = false, showAssignee = false, task,
  const field=(label:string,value:string,className='')=><span className={`task-detail-field${className?' '+className:''}`}><span>{label}</span><span>{value}</span></span>;
  const source=(item:DeliveryTask)=><span className="task-item-id-line"><CopyableText label={itemIdLabel(item)} value={productIdFor(item)}/>{sourceLink(item)}</span>;
  const comments=(item:DeliveryTask)=>field('仕入担当者からのコメント',item.memo?.trim()?item.memo:'—','purchaser-comment');
+ // 2026-12-02 ユーザー指示：付属品の利用記録は別の行にせず、仕入担当者からのコメントと同じ1行にまとめる
+ // （予備から作った付属品のコメントには「利用記録:〜」が入っているので、同じ内容は重ねて出さない）。
+ const accessoryComment=(item:DeliveryInventoryRow)=>{const memo=item.memo?.trim()||'';const usage=item.accessory_usage_note?.trim()||'';const text=[memo,usage&&!memo.replace(/\s/g,'').includes(usage.replace(/\s/g,''))?'利用記録:'+usage:''].filter(Boolean).join(' ');return field('仕入担当者からのコメント',text||'—','purchaser-comment');};
  const controls=(item:DeliveryTask)=>operate(item)?<div className="delivery-record-actions" data-record-id={item.id}><WorkflowControls task={item} onChanged={()=>refreshAction(item)} onError={message=>setActionError(message?`${item.sku}：${message}`:null)} onPanel={mode=>openPanel(item,mode)} onClosePanel={expandedId===item.id&&detail?onClose:undefined}/></div>:<span className="muted task-read-only">閲覧のみ</span>;
  const accessoryInfo=(item:DeliveryInventoryRow,compact=false)=> <>
   <div className={`delivery-accessory-identity${independent(item)?' independent':''}`}>
@@ -111,8 +114,7 @@ export default function TaskCard({ readOnly = false, showAssignee = false, task,
    {source(item)}{tracking(item)}
    {field('仕入日',jpDate(item.purchased_at))}
    {item.status==='返品処理'&&item.return_tracking_no&&field('返送の追跡番号',item.return_tracking_no)}
-   {item.is_accessory&&field('利用記録',item.accessory_usage_note?.trim()||'—','delivery-accessory-usage')}
-   {item.memo?.trim()&&item.memo.trim()!==item.accessory_usage_note&&comments(item)}
+   {item.is_accessory?accessoryComment(item):item.memo?.trim()&&comments(item)}
   </div>
  </>;
  const mainAccessory=task.is_accessory;
