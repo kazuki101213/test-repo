@@ -241,7 +241,7 @@ export default function Products({ me }: { me: Staff }) {
       {ownerError && <div className="error" role="alert">{ownerError}</div>}
       {message && <p role="status">{message}</p>}
 
-      <div className="scroll">
+      <div className="scroll product-list-scroll">
         <table className="products-table product-catalog-table" aria-label="商品リスト">
           <thead>
             <tr>

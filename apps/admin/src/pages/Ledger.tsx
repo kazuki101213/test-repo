@@ -49,7 +49,7 @@ export default function Ledger() {
       </div>
 
       {error && <div className="error">{error}</div>}
-      <div className="scroll">
+      <div className="scroll ledger-scroll">
         <table>
           <thead>
             <tr>

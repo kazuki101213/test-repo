@@ -452,3 +452,10 @@ input[type='month'] { padding: 4px 5px; border-radius: 8px; border: 1px solid va
 @keyframes kept-page-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .kept-page > * { animation: none; } }
 @media print { .kept-page[hidden] { display: none !important; } }
+
+/* 2026-12-02 ユーザー指定：パソコンの商品リスト・古物台帳は、表を画面の下端まで広げる（大きい画面で下が余っていた） */
+@media screen and (min-width: 761px) {
+  .layout .ledger-scroll { max-height: calc(100dvh - 120px); }
+  .layout .product-list-scroll { max-height: calc(100dvh - 140px); }
+  .layout:has(.kept-page:not([hidden]) :is(.ledger-scroll, .product-list-scroll)) main { padding-bottom: 12px; }
+}
