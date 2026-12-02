@@ -33178,7 +33178,7 @@ revoke all on function app.read_dashboard_cached(text, jsonb, boolean) from publ
 grant execute on function app.read_dashboard_cached(text, jsonb, boolean) to authenticated;
 
 
--- ▼▼▼ 20261203010000_accessory_sku_inherited_deliverer_code.sql ▼▼▼
+-- ▼▼▼ 20261202160041_accessory_sku_inherited_deliverer_code.sql ▼▼▼
 
 -- 2026-12-03 ユーザーの指摘（2533 リモコンのSKUに新川さんの記号HHが無い）。
 -- 原因：付属品を納品担当者なしで登録すると、本体の納品担当者を引き継ぐ（items_zz_inherit_unassigned_accessory_deliverer）が、
