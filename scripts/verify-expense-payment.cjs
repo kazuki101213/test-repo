@@ -1,4 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
+// 2026-12-02 画面の部品が ../errorMessage を使うので、本物を読み込んで渡す。
+const __errorMessageModule=(()=>{const ts=require('typescript'),fs=require('node:fs'),vm=require('node:vm');const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('apps/admin/src/errorMessage.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports});return exports;})();
 const jsx=(type,props)=>({type,props});
 function all(n,out=[]){if(Array.isArray(n))n.forEach(v=>all(v,out));else if(n&&typeof n==='object'){out.push(n);all(n.props?.children,out)}return out;}
 function text(n){return n==null?'':Array.isArray(n)?n.map(text).join(''):typeof n==='object'?text(n.props?.children):String(n);}
@@ -8,7 +10,7 @@ async function mount(){
  let hooks=[],cursor=0,effects=[],dirty=true,tree,writes=[],fail=false,cardFail=false,method=null;
  const react={useState(initial){const n=cursor++;hooks[n]??={value:typeof initial==='function'?initial():initial};return[hooks[n].value,v=>{hooks[n].value=typeof v==='function'?v(hooks[n].value):v;dirty=true}]},useRef(value){return hooks[cursor++]??={current:value}},useEffect(fn,deps){const n=cursor++,old=hooks[n];if(!old||deps.some((v,i)=>v!==old.deps[i])){old?.cleanup?.();const entry=hooks[n]={deps};effects.push(()=>entry.cleanup=fn())}}};
  const api={fetchExpenses:async()=>[{...row,card_id:method}],fetchExpenseDrafts:async()=>[],fetchExpenseReimbursements:async()=>[],fetchCards:async purpose=>{assert.equal(purpose,'expense');if(cardFail)throw Error('カードの読込失敗');return cards},updateExpenseField:async(r,f,v)=>{writes.push({field:f,value:v});if(fail)throw Error('保存失敗');method=v||null}};
- const ctx={exports:{},window:{},crypto:{randomUUID:()=> 'request'},require:n=>n==='react'?react:n==='react/jsx-runtime'?{jsx,jsxs:jsx}:n==='@bussan/shared'?{yen:n=>'¥'+n}:n==='../api'?api:n==='../expenses'?{expenseCategories:['配送費'],expenseCategoryLabel:v=>v}:{__esModule:true,default:n}};
+ const ctx={exports:{},window:{},crypto:{randomUUID:()=> 'request'},require:n=>/(^|\/)errorMessage$/.test(n)?__errorMessageModule:n==='react'?react:n==='react/jsx-runtime'?{jsx,jsxs:jsx}:n==='@bussan/shared'?{yen:n=>'¥'+n}:n==='../api'?api:n==='../expenses'?{expenseCategories:['配送費'],expenseCategoryLabel:v=>v}:{__esModule:true,default:n}};
  vm.runInNewContext(ts.transpileModule(fs.readFileSync('apps/admin/src/components/ExpenseList.tsx','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,ctx);
  async function settle(){for(let i=0;i<45;i++){if(dirty){cursor=0;dirty=false;tree=ctx.exports.default({revision:0});effects.splice(0).forEach(fn=>fn())}await Promise.resolve()}}
  await settle();return{nodes:()=>all(tree),settle,writes,setFail:v=>fail=v,setCardFail:v=>cardFail=v};

@@ -1,9 +1,11 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
+// 2026-12-02 画面の部品が ../errorMessage を使うので、本物を読み込んで渡す。
+const __errorMessageModule=(()=>{const ts=require('typescript'),fs=require('node:fs'),vm=require('node:vm');const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('apps/admin/src/errorMessage.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports});return exports;})();
 const compile=(file,extra='')=>ts.transpileModule(fs.readFileSync(file,'utf8')+extra,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 const jsx=(type,props)=>({type,props});
 const all=n=>!n||typeof n!=='object'?[]:Array.isArray(n)?n.flatMap(all):[n,...all(n.props?.children)];
 function runtime(){let cursor=0,hooks=[];const react={useState(initial){const n=cursor++;hooks[n]??={value:initial};return[hooks[n].value,v=>{hooks[n].value=typeof v==='function'?v(hooks[n].value):v;}];},useRef(v){return hooks[cursor++]??={current:v};},useEffect(){}};return{react,reset(){cursor=0;}};}
-const rt=runtime(),context={exports:{},require:id=>id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='react'?rt.react:id==='react-dom'?{createPortal:n=>n}:{jsx,jsxs:jsx},document:{body:{}}};
+const rt=runtime(),context={exports:{},require:id=>/(^|\/)errorMessage$/.test(id)?__errorMessageModule:id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='react'?rt.react:id==='react-dom'?{createPortal:n=>n}:{jsx,jsxs:jsx},document:{body:{}}};
 vm.runInNewContext(compile('apps/admin/src/components/TaskConfirmation.tsx'),context);
 const render=()=>{rt.reset();return context.exports.useTaskConfirmation();};
 (async()=>{
@@ -11,7 +13,7 @@ const render=()=>{rt.reset();return context.exports.useTaskConfirmation();};
  hook.confirmation.props.onClose();assert.equal(writes,0);assert.equal(render().confirmation,null);
  hook=render();hook.ask('送信',async()=>{writes++;await new Promise(r=>release=r);});hook=render();
  const props=hook.confirmation.props;
- const modalRuntime=runtime();const modalContext={exports:{},require:id=>id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='react'?modalRuntime.react:id==='react-dom'?{createPortal:n=>n}:{jsx,jsxs:jsx},document:{body:{}}};
+ const modalRuntime=runtime();const modalContext={exports:{},require:id=>/(^|\/)errorMessage$/.test(id)?__errorMessageModule:id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='react'?modalRuntime.react:id==='react-dom'?{createPortal:n=>n}:{jsx,jsxs:jsx},document:{body:{}}};
  vm.runInNewContext(compile('apps/admin/src/components/TaskConfirmation.tsx','\nexport { Confirmation };'),modalContext);
  let closed=0;const request={label:'送信',action:props.request.action};
  const modal=()=>{modalRuntime.reset();return modalContext.exports.Confirmation({request,onClose:()=>closed++});};
@@ -23,7 +25,7 @@ const render=()=>{rt.reset();return context.exports.useTaskConfirmation();};
  release();for(let n=0;n<12;n++)await Promise.resolve();assert.equal(closed,3);
  request.action=async()=>{throw Error('failed');};tree=modal();all(tree).find(n=>n.props?.children==='はい').props.onClick();for(let n=0;n<12;n++)await Promise.resolve();tree=modal();assert(all(tree).some(n=>n.props?.role==='alert'));assert.equal(closed,3,'Failed operation remains available for retry');
  const inventory={exports:{}};vm.runInNewContext(compile('apps/admin/src/inventory.ts'),inventory);
- const template={exports:{},require:id=>id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='../inventory'?inventory.exports:{}};vm.runInNewContext(compile('apps/admin/src/components/MalfunctionTasks.tsx','\nexport { templateBody };'),template);
+ const template={exports:{},require:id=>/(^|\/)errorMessage$/.test(id)?__errorMessageModule:id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='../inventory'?inventory.exports:{}};vm.runInNewContext(compile('apps/admin/src/components/MalfunctionTasks.tsx','\nexport { templateBody };'),template);
  const item={lot_seq:1856,sku:'1856b-EEMM-20261019-1000',marketplace_item_id:'m1234567891',products:[{model_no:'BDZ-ZW550'}]};
  const prefix='【1856b】【m1234567891】【BDZ-ZW550】\n';
  assert.equal(template.exports.templateBody('仕入先確認',item),prefix+'取引メッセージより仕入先へ連絡お願いします。');
@@ -33,7 +35,7 @@ const render=()=>{rt.reset();return context.exports.useTaskConfirmation();};
  const returnTemplates=[['返送依頼(ヤフオク)','着払いでお願いします。'],['返送依頼(メルカリ)','返品くんで返品お願いします。']];
  for(const [name,body] of returnTemplates) assert.equal(template.exports.templateBody(name,item),prefix+body);
  const maker={exports:{}};vm.runInNewContext(compile('apps/admin/src/malfunctionMaker.ts'),maker);
- const conversationRuntime=runtime();const conversation={exports:{},require:id=>id==='react'?conversationRuntime.react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='./TaskConfirmation'?{useTaskConfirmation:()=>({ask(){throw Error('Unexpected send');},pending:false,confirmation:null})}:id==='../inventory'?inventory.exports:id==='../malfunctionMaker'?maker.exports:{}};
+ const conversationRuntime=runtime();const conversation={exports:{},require:id=>/(^|\/)errorMessage$/.test(id)?__errorMessageModule:id==='react'?conversationRuntime.react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='./TaskConfirmation'?{useTaskConfirmation:()=>({ask(){throw Error('Unexpected send');},pending:false,confirmation:null})}:id==='../inventory'?inventory.exports:id==='../malfunctionMaker'?maker.exports:{}};
  vm.runInNewContext(compile('apps/admin/src/components/MalfunctionTasks.tsx','\nexport { MalfunctionConversation };'),conversation);
  for(const status of ['Amazon補填申請中','動作不良']){
   const controls=status==='動作不良'?['supplier_check','send_back']:['complete_compensation_report','send_back'];
@@ -59,9 +61,9 @@ const render=()=>{rt.reset();return context.exports.useTaskConfirmation();};
 async function spareDeleteConfirmation() {
  let hooks=[],cursor=0,effects=[],dirty=true,tree,deletes=0,release,fail=true;
  const react={useState(initial){const n=cursor++;hooks[n]??={value:typeof initial==='function'?initial():initial};return[hooks[n].value,next=>{hooks[n].value=typeof next==='function'?next(hooks[n].value):next;dirty=true;}];},useRef:v=>hooks[cursor++]??={current:v},useCallback(fn,deps){const n=cursor++;if(!hooks[n]||deps.some((v,i)=>v!==hooks[n].deps[i]))hooks[n]={deps,fn};return hooks[n].fn;},useEffect(fn,deps){const n=cursor++;if(!hooks[n]||deps.some((v,i)=>v!==hooks[n].deps[i])){hooks[n]={deps};effects.push(fn);}}};
- const confirm={exports:{},require:id=>id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='react'?react:id==='react-dom'?{createPortal:n=>n}:{jsx,jsxs:jsx},document:{body:{}}};vm.runInNewContext(compile('apps/admin/src/components/TaskConfirmation.tsx'),confirm);
+ const confirm={exports:{},require:id=>/(^|\/)errorMessage$/.test(id)?__errorMessageModule:id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='react'?react:id==='react-dom'?{createPortal:n=>n}:{jsx,jsxs:jsx},document:{body:{}}};vm.runInNewContext(compile('apps/admin/src/components/TaskConfirmation.tsx'),confirm);
  const shared={...require('./marketplace-account-modules.cjs'),staffDisplayName:()=>'',deliveryStaffOptions:x=>x,inventorySiteStyle:()=>({}),MARKETPLACES:[],spareSearchFields:[],matchesSpareSearch:()=>true,spareState:()=>'予備',yen:v=>String(v),fetchSpareAccessories:async()=>[1,2,3].map(n=>({id:'spare-'+n,title:'確認用リモコン'+n,source_sku:'2508-test'+n})),deleteSpareAccessories:async ids=>{assert.equal(ids.join(','),'spare-1,spare-2');deletes++;await new Promise(r=>release=r);if(fail)throw Error('通信エラー');return ids;}};
- const ctx={exports:{},require:id=>id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='react'?react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='@bussan/shared'?shared:id==='../components/TaskConfirmation'?confirm.exports:id==='../api'?{fetchStaff:async()=>[]}: {default:'input'},window:{setInterval(){},clearInterval(){},addEventListener(){},removeEventListener(){}},document:{visibilityState:'visible',addEventListener(){},removeEventListener(){}}};
+ const ctx={exports:{},require:id=>/(^|\/)errorMessage$/.test(id)?__errorMessageModule:id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='react'?react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='@bussan/shared'?shared:id==='../components/TaskConfirmation'?confirm.exports:id==='../api'?{fetchStaff:async()=>[]}: {default:'input'},window:{setInterval(){},clearInterval(){},addEventListener(){},removeEventListener(){}},document:{visibilityState:'visible',addEventListener(){},removeEventListener(){}}};
  vm.runInNewContext(compile('apps/admin/src/pages/Spares.tsx'),ctx);
  async function settle(){for(let n=0;n<20;n++){if(dirty){cursor=0;dirty=false;tree=ctx.exports.default({me:{id:'AA',role:'admin'}});effects.splice(0).forEach(fn=>fn());}await Promise.resolve();}}
  const modal=()=>all(tree).find(n=>n.props?.request?.label?.startsWith('予備 2件の削除'));
@@ -74,7 +76,7 @@ spareDeleteConfirmation().catch(e=>{console.error(e);process.exitCode=1;});
 async function spareBulkApi() {
  const calls=[];let result={data:[{id:'one'},{id:'two'}],error:null};
  const query={delete(){calls.push('delete');return query;},in(key,ids){calls.push([key,...ids]);return query;},is(key,value){calls.push([key,value]);return query;},select:async key=>{assert.equal(key,'id');return result;}};
- const ctx={exports:{},Error,Intl,require:id=>id==='./supabase'?{getSupabase:()=>({from:table=>{assert.equal(table,'spare_accessories');return query;}})}:{}};
+ const ctx={exports:{},Error,Intl,require:id=>/(^|\/)errorMessage$/.test(id)?__errorMessageModule:id==='./supabase'?{getSupabase:()=>({from:table=>{assert.equal(table,'spare_accessories');return query;}})}:{}};
  vm.runInNewContext(compile('packages/shared/src/spares.ts'),ctx);
  assert.equal((await ctx.exports.deleteSpareAccessories([])).length,0);assert.equal(calls.length,0);
  assert.equal((await ctx.exports.deleteSpareAccessories(['one','two','one'])).join(','),'one,two');
