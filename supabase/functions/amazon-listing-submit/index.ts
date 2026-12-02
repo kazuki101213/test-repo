@@ -67,6 +67,33 @@ export function inheritedCatalogIssue(issue:Obj,listing:Obj):boolean {
   !Object.hasOwn(listing.attributes??{},name)&&
   (issue.enforcements===undefined||Array.isArray(issue.enforcements?.actions)&&issue.enforcements.actions.length===0);
 }
+// True when every ERROR on the listing is an inherited catalog field this offer never sends.
+export function onlyInheritedCatalogIssues(listing:Obj):boolean{
+ const errors=(Array.isArray(listing?.issues)?listing.issues:[]).filter((issue:Obj)=>issue.severity==='ERROR');
+ return errors.length>0&&errors.every((issue:Obj)=>inheritedCatalogIssue(issue,listing));
+}
+// Wait (instead of failing) only shortly after submission, when the live listing already
+// carries exactly this offer and Amazon validates the same offer in a fresh preview.
+export const catalogWaitLimitMs=2*60*60*1000;
+export async function catalogOnlyWait(listing:Obj,item:ListingItem,api:{put:(sku:string,body:Obj,preview:boolean)=>Promise<Obj|null>},receipt:Obj,now=Date.now()):Promise<boolean>{
+ if(!onlyInheritedCatalogIssues(listing))return false;
+ const started=Date.parse(receipt?.created_at);
+ if(!Number.isFinite(started)||now-started>catalogWaitLimitMs||now<started)return false;
+ const summary=listing.summaries?.find((s:Obj)=>s.marketplaceId===marketplace),a=listing.attributes??{};
+ const offers=(a.purchasable_offer??[]).filter((o:Obj)=>o.currency==='JPY'&&o.audience==='ALL'&&o.marketplace_id===marketplace);
+ const schedules=offers.length===1&&offers[0].our_price?.length===1?offers[0].our_price[0].schedule:null;
+ const channel=/^FBA/.test(item.sales_channel??'')?'AMAZON_JP':'DEFAULT';
+ if(listing.sku!==item.sku||summary?.asin!==item.asin||summary?.conditionType!==conditionTypes[item.condition??'']||
+  schedules?.length!==1||schedules[0].value_with_tax!==item.planned_price||schedules[0].start_at||schedules[0].end_at||
+  !(a.fulfillment_availability??[]).some((v:Obj)=>v.fulfillment_channel_code===channel))return false;
+ const preview=await api.put(item.sku,listingBody(item,{attributes:a}),true);
+ return !!preview&&['VALID','ACCEPTED'].includes(preview.status)&&issues(preview).length===0&&preview.sku===item.sku;
+}
+const catalogFieldNames:Record<string,string>={model_name:'型番',customer_package_type:'梱包の種類',variation_theme:'バリエーション',product_accolade:'受賞表示'};
+export function inheritedCatalogNote(listing:Obj):string{
+ const names=[...new Set((listing.issues??[]).filter((issue:Obj)=>issue.severity==='ERROR').flatMap((issue:Obj)=>Array.isArray(issue.attributeNames)?issue.attributeNames:[issue.attributeName]).filter(Boolean).map((name:string)=>catalogFieldNames[name]??name))];
+ return 'Amazonのカタログ側の項目（'+names.join('・')+'）にエラー表示がありますが、今回の出品では送っていない項目です。出品の反映を待って再確認します（出品から2時間を過ぎても残る場合はエラーとして知らせます）。';
+}
 export function hasRecordedCanonicalModel(listing:Obj,r:Obj,item:ListingItem):boolean{
  let note=r.note;if(typeof note==='string'&&note.startsWith('AmazonASIN再検証:')){try{note=JSON.parse(note.slice('AmazonASIN再検証:'.length)).previousNote;}catch{return false;}}
  if(typeof note!=='string'||!note.startsWith('Amazon型番補正:'))return false;
@@ -184,6 +211,9 @@ export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
  }
  if(!remote)return waiting('同じSKUでAmazonに送信済みです。登録結果を確認中です。');
  remote=(await validateRegisteredOffer(remote,target,api,r))!;
+ // 2026-12-02 2480（B07NPV21ZF）：出品直後は、送っていないカタログ項目（型番など）のエラーだけが残り、
+ // Amazonの反映前で価格・事前チェックがまだ照合できないことがある。その場合はエラーで止めず、反映待ちにする。
+ if(issues(remote).length&&await catalogOnlyWait(remote,target,api,r))return waiting(inheritedCatalogNote(remote));
  if(issues(remote).length)throw new SafeError(422,'Amazonの商品登録にエラーがあります。'+listingIssueMessage(remote,r.asin));
  if(!verifiedListing(remote,target))return waiting(verificationNote(remote));
  // Offer-only registration never writes or repairs Amazon catalog model/variation facts.

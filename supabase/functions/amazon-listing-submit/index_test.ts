@@ -401,3 +401,29 @@ Deno.test('The completion timestamp is written once and returned unchanged on su
   assert('verifiedAt'in second&&second.verifiedAt===firstTime&&r.verified_at===firstTime&&!Object.hasOwn(updates[updates.length-1],'verified_at'));
  }
 });
+
+Deno.test('Inherited catalog-only errors right after submission wait only for a matching, Amazon-validated offer within two hours',async()=>{
+ const cases:[string,boolean][]=[['ok',true],['previewInvalid',false],['old',false],['ownModel',false],['mixed',false],['wrongPrice',false],['wrongAsin',false],['wrongChannel',false],['enforced',false],['accolade',true],['packageType',true]];
+ for(const [variant,waits] of cases){
+  const i=item(),remote:any=listing(i);
+  // No live offer row yet while FBA shows a quantity, so validateRegisteredOffer cannot verify the offer.
+  remote.summaries[0].status=['DISCOVERABLE'];remote.offers=[];remote.fulfillmentAvailability=[{fulfillmentChannelCode:'AMAZON_JP',quantity:1}];
+  remote.issues=[{code:'100095',severity:'ERROR',message:"属性'型番'の値は有効な値ではありません。",attributeNames:['model_name']}];
+  if(variant==='ownModel')remote.attributes.model_name=[{value:'AQUOS',marketplace_id:market}];
+  if(variant==='mixed')remote.issues.push({code:'8541',severity:'ERROR',attributeNames:['purchasable_offer']});
+  if(variant==='wrongPrice')remote.attributes.purchasable_offer[0].our_price[0].schedule[0].value_with_tax=(i.planned_price??0)+1;
+  if(variant==='wrongAsin')remote.summaries[0].asin='B000000000';
+  if(variant==='wrongChannel')remote.attributes.fulfillment_availability=[{fulfillment_channel_code:'DEFAULT',quantity:1}];
+  if(variant==='enforced')remote.issues[0].enforcements={actions:[{action:'LISTING_SUPPRESSED'}]};
+  if(variant==='accolade')remote.issues=[{code:'100339',severity:'ERROR',attributeNames:['product_accolade']}];
+  if(variant==='packageType')remote.issues=[{code:'100095',severity:'ERROR',attributeNames:['customer_package_type']}];
+  const created=new Date(Date.now()-(variant==='old'?3*3600000:5*60000)).toISOString();
+  const r:any={request_id:requestId,item_id:id,state:'accepted',created_at:created,sku:i.sku,asin:i.asin,price:i.planned_price,item_condition:i.condition,sales_channel:i.sales_channel,description:i.description,seller_id:'seller',photo_ids:[photoId]};
+  const svc:any={rpc:async()=>({data:true}),storage:{from:()=>({createSignedUrls:async()=>({data:[{signedUrl:photoUrl}]})})},from(table:string){let update:any;const q:any={select(){return q},eq(){return q},in(){return q},order(){return q},update(value:any){update=value;return q},maybeSingle:async()=>({data:r}),single:async()=>({data:i}),then(resolve:any){if(update)Object.assign(r,update);return Promise.resolve(table==='item_photos'?{data:[{id:photoId,storage_path:'photo.jpg'}]}:{}).then(resolve)}};return q;}};
+  const put=async(sku:string,payload:any,preview:boolean)=>{assert(preview===true&&payload.requirements==='LISTING_OFFER_ONLY'&&!('model_name'in payload.attributes),'only offer previews are allowed');return variant==='previewInvalid'?{status:'INVALID',issues:[{code:'X',severity:'ERROR'}]}:{status:'VALID',sku};};
+  let result:any,error:any;
+  try{result=await reconcileReceipt(svc,{itemId:id,requestId,expectedSku:i.sku,expectedPrice:i.planned_price},async()=>({sellerId:'seller',get:async()=>remote,put,catalog:async()=>{throw Error('must not touch catalog')}})as any);}catch(e){error=e;}
+  if(waits)assert(!error&&result.verified===false&&result.state==='accepted'&&/再確認/.test(result.note)&&r.state==='accepted','must wait: '+variant);
+  else assert(error&&/商品登録にエラー/.test(error.message),'must still fail: '+variant);
+ }
+});
