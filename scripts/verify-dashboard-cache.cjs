@@ -17,5 +17,5 @@ assert.match(sql, /dashboard_cache_get\(p_name, v_args, 60\)/, '60秒以内は�
 assert.match(sql, /pg_advisory_xact_lock/, '同じ集計は1本ずつ');
 assert.match(sql, /security invoker/, '計算は呼んだ人の権限');
 const dash = fs.readFileSync('apps/admin/src/pages/Dashboard.tsx', 'utf8');
-assert.match(dash, /const fresh = expenseRevision > 0;/, '経費の承認後は計算し直す');
+assert.match(dash, /const fresh = expenseRevision > freshRevision\.current;\s*freshRevision\.current = expenseRevision;/, '経費の承認後の1回だけ計算し直す');
 console.log('dashboard cache ok:', allowed.join(', '));
