@@ -401,3 +401,19 @@ Deno.test('The completion timestamp is written once and returned unchanged on su
   assert('verifiedAt'in second&&second.verifiedAt===firstTime&&r.verified_at===firstTime&&!Object.hasOwn(updates[updates.length-1],'verified_at'));
  }
 });
+
+Deno.test('Inherited catalog-only errors right after submission wait for Amazon instead of failing the registration',async()=>{
+ for(const variant of ['modelOnly','ownModel','mixed']){
+  const i=item(),remote:any=listing(i);
+  remote.summaries[0].status=['DISCOVERABLE'];remote.offers=[];
+  remote.issues=[{code:'100095',severity:'ERROR',message:"属性'型番'の値は有効な値ではありません。",attributeNames:['model_name']}];
+  if(variant==='ownModel')remote.attributes.model_name=[{value:'AQUOS',marketplace_id:market}];
+  if(variant==='mixed')remote.issues.push({code:'8541',severity:'ERROR',attributeNames:['purchasable_offer']});
+  const r:any={request_id:requestId,item_id:id,state:'accepted',sku:i.sku,asin:i.asin,price:i.planned_price,item_condition:i.condition,sales_channel:i.sales_channel,description:i.description,seller_id:'seller',photo_ids:[photoId]};
+  const svc:any={rpc:async()=>({data:true}),storage:{from:()=>({createSignedUrls:async()=>({data:[{signedUrl:photoUrl}]})})},from(table:string){let update:any;const q:any={select(){return q},eq(){return q},in(){return q},order(){return q},update(value:any){update=value;return q},maybeSingle:async()=>({data:r}),single:async()=>({data:i}),then(resolve:any){if(update)Object.assign(r,update);return Promise.resolve(table==='item_photos'?{data:[{id:photoId,storage_path:'photo.jpg'}]}:{}).then(resolve)}};return q;}};
+  let result:any,error:any;
+  try{result=await reconcileReceipt(svc,{itemId:id,requestId,expectedSku:i.sku,expectedPrice:i.planned_price},async()=>({sellerId:'seller',get:async()=>remote,put:async()=>({status:'INVALID',issues:[{code:'X',severity:'ERROR'}]}),catalog:async()=>{throw Error('must not touch catalog')}})as any);}catch(e){error=e;}
+  if(variant==='modelOnly'){assert(!error&&result.verified===false&&result.state==='accepted'&&/型番/.test(result.note)&&r.state==='accepted','inherited-only errors must wait');}
+  else assert(error&&/商品登録にエラー/.test(error.message),'own or mixed errors must still fail: '+variant);
+ }
+});
