@@ -459,3 +459,10 @@ input[type='month'] { padding: 4px 5px; border-radius: 8px; border: 1px solid va
   .layout .product-list-scroll { max-height: calc(100dvh - 140px); }
   .layout:has(.kept-page:not([hidden]) :is(.ledger-scroll, .product-list-scroll)) main { padding-bottom: 12px; }
 }
+
+/* 2026-12-02 ユーザー指定：パソコンの商品リストで、スクロールしなくても「商品登録」ボタンを押せるようにする。
+   右の商品登録の欄を画面の高さに収め、欄の中だけスクロール。ボタンは欄の下に固定。 */
+@media screen and (min-width: 761px) {
+  .layout .registration-workspace > .registration-form.product-entry { max-height: calc(100dvh - 64px); overflow-y: auto; overscroll-behavior: contain; }
+  .layout .product-entry > .registration-actions { position: sticky; bottom: -14px; z-index: 2; margin: 10px -16px -14px !important; padding: 10px 16px 14px; background: var(--surface); border-top: 1px solid var(--border); }
+}
