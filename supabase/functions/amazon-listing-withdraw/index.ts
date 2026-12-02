@@ -92,6 +92,12 @@ export async function withdrawListing(db: any, input: Obj, connect: (id: AmazonA
       throw new Stop(409, 'Amazonの出品の状態が変わったため取り消しませんでした' + (back ? '（受付は元に戻しました）。' : '（受付を元に戻せませんでした。受付を確認してください）。'));
     }
     if (again) {
+      // 消す直前にFBAの在庫も読み直す（0でなければ・読めなければ受付を戻して中止）
+      const qty = await api.fbaQuantity(r.sku).catch(() => null);
+      if (qty !== 0) {
+        const { data: back } = await db.from('amazon_listing_submissions').update({ state: r.state, note: r.note }).eq('request_id', r.request_id).eq('state', 'failed').select('request_id').maybeSingle();
+        throw new Stop(409, 'FBAの在庫を0と確認できないため取り消しませんでした' + (back ? '（受付は元に戻しました）。' : '（受付を元に戻せませんでした。受付を確認してください）。'));
+      }
       let result: Obj | null = null, unknown = false;
       try { result = await api.remove(r.sku); } catch { unknown = true; }
       if (unknown) {
