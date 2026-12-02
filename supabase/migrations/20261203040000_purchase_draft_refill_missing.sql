@@ -66,3 +66,6 @@ begin
   end loop;
   return jsonb_build_object('inserted',v_inserted,'refreshed',v_refreshed,'skipped',v_skipped,'rejected',v_rejected);
 end $function$;
+
+-- 拡張機能（ログイン中の管理者）から marketplace_purchase_context / marketplace_purchase_import 経由で呼ぶため。
+grant execute on function app.purchase_draft_needs_refill(text,text,date,bigint,uuid) to authenticated;
