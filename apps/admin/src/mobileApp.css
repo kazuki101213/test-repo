@@ -116,7 +116,8 @@
 
   /* 予備 */
   .layout .spare-workspace { display: flex !important; flex-direction: column; gap: 10px; }
-  .layout .spare-workspace > .mobile-tiles { order: -2; margin: 0; }
+  .layout .spare-workspace > .mobile-tiles { order: -2; margin: 0; align-self: stretch; width: 100%; }
+  .layout .spare-workspace > * { min-width: 0; }
   .layout .spare-workspace > .spare-entry { order: -1; }
   .layout .spare-workspace:not(.entry-open) > .spare-entry { display: none !important; }
   .layout .spare-workspace > .spare-list { order: 0; }
