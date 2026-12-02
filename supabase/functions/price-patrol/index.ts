@@ -1,10 +1,11 @@
 // 商品リストの価格巡回（2026-11-29 ユーザー指定）。pg_cron から5分ごとに呼ばれ、少しずつ進める。
-//   2026-12-01 ユーザー指定：全部Keepaで4日に1回。実績あり：FBA・非常に良い・60日以内の中央値／実績無し：Prime・直近5件の中央値
+//   2026-12-01 ユーザー指定：全部Keepaで4日に1回。
+//   2026-12-02 精度の見直し：自社の出品を除き、7日以内の今の出品（実績ありFBA／実績無しPrime・良い以上）が3件以上あるときだけ中央値（logic.ts の keepaLivePrice）
 //   （Amazon SP-APIの最安値で見る amazonRound は、only:'amazon' を付けて手で呼んだときだけ動く）
 //   差が10%以内なら（2026-12-01 25%から変更）販売想定金額を書き換え、振込想定金額・仕入れ目標金額も計算し直す。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
-import { amazonMarketPrice, decide, keepaFbaVeryGoodPrice, keepaMarketPrice, nextTarget, type AmazonOffer, type KeepaOffer } from './logic.ts';
+import { amazonMarketPrice, decide, keepaLivePrice, nextTarget, MIN_OFFERS, type AmazonOffer, type KeepaOffer } from './logic.ts';
 
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
@@ -53,7 +54,7 @@ async function payoutFor(token: string, asin: string, price: number): Promise<nu
   return Math.max(0, Math.floor(price - fee.Amount - 500));
 }
 
-async function settle(service: Service, token: string | null, row: Row, source: Source, market: number | null, detail: Record<string, unknown>, base?: number) {
+async function settle(service: Service, token: string | null, row: Row, source: Source, market: number | null, detail: Record<string, unknown>, base?: number, noMarket?: string) {
   // base：今回だけの手動巡回で、巡回が書き換える前の価格と比べるとき（2026-11-30 ユーザー指定・特別対応）。普段は今の価格と比べる。
   let verdict: ReturnType<typeof decide> = decide(row.list_price, market);
   if (base !== undefined && market !== null && market !== row.list_price) {
@@ -61,7 +62,7 @@ async function settle(service: Service, token: string | null, row: Row, source: 
     verdict = fromBase.apply === false && fromBase.outcome !== '同じ価格' ? fromBase
       : { apply: true, outcome: market > row.list_price ? '値上げ' : '値下げ', gap: Math.abs(market - base) / base };
   }
-  let outcome: string = verdict.outcome, error: string | null = null;
+  let outcome: string = market === null && noMarket ? noMarket : verdict.outcome, error: string | null = null;
   if (verdict.apply && market !== null) {
     const payout = token ? await payoutFor(token, row.asin, market).catch(() => null) : null;
     if (payout === null || payout > market) {
@@ -140,9 +141,21 @@ async function keepaTokensLeft(key: string): Promise<number | null> {
   } catch { return null; }
 }
 
+/** 自分たち（Amazon1・Amazon2）のSeller ID。相場から自分の出品を除くため（2026-12-02）。
+ *  ログイン情報の有無に関係なく、2つともSeller IDが読めたときだけ返す（片方が抜けると自社の出品が混ざるため。Codex検証の指摘） */
+function ownSellerIds(): Set<string> | null {
+  const ids = new Set<string>();
+  for (const account of amazonAccounts()) {
+    try { const id = amazonCredentials(account.id, false).sellerId; if (id) ids.add(id); } catch { /* 読めないときは下で止める */ }
+  }
+  return ids.size === amazonAccounts().length ? ids : null;
+}
+
 async function keepaRound(service: Service, started: number, auth: { token: string } | null, tally: Record<string, number>) {
   const { data: key } = await service.rpc('price_patrol_keepa_key');
   if (typeof key !== 'string' || !key) { tally['Keepaキーなし'] = 1; return; }
+  const ownSellers = ownSellerIds();
+  if (!ownSellers) { tally['自社のSeller IDが2つとも読めない（巡回しない）'] = 1; return; }
   for (let n = 0; n < 4 && Date.now() - started < 100_000; n++) {
     // 拡張機能の「Keepaのデータ」用に、トークンを残しておく（2026-11-30 ユーザー指定）。残りの確認はトークンを使わない。
     const left = await keepaTokensLeft(key);
@@ -158,9 +171,10 @@ async function keepaRound(service: Service, started: number, auth: { token: stri
     if (r.status === 429 || !body?.products) { tally['Keepaトークン待ち'] = (tally['Keepaトークン待ち'] ?? 0) + 1; return; }
     const offers = (body.products[0]?.offers ?? []) as KeepaOffer[];
     const sold = row.has_sold_before === true;
-    const { price, prices } = sold ? keepaFbaVeryGoodPrice(offers, Date.now()) : keepaMarketPrice(offers, Date.now());
+    const { price, prices, enough } = keepaLivePrice(offers, Date.now(), ownSellers, sold);
     const outcome = await settle(service, auth?.token ?? null, row, 'keepa', price,
-      { rule: sold ? '実績あり：FBA・非常に良い・60日の中央値' : '実績無し：Prime・直近5件の中央値', prices, tokens: body.tokensConsumed });
+      { rule: sold ? '実績あり：FBA・良い以上・7日以内・自社除く・3件以上の中央値' : '実績無し：Prime・良い以上・7日以内・自社除く・3件以上の中央値', prices, tokens: body.tokensConsumed },
+      undefined, !enough && prices.length > 0 ? `出品${MIN_OFFERS}件未満（反映しない）` : undefined);
     tally[outcome] = (tally[outcome] ?? 0) + 1;
     if (typeof body.tokensLeft === 'number' && body.tokensLeft < KEEPA_RESERVE + KEEPA_COST) return; // 次の1件分と拡張機能の分が無ければ次の回へ
   }

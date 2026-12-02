@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { amazonMarketPrice, decide, keepaFbaVeryGoodPrice, keepaMarketPrice, keepaMinutesToMs, median, nextTarget } from './logic.ts';
+import { amazonMarketPrice, decide, keepaFbaVeryGoodPrice, keepaLivePrice, keepaMarketPrice, keepaMinutesToMs, median, nextTarget } from './logic.ts';
 
 const now = keepaMinutesToMs(8370000);
 const daysAgo = (d: number) => 8370000 - d * 1440;
@@ -67,4 +67,25 @@ Deno.test('仕入れ目標：決まりどおりなら計算し直し、手入力
   assertEquals(nextTarget(25000, 20000, 15000, null, 27000, 22000), 16600);
   assertEquals(nextTarget(25000, 20000, 12000, null, 27000, 22000), 12000);
   assertEquals(nextTarget(25000, 20000, 12500, 30, 27000, 22000), 13900);
+});
+
+Deno.test('2026-12-02 見直し：自社を除く・7日以内・良い以上・3件以上の中央値', () => {
+  const own = new Set(['OWN1', 'OWN2']);
+  const o = (condition: number, isFBA: boolean, d: number, price: number, sellerId = 'X', isPrime = isFBA) =>
+    ({ ...offer(condition, isPrime, d, price), isFBA, sellerId });
+  // 2B-C10CW1（12/2 のAmazon出品）：FBA 良い 25900・25900・26000・26980 → 中央値 25950（ユーザーの値 25,980）
+  const cw1 = keepaLivePrice([o(4, true, 1, 25900), o(4, true, 1, 25900), o(4, true, 2, 26000), o(4, true, 3, 26980),
+    o(3, false, 1, 26734), o(4, false, 1, 25990)], now, own, true);
+  assertEquals(cw1.price, 25950);
+  // DMR-UBZ1020：FBA 25400・25500・32800 → 25500
+  assertEquals(keepaLivePrice([o(4, true, 1, 25500), o(4, true, 1, 25400), o(3, true, 2, 32800)], now, own, true).price, 25500);
+  // BDZ-ZW1500：FBAは自社の出品だけ → 書き換えない
+  const zw1500 = keepaLivePrice([o(3, true, 1, 20980, 'OWN2'), o(3, false, 1, 19800)], now, own, true);
+  assertEquals([zw1500.price, zw1500.enough, zw1500.prices], [null, false, []]);
+  // BDZ-ZW550：FBA非常に良いが1件だけ（23980）→ 書き換えない（以前はこの1件を相場にしていた）
+  assertEquals(keepaLivePrice([o(3, true, 1, 23980), o(4, false, 1, 18000)], now, own, true).enough, false);
+  // 2件では書き換えない、8日前の出品・可・新品は入れない
+  assertEquals(keepaLivePrice([o(4, true, 1, 28000), o(3, true, 1, 31980), o(3, true, 8, 20000), o(5, true, 1, 9000), o(1, true, 1, 50000)], now, own, true).enough, false);
+  // 実績無しはPrime（自社出荷のPrimeも入る）
+  assertEquals(keepaLivePrice([o(3, false, 1, 10000, 'A', true), o(3, false, 1, 11000, 'B', true), o(2, true, 1, 12000)], now, own, false).price, 11000);
 });
