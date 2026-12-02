@@ -46,8 +46,8 @@ begin
   or (select to_jsonb(i)-'sku'-'updated_at' from app.items i where id=p.target) is distinct from p.target_before-'sku'-'updated_at' then raise exception 'Transfer corrupted a parent';end if;
  if (select split_part(sku,'-',4) from app.items where id=p.source)<>'725'
   or (select split_part(sku,'-',4) from app.items where id=p.target)<>'822' then raise exception 'Transfer did not refresh parent SKU total costs';end if;
- if (select to_jsonb(i)-array['parent_item_id','lot_seq','sku','status','packed_on','shipped_on','returned_on','sales_channel','condition','sold_on','sold_price','payout_amount','updated_at'] from app.items i where id=p.child)
-  is distinct from p.child_before-array['parent_item_id','lot_seq','sku','status','packed_on','shipped_on','returned_on','sales_channel','condition','sold_on','sold_price','payout_amount','updated_at'] then raise exception 'Purchase identity/history changed';end if;
+ if (select to_jsonb(i)-array['parent_item_id','lot_seq','sku','status','packed_on','shipped_on','returned_on','sales_channel','condition','sold_on','sold_price','payout_amount','updated_at','fin_serial_key','fin_family_key','fin_is_sale_item'] from app.items i where id=p.child)
+  is distinct from p.child_before-array['parent_item_id','lot_seq','sku','status','packed_on','shipped_on','returned_on','sales_channel','condition','sold_on','sold_price','payout_amount','updated_at','fin_serial_key','fin_family_key','fin_is_sale_item'] then raise exception 'Purchase identity/history changed';end if;
  if not exists(select 1 from app.item_photos where item_id=p.child and storage_path='usage-test/remote.jpg') then raise exception 'Photo lost';end if;
  page:=app.read_inventory_page('delivery','{"queryField":"serial","query":"995102"}',10,'{}');
  if not exists(select 1 from jsonb_array_elements(page->'rows') x where x->>'id'=p.child::text and x->>'inventory_group_serial'='995102') then raise exception 'Inventory did not regroup';end if;
