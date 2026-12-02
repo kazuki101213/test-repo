@@ -72,6 +72,7 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
   const isAdmin = staff.role === 'admin';
   const thisMonth = japanMonth();
   const [expenseRevision, setExpenseRevision] = useState(0);
+  const freshRevision = useRef(0);
   // 2026-12-02：前回の数字を端末に残し、開いた直後はそれをすぐ見せる（裏で最新に読み直して置き換える）。
   // 利用者・権限・月ごとに分ける。形が違う値は使わない（Codex検証の指摘）。
   type DashboardCache = {
@@ -109,14 +110,17 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
     const key = cacheKey;
     setError(null);
     setRefreshing(true);
+    // 経費を承認した直後の1回だけ、DBに残した60秒分の結果を使わずに計算し直す（Codex検証の指摘）。
+    const fresh = expenseRevision > freshRevision.current;
+    freshRevision.current = expenseRevision;
     // 読み直しの間は前の数字を出したままにする（消して「—」にしない）。
-    void fetchDashboardSellThrough()
+    void fetchDashboardSellThrough(fresh)
       .then(value => { if (active) { setSellThrough(value); remember(key, { sellThrough: value }); } })
       .catch(() => { if (active) setSellThrough(null); });
-    void retryOnTimeout(() => fetchDashboardPurchaseForecast(thisMonth))
+    void retryOnTimeout(() => fetchDashboardPurchaseForecast(thisMonth, fresh))
       .then(value => { if (active) { setPurchaseForecast(value); remember(key, { purchaseForecast: value }); } })
       .catch((e) => { if (active) setError(errorMessage(e)); });
-    Promise.all([retryOnTimeout(fetchStockSummary), retryOnTimeout(fetchMonthly), retryOnTimeout(fetchWorkload), retryOnTimeout(fetchDashboardPurchaserSummary)])
+    Promise.all([retryOnTimeout(() => fetchStockSummary(fresh)), retryOnTimeout(() => fetchMonthly(fresh)), retryOnTimeout(() => fetchWorkload(fresh)), retryOnTimeout(() => fetchDashboardPurchaserSummary(fresh))])
       .then(([s, m, w, purchaser]) => {
         if (active) {
           setStock(s);
