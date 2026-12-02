@@ -13,6 +13,7 @@
     "./inventory-status.css": "./src/inventory-status.css",
     "./mobile-app.css": "./src/mobile-app.css",
     "./controlViewport": "./src/controlViewport.ts",
+    "./appFit": "./src/appFit.ts",
     "./releaseRefresh": "./src/releaseRefresh.ts"
   },
   "scripts": {

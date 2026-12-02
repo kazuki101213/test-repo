@@ -40,7 +40,7 @@
 .invoice-task-rows > .admin-shipping-task > .spare-shipping-open { grid-column:2; grid-row:2; justify-self:end; align-self:center; }
 .invoice-task-rows > .admin-shipping-task > .spare-shipping-form,
 .invoice-task-rows > .admin-shipping-task > .error { grid-column:1 / -1; }
-.admin-task-confirmation { width:min(420px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; box-sizing:border-box; padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); font:inherit; }
+.admin-task-confirmation { width:min(420px,calc(calc(100 * var(--app-vw,1vw)) - 32px)); max-height:calc(calc(100 * var(--app-vh,1dvh)) - 32px); overflow:auto; box-sizing:border-box; padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); font:inherit; }
 .admin-task-confirmation::backdrop { background:rgba(40,32,20,.35); }
 .admin-task-confirmation h3 { margin:0; }
 .admin-task-confirmation-actions { display:flex; justify-content:flex-end; gap:8px; }
@@ -75,5 +75,5 @@
 
 /* スマホ・タブレット：やることの一覧を画面の高さの半分まで表示する（2026-11-27 ユーザー指定。それより多いときは中でスクロール）。 */
 @media screen and (max-width:1023px) {
- .layout .invoice-tasks > .invoice-task-rows { max-height:50dvh; }
+ .layout .invoice-tasks > .invoice-task-rows { max-height:calc(50 * var(--app-vh,1dvh)); }
 }

@@ -258,7 +258,7 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
         <div className="card monthly-trend-card" style={{ marginTop: 16 }}>
           <h3>月次推移</h3>
           <p className="dashboard-scope-legend">{comparisonLabel}</p>
-          <div className="scroll" style={{ maxHeight: '40vh', border: 0 }}>
+          <div className="scroll" style={{ maxHeight: 'calc(40 * var(--app-vh,1vh))', border: 0 }}>
             <table>
               <thead><tr><th scope="col">月</th>{monthlyMetrics.map(metric =>
                 <th key={metric} scope="col" className="num" title={metric === '平均利益単価' ? '粗利益 ÷ 販売商品数（同じ通番号は1商品）' : undefined}>{metric}</th>)}</tr></thead>

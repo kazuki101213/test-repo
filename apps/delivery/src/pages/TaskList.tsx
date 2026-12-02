@@ -12,6 +12,8 @@ import TaskCard from '../components/TaskCard';
 import SpareShippingTasks from '../components/SpareShippingTasks';
 import { useTaskViewport } from '../hooks/useTaskViewport';
 import { deliverySearchFields, deliverySearchValue, matchesDeliverySearch, normalizeSearch, type DeliverySearchField } from '../deliverySearch';
+// 画面を縮めて表示しているとき（@bussan/shared/appFit）の縮小率。測った位置を CSS の px に直すときに割る。
+const appFitScale = (): number => Number(globalThis.document?.documentElement?.style?.getPropertyValue?.('--app-fit')) || 1;
 
 type Filter = 'all' | ItemStatus;
 // 2026-12-02 ユーザー指定：「作業中」「販売中」などの大枠をやめ、今ある販売状態をすべてそのまま並べる。
@@ -44,15 +46,7 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
   useEffect(() => {
     const workspace = workspaceRef.current;
     if (!workspace) return;
-    // 2026-12-02 ユーザー指示「Macでもモニターの比率に合わせて」：幅1280〜1599pxの画面（Macの本体など）では、
-    // 在庫の画面を幅1600px（モニターと同じ並び）で組んで、画面の幅に合わせて縮めて表示する。
-    const fit = () => {
-      const width = document.documentElement.clientWidth;
-      const scale = width >= 1280 && width < 1600 ? Math.round(width / 1600 * 1000) / 1000 : 1;
-      if (scale < 1) { workspace.dataset.fit = ''; workspace.style.setProperty('--inventory-fit', String(scale)); }
-      else { delete workspace.dataset.fit; workspace.style.removeProperty('--inventory-fit'); }
-      workspace.style.setProperty('--workspace-top', `${Math.max(0, Math.round(workspace.getBoundingClientRect().top + window.scrollY))}px`);
-    };
+    const fit = () => { workspace.style.setProperty('--workspace-top', `${Math.max(0, Math.round((workspace.getBoundingClientRect().top + window.scrollY) / appFitScale()))}px`); };
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(document.body);

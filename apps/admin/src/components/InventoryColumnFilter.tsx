@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import type { InventoryItem } from '../api';
 import { columnValue, inventoryColumns, type ColumnFilter } from '../inventoryFilters';
 import DateInput from './DateInput';
+// 画面を縮めて表示しているとき（@bussan/shared/appFit）の縮小率。測った位置を CSS の px に直すときに割る。
+const appFitScale = (): number => Number(globalThis.document?.documentElement?.style?.getPropertyValue?.('--app-fit')) || 1;
 
 export default function InventoryColumnFilter({ field, anchor, items, current, onApply, onClose }:
   { field: string; anchor: HTMLElement; items: InventoryItem[]; current?: ColumnFilter; onApply: (filter: ColumnFilter | null) => void; onClose: () => void }) {
@@ -34,10 +36,12 @@ export default function InventoryColumnFilter({ field, anchor, items, current, o
     if (column.kind === 'number' && [draft.from, draft.to].some(value => value && !Number.isFinite(Number(value)))) { setError('数値を入力してください。'); return; }
     onApply(draft); anchor.focus();
   }
-  const rect = anchor.getBoundingClientRect();
-  const width = Math.min(320, window.innerWidth - 16);
+  // 画面を縮めて表示しているとき（appFit）は、測った位置・画面の大きさを縮める前の単位に直す。
+  const scale = appFitScale(), measured = anchor.getBoundingClientRect();
+  const rect = { left: measured.left / scale, bottom: measured.bottom / scale }, viewWidth = window.innerWidth / scale, viewHeight = window.innerHeight / scale;
+  const width = Math.min(320, viewWidth - 16);
   return createPortal(<div ref={panel} className="inventory-column-filter" role="dialog" aria-label={`${column.label}のフィルター`}
-    style={{ width, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 420)), maxHeight: 'calc(100dvh - 16px)' }}>
+    style={{ width, left: Math.max(8, Math.min(rect.left, viewWidth - width - 8)), top: Math.max(8, Math.min(rect.bottom + 4, viewHeight - 420)), maxHeight: 'calc(100 * var(--app-vh,1dvh) - 16px)' }}>
     <div className="toolbar"><strong>{column.label}</strong><button type="button" className="btn" onClick={onClose}>閉じる</button></div>
     <input ref={searchInput} type="search" aria-label="フィルター候補を検索" placeholder="候補を検索" value={search} onChange={e => { setSearch(e.target.value); setLimit(100); }} />
     {column.kind && <div className="inventory-column-range">

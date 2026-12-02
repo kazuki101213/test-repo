@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@bussan/shared';
 import type { Session } from '@supabase/supabase-js';
 import calculatorHtml from '../bid-calculator/calculator.html?raw';
+// 画面を縮めて表示しているとき（@bussan/shared/appFit）の縮小率。測った位置を CSS の px に直すときに割る。
+const appFitScale = (): number => Number(globalThis.document?.documentElement?.style?.getPropertyValue?.('--app-fit')) || 1;
 
 type HostSession = { token: string; userId: string; expiresAt: number } | null;
 type CalculatorWindow = Window & { setBussanHostSession?: (session: HostSession) => void };
@@ -37,7 +39,7 @@ export default function BidCalculator() {
   useEffect(() => {
     const target = frame.current;
     if (!target) return;
-    const fit = () => target.style.setProperty('--bid-frame-top', `${Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY))}px`);
+    const fit = () => target.style.setProperty('--bid-frame-top', `${Math.max(0, Math.round((target.getBoundingClientRect().top + window.scrollY) / appFitScale()))}px`);
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(target);

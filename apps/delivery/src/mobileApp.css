@@ -21,7 +21,7 @@
   /* 開いたとき：下から出る画面 */
   .app .delivery-inventory-search.filters-open {
     position: fixed !important; left: 0; right: 0; bottom: 0; z-index: 70; display: flex !important; flex-wrap: wrap !important; align-items: center;
-    gap: 12px !important; width: auto !important; max-width: none !important; max-height: 85dvh; overflow-y: auto; margin: 0 !important;
+    gap: 12px !important; width: auto !important; max-width: none !important; max-height: calc(85 * var(--app-vh,1dvh)); overflow-y: auto; margin: 0 !important;
     padding: 8px 16px calc(22px + env(safe-area-inset-bottom, 0px)) !important; grid-template-columns: none !important;
     background: #f7f3ea; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, .2);
   }

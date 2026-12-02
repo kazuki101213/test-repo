@@ -113,6 +113,7 @@
  .app .task-card.approved-delivery-card .delivery-record-actions:has(.workflow-action-form) .workflow-controls { display:contents; }
  .delivery-record-actions .workflow-action-form { grid-column:1 / -1; margin:0 0 8px; }
 }
+/* 画面を縮めて表示しているとき（appFit：幅1920pxで組む）も、幅1700px以上と同じにする */
 @media(min-width:1700px) {
  .approved-delivery-head,.approved-delivery-card {
   --delivery-main-min:660px;
@@ -120,7 +121,18 @@
   --delivery-action-column:min(620px,var(--delivery-action-limit));
  }
 }
+@media(min-width:1280px) {
+:root[data-app-fit] {
+ .approved-delivery-head,.approved-delivery-card {
+  --delivery-main-min:660px;
+  --delivery-bundled-min:285px;
+  --delivery-action-column:min(620px,var(--delivery-action-limit));
+ }
+}
+}
+/* 画面を縮めて表示しているとき（appFit：幅1920pxで組む）は使わない */
 @media(min-width:1280px) and (max-width:1599px) {
+:root:not([data-app-fit]) {
  .approved-delivery-card { font-size:12px; }
  .delivery-main-sku,.delivery-tracking-id { font-size:12px; }
  .delivery-tracking-id > .task-item-id-line { font-size:11px; }
@@ -129,6 +141,7 @@
  .delivery-serial-line > strong { font-size:21px; }
  .delivery-serial-line .inventory-label { font-size:10px; padding:1px 4px; }
  .delivery-accessory-text > .copyable-text { font-size:12px; }
+}
 }
 .delivery-fba-checkmark,.delivery-fba-mobile-hint { display:none; }
 @media(max-width:1279px) {

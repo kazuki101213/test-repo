@@ -1,5 +1,6 @@
 import { initialApplication, applicationModeKey } from '../../../packages/shared/src/applicationSwitch';
 import '@bussan/shared/controlViewport';
+import '@bussan/shared/appFit';
 import { startReleaseRefresh } from '@bussan/shared/releaseRefresh';
 document.documentElement.dataset.appHost = 'unified';
 startReleaseRefresh();

@@ -5,9 +5,9 @@
 .delivery-task-note-toggle,.spare-shipping-pc-lines { display:none; }
 @media screen and (min-width:1280px) {
  .app .delivery-inventory-workspace {
-  --inventory-left:clamp(280px,22vw,420px);
+  --inventory-left:clamp(280px,calc(22 * var(--app-vw,1vw)),420px);
   display:grid; grid-template-columns:var(--inventory-left) minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr);
-  column-gap:12px; row-gap:10px; height:calc(100dvh - var(--workspace-top,90px)); min-height:520px; margin-bottom:0;
+  column-gap:12px; row-gap:10px; height:calc(calc(100 * var(--app-vh,1dvh)) - var(--workspace-top,90px)); min-height:520px; margin-bottom:0;
  }
  .app .delivery-inventory-sidebar .delivery-inventory-search { grid-column:1 / -1; grid-row:1; width:auto; justify-self:start; margin:0; flex-wrap:nowrap; }
  .app .delivery-inventory-workspace > .export-actions { grid-column:2; grid-row:1; justify-self:end; align-self:center; position:relative; z-index:1; margin:0; }
@@ -59,13 +59,16 @@
  .app .delivery-inventory-list .delivery-independent-record > .delivery-people { grid-column:3; grid-row:1; grid-template-columns:minmax(0,1fr); }
  .app .delivery-inventory-list .delivery-independent-record > .delivery-accessory-details { grid-column:5 / 10; grid-row:1; }
 }
+/* 画面を縮めて表示しているとき（appFit：幅1920pxで組む）は使わない */
 @media screen and (min-width:1280px) and (max-width:1599px) {
+:root:not([data-app-fit]) {
  .app .delivery-inventory-workspace { --inventory-left:260px; }
  .app .delivery-inventory-list { --c-id:300px; --c-ppl:100px; --c-date:90px; --c-acc:140px; --c-accppl:100px; --c-act:110px; --c-pad-r:48px; }
  .app .delivery-inventory-list :is(.approved-delivery-head,.approved-delivery-body,.delivery-independent-record) { --u:max(4px,calc((100cqw - var(--c-sum)) / 9.5)); }
  .app .delivery-inventory-list .approved-delivery-card .task-card-photo-button { flex-basis:80px; width:80px; height:80px; }
  .app .delivery-inventory-list .approved-delivery-card .task-card-photo { width:80px; height:80px; }
  .app .delivery-inventory-list .delivery-independent-record .delivery-accessory-identity { grid-template-columns:80px minmax(0,1fr); }
+}
 }
 
 /* やること：題名／リンク／情報 の3行（PC）。長い説明は「説明あり」で開く。 */
@@ -102,25 +105,9 @@
 /* 入札計算ツール（PC）：下に余白を残さず画面の下端まで伸ばす。タブは在庫のタブ（在庫・FBA納品・予備）と同じ見た目にする（calculator.html 側）。 */
 @media screen and (min-width:1280px) {
  .app:has(> .kept-page:not([hidden]) .bid-calculator-frame) { padding-bottom:0; }
- .app:not(.app-bid-calculator) .bid-calculator-frame { height:calc(100dvh - var(--bid-frame-top,145px)); }
+ .app:not(.app-bid-calculator) .bid-calculator-frame { height:calc(calc(100 * var(--app-vh,1dvh)) - var(--bid-frame-top,145px)); }
 }
 
-/* 2026-12-02 ユーザー指示「Macの本体だと画面が小さくてギュッとなる。モニターの比率に合わせて」：
-   幅1280〜1599pxでは、在庫の画面（検索・販売フィルター・やること・在庫一覧）を幅1600pxの並び（モニターと同じ列の幅）で組み、
-   画面の幅に合わせて縮めて表示する（TaskList.tsx が data-fit と --inventory-fit＝画面の幅÷1600 を付ける）。
-   縮めた中では 100dvh・vw も縮むので、高さと左の列の幅は --inventory-fit で割って戻す。 */
-@media screen and (min-width:1280px) and (max-width:1599px) {
- .app .delivery-inventory-workspace[data-fit] {
-  zoom:var(--inventory-fit);
-  --inventory-left:clamp(280px,calc(22vw / var(--inventory-fit)),420px);
-  height:calc((100dvh - var(--workspace-top,90px)) / var(--inventory-fit)); min-height:0;
- }
- .app .delivery-inventory-workspace[data-fit] .delivery-inventory-list { --c-id:350px; --c-ppl:120px; --c-date:110px; --c-acc:170px; --c-accppl:120px; --c-act:130px; --c-pad-r:56px; }
- .app .delivery-inventory-workspace[data-fit] .delivery-inventory-list :is(.approved-delivery-head,.approved-delivery-body,.delivery-independent-record) { --u:max(6px,calc((100cqw - var(--c-sum)) / 9.5)); }
- .app .delivery-inventory-workspace[data-fit] .delivery-inventory-list .approved-delivery-card .task-card-photo-button { flex-basis:96px; width:96px; height:96px; }
- .app .delivery-inventory-workspace[data-fit] .delivery-inventory-list .approved-delivery-card .task-card-photo { width:96px; height:96px; }
- .app .delivery-inventory-workspace[data-fit] .delivery-inventory-list .delivery-independent-record .delivery-accessory-identity { grid-template-columns:96px minmax(0,1fr); }
-}
 /* 在庫一覧の見出しは1項目1行（折り返して見出しが高くならないように。2026-12-02 ユーザー指示） */
 @media screen and (min-width:1280px) {
  .app .delivery-inventory-list .approved-delivery-head :is(.delivery-head-main,.delivery-head-bundled) > div { white-space:nowrap; }

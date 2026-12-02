@@ -9,7 +9,7 @@
 .fba-label-actions + .fba-label-actions { margin-top:8px; }
 .fba-label-actions a.btn { text-decoration:none; display:inline-flex; align-items:center; }
 .fba-label-controls p { margin:8px 0 0; }
-.fba-label-dialog { border:1px solid var(--border); border-radius:10px; color:var(--text); background:var(--surface); width:min(840px,94vw); max-height:88dvh; padding:12px; }
+.fba-label-dialog { border:1px solid var(--border); border-radius:10px; color:var(--text); background:var(--surface); width:min(840px,calc(94 * var(--app-vw,1vw))); max-height:calc(88 * var(--app-vh,1dvh)); padding:12px; }
 .fba-label-dialog::backdrop { background:#0008; }
 .fba-label-dialog-actions { margin-bottom:8px; }
 .fba-label-paper { overflow:auto; }

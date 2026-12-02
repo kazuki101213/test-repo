@@ -20,6 +20,8 @@ import InventoryStateFilter from '../components/InventoryStateFilter';
 import InventoryColumnFilter from '../components/InventoryColumnFilter';
 import { fetchAccessoryUsage, reassignAccessoryUsage, type AccessoryUsageContext } from '@bussan/shared';
 import { inventorySearchFields, type InventorySearchField } from '../inventorySearch';
+// 画面を縮めて表示しているとき（@bussan/shared/appFit）の縮小率。測った位置を CSS の px に直すときに割る。
+const appFitScale = (): number => Number(globalThis.document?.documentElement?.style?.getPropertyValue?.('--app-fit')) || 1;
 
 type EditOption = { value: string; label: string; disabled?: boolean };
 
@@ -81,7 +83,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
     if (!panel) return;
     let frame = 0;
     const fit = () => {
-      panel.style.setProperty('--purchase-panel-top', `${Math.ceil(Math.max(16, panel.getBoundingClientRect().top))}px`);
+      panel.style.setProperty('--purchase-panel-top', `${Math.ceil(Math.max(16, panel.getBoundingClientRect().top / appFitScale()))}px`);
     };
     const scheduleFit = () => {
       cancelAnimationFrame(frame);

@@ -69,7 +69,9 @@
  .approved-people > div:nth-child(-n+2) .inventory-cell-edit > span { white-space:nowrap; }
  .approved-record:not(.approved-accessory) > .approved-comments { display:flex; flex-direction:column; }
 }
+/* 画面を縮めて表示しているとき（appFit：幅1920pxで組む）は使わない */
 @media(min-width:1200px) and (max-width:1599px) {
+:root:not([data-app-fit]) {
  .approved-inventory { font-size:11px; }
  .approved-inventory-row { grid-template-columns:minmax(235px,2.1fr) minmax(202px,.8fr) minmax(108px,.9fr) minmax(86px,.75fr) minmax(108px,.85fr) minmax(88px,.7fr) minmax(74px,.65fr) minmax(95px,.8fr) minmax(105px,.9fr); }
  .approved-inventory-row > [role] { padding-inline:5px; }
@@ -79,6 +81,7 @@
  .approved-people .inventory-label { font-size:10px; padding-inline:3px; }
  .approved-inventory-head .inventory-column-heading { font-size:11px; }
  .approved-inventory-row .approved-identity { gap:10px; }
+}
 }
 @media(max-width:1199px) {
  .approved-inventory { font-size:12px; }
