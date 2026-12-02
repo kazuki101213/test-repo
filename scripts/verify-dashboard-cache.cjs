@@ -28,3 +28,5 @@ console.log('dashboard cache ok:', allowed.join(', '));
 const noWait = fs.readFileSync('supabase/migrations/20261202150000_dashboard_refresh_no_wait.sql', 'utf8');
 assert.match(noWait, /for update skip locked/, '画面の read_at の更新は鍵のかかった行で待たない');
 assert.match(noWait, /if not coalesce\(p_fresh, false\) then\s+perform pg_advisory_xact_lock/, '計算し直しは順番待ちの鍵を取らない');
+assert.match(noWait, /if v_existing <= now\(\) then/, '古い計算で新しい結果を上書きしない');
+assert.equal((noWait.match(/skip locked/g) || []).length >= 2, true, '読むときも書くときも待たない');
