@@ -424,8 +424,9 @@ export async function previewListing(svc:any,input:Obj,connect=amazon){
  // 本番の出品と同じく、写真の承認がなければ出品できない（Amazonのエラーではないので分けて返す）
  const {data:approved,error:approvalError}=await svc.rpc('listing_photos_approved',{p_item_id:item.id});
  if(approvalError||approved!==true)return{...base,result:'photo-unapproved',note:'管理アプリで商品写真の承認が必要です。'};
- // 本番の出品画面の既定と同じく、商品写真の先頭6枚を付けて事前チェックする
- const {data:photos,error:photoError}=await svc.from('item_photos').select('id,storage_path').eq('item_id',item.id).eq('photo_kind','product').order('sort_order').order('created_at');
+ // 写真はこの商品の商品写真（ドライブへ移していないもの）の先頭6枚で近似する。出品画面はログインした人の写真一覧から選ぶため完全には同じでない。
+ // 写真そのもののずれは出品後の「写真の反映」確認で別に見る。この事前チェックはAmazonの項目エラーを見つけるためのもの。
+ const {data:photos,error:photoError}=await svc.from('item_photos').select('id,storage_path').eq('item_id',item.id).eq('photo_kind','product').is('archived_at',null).order('sort_order').order('created_at');
  if(photoError||!photos?.length)return{...base,result:'error',note:'商品写真を確認できません。'};
  const {data:signed,error:signError}=await svc.storage.from('item-photos').createSignedUrls(photos.slice(0,6).map((p:Obj)=>p.storage_path),600);
  if(signError||!signed?.length||signed.some((p:Obj)=>!p.signedUrl))return{...base,result:'error',note:'Amazon用の商品写真を準備できません。'};
