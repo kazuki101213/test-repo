@@ -15,6 +15,12 @@
     background: var(--surface) !important; color: var(--text) !important; box-shadow: 0 1px 2px rgba(52, 47, 40, .08) !important;
     font-size: 11px !important; font-weight: 600 !important; letter-spacing: -.02em; white-space: nowrap;
   }
+  /* スマホでは「Amazon」を省いて「情報更新」「価格改定」（2026-12-02 ユーザー指定。読み上げ名は元のまま） */
+  .layout .inventory-controls :is(.amazon-sales-update > .btn, .btn.amazon-price-revision) { font-size: 0 !important; }
+  .layout .inventory-controls :is(.amazon-sales-update > .btn, .btn.amazon-price-revision)::after { font-size: 11px; line-height: 1.2; }
+  .layout .inventory-controls .amazon-sales-update > .btn::after { content: '情報更新'; }
+  .layout .inventory-controls .amazon-sales-update > .btn:disabled::after { content: '更新中…'; }
+  .layout .inventory-controls .btn.amazon-price-revision::after { content: '価格改定'; }
   .layout .inventory-controls .inventory-registration-actions .btn::before {
     content: ''; display: block; width: 17px; height: 17px; background: var(--accent);
     -webkit-mask: var(--action-icon) center / contain no-repeat; mask: var(--action-icon) center / contain no-repeat;
@@ -29,18 +35,18 @@
   .layout .inventory-controls .amazon-sales-update > .sub, .layout .inventory-controls .amazon-listing-status { display: none !important; }
   .layout .inventory-controls .amazon-sales-update > .error { order: 9; flex: 1 1 100%; margin: 0; }
   .inventory-filter-toggle {
-    order: 5; position: relative; display: grid !important; place-items: center; flex: 0 0 48px; height: 50px; padding: 0;
+    order: 5; position: relative; display: grid !important; place-items: center; flex: 1 1 0; min-width: 0; height: 50px; padding: 0;
     border-radius: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
     box-shadow: 0 1px 2px rgba(52, 47, 40, .08);
   }
   .inventory-filter-toggle svg { width: 22px; height: 22px; }
-  .inventory-filter-toggle[aria-expanded="true"] { background: #3a352d; border-color: #3a352d; color: #fff; }
+  .inventory-filter-toggle[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
   .inventory-filter-toggle[data-active="true"]::after { content: ''; position: absolute; top: 7px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 
   /* 閉じているときは件数だけ */
   .layout .inventory-controls .inventory-toolbar { display: flex !important; flex-wrap: wrap !important; gap: 10px !important; align-items: center !important; margin: 0 !important; }
   .layout .inventory-controls .inventory-toolbar > * { grid-column: auto !important; grid-row: auto !important; }
-  .layout .inventory-controls .inventory-toolbar:not(.filters-open) > :not(.inventory-count) { display: none !important; }
+  .layout .inventory-controls .inventory-toolbar:not(.filters-open) { display: none !important; }
   .layout .inventory-controls .inventory-toolbar > .inventory-count { order: 9; margin-left: auto; font-size: 12.5px; color: var(--muted); }
 
   /* 開いたとき：下から出る画面 */

@@ -8,12 +8,13 @@
 
 @media screen and (max-width: 760px) {
   :root { --mobile-tab-height: 64px; --mobile-tab-gap: calc(10px + env(safe-area-inset-bottom, 0px)); }
-  body { padding-bottom: calc(var(--mobile-tab-height) + var(--mobile-tab-gap) + 24px); }
+  :root { --mobile-top-height: calc(46px + env(safe-area-inset-top, 0px)); }
+  body { padding-top: var(--mobile-top-height); padding-bottom: calc(var(--mobile-tab-height) + var(--mobile-tab-gap) + 24px); }
   .mobile-only { display: revert; }
 
-  /* 上の帯：右上に人のマークだけ */
+  /* 上の帯：右上に人のマーク。在庫ではサブのタブと商品数も同じ行（2026-12-02） */
   .layout > .app-navigation-bar, .app > .app-navigation-bar {
-    position: sticky !important; top: 0; z-index: 35; display: flex !important; flex-direction: row !important;
+    position: fixed !important; top: 0; left: 0; right: 0; z-index: 35; box-sizing: border-box; height: var(--mobile-top-height) !important; display: flex !important; flex-direction: row !important;
     align-items: center; justify-content: flex-end !important; align-self: stretch !important; gap: 0; height: auto !important; min-height: 0;
     margin: 0 !important; padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 4px !important;
     background: var(--bg) !important; border: 0 !important; box-shadow: none !important; width: auto !important;
@@ -80,7 +81,12 @@
   .toolbar:has(> input[type=search]) { flex-wrap: wrap !important; }
   .toolbar > input[type=search] { order: -1; flex: 1 1 100% !important; min-width: 0 !important; max-width: none !important; width: auto !important; }
   /* サブのタブ（在庫・予備・FBA納品）は今までどおり下線。スクロールしても上に残す */
-  .management-inventory-navigation { position: sticky; top: 46px; z-index: 20; background: var(--bg); }
+  :is(.management-inventory-navigation, .delivery-stock-navigation) {
+    position: fixed !important; top: env(safe-area-inset-top, 0px); left: 12px; right: 56px; z-index: 36; height: 46px;
+    display: flex !important; flex-wrap: nowrap !important; align-items: center; gap: 16px !important;
+    margin: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; overflow: visible !important;
+  }
+  :is(.management-inventory-navigation, .delivery-stock-navigation) > .stock-count { display: inline; white-space: nowrap; font-size: 12px; color: var(--muted); }
   details.inventory-multi-filter > summary, details.inventory-state-filter > summary { border-radius: 999px; }
 }
 

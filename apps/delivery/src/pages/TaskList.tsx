@@ -36,7 +36,7 @@ function hasSerialSuffix(task: DeliveryTask): boolean {
   return /^\d+[a-z]+-/i.test(task.sku);
 }
 
-export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaDelivery,filtersOpen=false,onFiltersClose,onFiltersActiveChange }: { staff: Staff;selectedIds?:string[];onSelectionChange?:(ids:string[])=>void;onFbaDelivery?:()=>void;filtersOpen?:boolean;onFiltersClose?:()=>void;onFiltersActiveChange?:(active:boolean)=>void }) {
+export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaDelivery,filtersOpen=false,onFiltersClose,onFiltersActiveChange,onCountChange }: { staff: Staff;selectedIds?:string[];onSelectionChange?:(ids:string[])=>void;onFbaDelivery?:()=>void;filtersOpen?:boolean;onFiltersClose?:()=>void;onFiltersActiveChange?:(active:boolean)=>void;onCountChange?:(label:string)=>void }) {
   const { sectionRef, shippingRef, viewportHeight } = useTaskViewport();
   // 2026-12-02 ユーザー指定（PC）：在庫一覧とやることを画面の下端まで伸ばし、それぞれの中でスクロールする。
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -193,6 +193,8 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
   }, []);
   const unreadItemIds = new Set(notices.filter(notice => notice.reply_at || notice.photo_at).map(notice => notice.item_id));
 
+  const countLabel = inventory.error&&!inventory.hasPage?'件数未取得':`${shownRows.length} / ${inventory.total}商品`;
+  useEffect(() => { onCountChange?.(countLabel); }, [countLabel, onCountChange]);
   const fbaActions = onFbaDelivery&&<div className="delivery-fba-actions"><span role="status" aria-live="polite">{selectedIds.length}商品選択</span><button type="button" className="btn" data-direction="forward" disabled={!selectedIds.length} onClick={onFbaDelivery}>FBA納品</button>{selectedIds.length>0&&<button type="button" className="btn ghost" onClick={()=>onSelectionChange?.([])}>選択解除</button>}</div>;
 
   return (
@@ -238,7 +240,7 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
         {['admin','purchaser','deliverer'].includes(staff.role) && <button type="button" className="btn inventory-all-products" data-scope="all" data-active={allProducts} aria-pressed={allProducts} onClick={toggleAllProducts}>全商品</button>}
       </div>
       <div className={'export-actions delivery-inventory-actions'+(shownRows.length ? ' delivery-inventory-actions-with-header' : '')}>
-        <span>{inventory.error&&!inventory.hasPage?'件数未取得':`${shownRows.length} / ${inventory.total}商品`}</span>
+        <span>{countLabel}</span>
         {fbaActions}
       </div>
 
