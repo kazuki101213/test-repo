@@ -42,7 +42,7 @@ function inventoryError(cause: unknown): string {
   return '保存できませんでした。';
 }
 
-export default function Inventory({ me, saleItemId }: { me: Staff; saleItemId?: string | null }) {
+export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff; saleItemId?: string | null; onCountChange?: (label: string) => void }) {
 
   const [staff, setStaff] = useState<Staff[]>([]);
   const [queryField, setQueryField] = useState<InventorySearchField>('serial');
@@ -148,6 +148,7 @@ export default function Inventory({ me, saleItemId }: { me: Staff; saleItemId?: 
     ? (items.length ? `${(activeColumnCount ? productCount(viewItems) : count).toLocaleString()}商品を表示・残りを読み込み中…` : '読み込み中…')
     : inventory.error && !inventory.hasPage ? '件数未取得'
     : `${(activeColumnCount ? productCount(viewItems) : count).toLocaleString()}商品`;
+  useEffect(() => { onCountChange?.(countLabel); }, [countLabel, onCountChange]);
   return (
     <div className={`inventory-workspace${purchaseOpen ? ' with-purchase' : ''}${fullEditFor ? ' with-full-edit' : ''}`}>
       <section className="inventory-list" aria-label="在庫">

@@ -59,6 +59,7 @@ export default function App() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [stockFiltersOpen, setStockFiltersOpen] = useState(false);
   const [stockFiltersActive, setStockFiltersActive] = useState(false);
+  const [stockCount, setStockCount] = useState('');
   const compactBidViewport = useCompactBidViewport();
   const canLeave = () => invoiceNavigation !== 'busy' && (invoiceNavigation !== 'dirty' || window.confirm('保存していない請求書の変更を破棄しますか？'));
   function navigate(next: Tab, createDrafts = false) {
@@ -152,12 +153,13 @@ export default function App() {
         <button type="button" className="btn" aria-current={tab==='tasks'?'page':undefined} onClick={()=>navigate('tasks')}>在庫</button>
         <button type="button" className="btn" aria-current={tab==='fba'?'page':undefined} onClick={()=>navigate('fba')}>FBA納品</button>
         <button type="button" className="btn" aria-current={tab==='spares'?'page':undefined} onClick={()=>navigate('spares')}>予備</button>
+        {tab==='tasks'&&stockCount&&<span className="stock-count mobile-only" aria-hidden="true">{stockCount}</span>}
         {tab==='tasks'&&<button type="button" className="stock-filter-toggle mobile-only" aria-label="検索・絞り込み" aria-expanded={stockFiltersOpen} data-active={stockFiltersActive} onClick={()=>setStockFiltersOpen(open=>!open)}><AppTabIcon name="sliders" className="" /></button>}
       </nav>}
       {/* 2026-12-02：一度開いたタブは3分間残し、戻ったらすぐ見せる（メルカリのような切り替え）。
           請求書（未保存の確認がある）とFBA納品（開くたびに選んだ商品で作る）は今までどおり毎回作り直す。 */}
       <KeptPages active={tab} keep={['tasks', 'spares', 'bid-calculator', 'notifications']} pages={{
-        tasks: () => <TaskList staff={session.staff} selectedIds={fbaSelectedIds} onSelectionChange={setFbaSelectedIds} onFbaDelivery={()=>navigate('fba',true)} filtersOpen={stockFiltersOpen} onFiltersClose={()=>setStockFiltersOpen(false)} onFiltersActiveChange={setStockFiltersActive} />,
+        tasks: () => <TaskList staff={session.staff} selectedIds={fbaSelectedIds} onSelectionChange={setFbaSelectedIds} onFbaDelivery={()=>navigate('fba',true)} filtersOpen={stockFiltersOpen} onFiltersClose={()=>setStockFiltersOpen(false)} onFiltersActiveChange={setStockFiltersActive} onCountChange={setStockCount} />,
         fba: () => <Suspense fallback={<p>納品する商品を読み込み中…</p>}><FbaDelivery key={session.user.id} staff={session.staff} itemIds={fbaSelectedIds} createSelectedDrafts={createFbaDrafts} onSelectionChange={setFbaSelectedIds} /></Suspense>,
         spares: () => <Spares staff={session.staff} />,
         invoices: () => invoiceTarget ? <ApprovedInvoiceLink key={session.user.id} staff={session.staff} target={invoiceTarget} onNavigationChange={setInvoiceNavigation} /> : <Invoices key={session.user.id} staff={session.staff} onNavigationChange={setInvoiceNavigation} />,
