@@ -19,6 +19,13 @@ assert.equal(shouldReloadForRelease({...base,latest:null}),false,'確認でき�
 assert.equal(shouldReloadForRelease({...base,lastActivity:base.now-60_000}),false,'使っている最中は読み直さない');
 assert.equal(shouldReloadForRelease({...base,typedInput:true}),false,'入力途中の欄があれば読み直さない');
 assert.equal(shouldReloadForRelease({...base,current:null}),false);
+assert.equal(shouldReloadForRelease({...base,visible:false}),false,'裏に隠れているタブは開き直さない（2026-12-02）');
+assert.equal(shouldReloadForRelease({...base,visible:true}),true,'表に出ていれば開き直す');
+{const src=fs.readFileSync('packages/shared/src/releaseRefresh.ts','utf8');
+ assert.match(src,/visible: visible\(\)\}\)\) location\.reload\(\)/,'定期の確認でも表に出ているかを見る');
+ assert.match(src,/document\.addEventListener\('visibilitychange', onVisible\)/,'表に出したときに確かめる');
+ assert.match(src,/if \(!visible\(\) \|\| Date\.now\(\) - lastVisibleCheck < 60_000\) return;/,'表に出したら、版が分かっていなくても確かめる（1分に1回まで）');
+ assert.match(src,/document\.removeEventListener\('visibilitychange', onVisible\)/,'片付けで外す');}
 
 assert.equal(hasTypedInput([{isConnected:true,value:'説明文の下書き'}]),true);
 assert.equal(hasTypedInput([{isConnected:true,value:'   '}]),false);
