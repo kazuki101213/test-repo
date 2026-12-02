@@ -358,5 +358,10 @@ textarea { min-height: 80px; resize: vertical; }
 @media (prefers-reduced-motion: reduce) { .kept-page > * { animation: none; } }
 @media print { .kept-page[hidden] { display: none !important; } }
 /* 2026-12-02 写真未承認のとき、出品ボタンの横に「写真承認待ち」を出す（ボタンの幅・並びは変えない） */
-.workflow-listing-wrap { position: relative; display: block; grid-column: 1; }
-.workflow-photo-wait { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); white-space: nowrap; padding: 3px 8px; border: 1px solid var(--warn); border-radius: 6px; background: #fbf3e6; color: var(--warn); font-size: 12px; font-weight: 600; pointer-events: none; }
+/* 1280px未満はボタンが横に並ぶので、文字も並びの中に置く（ほかのボタンに重ねない）。1280px以上は縦に並ぶので、ボタンの右に浮かせて幅を変えない */
+.workflow-listing-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.workflow-photo-wait { white-space: nowrap; padding: 3px 8px; border: 1px solid var(--warn); border-radius: 6px; background: #fbf3e6; color: var(--warn); font-size: 12px; font-weight: 600; }
+@media screen and (min-width:1280px) {
+  .workflow-listing-wrap { position: relative; display: block; grid-column: 1; }
+  .workflow-photo-wait { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); pointer-events: none; }
+}
