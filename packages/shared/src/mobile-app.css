@@ -15,7 +15,7 @@
   /* 上の帯：右上に人のマーク。在庫ではサブのタブと商品数も同じ行（2026-12-02） */
   .layout > .app-navigation-bar, .app > .app-navigation-bar {
     position: fixed !important; top: 0; left: 0; right: 0; z-index: 35; box-sizing: border-box; height: var(--mobile-top-height) !important; display: flex !important; flex-direction: row !important;
-    align-items: center; justify-content: flex-end !important; align-self: stretch !important; gap: 0; height: auto !important; min-height: 0;
+    align-items: center; justify-content: flex-end !important; align-self: stretch !important; gap: 0; min-height: 0;
     margin: 0 !important; padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 4px !important;
     background: var(--bg) !important; border: 0 !important; box-shadow: none !important; width: auto !important;
     overflow: visible !important;
