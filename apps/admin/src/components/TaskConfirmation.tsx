@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { errorMessage } from '../errorMessage';
 
 type Request = { label: string; action: () => Promise<void>; notice?: string };
 function Confirmation({ request, onClose }: { request: Request; onClose: () => void }) {
@@ -19,7 +20,7 @@ function Confirmation({ request, onClose }: { request: Request; onClose: () => v
     if (lock.current) return;
     lock.current = true; setBusy(true); setError('');
     try { await request.action(); onClose(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    catch (cause) { setError(errorMessage(cause)); }
     finally { lock.current = false; setBusy(false); }
   }
   return createPortal(<dialog ref={dialog} className="admin-task-confirmation" aria-label="操作の確認"

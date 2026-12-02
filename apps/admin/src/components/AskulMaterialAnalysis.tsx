@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { yen } from '@bussan/shared';
 import { analyzeMaterialPurchases, fetchExpenseStaffNames, fetchMaterialPurchases, fetchMaterialWorkload } from '../api';
 import { bubbleWrapMetresPerRecorder, summarizeBubbleWrap, summarizeMaterialPurchases, type MaterialAnalysis, type MaterialPurchase, type MaterialWorkload } from '../materialPurchases';
+import { errorMessage } from '../errorMessage';
 
 const japanMonth = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' }).slice(0, 7);
 const average = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
@@ -38,7 +39,7 @@ export default function AskulMaterialAnalysis({ onClose }: { onClose: () => void
       Promise.all([fetchMaterialPurchases(month), fetchExpenseStaffNames(), fetchMaterialWorkload(month)]).then(([rows, names, counts]) => {
         if (active) { setPurchases(rows); setStaff(names); setWorkload(counts); }
       }).catch(cause => {
-        if (active) setError(cause instanceof Error ? cause.message : String(cause));
+        if (active) setError(errorMessage(cause));
       }).finally(() => { if (active) setLoading(false); });
     }
     return () => { active = false; };
@@ -58,7 +59,7 @@ export default function AskulMaterialAnalysis({ onClose }: { onClose: () => void
       })), bubbleWrap.filter(entry => entry.purchasedMetres !== null).slice(0, analysisLimit)
         .map(({ recorderItems, estimatedMetres, purchasedMetres }) => ({ recorderItems, estimatedMetres, purchasedMetres }))));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorMessage(cause));
     } finally {
       lock.current = false;
       setAnalyzing(false);

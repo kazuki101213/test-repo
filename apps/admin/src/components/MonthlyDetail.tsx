@@ -5,6 +5,7 @@ import { fetchMonthlyDetail, type DashboardScope, type MonthlyDetailItem } from 
 import { productSerial, financialProductSerial } from '../inventory';
 import type { ExpenseInput } from '../expenses';
 import { ExpenseTable } from './ExpenseList';
+import { errorMessage } from '../errorMessage';
 
 export type MonthlyMetric = '仕入数' | '仕入金額' | '販売数' | '売上' | '振込金額' | '粗利益' | '経費' | '純利益' | '平均利益単価';
 export default function MonthlyDetail({ month, metric, scope, scopeLabel, onClose }: { month: string; metric: MonthlyMetric; scope: DashboardScope; scopeLabel: string; onClose: () => void }) {
@@ -21,7 +22,7 @@ export default function MonthlyDetail({ month, metric, scope, scopeLabel, onClos
     let active = true;
     setData(null); setError('');
     fetchMonthlyDetail(month, kind, scope).then(result => { if (active) setData(result); })
-      .catch(e => { if (active) setError(e instanceof Error ? e.message : String(e)); });
+      .catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
   }, [month, kind, scope]);
   const sum = (key: 'cost_amount' | 'sold_price' | 'payout_amount' | 'profit' | 'refund_amount' | 'shipping_cost' | 'other_cost') => (data?.items ?? []).reduce((total, row) => total + (row[key] ?? 0), 0);

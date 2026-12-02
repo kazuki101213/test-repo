@@ -163,7 +163,7 @@ export default function Products({ me }: { me: Staff }) {
       const skipped = rows.filter(row => !row.model_no?.trim() || !(row.target_cost && row.target_cost > 0)).length;
       if (skipped) setMessage(`型番または仕入れ目標金額が未設定の商品${skipped}件を除いて出力しました。`);
     } catch (cause) {
-      setExportError('フリマウォッチCSVを出力できませんでした。' + (cause instanceof Error ? cause.message : String(cause)));
+      setExportError('フリマウォッチCSVを出力できませんでした。' + (errorMessage(cause)));
     } finally {
       setExporting(false);
     }

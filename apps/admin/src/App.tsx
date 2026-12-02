@@ -14,6 +14,7 @@ import { disableDevicePush } from './push';
 import { adminTaskNotice } from './taskNotice';
 import KeptPages from './components/KeptPages';
 import AppTabIcon from './components/AppTabIcon';
+import { errorMessage } from './errorMessage';
 
 type Page = 'dashboard' | 'inventory' | 'spares' | 'fba' | 'expenses' | 'products' | 'ledger';
 
@@ -61,7 +62,7 @@ export default function App() {
       setSession(await loadSession());
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
       setSession(null);
     } finally {
       setChecked(true);

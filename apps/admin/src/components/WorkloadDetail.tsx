@@ -3,6 +3,7 @@ import { productModelText, inventoryStatusText } from '@bussan/shared';
 import { useEffect, useRef, useState } from 'react';
 import { fetchWorkloadDetail, type DashboardScope, type WorkloadItem, type WorkloadMetric } from '../api';
 import { productSerial } from '../inventory';
+import { errorMessage } from '../errorMessage';
 
 export default function WorkloadDetail({ delivererId, name, metric, scope, scopeLabel, onClose }: {
   delivererId: string; name: string; metric: WorkloadMetric; scope: DashboardScope; scopeLabel: string; onClose: () => void;
@@ -19,7 +20,7 @@ export default function WorkloadDetail({ delivererId, name, metric, scope, scope
     let active = true;
     setRows(null); setError('');
     fetchWorkloadDetail(delivererId, metric, scope).then(result => { if (active) setRows(result); })
-      .catch(e => { if (active) setError(e instanceof Error ? e.message : String(e)); });
+      .catch(e => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
   }, [delivererId, metric, scope]);
   return <dialog ref={dialog} className="monthly-detail" aria-labelledby="workload-detail-title" onCancel={onClose}>

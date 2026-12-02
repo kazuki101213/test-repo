@@ -9,6 +9,7 @@ import { compareWorkStartedAt, getSupabase, readResourceSnapshot } from '@bussan
 import { preparePhotoFiles, savePhotoFiles } from '../photoSave';
 import {readReviewPhotos} from '../reviewPhotos';
 import { deliveryAppUrl } from '../appUrls';
+import { errorMessage } from '../errorMessage';
 
 interface Review { item_id: string; drive_folder_id: string; submitted_at: string; exported_photo_count: number }
 interface PurchaseReference extends TaskPurchaseReferences { marketplace_item_id?: string | null; marketplace?: string | null; marketplace_url?: string | null }
@@ -78,7 +79,7 @@ export default function PhotoReviewTasks({mode='all',onReviewed,refreshRevision=
           else setNoticeMessage('通知の写真確認タスクはすでに完了したか、現在は確認できません。');
         }
       }
-      } catch(cause) { if (active) setError(cause instanceof Error ? cause.message : String(cause)); }
+      } catch(cause) { if (active) setError(errorMessage(cause)); }
       finally { reading = false; }
     };
     const visible = () => { if (Date.now() - lastRead >= 30000) void refresh(); };
@@ -104,7 +105,7 @@ export default function PhotoReviewTasks({mode='all',onReviewed,refreshRevision=
           setSaveMessage(files.length ? '通番号'+result.lotSeq+'の写真'+files.length+'枚をまとめて保存できます。' : '保存できる写真がありません。');
         }
       } catch(cause) {if(active)setSaveMessage(cause instanceof Error?cause.message:String(cause));}
-    })().catch(cause => { if (active) setPhotoError(cause instanceof Error ? cause.message : String(cause)); })
+    })().catch(cause => { if (active) setPhotoError(errorMessage(cause)); })
       .finally(() => { if (active) {setLoadingPhotos(false);setPreparingSave(false);} });
     return () => { active = false; controller.abort(); };
   }, [selected, saveRevision]);
@@ -121,7 +122,7 @@ export default function PhotoReviewTasks({mode='all',onReviewed,refreshRevision=
         : `${saveFiles.length}枚をダウンロードしました。端末の写真アプリに保存してください。`);
     } catch (cause) {
       setSaveMessage(cause instanceof DOMException && cause.name === 'AbortError'
-        ? '保存をキャンセルしました。' : cause instanceof Error ? cause.message : String(cause));
+        ? '保存をキャンセルしました。' : errorMessage(cause));
     } finally { setSaving(false); }
   }
 
@@ -132,7 +133,7 @@ export default function PhotoReviewTasks({mode='all',onReviewed,refreshRevision=
       const { error: approveError } = await getSupabase().rpc('approve_photo_review', { p_item_id: selected.item_id });
       if (approveError) throw approveError;
       setSelected(null); setRevision(value => value + 1); onReviewed?.();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    } catch (cause) { setError(errorMessage(cause)); }
     finally { setBusy(false); }
   }
 
