@@ -110,7 +110,7 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
     const key = cacheKey;
     setError(null);
     setRefreshing(true);
-    // 経費を承認した直後の1回だけ、DBに残した60秒分の結果を使わずに計算し直す（Codex検証の指摘）。
+    // 経費を承認した直後の1回だけ、DBに残した残した結果を使わずに計算し直す（Codex検証の指摘）。
     const fresh = expenseRevision > freshRevision.current;
     freshRevision.current = expenseRevision;
     // 読み直しの間は前の数字を出したままにする（消して「—」にしない）。
