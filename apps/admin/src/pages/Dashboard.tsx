@@ -1,5 +1,5 @@
-import { staffDisplayName, yen, type Staff } from '@bussan/shared';
-import { useEffect, useState, type ReactNode } from 'react';
+import { isPlainObject, readDeviceCache, staffDisplayName, writeDeviceCache, yen, type Staff } from '@bussan/shared';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { fetchDashboardPurchaseForecast, fetchDashboardPurchaserSummary, fetchDashboardSellThrough, fetchMonthly, fetchStockSummary, fetchWorkload, workloadMetrics } from '../api';
 import type { DashboardMonth, DashboardPurchaserSummary, DashboardScope, DashboardSellThrough, DashboardStock, DelivererWorkload, WorkloadMetric } from '../api';
 import DailySalesChart from '../components/DailySalesChart';
@@ -72,25 +72,49 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
   const isAdmin = staff.role === 'admin';
   const thisMonth = japanMonth();
   const [expenseRevision, setExpenseRevision] = useState(0);
-  const [stock, setStock] = useState<DashboardStock | null>(null);
-  const [months, setMonths] = useState<DashboardMonth[]>([]);
-  const [mine, setMine] = useState<DashboardPurchaserSummary | null>(null);
-  const [purchaseForecast, setPurchaseForecast] = useState<Record<DashboardScope, number> | null>(null);
-  const [sellThrough, setSellThrough] = useState<DashboardSellThrough | null>(null);
-  const [workload, setWorkload] = useState<DelivererWorkload[]>([]);
+  // 2026-12-02：前回の数字を端末に残し、開いた直後はそれをすぐ見せる（裏で最新に読み直して置き換える）。
+  // 利用者・権限・月ごとに分ける。形が違う値は使わない（Codex検証の指摘）。
+  type DashboardCache = {
+    stock?: DashboardStock | null; months?: DashboardMonth[]; mine?: DashboardPurchaserSummary | null;
+    purchaseForecast?: Record<DashboardScope, number> | null; sellThrough?: DashboardSellThrough | null; workload?: DelivererWorkload[];
+  };
+  const cacheKey = `dashboard:${staff.id}:${staff.role}:${thisMonth}`;
+  const [cached] = useState(() => readDeviceCache<DashboardCache>(userId, cacheKey, (value): value is DashboardCache =>
+    isPlainObject(value)
+    && (value.months === undefined || Array.isArray(value.months))
+    && (value.workload === undefined || Array.isArray(value.workload))
+    && (value.stock == null || isPlainObject(value.stock))
+    && (value.mine == null || (isPlainObject(value.mine) && Array.isArray(value.mine.months) && Array.isArray(value.mine.workload)))
+    && (value.purchaseForecast == null || isPlainObject(value.purchaseForecast))
+    && (value.sellThrough == null || (isPlainObject(value.sellThrough) && isPlainObject(value.sellThrough.all) && isPlainObject(value.sellThrough.mine)))));
+  const [refreshing, setRefreshing] = useState(true);
+  const [stock, setStock] = useState<DashboardStock | null>(cached?.stock ?? null);
+  const [months, setMonths] = useState<DashboardMonth[]>(cached?.months ?? []);
+  const [mine, setMine] = useState<DashboardPurchaserSummary | null>(cached?.mine ?? null);
+  const [purchaseForecast, setPurchaseForecast] = useState<Record<DashboardScope, number> | null>(cached?.purchaseForecast ?? null);
+  const [sellThrough, setSellThrough] = useState<DashboardSellThrough | null>(cached?.sellThrough ?? null);
+  const [workload, setWorkload] = useState<DelivererWorkload[]>(cached?.workload ?? []);
+  const latest = useRef<{ key: string; value: DashboardCache }>({ key: cacheKey, value: cached ?? {} });
+  const remember = (key: string, part: DashboardCache) => {
+    if (latest.current.key !== key) latest.current = { key, value: {} };
+    latest.current.value = { ...latest.current.value, ...part };
+    writeDeviceCache(userId, key, latest.current.value);
+  };
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ month: string; metric: MonthlyMetric; scope: DashboardScope } | null>(null);
   const [workloadDetail, setWorkloadDetail] = useState<{ delivererId: string; name: string; metric: WorkloadMetric; scope: DashboardScope } | null>(null);
 
   useEffect(() => {
     let active = true;
+    const key = cacheKey;
     setError(null);
-    setPurchaseForecast(null);
+    setRefreshing(true);
+    // 読み直しの間は前の数字を出したままにする（消して「—」にしない）。
     void fetchDashboardSellThrough()
-      .then(value => { if (active) setSellThrough(value); })
+      .then(value => { if (active) { setSellThrough(value); remember(key, { sellThrough: value }); } })
       .catch(() => { if (active) setSellThrough(null); });
     void retryOnTimeout(() => fetchDashboardPurchaseForecast(thisMonth))
-      .then(value => { if (active) setPurchaseForecast(value); })
+      .then(value => { if (active) { setPurchaseForecast(value); remember(key, { purchaseForecast: value }); } })
       .catch((e) => { if (active) setError(errorMessage(e)); });
     Promise.all([retryOnTimeout(fetchStockSummary), retryOnTimeout(fetchMonthly), retryOnTimeout(fetchWorkload), retryOnTimeout(fetchDashboardPurchaserSummary)])
       .then(([s, m, w, purchaser]) => {
@@ -99,11 +123,13 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
           setMonths(m);
           setWorkload(w);
           setMine(purchaser);
+          remember(key, { stock: s, months: m, workload: w, mine: purchaser });
         }
       })
-      .catch((e) => { if (active) setError(errorMessage(e)); });
+      .catch((e) => { if (active) setError(cached ? `最新の数字を読み込めませんでした（表示は前回の数字です）。${errorMessage(e)}` : errorMessage(e)); })
+      .finally(() => { if (active) setRefreshing(false); });
     return () => { active = false; };
-  }, [expenseRevision, staff.id, thisMonth]);
+  }, [expenseRevision, staff.id, thisMonth, cacheKey, userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mineByMonth = new Map(mine?.months.map(row => [row.month, row]));
   const mineByDeliverer = new Map(mine?.workload.map(row => [row.deliverer_id, row]));
@@ -122,6 +148,7 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
     <div className="dashboard-workspace">
       <section className={`dashboard-content${isAdmin ? ' management-dashboard' : ''}`} aria-label="ダッシュボード">
         {error && <div className="error" role="alert">{error}</div>}
+        {!error && refreshing && cached && <p className="muted dashboard-refreshing" role="status">前回の数字を表示中・更新しています…</p>}
 
         <div className={`grid kpi dashboard-kpis${isAdmin ? ' management-kpis' : ''}`}>
           {isAdmin && <InvoiceTasks staff={staff} onApproved={() => setExpenseRevision(n => n + 1)} />}
@@ -157,7 +184,7 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
               </div>)}
             </div>
           </div>
-          {isAdmin && <AmazonPayoutCard />}
+          {isAdmin && <AmazonPayoutCard cacheUser={userId} />}
           <div className="card purchase-summary-card">
             <h3>今月仕入</h3>
             <div className="dashboard-comparison">
@@ -186,7 +213,7 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
         </section>}
 
         <div className="dashboard-charts">
-          <DailySalesChart key={staff.id} purchaserName={scopeNames.mine} />
+          <DailySalesChart key={staff.id} purchaserName={scopeNames.mine} cacheUser={userId} />
           <div className="card workload-card">
             <h3>納品担当者の稼働</h3>
             <p className="dashboard-scope-legend">{comparisonLabel}</p>

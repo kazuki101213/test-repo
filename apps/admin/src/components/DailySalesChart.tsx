@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import { yen } from '@bussan/shared';
+import { isPlainObject, readDeviceCache, writeDeviceCache, yen } from '@bussan/shared';
 import { fetchDashboardDailySalesByNotice, type DashboardScope, type DailySalesSummary } from '../api';
 import { dailySalesRange } from '../sales';
 import DateInput from './DateInput';
@@ -69,9 +69,14 @@ function DailySalesSeries({ label, summary, axis, period }: { label: string; sum
   </div>;
 }
 
-export default function DailySalesChart({ purchaserName }: { purchaserName: string }) {
+export default function DailySalesChart({ purchaserName, cacheUser }: { purchaserName: string; cacheUser?: string }) {
   const [today, setToday] = useState(() => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10));
-  const [snapshot, setSnapshot] = useState<{ key: string; value: Record<DashboardScope, DailySalesSummary> } | null>(null);
+  // 2026-12-02：前回の直近7日間のグラフを端末に残し、開いた直後はそれをすぐ見せる（裏で最新に読み直す）。
+  // 残すのは「直近7日間」の表示だけ（期間を選んだ表示は残さない）。形が違う値は使わない。
+  type Snapshot = { key: string; value: Record<DashboardScope, DailySalesSummary> };
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(() => readDeviceCache<Snapshot>(cacheUser, 'daily-sales-7d', (v): v is Snapshot =>
+    isPlainObject(v) && typeof v.key === 'string' && isPlainObject(v.value)
+    && isPlainObject(v.value.all) && Array.isArray(v.value.all.days) && isPlainObject(v.value.mine) && Array.isArray(v.value.mine.days)));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
@@ -101,12 +106,12 @@ export default function DailySalesChart({ purchaserName }: { purchaserName: stri
           return new Promise(resolve => setTimeout(resolve, 1500)).then(() => load(retry - 1));
         });
       void load(2)
-        .then(value => { if (active) setSnapshot({ key, value }); })
+        .then(value => { if (active) { setSnapshot({ key, value }); if (!range) writeDeviceCache(cacheUser, 'daily-sales-7d', { key, value }); } })
         .catch(e => { if (active) setError(e instanceof Error ? e.message : String(e)); })
         .finally(() => { if (active) setLoading(false); });
     }, 200);
     return () => { active = false; clearTimeout(timer); };
-  }, [from, to, key, rangeError]);
+  }, [from, to, key, rangeError]); // eslint-disable-line react-hooks/exhaustive-deps -- range と cacheUser は保存するかどうかの判断だけに使う
   const summary = snapshot?.key === key ? snapshot.value : null;
   const values = summary ? [summary.all, summary.mine].flatMap(series => series.days.flatMap(day => [day.amount, day.profit ?? 0])) : [];
   const axis = niceAxis(Math.max(1, ...values), Math.min(0, ...values));
@@ -121,8 +126,12 @@ export default function DailySalesChart({ purchaserName }: { purchaserName: stri
       <label className="field"><span>終了日</span><DateInput value={to} min={from || undefined} onChange={e => setRange({ from, to: e.target.value })} /></label>
       <button className="btn" onClick={() => setRange(null)}>直近7日間</button>
     </div>
-    {error || rangeError ? <div className="error" role="alert">{rangeError || error}</div> :
-      (loading || !summary) ? <p role="status">売上を読み込み中…</p> : <>
+    {/* 前回の表示を出している間は、更新中・更新失敗をグラフの上に小さく出す（2026-12-02） */}
+    {!rangeError && summary && (error
+      ? <div className="error" role="alert">最新の売上を読み込めませんでした（表示は前回の数字です）。{error}</div>
+      : loading && <p className="muted" role="status">前回の表示を出しています・更新しています…</p>)}
+    {rangeError || (error && !summary) ? <div className="error" role="alert">{rangeError || error}</div> :
+      !summary ? <p role="status">{loading ? '売上を読み込み中…' : '売上がありません。'}</p> : <>
         <p className="sub">{period}</p>
         <div className="dashboard-comparison" key={key}>
           <DailySalesSeries label="全体" summary={summary.all} axis={axis} period={period} />

@@ -1,6 +1,7 @@
 import {invalidateReadCache} from './readCache';
 import {clearPhotoUrlCache} from './photoUrlCache';
 import {createGuardedFetch} from './requestGuard';
+import {clearDeviceCache} from './deviceCache';
 import { createClient, type User } from '@supabase/supabase-js';
 import type { Staff } from './types';
 
@@ -116,7 +117,7 @@ export async function signIn(email: string): Promise<'signed-in' | 'check-email'
 }
 
 export async function signOut(): Promise<void> {
-  invalidateReadCache();clearPhotoUrlCache();
+  invalidateReadCache();clearPhotoUrlCache();clearDeviceCache();
   // 管理画面のログアウトで、独立したChrome拡張機能の認証を失効させない。
   await getSupabase().auth.signOut({ scope: 'local' });
 }

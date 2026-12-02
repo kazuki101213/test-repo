@@ -41,3 +41,4 @@ export {compareWorkStartedAt} from './workAge';
 export * from './taskPurchaseProducts';
 export * from './trackingLink';
 export * from './pageKeepAlive';
+export * from './deviceCache';
