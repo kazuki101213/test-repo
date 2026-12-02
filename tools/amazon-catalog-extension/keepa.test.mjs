@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { lookupKeepa } from './keepa.js';
+import { keepaSummary, lookupKeepa } from './keepa.js';
 import { asinFromUrl } from './amazon.js';
 
 const asin = 'B07216NYPP';
@@ -76,4 +76,9 @@ test('without a saved key, uses the key registered in the admin app; a saved key
   assert.deepEqual(used, ['shared-key', 'saved-key']);
   assert.equal((await lookupKeepa(asin, state({}), failRequest, () => time, async () => { throw new Error('login'); })).status, 'missing-key');
   assert.equal((await lookupKeepa(asin, state({}), failRequest, () => time)).status, 'missing-key');
+});
+
+test('model falls back to the Keepa part number', () => {
+  assert.equal(keepaSummary({ partNumber: 'BTL4100' }).model, 'BTL4100');
+  assert.equal(keepaSummary({ model: 'A', partNumber: 'B' }).model, 'A');
 });
