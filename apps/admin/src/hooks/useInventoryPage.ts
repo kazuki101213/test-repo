@@ -15,6 +15,8 @@ export function useInventoryPage<T extends {id:string}>(scope:InventoryScope,own
  const [state,setState]=useState<{key:string;page?:InventoryPage<T>;loading:boolean;error:string|null}>(()=>({key,page:cachedInventoryPage<T>(key),loading:true,error:null}));
  const refreshRef=useRef<()=>Promise<void>>(async()=>{});
  const firstLoad=useRef(true);
+ // 画面を開いたときの条件。端末に残すのはこの条件の一覧だけ（検索の結果は残さない）。
+ const openKey=useRef(key);
  const requestQueue=useRef<Promise<void>>(Promise.resolve());
  useEffect(()=>{
   let active=true,busy=false;
@@ -46,7 +48,7 @@ export function useInventoryPage<T extends {id:string}>(scope:InventoryScope,own
      if(!active)return;
      if(all&&snapshot.total>10000)throw new Error('対象が多いため、検索条件を絞り込んでください。');
      page={rows:mergeInventoryPage(page?.rows??[],snapshot),fingerprints:snapshot.unchanged?(page?.fingerprints??{}):{...snapshot.fingerprints,...(snapshot.revision?{__revision:snapshot.revision}:{})},total:snapshot.total,limit,checkedAt:Date.now()};
-     rememberInventoryPage(key,page);lastCheck=Date.now();setState({key,page,loading:false,error:null});
+     rememberInventoryPage(key,page,key===openKey.current);lastCheck=Date.now();setState({key,page,loading:false,error:null});
     }catch(cause){if(active)setState(current=>({...current,key,loading:false,error:inventoryError(cause)}));}
    });
    requestQueue.current=request;
@@ -67,7 +69,7 @@ export function useInventoryPage<T extends {id:string}>(scope:InventoryScope,own
   // The next diff must revalidate server-derived parent/accessory values after a local save.
   const fingerprints={...current.fingerprints};delete fingerprints[row.id];
   const next={...current,rows:current.rows.map(item=>item.id===row.id?row:item),fingerprints};
-  rememberInventoryPage(key,next);setState(s=>s.key===key?({...s,page:next}):s);void refreshRef.current();
+  rememberInventoryPage(key,next,key===openKey.current);setState(s=>s.key===key?({...s,page:next}):s);void refreshRef.current();
  },[key]);
  return {rows:page?.rows??[],total:page?.total??0,hasPage:!!page,more:!all&&(page?.total??0)>limit,loading:state.key!==key||state.loading,error:state.key===key?state.error:null,
  refresh:()=>refreshRef.current(),loadMore:()=>setWindow({key,limit:limit+50}),updateRow};

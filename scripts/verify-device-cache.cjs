@@ -40,7 +40,7 @@ assert.match(fs.readFileSync('apps/admin/src/components/AmazonPayoutCard.tsx','u
  vm.runInNewContext(compile('packages/shared/src/inventorySync.ts'),{...c,require:n=>n==='./deviceCache'?dc.exports:{}});
  const {cachedInventoryPage,rememberInventoryPage}=c.exports;
  const page={rows:[{id:'a'},{id:'b'}],fingerprints:{a:'1',b:'2'},total:2,limit:50,checkedAt:Date.now()-3600_000};
- rememberInventoryPage('staff1|admin:management:{"q":""}',page);
+ rememberInventoryPage('staff1|admin:management:{"q":""}',page,true);
  assert.equal([...store.keys()].filter(k=>k.includes(':inventory:management:admin')).length,1,'端末に権限ごとに1つ残す');
  assert.equal(cachedInventoryPage('staff1|purchaser:management:{"q":""}'),undefined,'権限が変われば使わない');
  // アプリの中の使い回しは5分で切れるが、端末に残した一覧を同じ条件なら使う
@@ -48,9 +48,11 @@ assert.match(fs.readFileSync('apps/admin/src/components/AmazonPayoutCard.tsx','u
  assert.equal(cachedInventoryPage('staff1|admin:management:{"q":"x"}'),undefined,'条件が違えば使わない');
  const raw=[...store.keys()].find(k=>k.includes(':inventory:management:admin'));const bad=JSON.parse(store.get(raw));bad.value.page.rows.push({id:'a'});store.set(raw,JSON.stringify(bad));
  assert.equal(cachedInventoryPage('staff1|admin:management:{"q":""}'),undefined,'行が重複していたら使わない');
- rememberInventoryPage('staff1|admin:management:{"q":""}',page);
- rememberInventoryPage('staff1|admin:management:{"q":"big"}',{...page,limit:10000,rows:Array.from({length:200},(_,i)=>({id:String(i)}))});
+ rememberInventoryPage('staff1|admin:management:{"q":""}',page,true);
+ rememberInventoryPage('staff1|admin:management:{"q":"big"}',{...page,limit:10000,rows:Array.from({length:200},(_,i)=>({id:String(i)}))},true);
+ rememberInventoryPage('staff1|admin:management:{"q":"search"}',page,false);
+ assert.equal(cachedInventoryPage('staff1|admin:management:{"q":""}')?.rows.length,2,'検索の結果は端末に残さない（開いたときの一覧はそのまま）');
  assert.equal(cachedInventoryPage('staff1|admin:management:{"q":""}')?.rows.length,2,'大きい一覧は端末に残さない（前のものはそのまま）');
- for(const app of ['admin','delivery'])assert.match(fs.readFileSync(`apps/${app}/src/hooks/useInventoryPage.ts`,'utf8'),/firstLoad\.current\?0:/,'初回は待たない');
+ for(const app of ['admin','delivery']){const h=fs.readFileSync(`apps/${app}/src/hooks/useInventoryPage.ts`,'utf8');assert.match(h,/firstLoad\.current\?0:/,'初回は待たない');assert.match(h,/rememberInventoryPage\(key,page,key===openKey\.current\)/,'開いたときの条件だけ端末に残す');}
 }
 console.log('verify-device-cache: ok');
