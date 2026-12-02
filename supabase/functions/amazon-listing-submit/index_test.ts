@@ -1,4 +1,4 @@
-import {hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,type ListingItem} from './index.ts';
+import {apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -447,4 +447,11 @@ Deno.test('preview-listing only runs a validation preview with the listing photo
   assert(previews===(['ok','invalid'].includes(variant)?1:0),variant);
   if(variant==='invalid')assert(result.errors[0].startsWith('90000'));
  }
+});
+
+Deno.test('Amazon 400 errors show their code and message, without secrets',()=>{
+ const shown=apiErrors({errors:[{code:'InvalidInput',message:'Request has missing or invalid parameters and cannot be parsed.',details:''},{code:'X',message:'bad Bearer abc'}]});
+ assert(shown[0]==='InvalidInput：Request has missing or invalid parameters and cannot be parsed.',shown[0]);
+ assert(shown[1]==='X',shown[1]);
+ assert(apiErrors(null).length===0&&apiErrors({issues:[]}).length===0);
 });

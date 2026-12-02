@@ -35,6 +35,9 @@ export function listingBody(item:ListingItem,catalog?:Obj|null){
  if(item.description?.trim())attributes.condition_note=[{value:item.description.replace(/\\n/g,'\n'),language_tag:'ja_JP',marketplace_id:marketplace}];
  return{productType:'PRODUCT',requirements:'LISTING_OFFER_ONLY',attributes};
 }
+// 2026-12-02 2558（BDP-S1500）：Amazonが400で断るとき、理由は issues ではなく errors（code・message）に入る。
+// 以前は issues だけを見ていたため「アカウントの権限・状態を確認してください」としか出ず、理由が分からなかった。
+export function apiErrors(data:Obj|null):string[]{return(Array.isArray(data?.errors)?data!.errors:[]).slice(0,5).map((v:Obj)=>{const code=/^[\w.-]{1,80}$/.test(v?.code??'')?v.code:'ERROR';const text=[v?.message,v?.details].filter((m:unknown)=>typeof m==='string'&&m.trim()&&!/token|secret|authorization|password|Bearer|signature|X-Amz-/i.test(m)).join(' ').slice(0,450);return code+(text?'：'+text:'');});}
 function issues(data:Obj|null):string[]{return(Array.isArray(data?.issues)?data!.issues:[]).filter((v:Obj)=>v.severity==='ERROR').slice(0,5).map((v:Obj)=>{const code=/^[\w.-]{1,80}$/.test(v.code??'')?v.code:'ERROR';const message=typeof v.message==='string'&&!/token|secret|authorization|password|Bearer/i.test(v.message)?v.message.slice(0,450):'';return code+(message?'：'+message:'');});}
 function catalogAccoladeIssue(listing:Obj):boolean {
  return !Object.hasOwn(listing.attributes??{},'product_accolade') &&
@@ -300,7 +303,7 @@ async function amazon(id:AmazonAccountId){
   const params=new URLSearchParams({marketplaceIds:marketplace,issueLocale:'ja_JP',includedData:method==='GET'?'summaries,attributes,issues,offers,fulfillmentAvailability':'issues'});if(preview)params.set('mode','VALIDATION_PREVIEW');
   const response=await fetch(endpoint+path+encodeURIComponent(sku)+'?'+params,{method,headers:{'x-amz-access-token':token.access_token,'x-amz-date':new Date().toISOString().replace(/[:-]|\.\d{3}/g,''),'Content-Type':'application/json','user-agent':'BussanDelivery/1.0 (Language=TypeScript; Platform=Supabase)'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
   const data=await response.json().catch(()=>null);if(method==='GET'&&response.status===404)return null;
-  if(!response.ok)throw new SafeError(response.status>=500?502:response.status,'Amazon登録APIがエラーになりました（HTTP '+response.status+'）。'+(issues(data).join(' ')||'アカウントの権限・状態を確認してください。'));
+  if(!response.ok)throw new SafeError(response.status>=500?502:response.status,'Amazon登録APIがエラーになりました（HTTP '+response.status+'、'+(method==='GET'?'登録状況の確認':preview?'送信前の事前チェック':'送信')+'）。'+([...issues(data),...apiErrors(data)].join(' ')||'アカウントの権限・状態を確認してください。'));
   if(!data||typeof data!=='object')throw new SafeError(502,'Amazonの登録結果を確認できません。');return data as Obj;
  }
  return{sellerId:credentials.sellerId,offerPlan,diagnosePrice,inspectFba,submitPriceFeed,priceFeedStatus,catalog:async(asin:string)=>{const params=new URLSearchParams({marketplaceIds:marketplace,includedData:'attributes,productTypes'});const r=await fetch(endpoint+'/catalog/2022-04-01/items/'+encodeURIComponent(asin)+'?'+params,{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},signal:AbortSignal.timeout(15000)});if(!r.ok)throw new SafeError(502,'Amazonの商品情報を取得できません（HTTP '+r.status+'）。');return await r.json() as Obj;},get:(sku:string)=>call(sku,'GET'),inspect:(sku:string)=>call(sku,'GET'),patchPrice:(sku:string,body:Obj,preview=false)=>call(sku,'PATCH',body,preview),put:(sku:string,body:Obj,preview=false)=>call(sku,'PUT',body,preview),patchImages:(sku:string,images:Obj,listing:Obj,preview=false)=>call(sku,'PATCH',{productType:photoProductType(listing),patches:imagePatches(images,listing)},preview)};
