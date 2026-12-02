@@ -55,4 +55,14 @@ assert.match(fs.readFileSync('apps/admin/src/components/AmazonPayoutCard.tsx','u
  assert.equal(cachedInventoryPage('staff1|admin:management:{"q":""}')?.rows.length,2,'大きい一覧は端末に残さない（前のものはそのまま）');
  for(const app of ['admin','delivery']){const h=fs.readFileSync(`apps/${app}/src/hooks/useInventoryPage.ts`,'utf8');assert.match(h,/firstLoad\.current\?0:/,'初回は待たない');assert.match(h,/rememberInventoryPage\(key,page,key===openKey\.current\)/,'開いたときの条件だけ端末に残す');}
 }
+// 2026-12-02：在庫の15秒の打ち切りは時間切れとして1回読み直し、英語のエラーを出さない。
+{
+ const h=fs.readFileSync('apps/admin/src/hooks/useInventoryPage.ts','utf8');
+ assert.match(h,/if\(!active\|\|!isSlow\(cause\)\)throw cause;/,'打ち切りも1回読み直す');
+ const em={exports:{}};vm.runInNewContext(compile('apps/admin/src/errorMessage.ts'),em);
+ const abort=new Error('signal is aborted without reason');abort.name='AbortError';
+ assert.equal(em.exports.errorMessage(abort),'読み込みに時間がかかったため中止しました。少し待ってから再読み込みしてください。');
+ assert.equal(em.exports.errorMessage({name:'AbortError',message:'x'}),'読み込みに時間がかかったため中止しました。少し待ってから再読み込みしてください。');
+ assert.equal(em.exports.errorMessage(new Error('ふつうのエラー')),'ふつうのエラー');
+}
 console.log('verify-device-cache: ok');

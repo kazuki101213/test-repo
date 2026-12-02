@@ -3,7 +3,10 @@ import {cachedInventoryPage,fetchInventoryPage,mergeInventoryPage,rememberInvent
 const filterDebounceMs=450;
 const requestDeadlineMs=15_000;
 const isStatementTimeout=(cause:unknown)=>typeof cause==='object'&&cause!==null&&'code' in cause&&cause.code==='57014';
-const inventoryError=(cause:unknown)=>isStatementTimeout(cause)
+// 2026-12-02：15秒の打ち切り（AbortError）も時間切れとして扱う。英語の「AbortError: signal is aborted without reason」を出さない。
+const isDeadline=(cause:unknown)=>typeof cause==='object'&&cause!==null&&((('name' in cause)&&cause.name==='AbortError')||(('message' in cause)&&/AbortError|signal is aborted/.test(String(cause.message))));
+const isSlow=(cause:unknown)=>isStatementTimeout(cause)||isDeadline(cause);
+const inventoryError=(cause:unknown)=>isSlow(cause)
  ?'在庫の読み込みに時間がかかっています。もう一度読み込んでください。'
  :cause instanceof Error?cause.message:typeof cause==='object'&&cause!==null&&'message' in cause?String(cause.message):String(cause);
 
@@ -40,8 +43,10 @@ export function useInventoryPage<T extends {id:string}>(scope:InventoryScope,own
      let snapshot;
      try{snapshot=await fetchPage();}
      catch(cause){
-      if(!active||!isStatementTimeout(cause))throw cause;
-      await new Promise(resolve=>setTimeout(resolve,filterDebounceMs));
+      // 混雑で時間切れ・打ち切りになったときは、少し待って1回だけ読み直す。
+      if(!active||!isSlow(cause))throw cause;
+      // 15秒の打ち切りのあとは、データベースが混んでいるので3秒あけてから読み直す（すぐ重ねて混ませないため）。
+      await new Promise(resolve=>setTimeout(resolve,isDeadline(cause)?3000:filterDebounceMs));
       if(!active)return;
       snapshot=await fetchPage();
      }

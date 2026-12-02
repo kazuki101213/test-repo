@@ -2,9 +2,14 @@
 const NETWORK_FAILURE = /Load failed|Failed to fetch|NetworkError|network connection was lost/i;
 const NETWORK_MESSAGE = '通信が途切れて読み込めませんでした。電波のよい所で再読み込みしてください。';
 
+// 2026-12-02：読み込みを時間で打ち切ったとき（AbortError）も英語のまま出さない。
+const ABORTED = /AbortError|signal is aborted/;
+const ABORTED_MESSAGE = '読み込みに時間がかかったため中止しました。少し待ってから再読み込みしてください。';
+
 export function errorMessage(cause: unknown): string {
+  if (cause && typeof cause === 'object' && (cause as { name?: unknown }).name === 'AbortError') return ABORTED_MESSAGE;
   // 2026-12-02：iPhoneで通信が切れたときの「TypeError: Load failed」を日本語にする（読み直しても失敗したときだけ出る）
-  if (cause instanceof Error) return NETWORK_FAILURE.test(cause.message) ? NETWORK_MESSAGE : cause.message;
+  if (cause instanceof Error) return NETWORK_FAILURE.test(cause.message) ? NETWORK_MESSAGE : ABORTED.test(cause.message) ? ABORTED_MESSAGE : cause.message;
   if (cause && typeof cause === 'object') {
     const value = cause as { message?: unknown; details?: unknown; hint?: unknown; code?: unknown };
     // 57014：データベースが混んでいて8秒で打ち切られた（2026-11-27）
