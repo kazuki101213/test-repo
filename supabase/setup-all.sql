@@ -33039,6 +33039,25 @@ create or replace view app.v_financial_sale_sources with (security_invoker = tru
             and (m.serial_key = m.family_key or ((row(coalesce(successor.purchased_at, successor.created_at::date), successor.created_at, successor.id)
                  > row(coalesce(m.purchased_at, m.created_at::date), m.created_at, m.id)))))));
 
+-- 行全体を比べて「SKUの末尾だけが変わったか」を見ている2つのトリガー関数は、新しい列を比べる対象から外す。
+-- （変更の直前（BEFORE）の時点では自動計算の列がまだ空なので、外さないと比べた結果が変わってしまう）
+do $migration$
+declare
+  fn text;
+  definition text;
+  old_cmp text := $old$to_jsonb(new)-'sku'-'updated_at'-'profit'=to_jsonb(old)-'sku'-'updated_at'-'profit'$old$;
+  new_cmp text := $new$to_jsonb(new)-'sku'-'updated_at'-'profit'-'fin_serial_key'-'fin_family_key'-'fin_is_sale_item'=to_jsonb(old)-'sku'-'updated_at'-'profit'-'fin_serial_key'-'fin_family_key'-'fin_is_sale_item'$new$;
+begin
+  foreach fn in array array['app.redirect_accessory_shared_edits()', 'app.sync_accessory_sale_date()'] loop
+    definition := pg_get_functiondef(fn::regprocedure);
+    if (length(definition) - length(replace(definition, old_cmp, ''))) / length(old_cmp) <> 1 then
+      raise exception 'Unexpected definition: %', fn;
+    end if;
+    execute replace(definition, old_cmp, new_cmp);
+  end loop;
+end
+$migration$;
+
 -- 保存した列は、下の3つの関数で計算している。関数の中身を変えるときは、列を作り直す（値が古いまま残らないように）。
 comment on function app.product_serial(text, integer) is '注意：app.items の fin_serial_key・fin_family_key（保存した自動計算の列）がこの関数で計算されている。中身を変えるときは列を作り直すこと。';
 comment on function app.financial_product_serial(text, integer) is '注意：app.items の fin_family_key（保存した自動計算の列）がこの関数で計算されている。中身を変えるときは列を作り直すこと。';
