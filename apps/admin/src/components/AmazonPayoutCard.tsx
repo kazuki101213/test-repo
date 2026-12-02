@@ -1,4 +1,5 @@
 import { yen } from '@bussan/shared';
+import { isPlainObject, readDeviceCache, writeDeviceCache } from '@bussan/shared';
 import { useEffect, useState } from 'react';
 import { fetchAmazonPayoutSummary, type AmazonPayout, type AmazonPayoutSummary } from '../api';
 
@@ -73,8 +74,10 @@ function PayoutBlock({ payout, owners, open }: { payout: AmazonPayout; owners: A
   </section>;
 }
 
-export default function AmazonPayoutCard() {
-  const [summary, setSummary] = useState<AmazonPayoutSummary | null>(null);
+export default function AmazonPayoutCard({ cacheUser }: { cacheUser?: string }) {
+  // 2026-12-02：前回の振込の表示をすぐ見せ、裏で最新に読み直す。
+  const [summary, setSummary] = useState<AmazonPayoutSummary | null>(() => readDeviceCache<AmazonPayoutSummary>(cacheUser, 'amazon-payout', (v): v is AmazonPayoutSummary =>
+    isPlainObject(v) && Array.isArray(v.payouts) && Array.isArray(v.owners)));
   const [error, setError] = useState<string | null>(null);
   const [account, setAccount] = useState<string>('');
   const [groupId, setGroupId] = useState<string>('');
@@ -82,10 +85,10 @@ export default function AmazonPayoutCard() {
   useEffect(() => {
     let active = true;
     fetchAmazonPayoutSummary()
-      .then(data => { if (active) setSummary(data); })
-      .catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : 'Amazonの振込を読み込めませんでした。'); });
+      .then(data => { if (active) { setSummary(data); writeDeviceCache(cacheUser, 'amazon-payout', data); } })
+      .catch((e: unknown) => { if (active) setError((e instanceof Error ? e.message : 'Amazonの振込を読み込めませんでした。') + (summary ? '（表示は前回の内容です）' : '')); });
     return () => { active = false; };
-  }, []);
+  }, [cacheUser]);
 
   const payouts = summary?.payouts ?? [];
   // 最初は一番新しい振込のアカウントを選ぶ（振込は新しい順に届く）。

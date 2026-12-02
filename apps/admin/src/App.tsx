@@ -118,7 +118,7 @@ export default function App() {
         )}
         {/* 2026-12-02：一度開いたタブは3分間残し、戻ったらすぐ見せる（メルカリのような切り替え） */}
         <KeptPages active={visiblePage} keep={['dashboard', 'inventory', 'spares', 'fba', 'expenses', 'products', 'ledger']} pages={{
-          dashboard: () => <Dashboard key={session.staff.id} staff={session.staff} userId={session.user.id} />,
+          dashboard: () => <Dashboard key={`${session.staff.id}:${session.staff.role}`} staff={session.staff} userId={session.user.id} />,
           inventory: () => <Inventory me={session.staff} saleItemId={session.staff.role === 'admin' ? saleItemId : null} />,
           spares: () => <Spares me={session.staff} />,
           ...(session.staff.role === 'admin' ? {

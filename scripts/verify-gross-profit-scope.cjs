@@ -7,7 +7,7 @@ const staffNames={exports:{}};vm.runInNewContext(compile('packages/shared/src/st
 const historyMonths=['2026-10','2026-09','2026-08','2026-07','2026-06','2026-05'];
 function mount(file,props,mocks){
  let hooks=[],cursor=0,pending=[],dirty=true,tree;
- const react={useState(initial){const n=cursor++;hooks[n]??={value:typeof initial==='function'?initial():initial};return[hooks[n].value,v=>{hooks[n].value=typeof v==='function'?v(hooks[n].value):v;dirty=true}]},useEffect(fn,deps){const n=cursor++,old=hooks[n];if(!old||deps.some((v,i)=>v!==old.deps[i])){old?.cleanup?.();const entry=hooks[n]={deps};pending.push(()=>entry.cleanup=fn())}}};
+ const react={useRef(v){const n=cursor++;return hooks[n]??={current:v}},useState(initial){const n=cursor++;hooks[n]??={value:typeof initial==='function'?initial():initial};return[hooks[n].value,v=>{hooks[n].value=typeof v==='function'?v(hooks[n].value):v;dirty=true}]},useEffect(fn,deps){const n=cursor++,old=hooks[n];if(!old||deps.some((v,i)=>v!==old.deps[i])){old?.cleanup?.();const entry=hooks[n]={deps};pending.push(()=>entry.cleanup=fn())}}};
  const noop=()=>{};const ctx={exports:{},window:{addEventListener:noop,removeEventListener:noop,confirm:()=>true},require:name=>name==='react'?react:name==='react/jsx-runtime'?{jsx,jsxs:jsx}:mocks[name]??{__esModule:true,default:name.split('/').at(-1)}};
  const originalRequire=ctx.require;
  ctx.require=name=>name==='../invoices'?{recentInvoiceMonths:()=>historyMonths,...originalRequire(name)}:originalRequire(name);
@@ -88,7 +88,7 @@ async function testDashboardPairs(){
  const allMonth={month:'2026-11-01',仕入数:6,仕入金額:62000}, ownMonth={month:'2026-11-01',仕入数:3,仕入金額:30000};
  const allStock={現在庫数:5,売上見込み合計:90000,見込み利益合計:20000}, ownStock={現在庫数:2,売上見込み合計:40000,見込み利益合計:8000};
  const dashboard=mount('apps/admin/src/pages/Dashboard.tsx',{staff,userId:'user'},{
-  '@bussan/shared':{...staffNames.exports,yen:n=>'¥'+(n??0)},
+  '@bussan/shared':{...staffNames.exports,yen:n=>'¥'+(n??0),readDeviceCache:()=>null,writeDeviceCache:()=>{},isPlainObject:v=>!!v&&typeof v==='object'&&!Array.isArray(v)},
   '../sales':{japanMonth:()=> '2026-11'},
   '../api':{fetchStockSummary:async()=>allStock,fetchMonthly:async()=>[allMonth],fetchWorkload:async()=>[],workloadMetrics:[],
    fetchDashboardPurchaserSummary:async()=>({stock:ownStock,months:[ownMonth],workload:[]}),
