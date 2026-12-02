@@ -142,7 +142,7 @@ export default function Inventory({ me, saleItemId }: { me: Staff; saleItemId?: 
     onClick={event => { const anchor = event.currentTarget; setOpenColumn(current => current?.field === field ? null : { field, anchor }); }}>
     {inventoryColumns[field]!.label}<span aria-hidden="true">{isColumnFilterActive(columnFilters[field]) ? ' ▾✓' : ' ▾'}</span>
   </button>;
-  const filtersActive = query.trim() !== '' || purchasedFrom !== '' || purchasedTo !== '' || purchaserIds.length > 0 || assigneeFilterIds.length > 0
+  const filtersActive = activeColumnCount > 0 || query.trim() !== '' || purchasedFrom !== '' || purchasedTo !== '' || purchaserIds.length > 0 || assigneeFilterIds.length > 0
     || Object.values(inventoryFilters).some(value => Array.isArray(value) ? value.length > 0 : !!value);
   const countLabel = loading
     ? (items.length ? `${(activeColumnCount ? productCount(viewItems) : count).toLocaleString()}商品を表示・残りを読み込み中…` : '読み込み中…')
