@@ -11,7 +11,8 @@ export function mergeInventoryPage<T extends {id:string}>(previous:T[],snapshot:
  return snapshot.ids.map(id=>{const row=rows.get(id);if(!row)throw new Error('在庫の差分を復元できません。再読み込みしてください。');return row;});
 }
 const cache=new Map<string,InventoryPage<{id:string}>>();
-// 2026-12-02：在庫を開いた直後に前回の一覧をすぐ見せる。画面ごと（管理・納品・納品の全商品）に、最後に見た条件の一覧1つだけを端末に残す。
+// 2026-12-02：在庫を開いた直後に前回の一覧をすぐ見せる。画面ごと（管理・納品・納品の全商品）に、画面を開いたときの条件の一覧1つだけを端末に残す。
+// （検索した結果は残さない。残すと、次に開いたときの一覧と条件が合わず、すぐ出せないため）
 // key は「担当者ID|権限:画面:条件」。担当者IDで分け、権限・画面ごとに1つ。条件が違えば使わない。
 // 残すのは、表示件数が100グループ以下で行（付属品を含む）が150行以下の一覧だけ。
 const DEVICE_ROWS_LIMIT=150;
@@ -35,10 +36,11 @@ export function cachedInventoryPage<T extends {id:string}>(key:string):Inventory
  const saved=readDeviceCache<DevicePage>(slot.owner,slot.slot,isDevicePage);
  return saved?.key===key?saved.page as InventoryPage<T>:undefined;
 }
-export function rememberInventoryPage<T extends {id:string}>(key:string,page:InventoryPage<T>){
+export function rememberInventoryPage<T extends {id:string}>(key:string,page:InventoryPage<T>,onDevice=false){
  cache.delete(key);cache.set(key,page);while(cache.size>8)cache.delete(cache.keys().next().value!);
+ // onDevice は「画面を開いたときの条件」の一覧だけ（呼び出し側が決める）。
  const slot=deviceSlot(key);
- if(slot&&page.limit<=100&&page.rows.length<=DEVICE_ROWS_LIMIT)writeDeviceCache(slot.owner,slot.slot,{key,page});
+ if(onDevice&&slot&&page.limit<=100&&page.rows.length<=DEVICE_ROWS_LIMIT)writeDeviceCache(slot.owner,slot.slot,{key,page});
 }
 export async function fetchInventoryPage<T extends {id:string}>(scope:InventoryScope,filters:Record<string,unknown>,limit:number,known:Record<string,string>={},signal?:AbortSignal):Promise<InventorySnapshot<T>>{
  if(filters.from&&filters.to&&String(filters.from)>String(filters.to))throw new Error('仕入日の終了日は、開始日以降の日付を選んでください。');
