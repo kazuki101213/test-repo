@@ -35,8 +35,10 @@ async function amazon(id: AmazonAccountId): Promise<WithdrawApi> {
     async fbaQuantity(sku) {
       const r = await fetch(endpoint + '/fba/inventory/v1/summaries?' + new URLSearchParams({ granularityType: 'Marketplace', granularityId: marketplace, marketplaceIds: marketplace, sellerSkus: sku, details: 'false' }), { headers: h, signal: AbortSignal.timeout(15000) });
       const d = await r.json().catch(() => null); if (!r.ok || !d) throw new Stop(502, 'FBAの在庫を読めません（HTTP ' + r.status + '）。');
-      const rows = (d.payload?.inventorySummaries ?? []).filter((v: Obj) => v.sellerSku === sku);
-      return rows.length ? rows.reduce((s: number, v: Obj) => s + (Number(v.totalQuantity) || 0), 0) : 0;
+      if (!Array.isArray(d.payload?.inventorySummaries)) throw new Stop(502, 'FBAの在庫を確認できません。');
+      const rows = d.payload.inventorySummaries.filter((v: Obj) => v.sellerSku === sku);
+      if (rows.some((v: Obj) => !Number.isFinite(Number(v.totalQuantity)))) throw new Stop(502, 'FBAの在庫数を確認できません。');
+      return rows.reduce((s: number, v: Obj) => s + Number(v.totalQuantity), 0);
     },
     async remove(sku) {
       const r = await fetch(item(sku) + '?' + new URLSearchParams({ marketplaceIds: marketplace, issueLocale: 'ja_JP' }), { method: 'DELETE', headers: h, signal: AbortSignal.timeout(20000) });
@@ -78,14 +80,20 @@ export async function withdrawListing(db: any, input: Obj, connect: (id: AmazonA
       const result = await api.remove(r.sku);
       if (result.status !== 'ACCEPTED' || (result.issues ?? []).some((i: Obj) => i.severity === 'ERROR')) throw new Stop(422, 'Amazonが削除を受け付けませんでした。');
     } catch (e) {
-      await db.from('amazon_listing_submissions').update({ state: r.state, note: r.note }).eq('request_id', r.request_id).eq('state', 'failed');
+      if (e instanceof Stop && e.status === 422) {
+        // Amazonがはっきり断ったときだけ元に戻す
+        await db.from('amazon_listing_submissions').update({ state: r.state, note: r.note }).eq('request_id', r.request_id).eq('state', 'failed');
+      } else {
+        // 通信の失敗など結果が分からないときは「取消中」のまま残し、Amazonの出品を確かめ直せるようにする
+        await db.from('amazon_listing_submissions').update({ note: 'ユーザー指示で出品取消中（Amazonの削除結果を確認できず。Amazonの出品を確かめてください）：' + reason }).eq('request_id', r.request_id).eq('state', 'failed');
+      }
       throw e;
     }
   }
   let after: Obj | null | 'unknown' = 'unknown'; try { after = await api.get(r.sku); } catch { /* 削除は非同期のことがある */ }
-  await db.from('amazon_listing_submissions').update({ note: 'ユーザー指示で出品取消（Amazonの出品を削除' + (after === null || !before ? '・確認済み' : '・受付済み') + '）：' + reason })
-    .eq('request_id', r.request_id).eq('state', 'failed');
-  return { withdrawn: true, sku: r.sku, amazonDeleted: before ? (after === null ? 'confirmed' : 'accepted') : 'already-absent' };
+  const { data: noted, error: noteError } = await db.from('amazon_listing_submissions').update({ note: 'ユーザー指示で出品取消（Amazonの出品を削除' + (after === null || !before ? '・確認済み' : '・受付済み') + '）：' + reason })
+    .eq('request_id', r.request_id).eq('state', 'failed').select('request_id').maybeSingle();
+  return { withdrawn: true, sku: r.sku, amazonDeleted: before ? (after === null ? 'confirmed' : 'accepted') : 'already-absent', noteSaved: !noteError && !!noted };
 }
 
 export async function handler(req: Request): Promise<Response> {
