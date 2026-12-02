@@ -413,6 +413,32 @@ export async function repairReceiptPrice(svc:any,input:Obj,connect=amazon){
 }
 // Explicit, one-shot operator verification requested by the owner. The same SKU
 // is fully updated as an ASIN offer; product facts such as model_name are omitted.
+// 出品前の確認（2026-12-02）：まだ出品していない商品を、Amazonの事前チェック（送信しない）だけにかけて、出品で止まる内容がないかを見る。DBもAmazonも書き換えない。
+export async function previewListing(svc:any,input:Obj,connect=amazon){
+ if(input?.action!=='preview-listing'||!uuid(input.itemId))throw new SafeError(400,'対象商品を指定してください。');
+ const {data:item,error}=await svc.from('items').select(columns).eq('id',input.itemId).single();
+ if(error||!item)throw new SafeError(404,'商品が見つかりません。');
+ const base={itemId:item.id,sku:item.sku};
+ if(item.status!=='商品登録前')return{...base,result:'skip',note:'商品登録前ではありません。'};
+ if(!item.asin)return{...base,result:'skip',note:'ASINがありません。'};
+ // 本番の出品と同じく、写真の承認がなければ出品できない（Amazonのエラーではないので分けて返す）
+ const {data:approved,error:approvalError}=await svc.rpc('listing_photos_approved',{p_item_id:item.id});
+ if(approvalError||approved!==true)return{...base,result:'photo-unapproved',note:'管理アプリで商品写真の承認が必要です。'};
+ // 写真はこの商品の商品写真（ドライブへ移していないもの）の先頭6枚で近似する。出品画面はログインした人の写真一覧から選ぶため完全には同じでない。
+ // 写真そのもののずれは出品後の「写真の反映」確認で別に見る。この事前チェックはAmazonの項目エラーを見つけるためのもの。
+ const {data:photos,error:photoError}=await svc.from('item_photos').select('id,storage_path').eq('item_id',item.id).eq('photo_kind','product').is('archived_at',null).order('sort_order').order('created_at');
+ if(photoError||!photos?.length)return{...base,result:'error',note:'商品写真を確認できません。'};
+ const {data:signed,error:signError}=await svc.storage.from('item-photos').createSignedUrls(photos.slice(0,6).map((p:Obj)=>p.storage_path),600);
+ if(signError||!signed?.length||signed.some((p:Obj)=>!p.signedUrl))return{...base,result:'error',note:'Amazon用の商品写真を準備できません。'};
+ const api=await connect(accountFor(item.sales_channel));
+ const remote=await api.get(item.sku);
+ if(remote)return{...base,result:verifiedListing(remote,item)?'registered':'conflict',note:verifiedListing(remote,item)?'同じ内容でAmazonに登録済みです（出品で受付を作り、確認に進みます）。':'同じSKUがAmazonにありますが、ASIN・価格・コンディション・配送方式が一致しません。'};
+ const catalog=await api.catalog(item.asin);
+ if(catalog.asin!==item.asin)return{...base,result:'error',note:'Amazonの商品情報のASINが一致しません。'};
+ const payload=listingBody(item);Object.assign(payload.attributes,offerImages(signed.map((p:Obj)=>p.signedUrl)));Object.assign(payload.attributes,listingBody(item,catalog).attributes);
+ const preview=await api.put(item.sku,payload,true);const errors=issues(preview);
+ return{...base,result:['VALID','ACCEPTED'].includes(preview?.status??'')&&!errors.length?'ok':'error',status:preview?.status??null,errors};
+}
 export async function revalidateAsinOffer(svc:any,input:Obj,connect=amazon){
  if(input.action!=='revalidate-asin-offer'||!uuid(input.itemId)||!uuid(input.requestId))throw new SafeError(400,'対象の受付を指定してください。');
  const {data:r,error}=await svc.from('amazon_listing_submissions').select('*').eq('request_id',input.requestId).eq('item_id',input.itemId).maybeSingle();
@@ -473,7 +499,7 @@ export async function handler(req:Request):Promise<Response>{
    const {data:config,error}=await svc.rpc('delivery_push_config');
    if(error||!req.headers.get('x-delivery-dispatch')||req.headers.get('x-delivery-dispatch')!==config?.delivery_push_dispatch_token)throw new SafeError(401,'内部認証が必要です。');
    const input=await req.json().catch(()=>null);
-   return respond(200,await(input?.action==='reconcile-receipt'?reconcileReceipt(svc,input):input?.action==='revalidate-asin-offer'?revalidateAsinOffer(svc,input):['repair-receipt-price','repair-receipt-price-feed'].includes(input?.action)?repairReceiptPrice(svc,input):inspectReceipt(svc,input)));
+   return respond(200,await(input?.action==='reconcile-receipt'?reconcileReceipt(svc,input):input?.action==='revalidate-asin-offer'?revalidateAsinOffer(svc,input):input?.action==='preview-listing'?previewListing(svc,input):['repair-receipt-price','repair-receipt-price-feed'].includes(input?.action)?repairReceiptPrice(svc,input):inspectReceipt(svc,input)));
   }
   const authorization=req.headers.get('authorization')??'';if(!/^Bearer\s+\S+$/i.test(authorization))throw new SafeError(401,'ログインが必要です。');
   const sb=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{...options,global:{headers:{Authorization:authorization}}});
