@@ -1,0 +1,61 @@
+@import "@bussan/shared/mobile-app.css";
+
+/* 2026-12-02 ユーザー指定：スマホの在庫画面
+   ・サブのタブ（在庫・FBA納品・予備）の右端に「検索・絞り込み」ボタン
+   ・検索・仕入日の期間・フィルター・全て解除は、そのボタンで下から出す画面にまとめる
+   ・受取前〜全商品は今までどおり画面に出し、丸いボタンにする */
+@media screen and (max-width: 760px) {
+  .app .delivery-stock-navigation { position: sticky; top: 46px; z-index: 20; align-items: center; background: var(--bg); }
+  .stock-filter-toggle {
+    position: relative; display: grid !important; place-items: center; margin-left: auto; width: 44px; height: 40px; padding: 0;
+    border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+    box-shadow: 0 1px 2px rgba(52, 47, 40, .08);
+  }
+  .stock-filter-toggle svg { width: 21px; height: 21px; }
+  .stock-filter-toggle[aria-expanded="true"] { background: #3a352d; border-color: #3a352d; color: #fff; }
+  .stock-filter-toggle[data-active="true"]::after { content: ''; position: absolute; top: 6px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+
+  /* 閉じているときは隠す */
+  .app .delivery-inventory-search:not(.filters-open) { display: none !important; }
+  /* 開いたとき：下から出る画面 */
+  .app .delivery-inventory-search.filters-open {
+    position: fixed !important; left: 0; right: 0; bottom: 0; z-index: 70; display: flex !important; flex-wrap: wrap !important; align-items: center;
+    gap: 12px !important; width: auto !important; max-width: none !important; max-height: 85dvh; overflow-y: auto; margin: 0 !important;
+    padding: 8px 16px calc(22px + env(safe-area-inset-bottom, 0px)) !important; grid-template-columns: none !important;
+    background: #f7f3ea; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, .2);
+  }
+  .app .delivery-inventory-search.filters-open > * { grid-column: auto !important; grid-row: auto !important; }
+  .app .delivery-inventory-search > select:first-of-type { order: 1; flex: 0 0 auto !important; width: auto !important; height: 42px !important; border-radius: 999px !important; padding-inline: 12px !important; }
+  .app .delivery-inventory-search > :is(input[type=search], select[aria-label="納品担当者で検索"]) { order: 2; flex: 1 1 0 !important; min-width: 0 !important; max-width: none !important; height: 42px !important; }
+  .app .delivery-inventory-search > .delivery-inventory-filter-controls { order: 3; flex: 1 1 100%; display: flex !important; flex-wrap: wrap !important; gap: 12px !important; align-items: center !important; width: 100% !important; grid-template-columns: none !important; }
+  .app .delivery-inventory-filter-controls > * { grid-column: auto !important; grid-row: auto !important; }
+  .app .delivery-inventory-date-range {
+    order: 1; flex: 1 1 100% !important; display: flex !important; align-items: center; justify-content: space-between; gap: 4px !important;
+    width: auto !important; max-width: 100% !important; height: 44px; padding: 0 6px 0 12px; grid-template-columns: none !important;
+    border-radius: 999px; border: 1px solid var(--border); background: #fff;
+  }
+  .app .delivery-inventory-date-range > .calendar-control { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: space-between; }
+  .app .delivery-inventory-date-range :is(input:not([type=date]), .calendar-button) { width: auto !important; min-width: 0 !important; height: 32px !important; min-height: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+  .app .delivery-inventory-date-range input:not([type=date]) { flex: 1 1 auto; font-size: 13px !important; }
+  .app .delivery-inventory-date-range > [aria-hidden] { line-height: 1; padding: 0; }
+  .app .delivery-inventory-filter-controls > .inventory-multi-filter { order: 2; }
+  .app .delivery-inventory-filter-controls > .inventory-multi-filter > summary { height: 40px !important; min-height: 0 !important; display: inline-flex; align-items: center; padding: 0 16px !important; border-radius: 999px !important; background: #fff !important; border: 1px solid var(--border) !important; font-weight: 600; }
+  .app .delivery-inventory-filter-controls > .btn { order: 3; margin-right: auto !important; justify-self: auto !important; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--accent) !important; font-weight: 700 !important; padding: 0 4px !important; }
+
+  .filter-sheet-head { order: 0; display: flex !important; flex: 1 1 100%; align-items: center; justify-content: space-between; position: relative; padding: 14px 0 2px; font-size: 16px; }
+  .filter-sheet-head::before { content: ''; position: absolute; top: 0; left: 50%; margin-left: -20px; width: 40px; height: 4px; border-radius: 2px; background: var(--border); }
+  .filter-sheet-close { border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 14px; font-weight: 700; padding: 6px 2px; cursor: pointer; }
+  .filter-sheet-backdrop { display: block !important; position: fixed; inset: 0; z-index: 65; border: 0; padding: 0; background: rgba(0, 0, 0, .28); }
+
+  /* 受取前〜全商品：丸いボタン、選んでいるものは黒 */
+  .app .inventory-workflow-menu { display: flex !important; flex-wrap: wrap !important; gap: 8px !important; padding: 2px 0 !important; background: transparent !important; border: 0 !important; grid-template-columns: none !important; }
+  .app .inventory-workflow-menu > .btn {
+    flex: 0 0 auto; width: auto !important; height: 36px !important; min-height: 0 !important; padding: 0 14px !important;
+    border-radius: 999px !important; border: 1px solid var(--border) !important; background: var(--surface) !important; color: var(--text) !important;
+    font-size: 13.5px !important; font-weight: 600 !important; box-shadow: 0 1px 2px rgba(52, 47, 40, .08) !important;
+  }
+  .app .inventory-workflow-menu > .btn[data-active="true"] { background: #3a352d !important; border-color: #3a352d !important; color: #fff !important; }
+
+  /* 入札計算ツール：下のメニューに隠れないようにする */
+  .app.app-bid-calculator { padding-bottom: calc(var(--mobile-tab-height) + var(--mobile-tab-gap) + 8px); }
+}

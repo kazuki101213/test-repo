@@ -1,0 +1,89 @@
+/* 2026-12-02 ユーザー指定：スマホでは管理アプリ・納品アプリをメルカリのようなアプリの見た目にする。
+   ・メニューは画面の下に固定（名前と並びは今のまま、マーク付き）
+   ・「もう一方のアプリへ」「ログアウト」と名前は右上の人のマークの中
+   ・ボタン・入力欄・カードを丸く、押しやすく
+   パソコン（761px以上）は今のまま。 */
+.mobile-account-button, .mobile-account-backdrop, .mobile-only { display: none; }
+.app-tab-icon { display: none; }
+
+@media screen and (max-width: 760px) {
+  :root { --mobile-tab-height: 64px; --mobile-tab-gap: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  body { padding-bottom: calc(var(--mobile-tab-height) + var(--mobile-tab-gap) + 24px); }
+  .mobile-only { display: revert; }
+
+  /* 上の帯：右上に人のマークだけ */
+  .layout > .app-navigation-bar, .app > .app-navigation-bar {
+    position: sticky !important; top: 0; z-index: 35; display: flex !important; flex-direction: row !important;
+    align-items: center; justify-content: flex-end !important; align-self: stretch !important; gap: 0; height: auto !important; min-height: 0;
+    margin: 0 !important; padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 4px !important;
+    background: var(--bg) !important; border: 0 !important; box-shadow: none !important; width: auto !important;
+    overflow: visible !important;
+  }
+  .mobile-account-button {
+    display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer;
+  }
+  .mobile-account-button svg { width: 20px; height: 20px; }
+  .mobile-account-button[aria-expanded="true"] { box-shadow: 0 0 0 3px var(--accent); }
+  .app-navigation-bar > .app-session-actions { display: none !important; }
+  .app-navigation-bar.account-open > .app-session-actions {
+    display: flex !important; flex-direction: column; align-items: stretch; gap: 0;
+    position: absolute; top: calc(100% + 2px); right: 10px; z-index: 60; width: 230px; margin: 0;
+    padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .22);
+  }
+  .app-navigation-bar.account-open > .app-session-actions > .who {
+    order: -1; display: block; margin: 6px 10px 8px; padding: 0; font-size: 12px; color: var(--muted);
+  }
+  .app-navigation-bar.account-open > .app-session-actions > .btn {
+    display: block; width: 100%; height: auto; min-height: 0; margin: 0; padding: 12px 10px; text-align: left;
+    border: 0; border-top: 1px solid var(--surface-2); border-radius: 0; background: transparent; color: var(--text);
+    font-size: 14px; font-weight: 400; box-shadow: none;
+  }
+  .app-navigation-bar.account-open > .app-session-actions > .btn:last-of-type { color: var(--danger); }
+  .mobile-account-backdrop { display: block; position: fixed; inset: 0; z-index: 34; background: rgba(0, 0, 0, .18); border: 0; padding: 0; }
+
+  /* 下のメニュー */
+  .app-navigation-bar > nav:is(.management-navigation, .delivery-navigation) {
+    position: fixed !important; left: 8px; right: 8px; bottom: var(--mobile-tab-gap); z-index: 40;
+    width: auto !important; min-width: 0 !important; max-width: none !important;
+    display: flex !important; flex-wrap: nowrap !important; align-items: center; gap: 0 !important;
+    height: var(--mobile-tab-height); margin: 0 !important; padding: 0 4px !important; overflow: visible !important;
+    border-radius: 32px; border: 1px solid var(--border); background: rgba(251, 248, 240, .92);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 6px 20px rgba(52, 47, 40, .2);
+  }
+  .app-navigation-bar > nav:is(.management-navigation, .delivery-navigation):has(> button:only-child) { display: none !important; }
+  .app-navigation-bar > nav:is(.management-navigation, .delivery-navigation) > button {
+    flex: 1 1 0 !important; display: flex !important; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; width: auto !important; min-width: 0 !important; height: 52px !important; min-height: 0 !important;
+    margin: 0 !important; padding: 4px 0 !important; border: 0 !important; border-radius: 24px !important;
+    background: transparent !important; color: var(--muted) !important; box-shadow: none !important;
+    font-size: 10px !important; font-weight: 500 !important; line-height: 1.15 !important; letter-spacing: -.03em;
+    white-space: nowrap; text-decoration: none !important;
+  }
+  .app-navigation-bar > nav:is(.management-navigation, .delivery-navigation) > button[aria-current="page"] {
+    background: #dce2d3 !important; color: #344332 !important; font-weight: 700 !important;
+  }
+  .app-navigation-bar > nav:is(.management-navigation, .delivery-navigation) > button::after { content: none !important; }
+  .app-tab-icon { display: block; width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* アプリらしい部品：ボタン・入力欄・カード */
+  .btn { border-radius: 999px; }
+  :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea) { border-radius: 12px; }
+  input[type=search] {
+    border-radius: 999px !important; padding-left: 36px !important; background-color: #fff !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23786f61' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important; background-position: 12px center !important; background-size: 17px 17px !important;
+  }
+  .card { border-radius: 16px; box-shadow: 0 1px 3px rgba(52, 47, 40, .08); }
+  /* 一覧ページの検索欄は1行使う */
+  .toolbar:has(> input[type=search]) { flex-wrap: wrap !important; }
+  .toolbar > input[type=search] { order: -1; flex: 1 1 100% !important; min-width: 0 !important; max-width: none !important; width: auto !important; }
+  /* サブのタブ（在庫・予備・FBA納品）は今までどおり下線。スクロールしても上に残す */
+  .management-inventory-navigation { position: sticky; top: 46px; z-index: 20; background: var(--bg); }
+  details.inventory-multi-filter > summary, details.inventory-state-filter > summary { border-radius: 999px; }
+}
+
+@media screen and (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .app-navigation-bar > nav:is(.management-navigation, .delivery-navigation) > button { transition: background-color .15s, color .15s; }
+}

@@ -11,6 +11,7 @@
     "./calendar.css": "./src/calendar.css",
     "./controls.css": "./src/controls.css",
     "./inventory-status.css": "./src/inventory-status.css",
+    "./mobile-app.css": "./src/mobile-app.css",
     "./controlViewport": "./src/controlViewport.ts",
     "./releaseRefresh": "./src/releaseRefresh.ts"
   },

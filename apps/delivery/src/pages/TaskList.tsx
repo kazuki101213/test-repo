@@ -36,7 +36,7 @@ function hasSerialSuffix(task: DeliveryTask): boolean {
   return /^\d+[a-z]+-/i.test(task.sku);
 }
 
-export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaDelivery }: { staff: Staff;selectedIds?:string[];onSelectionChange?:(ids:string[])=>void;onFbaDelivery?:()=>void }) {
+export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaDelivery,filtersOpen=false,onFiltersClose,onFiltersActiveChange }: { staff: Staff;selectedIds?:string[];onSelectionChange?:(ids:string[])=>void;onFbaDelivery?:()=>void;filtersOpen?:boolean;onFiltersClose?:()=>void;onFiltersActiveChange?:(active:boolean)=>void }) {
   const { sectionRef, shippingRef, viewportHeight } = useTaskViewport();
   // 2026-12-02 ユーザー指定（PC）：在庫一覧とやることを画面の下端まで伸ばし、それぞれの中でスクロールする。
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -164,6 +164,11 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
     setDelivererId('');
     setExpandedId(null);
   }
+  // スマホの「検索・絞り込み」ボタンに、使っている間だけ印を付ける（2026-12-02）
+  const filtersActive = query.trim() !== '' || delivererId !== '' || purchasedFrom !== '' || purchasedTo !== ''
+    || purchaserIds.length > 0 || assigneeFilterIds.length > 0
+    || Object.values(inventoryFilters).some(value => Array.isArray(value) ? value.length > 0 : !!value);
+  useEffect(() => { onFiltersActiveChange?.(filtersActive); }, [filtersActive, onFiltersActiveChange]);
   function toggleAllProducts() {
     setAllProducts(current => !current);
     clearFilters();
@@ -194,7 +199,9 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
     <>
       <div className="delivery-inventory-workspace" ref={workspaceRef}>
       <div className="delivery-inventory-sidebar">
-      <div className="delivery-inventory-search" role="group" aria-label="在庫検索">
+      {filtersOpen&&<button type="button" className="filter-sheet-backdrop mobile-only" aria-label="検索・絞り込みを閉じる" onClick={onFiltersClose} />}
+      <div className={'delivery-inventory-search'+(filtersOpen?' filters-open':'')} role="group" aria-label="在庫検索">
+        <div className="filter-sheet-head mobile-only"><strong>検索・絞り込み</strong><button type="button" className="filter-sheet-close" onClick={onFiltersClose}>閉じる</button></div>
         <select aria-label="検索項目" data-search-field={queryField} value={queryField} onChange={event => { setQueryField(event.target.value as DeliverySearchField | 'deliverer'); setDelivererId(''); setQuery(''); setExpandedId(null); }}>
           {canViewDeliveryAssignee(staff) && <option value="deliverer">納品担当者</option>}
           {deliverySearchFields.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}
