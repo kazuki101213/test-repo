@@ -1,5 +1,7 @@
 // 開いたままの画面を、新しい版が出たら目立たないときだけ読み直す。
-// 条件：新しい版がある／1時間操作がない／文字を入力した欄が残っていない。
+// 条件：新しい版がある／1時間操作がない／文字を入力した欄が残っていない／そのタブが画面に出ている。
+// 2026-12-02 ユーザー指示：裏に隠れているタブ（見ていないタブ）は開き直さない。何枚も開いたままだと、
+// 新しい版を出すたびに裏のタブが一斉に読み込み直し、データベースが混むため。表に出したときに確かめて開き直す。
 // 使っている最中や入力途中には読み直さないので、使い勝手は変わらない。
 export const RELEASE_CHECK_MS = 10 * 60_000;
 export const RELEASE_IDLE_MS = 60 * 60_000;
@@ -40,8 +42,8 @@ export function hasTypedInput(typed: Iterable<Element>): boolean {
   return false;
 }
 
-export function shouldReloadForRelease(state: {current: string | null; latest: string | null; now: number; lastActivity: number; typedInput: boolean}): boolean {
-  return !!state.current && !!state.latest && state.latest !== state.current
+export function shouldReloadForRelease(state: {current: string | null; latest: string | null; now: number; lastActivity: number; typedInput: boolean; visible?: boolean}): boolean {
+  return state.visible !== false && !!state.current && !!state.latest && state.latest !== state.current
     && state.now - state.lastActivity >= RELEASE_IDLE_MS && !state.typedInput;
 }
 
@@ -63,6 +65,7 @@ function startWatching(): () => void {
   const activityEvents = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'] as const;
   activityEvents.forEach(name => window.addEventListener(name, active, {passive: true, capture: true}));
   document.addEventListener('input', onInput, true);
+  const visible = () => document.visibilityState !== 'hidden';
   const check = async () => {
     if (checking) return;
     checking = true;
@@ -71,11 +74,21 @@ function startWatching(): () => void {
       if (response.ok) latest = entryScriptFromHtml(await response.text()) ?? latest;
     } catch { /* 通信できないときは次の確認まで待つ */ } finally { checking = false; }
     for (const element of typed) if (!element.isConnected) typed.delete(element);
-    if (shouldReloadForRelease({current, latest, now: Date.now(), lastActivity, typedInput: hasTypedInput(typed)})) location.reload();
+    if (shouldReloadForRelease({current, latest, now: Date.now(), lastActivity, typedInput: hasTypedInput(typed), visible: visible()})) location.reload();
   };
   const timer = window.setInterval(() => void check(), RELEASE_CHECK_MS);
+  // 裏にあったタブを表に出したとき：その場で新しい版を確かめ、条件がそろえば開き直す。
+  // 何度も切り替えたときに確認（配信中の画面の取得。データベースは使わない）が増えすぎないよう、1分に1回まで。
+  let lastVisibleCheck = 0;
+  const onVisible = () => {
+    if (!visible() || Date.now() - lastVisibleCheck < 60_000) return;
+    lastVisibleCheck = Date.now();
+    void check();
+  };
+  document.addEventListener('visibilitychange', onVisible);
   return () => {
     window.clearInterval(timer);
+    document.removeEventListener('visibilitychange', onVisible);
     activityEvents.forEach(name => window.removeEventListener(name, active, {capture: true}));
     document.removeEventListener('input', onInput, true);
   };
