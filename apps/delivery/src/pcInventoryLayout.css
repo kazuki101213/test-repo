@@ -104,3 +104,24 @@
  .app:has(> .kept-page:not([hidden]) .bid-calculator-frame) { padding-bottom:0; }
  .app:not(.app-bid-calculator) .bid-calculator-frame { height:calc(100dvh - var(--bid-frame-top,145px)); }
 }
+
+/* 2026-12-02 ユーザー指示「Macの本体だと画面が小さくてギュッとなる。モニターの比率に合わせて」：
+   幅1280〜1599pxでは、在庫の画面（検索・販売フィルター・やること・在庫一覧）を幅1600pxの並び（モニターと同じ列の幅）で組み、
+   画面の幅に合わせて縮めて表示する（TaskList.tsx が data-fit と --inventory-fit＝画面の幅÷1600 を付ける）。
+   縮めた中では 100dvh・vw も縮むので、高さと左の列の幅は --inventory-fit で割って戻す。 */
+@media screen and (min-width:1280px) and (max-width:1599px) {
+ .app .delivery-inventory-workspace[data-fit] {
+  zoom:var(--inventory-fit);
+  --inventory-left:clamp(280px,calc(22vw / var(--inventory-fit)),420px);
+  height:calc((100dvh - var(--workspace-top,90px)) / var(--inventory-fit)); min-height:0;
+ }
+ .app .delivery-inventory-workspace[data-fit] .delivery-inventory-list { --c-id:350px; --c-ppl:120px; --c-date:110px; --c-acc:170px; --c-accppl:120px; --c-act:130px; --c-pad-r:56px; }
+ .app .delivery-inventory-workspace[data-fit] .delivery-inventory-list :is(.approved-delivery-head,.approved-delivery-body,.delivery-independent-record) { --u:max(6px,calc((100cqw - var(--c-sum)) / 9.5)); }
+ .app .delivery-inventory-workspace[data-fit] .delivery-inventory-list .approved-delivery-card .task-card-photo-button { flex-basis:96px; width:96px; height:96px; }
+ .app .delivery-inventory-workspace[data-fit] .delivery-inventory-list .approved-delivery-card .task-card-photo { width:96px; height:96px; }
+ .app .delivery-inventory-workspace[data-fit] .delivery-inventory-list .delivery-independent-record .delivery-accessory-identity { grid-template-columns:96px minmax(0,1fr); }
+}
+/* 在庫一覧の見出しは1項目1行（折り返して見出しが高くならないように。2026-12-02 ユーザー指示） */
+@media screen and (min-width:1280px) {
+ .app .delivery-inventory-list .approved-delivery-head :is(.delivery-head-main,.delivery-head-bundled) > div { white-space:nowrap; }
+}
