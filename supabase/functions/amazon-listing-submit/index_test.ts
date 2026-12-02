@@ -1,4 +1,4 @@
-import {hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,type ListingItem} from './index.ts';
+import {hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,sameReceiptContent,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -426,4 +426,10 @@ Deno.test('Inherited catalog-only errors right after submission wait only for a 
   if(waits)assert(!error&&result.verified===false&&result.state==='accepted'&&/再確認/.test(result.note)&&r.state==='accepted','must wait: '+variant);
   else assert(error&&/商品登録にエラー/.test(error.message),'must still fail: '+variant);
  }
+});
+Deno.test('A receipt whose price was later followed on Amazon matches the current planned price without losing the original price',()=>{
+ const i=item(),base:any={asin:i.asin,sales_channel:i.sales_channel,price:(i.planned_price??0)+500,item_condition:i.condition,description:i.description};
+ assert(!sameReceiptContent(i,base),'stale original price must not match');
+ assert(sameReceiptContent(i,{...base,followed_price:i.planned_price}),'followed price must match');
+ assert(!sameReceiptContent(i,{...base,followed_price:(i.planned_price??0)+1}),'a different followed price must not match');
 });

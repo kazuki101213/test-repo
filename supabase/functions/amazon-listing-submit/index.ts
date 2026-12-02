@@ -173,7 +173,8 @@ function verificationNote(listing:Obj):string{
  return 'Amazonの反映を確認中です（ASIN '+(/^[A-Z0-9]{10}$/.test(s?.asin??'')?s!.asin:'未取得')+'、コンディション '+condition+'、送信価格 '+price+'、販売価格 '+(effectivePrice(listing)===null?'未反映':'¥'+effectivePrice(listing))+'、配送 '+(channels.join('/')||'未取得')+'）。再度、登録結果を確認してください。';
 }
 function sameItem(a:ListingItem,b:ListingItem){return['sku','asin','condition','description','planned_price','sales_channel','status'].every(k=>a[k as keyof ListingItem]===b[k as keyof ListingItem]);}
-export function sameReceiptContent(item:ListingItem,r:Obj){return r.asin===item.asin&&r.sales_channel===item.sales_channel&&r.price===item.planned_price&&r.item_condition===item.condition&&r.description===(item.description??'');}
+// followed_price: price-follow later moved the Amazon offer to the current planned price (original r.price is kept).
+export function sameReceiptContent(item:ListingItem,r:Obj){return r.asin===item.asin&&r.sales_channel===item.sales_channel&&(r.followed_price??r.price)===item.planned_price&&r.item_condition===item.condition&&r.description===(item.description??'');}
 async function photoFingerprint(images:Obj){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(Object.entries(images).map(([key,value])=>[key,new URL(value[0].media_location).pathname])))))).map(v=>v.toString(16).padStart(2,'0')).join('');}
 export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
  if(!uuid(input.itemId)||!uuid(input.requestId))throw new SafeError(400,'受付履歴を指定してください。');
@@ -496,7 +497,7 @@ export async function handler(req:Request):Promise<Response>{
   const {data:pending,error:pendingError}=await svc.from('amazon_listing_submissions').select('*').eq('item_id',item.id).in('state',['submitting','accepted','uncertain','verified']).order('created_at',{ascending:false}).limit(1).maybeSingle();if(pendingError)throw new SafeError(503,'出品処理の履歴を確認できません。');
   let operation=pending as Obj|null;
   // Reconcile the original submission against its saved values before using current edits.
-  const changedSubmission=()=>!!operation&&(operation.sku!==item.sku||operation.sales_channel!==item.sales_channel||operation.asin!==item.asin||operation.price!==item.planned_price||operation.item_condition!==item.condition||operation.description!==(item.description??''));
+  const changedSubmission=()=>!!operation&&(operation.sku!==item.sku||operation.sales_channel!==item.sales_channel||operation.asin!==item.asin||(operation.followed_price??operation.price)!==item.planned_price||operation.item_condition!==item.condition||operation.description!==(item.description??''));
   const resuming=body.action==='resume';
   if(resuming&&!operation&&uuid(body.requestId)){const {data:prior,error}=await svc.from('amazon_listing_submissions').select('*').eq('request_id',body.requestId).maybeSingle();if(error)throw new SafeError(503,'出品処理の履歴を確認できません。');operation=prior;}
   if(resuming&&(!operation||operation.item_id!==item.id||operation.request_id!==body.requestId))throw new SafeError(409,'確認対象の受付履歴が一致しません。');
