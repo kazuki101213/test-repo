@@ -52,7 +52,10 @@ begin
   end if;
   -- 行がほかの処理で使用中のときは書かない（待たない）。その処理が新しい結果を書く。
   if random() < 0.05 then
-    delete from app.dashboard_result_cache where read_at < now() - interval '1 day';
+    -- 古い行の掃除も、使用中の行は待たずにとばす。
+    delete from app.dashboard_result_cache d
+    where d.ctid in (select c.ctid from app.dashboard_result_cache c
+                     where c.read_at < now() - interval '1 day' for update skip locked);
   end if;
 end $$;
 
