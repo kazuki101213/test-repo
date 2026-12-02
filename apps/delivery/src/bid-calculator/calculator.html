@@ -176,6 +176,9 @@ body{font-family:inherit;background:#f3efe5;color:#342f28}.tab-header{background
  html[data-layout] .tab-header { display:flex; align-items:center; justify-content:flex-start; gap:24px; border:0; border-radius:0; background:transparent; padding:8px 0; }
  html[data-layout] .tab-btn { padding:8px 4px !important; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; color:#342f28; font-size:15px; font-weight:400; }
  html[data-layout] .tab-btn.active { border-bottom-color:#71836a; color:#71836a; }
+ /* 2026-12-02 ユーザー指定：PCは納品アプリの在庫のタブ（在庫・FBA納品・予備）と同じ大きさ・位置にする */
+ html[data-layout="desktop"] .tab-header { gap:8px; padding:0; }
+ html[data-layout="desktop"] .tab-btn { padding:4px 6px !important; min-height:0; height:30px; line-height:20px; }
  html[data-layout="desktop"] .calculator-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:start; }
  .calculator-column { min-width:0; }
  html[data-layout="desktop"] [id^="shippingRow"] { display:flex !important; flex-wrap:nowrap !important; gap:3px !important; }

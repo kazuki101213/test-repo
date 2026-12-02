@@ -71,13 +71,12 @@
 /* やること：題名／リンク／情報 の3行（PC）。長い説明は「説明あり」で開く。 */
 @media screen and (min-width:1280px) {
  .app .delivery-return-content > strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
- /* 「説明あり」は題名と同じ行の右に置き、3行に収める */
- .app .delivery-return-content { display:grid; grid-template-columns:minmax(0,max-content) auto; column-gap:6px; align-items:center; }
- .app .delivery-return-content > strong { grid-column:1; grid-row:1; }
- .app .delivery-return-content > .delivery-task-note-toggle { grid-column:2; grid-row:1; justify-self:start; margin:0; }
- .app .delivery-return-content > .delivery-return-details { grid-column:1 / -1; }
- .app .delivery-return-content[data-note-open] > strong { grid-column:1 / -1; grid-row:2; }
- .app .delivery-return-content[data-note-open] > .delivery-task-note-toggle { grid-row:1; grid-column:1; }
+ /* 「説明あり」は題名と同じ行の右に置き、3行に収める（題名は入りきらない時だけ…で切る） */
+ .app .delivery-return-content { display:flex; flex-wrap:wrap; align-items:center; column-gap:6px; min-width:0; }
+ .app .delivery-return-content > strong { flex:0 1 auto; min-width:0; }
+ .app .delivery-return-content > .delivery-task-note-toggle { flex:none; margin:0; }
+ .app .delivery-return-content > .delivery-return-details { flex:0 0 100%; min-width:0; }
+ .app .delivery-return-content[data-note-open] > strong { order:2; flex-basis:100%; }
  .app .delivery-return-content :is(.delivery-task-title-before,.delivery-task-title-break,.delivery-task-title-rest) { display:none; }
  .app .delivery-return-content[data-note-open] > strong { white-space:normal; overflow:visible; }
  .app .delivery-return-content > strong:focus-visible { white-space:normal; overflow:visible; outline:2px solid var(--accent); outline-offset:2px; }
@@ -98,4 +97,10 @@
  /* 在庫の画面が表示されているときだけ（ほかのタブでは隠して残しているため :not([hidden]) で絞る） */
  .app:has(> .kept-page:not([hidden]) .delivery-inventory-workspace) { padding-bottom:0; }
  html:has(.app > .kept-page:not([hidden]) .delivery-inventory-workspace) { overflow-y:hidden; }
+}
+
+/* 入札計算ツール（PC）：下に余白を残さず画面の下端まで伸ばす。タブは在庫のタブ（在庫・FBA納品・予備）と同じ見た目にする（calculator.html 側）。 */
+@media screen and (min-width:1280px) {
+ .app:has(> .kept-page:not([hidden]) .bid-calculator-frame) { padding-bottom:0; }
+ .app:not(.app-bid-calculator) .bid-calculator-frame { height:calc(100dvh - var(--bid-frame-top,145px)); }
 }
