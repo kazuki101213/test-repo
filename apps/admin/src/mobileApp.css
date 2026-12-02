@@ -84,7 +84,7 @@
 
 /* 商品リスト：スマホでは検索欄を1行に広げ、担当者・CSV・削除・件数は次の行（担当者名が切れないように） */
 @media screen and (max-width: 760px) {
-  .layout .product-list .toolbar.product-search-toolbar { flex-wrap: wrap !important; }
-  .layout .product-list .toolbar.product-search-toolbar > input[type=search] { order: -1; flex: 1 1 100% !important; width: auto !important; max-width: none !important; }
-  .layout .product-list .toolbar.product-search-toolbar > select { max-width: none; }
+  .layout main .product-list .toolbar.product-search-toolbar { flex-wrap: wrap !important; }
+  .layout main .product-list .toolbar.product-search-toolbar > input[type=search] { order: -1; flex: 1 1 100% !important; width: auto !important; max-width: none !important; }
+  .layout main .product-list .toolbar.product-search-toolbar > select { max-width: none; }
 }
