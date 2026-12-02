@@ -67,7 +67,7 @@ export default function Inventory({ me, saleItemId }: { me: Staff; saleItemId?: 
   const [openColumn, setOpenColumn] = useState<{ field: string; anchor: HTMLElement } | null>(null);
   const closeColumn = useCallback(() => setOpenColumn(null), []);
   const activeColumnCount=Object.values(columnFilters).filter(isColumnFilterActive).length;
-  const inventory=useInventoryPage<InventoryItem>('management',me.id,{queryField,query,from:purchasedFrom,to:purchasedTo,states:inventoryFilters,purchaserIds,delivererIds:assigneeFilterIds},!!openColumn||activeColumnCount>0);
+  const inventory=useInventoryPage<InventoryItem>('management',`${me.id}|${me.role}`,{queryField,query,from:purchasedFrom,to:purchasedTo,states:inventoryFilters,purchaserIds,delivererIds:assigneeFilterIds},!!openColumn||activeColumnCount>0);
   const items=inventory.rows,count=inventory.total,loading=inventory.loading;
   const viewItems=useMemo(()=>filterInventoryColumns(items.filter(item=>matchesInventoryFilters(item,inventoryFilters)),columnFilters),[items,columnFilters,inventoryFilters]);
   const [purchaseOpen, setPurchaseOpen] = useState(false);

@@ -1,5 +1,6 @@
 import {getSupabase} from './supabase';
 import {staffDisplayName} from './staffNames';
+import {isPlainObject,readDeviceCache,writeDeviceCache} from './deviceCache';
 export type InventoryScope='delivery'|'delivery-all'|'management';
 export interface InventorySnapshot<T>{rows:T[];ids:string[];fingerprints:Record<string,string>;total:number;unchanged?:boolean;revision?:string}
 export interface InventoryPage<T>{rows:T[];fingerprints:Record<string,string>;total:number;limit:number;checkedAt:number}
@@ -10,11 +11,34 @@ export function mergeInventoryPage<T extends {id:string}>(previous:T[],snapshot:
  return snapshot.ids.map(id=>{const row=rows.get(id);if(!row)throw new Error('在庫の差分を復元できません。再読み込みしてください。');return row;});
 }
 const cache=new Map<string,InventoryPage<{id:string}>>();
+// 2026-12-02：在庫を開いた直後に前回の一覧をすぐ見せる。画面ごと（管理・納品・納品の全商品）に、最後に見た条件の一覧1つだけを端末に残す。
+// key は「担当者ID|権限:画面:条件」。担当者IDで分け、権限・画面ごとに1つ。条件が違えば使わない。
+// 残すのは、表示件数が100グループ以下で行（付属品を含む）が150行以下の一覧だけ。
+const DEVICE_ROWS_LIMIT=150;
+type DevicePage={key:string;page:InventoryPage<{id:string}>};
+const deviceSlot=(key:string)=>{const [owner,scope]=key.split(':');const [user,role]=(owner??'').split('|');return user&&scope?{owner:user,slot:'inventory:'+scope+':'+(role||'-')}:null;};
+const isDevicePage=(value:unknown):value is DevicePage=>{
+ if(!isPlainObject(value)||typeof value.key!=='string'||!isPlainObject(value.page))return false;
+ const {rows,fingerprints,total,limit,checkedAt}=value.page;
+ if(!Array.isArray(rows)||rows.length>DEVICE_ROWS_LIMIT||!isPlainObject(fingerprints))return false;
+ if(!Number.isInteger(total)||(total as number)<0||!Number.isInteger(limit)||(limit as number)<1||(limit as number)>100||!Number.isFinite(checkedAt))return false;
+ const ids=new Set<string>();
+ for(const row of rows){if(!isPlainObject(row)||typeof row.id!=='string'||ids.has(row.id))return false;ids.add(row.id);}
+ return Object.entries(fingerprints).every(([id,mark])=>typeof mark==='string'&&(id==='__revision'||ids.has(id)));
+};
 export function cachedInventoryPage<T extends {id:string}>(key:string):InventoryPage<T>|undefined{
- const page=cache.get(key);if(!page||Date.now()-page.checkedAt>300000){cache.delete(key);return undefined;}return page as InventoryPage<T>;
+ const page=cache.get(key);
+ if(page&&Date.now()-page.checkedAt<=300000)return page as InventoryPage<T>;
+ cache.delete(key);
+ // アプリの中に無ければ、端末に残した前回の一覧（同じ条件のときだけ）。表示したあと、いつもどおり裏で読み直す。
+ const slot=deviceSlot(key);if(!slot)return undefined;
+ const saved=readDeviceCache<DevicePage>(slot.owner,slot.slot,isDevicePage);
+ return saved?.key===key?saved.page as InventoryPage<T>:undefined;
 }
 export function rememberInventoryPage<T extends {id:string}>(key:string,page:InventoryPage<T>){
  cache.delete(key);cache.set(key,page);while(cache.size>8)cache.delete(cache.keys().next().value!);
+ const slot=deviceSlot(key);
+ if(slot&&page.limit<=100&&page.rows.length<=DEVICE_ROWS_LIMIT)writeDeviceCache(slot.owner,slot.slot,{key,page});
 }
 export async function fetchInventoryPage<T extends {id:string}>(scope:InventoryScope,filters:Record<string,unknown>,limit:number,known:Record<string,string>={},signal?:AbortSignal):Promise<InventorySnapshot<T>>{
  if(filters.from&&filters.to&&String(filters.from)>String(filters.to))throw new Error('仕入日の終了日は、開始日以降の日付を選んでください。');

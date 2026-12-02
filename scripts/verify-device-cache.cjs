@@ -29,7 +29,28 @@ assert.equal(readDeviceCache('u1','x',1,DEVICE_CACHE_MAX_AGE_MS,null),null,'保�
 // 組み込み：ログアウトで消す。ダッシュボード・日別売上・Amazon振込が前回の値を最初に出し、読み直したら残す。
 assert.match(fs.readFileSync('packages/shared/src/supabase.ts','utf8'),/invalidateReadCache\(\);clearPhotoUrlCache\(\);clearDeviceCache\(\);/);
 const dash=fs.readFileSync('apps/admin/src/pages/Dashboard.tsx','utf8');
-assert.match(dash,/readDeviceCache<DashboardCache>\(userId, cacheKey,/);assert.match(dash,/remember\(key, \{ stock: s, months: m, workload: w, mine: purchaser \}\)/);assert.match(dash,/dashboard:\$\{staff\.id\}:\$\{staff\.role\}:\$\{thisMonth\}/,'権限ごとに分ける');assert.match(dash,/前回の数字を表示中・更新しています/);assert.doesNotMatch(dash,/setPurchaseForecast\(null\)/,'読み直しの間も前の数字を消さない');
+assert.match(dash,/readDeviceCache<DashboardCache>\(staff\.id, cacheKey,/);assert.match(dash,/remember\(key, \{ stock: s, months: m, workload: w, mine: purchaser \}\)/);assert.match(dash,/dashboard:\$\{staff\.id\}:\$\{staff\.role\}:\$\{thisMonth\}/,'権限ごとに分ける');assert.match(dash,/前回の数字を表示中・更新しています/);assert.doesNotMatch(dash,/setPurchaseForecast\(null\)/,'読み直しの間も前の数字を消さない');
 assert.match(fs.readFileSync('apps/admin/src/components/DailySalesChart.tsx','utf8'),/readDeviceCache<Snapshot>\(cacheUser, 'daily-sales-7d',/);
 assert.match(fs.readFileSync('apps/admin/src/components/AmazonPayoutCard.tsx','utf8'),/readDeviceCache<AmazonPayoutSummary>\(cacheUser, 'amazon-payout',/);
+// 在庫：画面ごとに最後に見た条件の一覧1つを残し、同じ条件のときだけ使う。初回は待たずに読み込む。
+{
+ const store=new Map();const ls={get length(){return store.size},key:i=>[...store.keys()][i]??null,getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+ const c={exports:{},Date,JSON,globalThis:{localStorage:ls}};c.globalThis.globalThis=c.globalThis;
+ const dc={exports:{},Date,JSON,globalThis:c.globalThis};vm.runInNewContext(compile('packages/shared/src/deviceCache.ts'),dc);
+ vm.runInNewContext(compile('packages/shared/src/inventorySync.ts'),{...c,require:n=>n==='./deviceCache'?dc.exports:{}});
+ const {cachedInventoryPage,rememberInventoryPage}=c.exports;
+ const page={rows:[{id:'a'},{id:'b'}],fingerprints:{a:'1',b:'2'},total:2,limit:50,checkedAt:Date.now()-3600_000};
+ rememberInventoryPage('staff1|admin:management:{"q":""}',page);
+ assert.equal([...store.keys()].filter(k=>k.includes(':inventory:management:admin')).length,1,'端末に権限ごとに1つ残す');
+ assert.equal(cachedInventoryPage('staff1|purchaser:management:{"q":""}'),undefined,'権限が変われば使わない');
+ // アプリの中の使い回しは5分で切れるが、端末に残した一覧を同じ条件なら使う
+ assert.deepEqual(JSON.parse(JSON.stringify(cachedInventoryPage('staff1|admin:management:{"q":""}').rows)),[{id:'a'},{id:'b'}]);
+ assert.equal(cachedInventoryPage('staff1|admin:management:{"q":"x"}'),undefined,'条件が違えば使わない');
+ const raw=[...store.keys()].find(k=>k.includes(':inventory:management:admin'));const bad=JSON.parse(store.get(raw));bad.value.page.rows.push({id:'a'});store.set(raw,JSON.stringify(bad));
+ assert.equal(cachedInventoryPage('staff1|admin:management:{"q":""}'),undefined,'行が重複していたら使わない');
+ rememberInventoryPage('staff1|admin:management:{"q":""}',page);
+ rememberInventoryPage('staff1|admin:management:{"q":"big"}',{...page,limit:10000,rows:Array.from({length:200},(_,i)=>({id:String(i)}))});
+ assert.equal(cachedInventoryPage('staff1|admin:management:{"q":""}')?.rows.length,2,'大きい一覧は端末に残さない（前のものはそのまま）');
+ for(const app of ['admin','delivery'])assert.match(fs.readFileSync(`apps/${app}/src/hooks/useInventoryPage.ts`,'utf8'),/firstLoad\.current\?0:/,'初回は待たない');
+}
 console.log('verify-device-cache: ok');
