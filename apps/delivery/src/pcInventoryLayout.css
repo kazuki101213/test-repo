@@ -7,7 +7,7 @@
  .app .delivery-inventory-workspace {
   --inventory-left:clamp(280px,22vw,420px);
   display:grid; grid-template-columns:var(--inventory-left) minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr);
-  column-gap:12px; row-gap:10px; height:calc(100dvh - var(--workspace-top,90px) - 12px); min-height:520px; margin-bottom:0;
+  column-gap:12px; row-gap:10px; height:calc(100dvh - var(--workspace-top,90px)); min-height:520px; margin-bottom:0;
  }
  .app .delivery-inventory-sidebar .delivery-inventory-search { grid-column:1 / -1; grid-row:1; width:auto; justify-self:start; margin:0; flex-wrap:nowrap; }
  .app .delivery-inventory-workspace > .export-actions { grid-column:2; grid-row:1; justify-self:end; align-self:center; position:relative; z-index:1; margin:0; }
@@ -88,5 +88,6 @@
 
 /* PCの在庫画面ではページ下の余白（スマホの下部メニュー用）を詰め、ページ全体がスクロールしないようにする。 */
 @media screen and (min-width:1280px) {
- .app:has(.delivery-inventory-workspace) { padding-bottom:12px; }
+ .app:has(.delivery-inventory-workspace) { padding-bottom:0; }
+ html:has(.delivery-inventory-workspace),body:has(.delivery-inventory-workspace) { overflow-y:hidden; }
 }
