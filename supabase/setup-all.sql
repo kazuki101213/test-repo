@@ -32804,9 +32804,13 @@ for each row execute function app.place_product_by_new_maker();
 do $$
 declare v_id uuid; v_owner uuid; v_last integer;
 begin
+  -- 対象は品番638・型番WX-UR502・Panasonicの1件だけ（1件に決まらなければ何もしない）
+  if (select count(*) from app.products where is_active and product_no = 638
+        and app.product_model_key(model_no) = 'WX-UR502' and app.product_maker_key(maker) = 'panasonic') <> 1 then
+    return;
+  end if;
   select id, owner_staff_id into v_id, v_owner from app.products
-   where is_active and app.product_model_key(model_no) = 'WX-UR502' and app.product_maker_key(maker) = 'panasonic';
-  if v_id is null then return; end if;
+   where is_active and product_no = 638 and app.product_model_key(model_no) = 'WX-UR502' and app.product_maker_key(maker) = 'panasonic';
   update app.products set model_no = model_no where id = v_id;  -- 見えない文字を除く
   select max(product_no) into v_last from app.products
    where owner_staff_id = v_owner and is_active and id <> v_id and app.product_maker_key(maker) = 'panasonic';

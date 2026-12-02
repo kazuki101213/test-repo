@@ -55,7 +55,8 @@ begin
   update app.products set maker = 'Latemakera' where asin in ('BLMKTEST03','BLMKTEST04');
   select string_agg(asin || '=' || product_no, ',' order by product_no) into got
     from app.products where asin like 'BLMKTEST%';
-  if got !~ '^BLMKTEST02=900001,BLMKTEST05=900002,BLMKTEST0[34]=900003,BLMKTEST0[34]=900004,BLMKTEST01=900005$' then
+  -- 03・04 はどちらも同じメーカー（05）の隣になるので動かない
+  if got is distinct from 'BLMKTEST02=900001,BLMKTEST05=900002,BLMKTEST03=900003,BLMKTEST04=900004,BLMKTEST01=900005' then
     raise exception 'multi-row maker change wrong: %', got;
   end if;
   if (select count(distinct product_no) from app.products where asin like 'BLMKTEST%') <> 5 then
