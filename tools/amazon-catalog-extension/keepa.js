@@ -12,7 +12,8 @@ export function keepaSummary(product) {
   const weightG = product.packageWeight;
   return {
     title: product.title || '',
-    model: product.model || '',
+    // 型番が無い商品は部品番号で補う（2026-12-02）
+    model: product.model || product.partNumber || '',
     maker: product.manufacturer || product.brand || '',
     categories: Array.isArray(product.categoryTree)
       ? product.categoryTree.map(category => category?.name).filter(name => typeof name === 'string')

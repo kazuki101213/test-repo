@@ -61,7 +61,9 @@ export function readAmazonProduct(urlAsin, asinOnly = false) {
   return {
     asin: selected || urlAsin,
     title: text('#productTitle'),
-    model: field(['商品モデル番号', '型番', '製品型番', 'モデル番号', '品番', 'メーカー型番', 'Item model number', 'Model Number']),
+    // 2026-12-02 ユーザー指摘：B0BHYLFYZ3（BTL4100）は「部品番号」にだけ型番がある。部品番号も型番として読む。見えない文字は除く。
+    model: field(['商品モデル番号', '型番', '製品型番', 'モデル番号', '品番', 'メーカー型番', '部品番号', 'メーカー部品番号', '製造元部品番号', 'Item model number', 'Model Number', 'Part Number', 'Manufacturer Part Number'])
+      .replace(/[​-‏‪-‮⁠-⁤﻿]/g, '').trim(),
     maker: field(['メーカー', 'ブランド', 'Manufacturer', 'Brand']),
     categories,
     packageInfo,
