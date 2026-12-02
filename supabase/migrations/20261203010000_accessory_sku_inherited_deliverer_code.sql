@@ -28,15 +28,23 @@ end $$;
 -- ② 既にずれている付属品のSKUを直す。
 -- 付属品のSKUを書き換えると、ふだんは本体へ回す処理（items_redirect_accessory_shared_edits）が元のSKUに戻すため、
 -- この3件を直す間だけ止める（同じトランザクションの中だけ）。
-alter table app.items disable trigger items_redirect_accessory_shared_edits;
-update app.items i
-   set sku = fix.new_sku
-  from (select a.id, m[1]||'-'||m[2]||d.code||'-'||m[3]||'-'||m[4] as new_sku
-          from app.items a
-          join app.staff d on d.id=a.deliverer_id
-          join app.staff p on p.id=a.purchaser_id
-          cross join lateral regexp_match(a.sku,'^([0-9]+[a-z]*)-([A-Z]{2})-([0-9]{8})-([0-9]+)$') m
-         where a.is_accessory and m is not null and m[2]=p.code and d.code<>''
-           and a.status <> '販売済') fix  -- 販売済み（2428・2435・2448）は過去の売上の記録と合わせるため、そのまま
- where i.id=fix.id;
-alter table app.items enable trigger items_redirect_accessory_shared_edits;
+do $fix$
+declare fixed integer;
+begin
+  execute 'alter table app.items disable trigger items_redirect_accessory_shared_edits';
+  update app.items i
+     set sku = fix.new_sku
+    from (select a.id, m[1]||'-'||m[2]||d.code||'-'||m[3]||'-'||m[4] as new_sku
+            from app.items a
+            join app.staff d on d.id=a.deliverer_id
+            join app.staff p on p.id=a.purchaser_id
+            cross join lateral regexp_match(a.sku,'^([0-9]+[a-z]*)-([A-Z]{2})-([0-9]{8})-([0-9]+)$') m
+           where a.is_accessory and m is not null and m[2]=p.code and d.code<>''
+             and a.status <> '販売済') fix  -- 販売済み（2428・2435・2448）は過去の売上の記録と合わせるため、そのまま
+   where i.id=fix.id;
+  get diagnostics fixed = row_count;
+  -- 2026-12-03 時点で対象は3件（2459・2533・2564 のリモコン）。想定より多ければ止める（Codex検証の指摘）。
+  if fixed > 3 then raise exception '付属品SKUの修正対象が想定より多い：%件', fixed; end if;
+  execute 'alter table app.items enable trigger items_redirect_accessory_shared_edits';
+end
+$fix$;
