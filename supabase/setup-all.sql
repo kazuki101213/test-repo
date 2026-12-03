@@ -33981,14 +33981,16 @@ select cron.schedule('amazon-listing-pending-reconcile', '*/10 * * * *', $job$
       and (auto_checked_at is null or auto_checked_at < now() - case when created_at > now() - interval '1 day' then interval '30 minutes' else interval '3 hours' end)
     order by auto_checked_at nulls first, created_at
     limit 5
-  ), targets as (
-    update app.amazon_listing_submissions receipt set auto_checked_at = now()
-    from due where receipt.request_id = due.request_id
-    returning receipt.request_id
   ), config as (
     select
       (select decrypted_secret from vault.decrypted_secrets where name = 'delivery_push_project_url') project_url,
       (select decrypted_secret from vault.decrypted_secrets where name = 'amazon_daily_sync_token') token
+  ), targets as (
+    -- 設定がそろっているときだけ、自動確認の時刻を書く（呼べないのに時刻だけ進めない）。
+    update app.amazon_listing_submissions receipt set auto_checked_at = now()
+    from due, config where receipt.request_id = due.request_id
+      and config.project_url is not null and config.token is not null
+    returning receipt.request_id
   )
   select net.http_post(
     url := rtrim(config.project_url, '/') || '/functions/v1/amazon-listing-submit',
