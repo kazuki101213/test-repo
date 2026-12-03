@@ -33959,7 +33959,7 @@ end
 $$;
 
 
--- ▼▼▼ 20261203120000_amazon_listing_pending_reconcile.sql ▼▼▼
+-- ▼▼▼ 20261203111929_amazon_listing_pending_reconcile.sql ▼▼▼
 
 -- 2026-12-03：Amazon出品の登録確認を、出品画面を開いていなくても進める。
 -- 10分ごとに、出品から3日以内で確認中（accepted / uncertain / submitting）の受付を、商品ごとに最新の1件だけ、最大5件、
