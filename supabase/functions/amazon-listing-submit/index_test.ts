@@ -468,3 +468,19 @@ Deno.test('Amazon 400 errors show their code and message, without secrets',()=>{
  assert(shown[1]==='X',shown[1]);
  assert(apiErrors(null).length===0&&apiErrors({issues:[]}).length===0);
 });
+
+Deno.test('2560: lithium battery declarations already in the Amazon catalog are forwarded unchanged, never invented',()=>{
+ const catalog={attributes:{
+  number_of_lithium_ion_cells:[{value:1,marketplace_id:'A1VC38T7YXB528'}],
+  num_batteries:[{quantity:1,type:'lithium_ion',marketplace_id:'A1VC38T7YXB528'}],
+  lithium_battery:[{energy_content:[{unit:'watt_hours',value:6.5}],weight:[{unit:'grams',value:100}],packaging:[{value:'batteries_only'}],marketplace_id:'A1VC38T7YXB528'},{energy_content:[{unit:'watt_hours',value:99}],marketplace_id:'OTHER'}],
+ }};
+ const body=listingBody(item(),catalog);
+ assert(JSON.stringify(body.attributes.lithium_battery)===JSON.stringify([catalog.attributes.lithium_battery[0]]),'only the Japan entry, unchanged');
+ assert(body.attributes.num_batteries[0].quantity===1&&body.attributes.num_batteries[0].type==='lithium_ion');
+ assert(body.attributes.number_of_lithium_ion_cells[0].value===1);
+ catalog.attributes.lithium_battery[0].energy_content[0].value=1;
+ assert(body.attributes.lithium_battery[0].energy_content[0].value===6.5,'a copy, not a shared reference');
+ const plain=listingBody(item(),{attributes:{}});
+ for(const name of ['num_batteries','number_of_lithium_ion_cells','number_of_lithium_metal_cells','lithium_battery'])assert(!(name in plain.attributes),'not invented: '+name);
+});

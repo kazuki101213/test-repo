@@ -20,6 +20,7 @@ export function observedSelfListing(listing:Obj|null,receipt:Obj) {
   Array.isArray(listing.fulfillmentAvailability)&&listing.fulfillmentAvailability.some((row:Obj)=>
    row.fulfillmentChannelCode==='DEFAULT'&&Number.isSafeInteger(row.quantity)&&row.quantity>0);
 }
+export const catalogBatteryDeclarations=['num_batteries','number_of_lithium_ion_cells','number_of_lithium_metal_cells','lithium_battery'];
 export function listingBody(item:ListingItem,catalog?:Obj|null){
  if(!item.asin||!/^[0-9A-Z]{10}$/.test(item.asin)||!conditionTypes[item.condition??'']||!Number.isSafeInteger(item.planned_price)||(item.planned_price??0)<1)throw new SafeError(422,'ASIN・コンディション・予定販売価格を確認してください。');
  const attributes:Obj={merchant_suggested_asin:[{value:item.asin,marketplace_id:marketplace}],condition_type:[{value:conditionTypes[item.condition!],marketplace_id:marketplace}],purchasable_offer:[{audience:'ALL',currency:'JPY',marketplace_id:marketplace,our_price:[{schedule:[{value_with_tax:item.planned_price}]}]}],fulfillment_availability:[/^FBA/.test(item.sales_channel??'')?{fulfillment_channel_code:'AMAZON_JP'}:{fulfillment_channel_code:'DEFAULT',quantity:1}]};
@@ -32,6 +33,9 @@ export function listingBody(item:ListingItem,catalog?:Obj|null){
  if(cellComposition)attributes.battery=[{cell_composition:[{value:cellComposition.value}],marketplace_id:marketplace}];
  // Only forward known battery requirements and dangerous-goods declarations.
  for(const name of ['batteries_required','supplier_declared_dg_hz_regulation']){const values=(catalog?.attributes?.[name]??[]).filter((v:Obj)=>(!v.marketplace_id||v.marketplace_id===marketplace)&&(name==='batteries_required'?typeof v.value==='boolean':typeof v.value==='string'));if(values.length)attributes[name]=values.map((v:Obj)=>({value:v.value,marketplace_id:marketplace}));}
+ // 2026-12-03 2560（B002BAOPG2 充電器）：Amazonがリチウム電池の情報（電池の数・リチウムイオン電池の数・電力量・包装）を必須にし、
+ // 事前チェックが 90220 で INVALID になった。値はカタログにある。カタログに入っている申告をそのまま引き継ぐ（アプリは値を作らない）。
+ for(const name of catalogBatteryDeclarations){const values=(catalog?.attributes?.[name]??[]).filter((v:Obj)=>v&&typeof v==='object'&&!Array.isArray(v)&&(!v.marketplace_id||v.marketplace_id===marketplace));if(values.length)attributes[name]=values.map((v:Obj)=>({...structuredClone(v),marketplace_id:marketplace}));}
  if(item.description?.trim())attributes.condition_note=[{value:item.description.replace(/\\n/g,'\n'),language_tag:'ja_JP',marketplace_id:marketplace}];
  return{productType:'PRODUCT',requirements:'LISTING_OFFER_ONLY',attributes};
 }
@@ -64,7 +68,7 @@ export function verifiedListing(listing:Obj,item:ListingItem):boolean{
 // 新しい番号・項目のカタログ由来エラーが出るたびに出品が止まり、再発していた。
 // 一般のルールに変える：こちらが送る項目（出品・写真）に関係せず、出品者の属性にも無く、強制措置も無いエラーだけを
 // カタログ側の表示エラーとみなす。それでも完了には、出品内容の一致と、今回の内容そのままの事前チェックVALIDが要る。
-export const offerAttributeNames=new Set(['merchant_suggested_asin','condition_type','purchasable_offer','fulfillment_availability','batteries_included','battery','batteries_required','supplier_declared_dg_hz_regulation','condition_note','list_price','externally_assigned_product_identifier','skip_offer','merchant_shipping_group','main_offer_image_locator',...Array.from({length:8},(_,i)=>'other_offer_image_locator_'+(i+1)),'main_product_image_locator',...Array.from({length:8},(_,i)=>'other_product_image_locator_'+(i+1)),'swatch_product_image_locator']);
+export const offerAttributeNames=new Set(['merchant_suggested_asin','condition_type','purchasable_offer','fulfillment_availability','batteries_included','battery','batteries_required','supplier_declared_dg_hz_regulation','num_batteries','number_of_lithium_ion_cells','number_of_lithium_metal_cells','lithium_battery','condition_note','list_price','externally_assigned_product_identifier','skip_offer','merchant_shipping_group','main_offer_image_locator',...Array.from({length:8},(_,i)=>'other_offer_image_locator_'+(i+1)),'main_product_image_locator',...Array.from({length:8},(_,i)=>'other_product_image_locator_'+(i+1)),'swatch_product_image_locator']);
 export function inheritedCatalogIssue(issue:Obj,listing:Obj):boolean {
  if(issue?.severity!=='ERROR')return false;
  const names=Array.isArray(issue.attributeNames)?issue.attributeNames:issue.attributeName!==undefined?[issue.attributeName]:[];
