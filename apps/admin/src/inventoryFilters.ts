@@ -1,4 +1,4 @@
-import {salesChannelLabel} from '@bussan/shared';
+import {salesChannelLabel,siteDisplayName} from '@bussan/shared';
 import { productModelText, staffDisplayName } from '@bussan/shared';
 import type { InventoryItem } from './api';
 import { productSerial } from './inventory';
@@ -23,7 +23,7 @@ export const inventoryColumns: Record<string, InventoryColumn> = {
   model: { label: '型番', value: i => i.is_accessory ? i.title : productModelText(i) },
   purchaser: { label: '仕入担当者', value: i => staffDisplayName(i.purchaser_name) },
   deliverer: { label: '納品担当者', value: i => staffDisplayName(i.deliverer_name) },
-  marketplace: { label: '仕入先', value: i => i.purchase_account_label || i.marketplace },
+  marketplace: { label: '仕入先', value: i => i.purchase_account_label || siteDisplayName(i.marketplace) },
   item_id: { label: '商品ID', value: i => i.marketplace_item_id },
   tracking: { label: '追跡番号', value: i => i.tracking_no },
   purchased_at: { label: '仕入日', kind: 'date', value: i => i.purchased_at },

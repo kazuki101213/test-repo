@@ -1,5 +1,5 @@
 import { MARKETPLACES, SALES_CHANNELS } from './constants';
-import { salesChannelLabel } from './salesChannels';
+import { salesChannelLabel, siteDisplayName, siteStoredValue } from './salesChannels';
 import type { Marketplace, SalesChannel } from './types';
 
 const accounts = {
@@ -24,16 +24,19 @@ export function marketplaceAccountLabel(id: string | null | undefined) {
 }
 
 export function accountLabelFor(family: string | null | undefined, label: string | null | undefined) {
-  const normalized = family === 'PayPayフリマ' ? 'ヤフフリ' : family;
+  const normalized = family === 'PayPayフリマ' || family === 'Yahoo!フリマ' ? 'ヤフフリ' : family;
   return account(label)?.family === normalized ? label || '' : '';
 }
 
 export const SALES_DESTINATIONS = SALES_CHANNELS.flatMap(value => {
   const options = sellerLabels.filter(label => accounts[label].family === value);
-  return options.length ? options : [value];
+  return options.length ? options : [siteDisplayName(value)];
 });
 
-export const PURCHASE_SOURCES = MARKETPLACES.flatMap(value => {
+// 2026-12-03 ユーザー指示：仕入先の選択肢から「その他」と「PayPayフリマ」（Yahoo!フリマと同じ）を外す。
+export const SELECTABLE_MARKETPLACES = MARKETPLACES.filter(value => value !== 'その他' && value !== 'PayPayフリマ');
+
+export const PURCHASE_SOURCES = SELECTABLE_MARKETPLACES.flatMap(value => {
   const options = labels.filter(label => accounts[label].family === value);
   return options.length ? options : [value];
 });
@@ -41,7 +44,7 @@ export const PURCHASE_SOURCES = MARKETPLACES.flatMap(value => {
 export function salesDestinationFields(value: string) {
   const selected = sellerLabels.includes(value as AccountLabel) ? account(value) : undefined;
   return {
-    sales_channel: (selected?.family || salesChannelLabel(value) || null) as SalesChannel | null,
+    sales_channel: (selected?.family || siteStoredValue(salesChannelLabel(value)) || null) as SalesChannel | null,
     sales_account_id: selected?.id ?? null,
   };
 }
@@ -49,7 +52,7 @@ export function salesDestinationFields(value: string) {
 export function purchaseSourceFields(value: string) {
   const selected = account(value);
   return {
-    marketplace: (selected?.family || value) as Marketplace,
+    marketplace: (selected?.family || siteStoredValue(value)) as Marketplace,
     purchase_account_id: selected?.id ?? null,
   };
 }

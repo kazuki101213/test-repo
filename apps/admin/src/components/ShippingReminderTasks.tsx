@@ -1,7 +1,7 @@
 import {withTaskPurchaseProducts,type TaskPurchaseReferences} from '@bussan/shared';
 import TaskProductLinks from './TaskProductLinks';
 import {useEffect,useState} from 'react';
-import {compareWorkStartedAt,productModelText,readResourceSnapshot} from '@bussan/shared';
+import {compareWorkStartedAt,productModelText,readResourceSnapshot,siteDisplayName} from '@bussan/shared';
 import {productSerial} from '../inventory';
 import {deliveryAppUrl} from '../appUrls';
 type ShippingReminder=TaskPurchaseReferences&{id:string;item_id:string;action_item_id?:string;sku:string;lot_seq:number;sales_channel:string;marketplace:string|null;marketplace_item_id:string|null;marketplace_url:string|null;created_at?:string;purchase_account_label?:string|null;model_no?:string|null;title?:string;waiting_for_parts?:boolean};
@@ -33,7 +33,7 @@ export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping
  return <>{error&&<li className="error" role="alert">{error}</li>}{rows.map(row=>{
   const inspection=kind==='inspection';
   const inventory=deliveryAppUrl+'?itemId='+encodeURIComponent(row.item_id);
-  const supplier=row.purchase_account_label || row.marketplace || '仕入先未登録';
+  const supplier=row.purchase_account_label || siteDisplayName(row.marketplace) || '仕入先未登録';
   const model=inspection?productModelText({model_no:row.model_no??null,title:row.title??'',marketplace:row.marketplace??''}):'';
   const pendingParts=inspection&&row.waiting_for_parts;
   return <li key={row.id} className="admin-task-card admin-simple-task admin-shipping-reminder admin-task-overdue">

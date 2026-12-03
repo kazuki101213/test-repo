@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { deliveryStaffOptions, staffDisplayName } from '@bussan/shared';
+import { deliveryStaffOptions, siteDisplayName, staffDisplayName } from '@bussan/shared';
 import type { PurchaseDraft, Staff } from '@bussan/shared';
 import { registerPurchaseDraftSpare } from '../api';
 import DateInput from './DateInput';
@@ -27,7 +27,7 @@ export default function PurchaseDraftToSpare({draft,staff,onClose,onRegistered,i
   }
   return <dialog ref={dialog} className="admin-task-confirmation" aria-label="仕入れリストから予備登録" onCancel={event=>{event.preventDefault();if(!locked.current)onClose();}}>
     <h3>予備登録</h3><p>{draft.title}</p>
-    <p>仕入先：{draft.marketplace}<br/>商品ID：{draft.marketplace_item_id}</p>
+    <p>仕入先：{siteDisplayName(draft.marketplace)}<br/>商品ID：{draft.marketplace_item_id}</p>
     <form className="purchase-draft-spare-form" onSubmit={event=>void submit(event)}>
       <label className="field"><span>保管担当者</span><select required value={owner} disabled={busy} onChange={event=>setOwner(event.target.value)}><option value="">選択してください</option>{deliveryStaffOptions(staff,'assignee').map(person=><option key={person.id} value={person.id}>{staffDisplayName(person)}</option>)}</select></label>
       <label className="field"><span>品名</span><input type="text" required maxLength={500} value={title} disabled={busy} onChange={event=>setTitle(event.target.value)}/></label>

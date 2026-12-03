@@ -1,4 +1,4 @@
-import { SALES_DESTINATIONS, PURCHASE_SOURCES, accountLabelFor, marketplaceSelectOptions, purchaseSourceFields, salesDestinationFields, salesChannelLabel } from '@bussan/shared';
+import { SALES_DESTINATIONS, PURCHASE_SOURCES, accountLabelFor, marketplaceSelectOptions, purchaseSourceFields, salesDestinationFields, salesChannelLabel, siteDisplayName } from '@bussan/shared';
 import { staffDisplayName, deliveryStaffOptions } from '@bussan/shared';
 import ColoredSelect from '../components/ColoredSelect';
 import DateInput from '../components/DateInput';
@@ -133,7 +133,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
 
   useEffect(() => {
     if (!draft) return;
-    setPurchaseSource(accountLabelFor(draft.marketplace, draft.account_label) || draft.marketplace);
+    setPurchaseSource(accountLabelFor(draft.marketplace, draft.account_label) || siteDisplayName(draft.marketplace));
     setMarketplaceItemId(draft.marketplace_item_id);
     setUrlOverride(draft.marketplace_url);
     setTitle(draft.model_no || draft.title);
@@ -193,8 +193,9 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setTrackingNo(spare.tracking_no ?? '');
     setMarketplaceItemId(spare.marketplace_item_id ?? '');
     setUrlOverride(null);
-    setPurchaseSource(accountLabelFor(spare.marketplace, spare.purchase_account_label) ||
-      (spare.marketplace && MARKETPLACES.includes(spare.marketplace as Marketplace) ? spare.marketplace : 'その他'));
+    // 2026-12-03：仕入先に「その他」は使わない。予備品の仕入先が分からないときは今の選択のまま。
+    setPurchaseSource(current => accountLabelFor(spare.marketplace, spare.purchase_account_label) ||
+      (spare.marketplace && MARKETPLACES.includes(spare.marketplace as Marketplace) && spare.marketplace !== 'その他' ? siteDisplayName(spare.marketplace) : current));
   }
 
   function selectSpare(id: string) {
@@ -261,7 +262,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
 
   function changeItemId(value: string) {
     const parsed = parsePurchaseUrl(value);
-    if (parsed) setPurchaseSource(current => purchaseSourceFields(current).marketplace === parsed.marketplace ? current : parsed.marketplace);
+    if (parsed) setPurchaseSource(current => purchaseSourceFields(current).marketplace === parsed.marketplace ? current : siteDisplayName(parsed.marketplace));
     setMarketplaceItemId(parsed?.itemId ?? value);
     setUrlOverride(null);
   }
@@ -269,7 +270,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   function changePurchaseUrl(value: string) {
     const parsed = parsePurchaseUrl(value);
     if (parsed) {
-      setPurchaseSource(current => purchaseSourceFields(current).marketplace === parsed.marketplace ? current : parsed.marketplace);
+      setPurchaseSource(current => purchaseSourceFields(current).marketplace === parsed.marketplace ? current : siteDisplayName(parsed.marketplace));
       setMarketplaceItemId(parsed.itemId);
       setUrlOverride(null);
     } else setUrlOverride(value);

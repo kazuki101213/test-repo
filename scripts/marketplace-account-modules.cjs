@@ -14,4 +14,4 @@ for (const name of ['constants', 'salesChannels', 'marketplaceAccounts', 'stateS
   modules[name] = context.exports;
 }
 
-module.exports = { ...modules.marketplaceAccounts, ...modules.stateSearch };
+module.exports = { ...modules.salesChannels, ...modules.marketplaceAccounts, ...modules.stateSearch };
