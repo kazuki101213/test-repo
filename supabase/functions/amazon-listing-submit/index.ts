@@ -60,15 +60,21 @@ export function verifiedListing(listing:Obj,item:ListingItem):boolean{
 }
 // Old catalog metadata can produce errors on offer-only listings despite a valid
 // offer. Exempt only these exact inherited fields after Amazon validates the offer.
+// 2026-12-03：以前は「エラー番号×項目名」の許可リスト（90244 variation_theme など）で見分けていたため、
+// 新しい番号・項目のカタログ由来エラーが出るたびに出品が止まり、再発していた。
+// 一般のルールに変える：こちらが送る項目（出品・写真）に関係せず、出品者の属性にも無く、強制措置も無いエラーだけを
+// カタログ側の表示エラーとみなす。それでも完了には、出品内容の一致と、今回の内容そのままの事前チェックVALIDが要る。
+export const offerAttributeNames=new Set(['merchant_suggested_asin','condition_type','purchasable_offer','fulfillment_availability','batteries_included','battery','batteries_required','supplier_declared_dg_hz_regulation','condition_note','list_price','externally_assigned_product_identifier','skip_offer','merchant_shipping_group','main_offer_image_locator',...Array.from({length:8},(_,i)=>'other_offer_image_locator_'+(i+1)),'main_product_image_locator',...Array.from({length:8},(_,i)=>'other_product_image_locator_'+(i+1)),'swatch_product_image_locator']);
 export function inheritedCatalogIssue(issue:Obj,listing:Obj):boolean {
- const names=Array.isArray(issue.attributeNames)?issue.attributeNames:[issue.attributeName].filter(Boolean);
- // 100095 (invalid value) also comes from catalog-only packaging data, e.g. 2520 customer_package_type='常规包装' (2026-11-27).
- // 100339 product_accolade is Amazon's own catalog markup on the ASIN (2268b/2494 B07WZK3RJR, 2026-11-27); this offer never sends it.
- const allowed:Record<string,string[]>={'90244':['variation_theme'],'100095':['model_name','customer_package_type'],'100339':['product_accolade']};
- const name=names.length===1&&allowed[String(issue.code)]?.includes(names[0])?names[0]:null;
- return issue.severity==='ERROR'&&!!name&&
-  !Object.hasOwn(listing.attributes??{},name)&&
-  (issue.enforcements===undefined||Array.isArray(issue.enforcements?.actions)&&issue.enforcements.actions.length===0);
+ if(issue?.severity!=='ERROR')return false;
+ const names=Array.isArray(issue.attributeNames)?issue.attributeNames:issue.attributeName!==undefined?[issue.attributeName]:[];
+ // 項目名が無い・形が不正なものは判定できないので止める。
+ if(!names.length||names.some((name:unknown)=>typeof name!=='string'||!/^[a-z][a-z0-9_]{0,99}$/.test(name)))return false;
+ // こちらが送る項目、または出品者自身の属性に出ている項目のエラーは止める。
+ if(names.some((name:string)=>offerAttributeNames.has(name)||Object.hasOwn(listing?.attributes??{},name)))return false;
+ // 強制措置：欄が無いのは「なし」（2546のAmazonの応答も欄なし）。欄があれば actions が空の配列のときだけ。
+ if(issue.enforcements!==undefined&&!(Array.isArray(issue.enforcements?.actions)&&issue.enforcements.actions.length===0))return false;
+ return true;
 }
 // True when every ERROR on the listing is an inherited catalog field this offer never sends.
 export function onlyInheritedCatalogIssues(listing:Obj):boolean{
@@ -83,12 +89,20 @@ export async function catalogOnlyWait(listing:Obj,item:ListingItem,api:{put:(sku
  const started=Date.parse(receipt?.created_at);
  if(!Number.isFinite(started)||now-started>catalogWaitLimitMs||now<started)return false;
  const summary=listing.summaries?.find((s:Obj)=>s.marketplaceId===marketplace),a=listing.attributes??{};
- const offers=(a.purchasable_offer??[]).filter((o:Obj)=>o.currency==='JPY'&&o.audience==='ALL'&&o.marketplace_id===marketplace);
- const schedules=offers.length===1&&offers[0].our_price?.length===1?offers[0].our_price[0].schedule:null;
- const channel=/^FBA/.test(item.sales_channel??'')?'AMAZON_JP':'DEFAULT';
- if(listing.sku!==item.sku||summary?.asin!==item.asin||summary?.conditionType!==conditionTypes[item.condition??'']||
-  schedules?.length!==1||schedules[0].value_with_tax!==item.planned_price||schedules[0].start_at||schedules[0].end_at||
-  !(a.fulfillment_availability??[]).some((v:Obj)=>v.fulfillment_channel_code===channel))return false;
+ // 価格の情報は全部を見る。返っているのに、日本・JPY・ALL の1件に絞れなければ「違う」とみなす（Codex指摘）。
+ const rawOffers=Array.isArray(a.purchasable_offer)?a.purchasable_offer:a.purchasable_offer===undefined?[]:null;
+ const offers=(rawOffers??[]).filter((o:Obj)=>o.currency==='JPY'&&o.audience==='ALL'&&o.marketplace_id===marketplace);
+ const offerMismatch=rawOffers===null||rawOffers.length>0&&(rawOffers.length!==1||offers.length!==1||offers[0].our_price?.length!==1||!Array.isArray(offers[0].our_price[0].schedule));
+ const schedules=!offerMismatch&&offers.length===1?offers[0].our_price[0].schedule:null;
+ const channel=/^FBA/.test(item.sales_channel??'')?'AMAZON_JP':'DEFAULT',availability=Array.isArray(a.fulfillment_availability)?a.fulfillment_availability:a.fulfillment_availability===undefined?[]:null;
+ // 2026-12-03 2546（B07XLQ9J2G、90244 variation_theme）：送信16秒後の確認では、カタログ側のエラーだけが先に返り、
+ // 出品内容（ASIN・コンディション・価格・配送方式）はまだ反映されていなかった。8分後には一致し事前チェックもVALIDだった。
+ // 出ている値が1つでも違えば今までどおり止める。まだ出ていない値があるときだけ、2時間の範囲で反映待ちにする。
+ if(listing.sku!==item.sku||summary?.asin&&summary.asin!==item.asin||summary?.conditionType&&summary.conditionType!==conditionTypes[item.condition??'']||
+  offerMismatch||
+  schedules&&(schedules.length!==1||schedules[0].value_with_tax!==item.planned_price||schedules[0].start_at||schedules[0].end_at)||
+  availability===null||availability.length&&!availability.some((v:Obj)=>v.fulfillment_channel_code===channel))return false;
+ if(!summary?.asin||!summary?.conditionType||!schedules||!availability.length)return true;
  const preview=await api.put(item.sku,listingBody(item,{attributes:a}),true);
  return !!preview&&['VALID','ACCEPTED'].includes(preview.status)&&issues(preview).length===0&&preview.sku===item.sku;
 }
@@ -426,21 +440,29 @@ export async function previewListing(svc:any,input:Obj,connect=amazon){
  if(!item.asin)return{...base,result:'skip',note:'ASINがありません。'};
  // 本番の出品と同じく、写真の承認がなければ出品できない（Amazonのエラーではないので分けて返す）
  const {data:approved,error:approvalError}=await svc.rpc('listing_photos_approved',{p_item_id:item.id});
- if(approvalError||approved!==true)return{...base,result:'photo-unapproved',note:'管理アプリで商品写真の承認が必要です。'};
+ // 2026-12-03 ユーザー指示「Amazon登録の直前まで確認」：写真が未承認でも、写真以外の出品内容はAmazonの事前チェックにかける。
+ // 未承認の写真はAmazonに渡さない（事前チェックでも写真なし）。結果は photo-unapproved のまま、出品内容のチェック結果を添える。
+ const photoPending=!!approvalError||approved!==true;
+ let signed:Obj[]=[];
+ if(!photoPending){
  // 写真はこの商品の商品写真（ドライブへ移していないもの）の先頭6枚で近似する。出品画面はログインした人の写真一覧から選ぶため完全には同じでない。
  // 写真そのもののずれは出品後の「写真の反映」確認で別に見る。この事前チェックはAmazonの項目エラーを見つけるためのもの。
- const {data:photos,error:photoError}=await svc.from('item_photos').select('id,storage_path').eq('item_id',item.id).eq('photo_kind','product').is('archived_at',null).order('sort_order').order('created_at');
- if(photoError||!photos?.length)return{...base,result:'error',note:'商品写真を確認できません。'};
- const {data:signed,error:signError}=await svc.storage.from('item-photos').createSignedUrls(photos.slice(0,6).map((p:Obj)=>p.storage_path),600);
- if(signError||!signed?.length||signed.some((p:Obj)=>!p.signedUrl))return{...base,result:'error',note:'Amazon用の商品写真を準備できません。'};
+  const {data:photos,error:photoError}=await svc.from('item_photos').select('id,storage_path').eq('item_id',item.id).eq('photo_kind','product').is('archived_at',null).order('sort_order').order('created_at');
+  if(photoError||!photos?.length)return{...base,result:'error',note:'商品写真を確認できません。'};
+  const {data:urls,error:signError}=await svc.storage.from('item-photos').createSignedUrls(photos.slice(0,6).map((p:Obj)=>p.storage_path),600);
+  if(signError||!urls?.length||urls.some((p:Obj)=>!p.signedUrl))return{...base,result:'error',note:'Amazon用の商品写真を準備できません。'};
+  signed=urls;
+ }
  const api=await connect(accountFor(item.sales_channel));
  const remote=await api.get(item.sku);
  if(remote)return{...base,result:verifiedListing(remote,item)?'registered':'conflict',note:verifiedListing(remote,item)?'同じ内容でAmazonに登録済みです（出品で受付を作り、確認に進みます）。':'同じSKUがAmazonにありますが、ASIN・価格・コンディション・配送方式が一致しません。'};
  const catalog=await api.catalog(item.asin);
  if(catalog.asin!==item.asin)return{...base,result:'error',note:'Amazonの商品情報のASINが一致しません。'};
- const payload=listingBody(item);Object.assign(payload.attributes,offerImages(signed.map((p:Obj)=>p.signedUrl)));Object.assign(payload.attributes,listingBody(item,catalog).attributes);
+ const payload=listingBody(item);if(!photoPending)Object.assign(payload.attributes,offerImages(signed.map((p:Obj)=>p.signedUrl)));Object.assign(payload.attributes,listingBody(item,catalog).attributes);
  const preview=await api.put(item.sku,payload,true);const errors=issues(preview);
- return{...base,result:['VALID','ACCEPTED'].includes(preview?.status??'')&&!errors.length?'ok':'error',status:preview?.status??null,errors};
+ const valid=['VALID','ACCEPTED'].includes(preview?.status??'')&&!errors.length;
+ if(photoPending)return{...base,result:valid?'photo-unapproved':'error',status:preview?.status??null,errors,note:valid?'写真以外の出品内容はAmazonの事前チェックを通りました。管理アプリで商品写真の承認が必要です。':'管理アプリで商品写真の承認が必要です。写真以外の出品内容にもAmazonのエラーがあります。'};
+ return{...base,result:valid?'ok':'error',status:preview?.status??null,errors};
 }
 export async function revalidateAsinOffer(svc:any,input:Obj,connect=amazon){
  if(input.action!=='revalidate-asin-offer'||!uuid(input.itemId)||!uuid(input.requestId))throw new SafeError(400,'対象の受付を指定してください。');
