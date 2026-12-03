@@ -19,10 +19,21 @@ insert into stalled_cases values
  ('997006-AAQS-20261101-100','QS','動作不良','99770000-0000-0000-0000-0000000000a1',40,20),  -- 対象外の状態
  ('997007-AAQT-20261101-100','QT','検品中','99770000-0000-0000-0000-0000000000a1',40,20),   -- 別の担当者
  ('997008-AAQS-20261101-100','QS','Amazon返送依頼',null,40,3);                               -- 3日ちょうど
+-- 同じ通し番号の2点目・3点目は、本番と同じく本体の付属品（SKUの頭が同じ）にする
 insert into app.items(lot_seq,sku,purchaser_id,deliverer_id,title,cost_amount,marketplace,tracking_no)
 select split_part(c.sku,'-',1)::int,c.sku,(select id from app.staff where code='AA'),(select id from app.staff where code=c.staff),
- c.sku,split_part(c.sku,'-',4)::int,'ヤフオク',case when c.status='受取前' then null else 'tracking' end
-from stalled_cases c;
+ c.sku,1000,'ヤフオク',case when c.status='受取前' then null else 'tracking' end
+from stalled_cases c where split_part(c.sku,'-',4)='100';
+insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,is_accessory,parent_item_id)
+select split_part(c.sku,'-',1)::int,(select id from app.staff where code='AA'),(select id from app.staff where code=c.staff),
+ current_date,c.sku,split_part(c.sku,'-',4)::int,'ヤフオク',true,
+ (select b.id from app.items b where b.title=split_part(c.sku,'-',1)||'-AAQS-20261101-100')
+from stalled_cases c where split_part(c.sku,'-',4)<>'100' order by c.sku;
+do $$begin
+  if (select count(distinct split_part(sku,'-',1)) from app.items where title like '997005-%')<>1 then
+    raise exception 'Accessory fixture did not share the body serial: %',(select string_agg(sku,' ') from app.items where title like '997005-%');
+  end if;
+end $$;
 update app.items i set status=c.status,product_id=c.product,created_at=now()-make_interval(days=>c.created_days)-interval '1 hour'
 from stalled_cases c where i.title=c.sku;
 insert into app.inventory_workflow_events(id,item_id,actor_id,action,from_status,to_status,created_at)
