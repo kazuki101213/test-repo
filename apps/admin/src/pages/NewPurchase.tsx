@@ -143,7 +143,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setPlannedPrice(draft.planned_price ?? '');
     setPlannedPayout(draft.planned_payout ?? '');
     setProductId(draft.product_id ?? '');
-    // 2026-12-03：仕入れリストの商品がリモコン・電源ケーブルなら、作業区分を付属品にし、商品名を「型番 リモコン」「電源ケーブル」にする。
+    // 2026-12-03：仕入れリストの商品がリモコン・電源ケーブルなら、作業区分を付属品にし、商品名を「リモコン」「電源ケーブル」にする。
     const accessoryTitle = accessoryTitleFor(draft);
     if (accessoryTitle) { setWorkStream('付属品'); setTitle(accessoryTitle); }
     if (draft.deliverer_id) setDelivererId(draft.deliverer_id);

@@ -13,14 +13,9 @@ const body=[['SONY BDZ-ZW1700 ブルーレイレコーダー HDD1TB 2番組同�
 for(const [title,model_no] of body)assert.ok(!is({title,model_no}),'本体：'+title);
 assert.ok(!is({title:'SHARP リモコン',product_id:'b682a7f2-ba4e-4cf4-9295-651e96e46f52'}),'商品マスタがあれば本体');
 assert.ok(!is({title:null}));
-// 商品名：型番 リモコン
-const titles=[['純正 シャープ BDリモコン GB212PA 管理番号12','GB212PA リモコン'],['A163.SONY ソニー リモコン RMT-VR110J','RMT-VR110J リモコン'],
- ['SONY ブルーレイレコーダー リモコンRMT-VR501J','RMT-VR501J リモコン'],['シャープ ＢＤリモコン ＧＢ３７２ＰＡ','GB372PA リモコン'],
- ['128 Panasonic パナソニック 純正BD/DVDレコーダー用リモコン N2QAYB001143 開封品','N2QAYB001143 リモコン'],
- ['動作確認済み【Panasonic】◆パナソニック◆ BD テレビリモコン n2qayb001069 中古','N2QAYB001069 リモコン'],
- ['SHARP BD用リモコン AN-65RC1','AN-65RC1 リモコン'],['A089.TOSHIBA 東芝 リモコン SE-R0457 2026/09/21 12:55','SE-R0457 リモコン'],
- ['RMT-VB101J SONY リモコン 匿名配送 S2659紫','RMT-VB101J リモコン'],['【迅速発送】SHARP AQUOS BD 純正リモコン','リモコン'],
- ['汎用テレビリモコン for10-VW437-B401-20','リモコン'],
+// 商品名：リモコンは「リモコン」だけ（型番はつけない）
+const titles=[['純正 シャープ BDリモコン GB212PA 管理番号12','リモコン'],['A163.SONY ソニー リモコン RMT-VR110J','リモコン'],
+ ['シャープ ＢＤリモコン ＧＢ３７２ＰＡ','リモコン'],['【迅速発送】SHARP AQUOS BD 純正リモコン','リモコン'],
  ['100本 メガネケーブル (1.5M) 電源ケーブル メガネコード プリンタ― ゲーム機など','電源ケーブル'],['SHARP 純正 電源コード','電源ケーブル']];
 for(const [title,want] of titles)assert.equal(t({title}),want,title);
 assert.equal(t({title:'SONY BDZ-ZW1700 ブルーレイレコーダー リモコン 電源コード',model_no:'BDZ-ZW1700'}),'','本体は付属品にしない');

@@ -1,6 +1,6 @@
 /**
  * 2026-12-03 ユーザー指示：仕入れリストの商品がリモコン・電源ケーブルなら、在庫登録の作業区分を「付属品」にし、
- * 商品名を「型番 リモコン」（型番が読めないときは「リモコン」）、「電源ケーブル」にする。
+ * 商品名を「リモコン」「電源ケーブル」にする（型番はつけない：2026-12-03 ユーザー指示「リモコンはリモコンだけでいい」）。
  * リモコン単体なら付属品。本体の型番が分かっているもの（model_no・商品マスタあり）は本体として扱う。
  */
 type DraftLike = { title?: string | null; model_no?: string | null; product_id?: string | null };
@@ -21,21 +21,7 @@ export function isRemoteControlPurchase(draft: DraftLike): boolean {
   return accessoryKindOf(draft) === 'リモコン';
 }
 
-// よく仕入れるリモコンの型番（シャープ GB212PA・AN-65RC1、ソニー RMT-VR110J、パナソニック N2QAYB001143、東芝 SE-R0457・CT-90320 など）。
-const REMOTE_MODELS = [/\bGB\d{3}[A-Z]{2}\b/, /\bRMT-?[A-Z]{0,3}\d{2,4}[A-Z]?\b/, /\bN2Q[A-Z]{3}\d{6}\b/, /\bAN-?\d{2,3}RC\d\b/, /\bSE-?R\d{4}\b/, /\bCT-?9\d{4}\b/];
-
-export function remoteModelNo(title?: string | null): string {
-  const text = normalized(title).toUpperCase();
-  for (const pattern of REMOTE_MODELS) {
-    const found = pattern.exec(text);
-    if (found) return found[0];
-  }
-  return '';
-}
-
 /** 付属品として登録するときの商品名。付属品でなければ空文字。 */
 export function accessoryTitleFor(draft: DraftLike): string {
-  const kind = accessoryKindOf(draft);
-  if (kind === 'リモコン') { const model = remoteModelNo(draft.title); return model ? `${model} リモコン` : 'リモコン'; }
-  return kind ?? '';
+  return accessoryKindOf(draft) ?? '';
 }
