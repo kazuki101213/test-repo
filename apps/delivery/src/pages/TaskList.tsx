@@ -17,8 +17,8 @@ const appFitScale = (): number => Number(globalThis.document?.documentElement?.s
 
 type Filter = 'all' | ItemStatus;
 // 2026-12-02 ユーザー指定：「作業中」「販売中」などの大枠をやめ、今ある販売状態をすべてそのまま並べる。
-// 並びはユーザー指定：Amazon返品依頼・Amazon補填申請中は返品処理・動作不良の下。STATUSES に無い状態が増えたら末尾に足す。
-const FILTER_ORDER: ItemStatus[] = ['受取前','検品中','商品登録前','出品中','取引中','販売済','返品処理','動作不良','Amazon返送依頼','Amazon補填申請中'];
+// 並びはユーザー指定（2026-12-03 変更・管理アプリと共通）：Amazon返品依頼は販売済の下、Amazon補填申請中はその下。STATUSES に無い状態が増えたら末尾に足す。
+const FILTER_ORDER: ItemStatus[] = ['受取前','検品中','商品登録前','出品中','取引中','販売済','Amazon返送依頼','Amazon補填申請中','返品処理','動作不良'];
 const FILTERS: { key: Filter; label: string }[] = [
   ...[...FILTER_ORDER.filter(status => STATUSES.includes(status)), ...STATUSES.filter(status => !FILTER_ORDER.includes(status))]
     .map(status => ({ key: status, label: inventoryStatusText(status) })),

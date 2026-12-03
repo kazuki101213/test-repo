@@ -1,4 +1,4 @@
-import { SALES_DESTINATIONS, PURCHASE_SOURCES, accountLabelFor, marketplaceSelectOptions, purchaseSourceFields, salesDestinationFields, salesChannelLabel } from '@bussan/shared';
+import { SALES_DESTINATIONS, PURCHASE_SOURCES, accountLabelFor, marketplaceSelectOptions, purchaseSourceFields, salesDestinationFields, salesChannelLabel, siteDisplayName } from '@bussan/shared';
 import InventoryOverview from '../components/InventoryOverview';
 import {usePurchaseSync} from '../hooks/usePurchaseSync';
 import { staffDisplayName, deliveryStaffOptions, inventoryPurchaserOptions, inventorySiteStyle } from '@bussan/shared';
@@ -252,7 +252,7 @@ const fullEditFields: (keyof InventoryEdit)[] = [
 
 function inventoryAccountValue(item: InventoryItem, field: 'marketplace' | 'sales_channel') {
   return field === 'marketplace'
-    ? accountLabelFor(item.marketplace, item.purchase_account_label) || item.marketplace
+    ? accountLabelFor(item.marketplace, item.purchase_account_label) || siteDisplayName(item.marketplace)
     : accountLabelFor(item.sales_channel, item.sales_account_label) || salesChannelLabel(item.sales_channel);
 }
 

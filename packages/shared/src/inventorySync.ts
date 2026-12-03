@@ -1,5 +1,6 @@
 import {getSupabase} from './supabase';
 import {staffDisplayName} from './staffNames';
+import {inventoryFiltersForQuery,type InventoryFilters} from './stateSearch';
 import {isPlainObject,readDeviceCache,writeDeviceCache} from './deviceCache';
 export type InventoryScope='delivery'|'delivery-all'|'management';
 export interface InventorySnapshot<T>{rows:T[];ids:string[];fingerprints:Record<string,string>;total:number;unchanged?:boolean;revision?:string}
@@ -44,6 +45,8 @@ export function rememberInventoryPage<T extends {id:string}>(key:string,page:Inv
 }
 export async function fetchInventoryPage<T extends {id:string}>(scope:InventoryScope,filters:Record<string,unknown>,limit:number,known:Record<string,string>={},signal?:AbortSignal):Promise<InventorySnapshot<T>>{
  if(filters.from&&filters.to&&String(filters.from)>String(filters.to))throw new Error('仕入日の終了日は、開始日以降の日付を選んでください。');
+ // 2026-12-03：画面の「FBA」「自己発送」「Yahoo!フリマ」をデータベースの値に広げて渡す。
+ if(filters.states&&typeof filters.states==='object')filters={...filters,states:inventoryFiltersForQuery(filters.states as InventoryFilters)};
  let request=scope==='delivery-all' ? getSupabase().rpc('read_delivery_catalog_page',{p_filters:filters,p_limit:limit,p_known:known}) : getSupabase().rpc('read_inventory_page',{p_scope:scope,p_filters:filters,p_limit:limit,p_known:known});
  if(signal)request=request.abortSignal(signal);
  const {data,error}=await request;if(error)throw error;

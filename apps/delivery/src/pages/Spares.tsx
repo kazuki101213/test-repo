@@ -1,5 +1,5 @@
 import { canViewDeliveryAssignee, spareSearchFields, matchesSpareSearch, type SpareSearchField } from '@bussan/shared';
-import { staffDisplayName, inventorySiteStyle } from '@bussan/shared';
+import { staffDisplayName, inventorySiteStyle, siteDisplayName } from '@bussan/shared';
 import { useEffect, useState } from 'react';
 import { fetchSpareAccessories, spareState, yen } from '@bussan/shared';
 import type { SpareAccessory, Staff } from '@bussan/shared';
@@ -82,6 +82,6 @@ export default function Spares({ staff }: { staff: Staff }) {
 
 function SpareSource({ row }: { row: SpareAccessory }) {
   return <span className="inventory-label" style={inventorySiteStyle(row.marketplace)}>
-    {row.purchase_account_label || row.marketplace || '—'}
+    {row.purchase_account_label || siteDisplayName(row.marketplace) || '—'}
   </span>;
 }
