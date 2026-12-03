@@ -44,7 +44,8 @@ do $$
 declare got text; expected text;
 begin
   if exists(select 1 from app.items i join stalled_cases c on c.sku=i.title where i.status<>c.status) then
-    raise exception 'Fixture status changed by workflow validation';
+    raise exception 'Fixture status changed by workflow validation: %',
+      (select string_agg(i.title||'='||i.status||'/'||c.status,' ') from app.items i join stalled_cases c on c.sku=i.title where i.status<>c.status);
   end if;
   got:=app.stalled_items_text('99770000-0000-0000-0000-000000000001');
   expected:='お疲れさまです。'||E'\n'||'管理アプリで、作業が止まっている品物をまとめました。'||E'\n'||
