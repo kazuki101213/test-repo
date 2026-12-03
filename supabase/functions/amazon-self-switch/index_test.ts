@@ -14,8 +14,9 @@ Deno.test('FBA item that cannot be sent to FBA switches to self-fulfilled on Ama
  };
  const ok=await run();
  if(ok.error)throw new Error(ok.error);
- const patch=ok.calls.find(c=>c[0]==='patch');
- if(JSON.stringify(patch[2])!==JSON.stringify({productType:'BLU_RAY_PLAYER',patches:[{op:'delete',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'AMAZON_JP'}]},{op:'replace',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'DEFAULT',quantity:1}]}]}))throw new Error('patch body '+JSON.stringify(patch));
+ const add={op:'replace',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'DEFAULT',quantity:1}]},remove={op:'delete',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'AMAZON_JP'}]};
+ const sent=ok.calls.filter(c=>c[0]==='patch').map(c=>JSON.stringify(c[2]));
+ if(JSON.stringify(sent)!==JSON.stringify([JSON.stringify({productType:'BLU_RAY_PLAYER',patches:[add]}),JSON.stringify({productType:'BLU_RAY_PLAYER',patches:[remove]})]))throw new Error('patch order '+JSON.stringify(sent));
  if(JSON.stringify(ok.calls.find(c=>c[0]==='switch_item_to_self_shipping')?.[1])!==JSON.stringify({p_item:id,p_sku:sku,p_from:'FBA2',p_to:'自己発送2'}))throw new Error('rpc');
  if(ok.calls.find(c=>c[0]==='account')?.[1]!=='amazon-2')throw new Error('account');
  for(const [opts,text] of [[{reserved:true},'FBA納品に入っています'],[{fbaQty:1},'FBA在庫に入っている'],[{status:'出品中'},'出品前のFBA'],[{channel:'メルカリ'},'出品前のFBA'],[{remoteAsin:'B000000000'},'ASIN']] as const){
@@ -25,7 +26,8 @@ Deno.test('FBA item that cannot be sent to FBA switches to self-fulfilled on Ama
  }
  // 前回 replace だけ送って FBA と自己発送が両方残った状態は、まだ切り替わっていないので送り直す。
  const mixed=await run({mixed:true});
- if(mixed.error||!mixed.calls.some(c=>c[0]==='patch'))throw new Error('FBA and self-fulfilled both present must be patched again');
+ const mixedSent=mixed.calls.filter(c=>c[0]==='patch').map(c=>JSON.stringify(c[2].patches));
+ if(mixed.error||JSON.stringify(mixedSent)!==JSON.stringify([JSON.stringify([remove])]))throw new Error('FBA and self-fulfilled both present: only remove FBA '+JSON.stringify(mixedSent));
  const again=await run({already:true});
  if(again.error||again.calls.some(c=>c[0]==='patch')||!again.calls.some(c=>c[0]==='switch_item_to_self_shipping'))throw new Error('a retry after Amazon already switched only updates the app');
  const lost=await run({patchFails:true});
