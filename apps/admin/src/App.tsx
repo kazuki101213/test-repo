@@ -107,6 +107,8 @@ export default function App() {
         </nav>
         <div className="app-session-actions">
           <button type="button" className="btn ghost" onClick={() => switchApplication('delivery')}>納品アプリへ</button>
+          {/* 2026-12-03 ユーザー指示：ログアウトの上に「更新」。押すとアプリを読み直して新しい情報（と新しい版）を出す。 */}
+          <button type="button" className="btn ghost" onClick={() => window.location.reload()}>更新</button>
           <button type="button" className="btn ghost" onClick={() => void logout()}>ログアウト</button>
           <p className="who">{staffDisplayName(session.staff)}<span className="management-role">（{session.staff.role === 'admin' ? '管理者' : '仕入担当'}）</span></p>
         </div>

@@ -51,7 +51,7 @@ if(kind==='admin'&&role!=='deliverer'){
   pages().find(n=>text(n)==='経費').props.onClick();await settle();
   assert(all(tree).some(n=>n.type==='ExpenseList'));
   const actions=all(tree).find(n=>n.props?.className==='app-session-actions');
-  assert.deepEqual(all(actions).filter(n=>n.type==='button'||n.type==='p').map(text),['納品アプリへ','ログアウト','検証（管理者）']);
+  assert.deepEqual(all(actions).filter(n=>n.type==='button'||n.type==='p').map(text),['納品アプリへ','更新','ログアウト','検証（管理者）']);
   const expenseStyles=fs.readFileSync('apps/admin/src/components/ExpenseSelection.css','utf8');
   assert.match(expenseStyles,/\.layout:has\(> main > \.kept-page:not\(\[hidden\]\) > \.expense-workspace\) > \.app-navigation-bar\s*\{[^}]*align-self:\s*stretch/);
  }

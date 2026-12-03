@@ -75,7 +75,8 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   // スマホ：検索・期間・フィルター・全て解除は右端のボタンから下に出す画面にまとめる（2026-12-02）
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [draftsOpen, setDraftsOpen] = useState(false);
+  // 2026-12-03 ユーザー指示：スマホ版（幅760px以下、mobileApp.css と同じ）だけ、仕入れリストは最初から開いておく。
+  const [draftsOpen, setDraftsOpen] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches);
   const purchasePanel = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!purchaseOpen) return;
@@ -201,7 +202,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
       {fullEditFor && <InventoryFullEditDialog key={fullEditFor.id} item={fullEditFor} staff={staff} canDelete={me.role === 'admin'} onClose={() => setFullEditFor(null)} onSaved={() => { setFullEditFor(null); void load(); }} />}
 
       <div className="inventory-data">
-      <details className="card purchase-draft-panel" onToggle={event => setDraftsOpen(event.currentTarget.open)}>
+      <details className="card purchase-draft-panel" open={draftsOpen} onToggle={event => setDraftsOpen(event.currentTarget.open)}>
         <summary>仕入れリスト（未反映 {purchaseDrafts.length}件）</summary>
         <div className="toolbar" style={{ marginTop: 12 }}>
           <button type="button" className="btn" disabled={draftsLoading || purchaseSync.syncing || me.role !== 'admin'} onClick={() => void purchaseSync.startSync()}>{purchaseSync.syncing ? '同期中…' : '更新'}</button>
