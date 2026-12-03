@@ -167,13 +167,7 @@ test('Invoice dispatch sends each approved amount and protected link only to its
 
 test('Invoice approval adds the stalled-items list as a second message only when there is one',async()=>{
  const base={invoice_id:'872a63bb-6095-43af-98be-7fb1a0623ac4',lease:'lease-a',retry_key:'63004842-ad1d-4d5c-8c57-6556d9ba98ae',staff_name:'担当者A',billing_month:'2026-10',total:21970};
- const list='お疲れさまです。
-管理アプリで、作業が止まっている品物をまとめました。
-
-検品中（1件）
-　BDZ-ZW1700、2541（6日）
-
-よろしくお願いいたします。';
+ const list=['お疲れさまです。','管理アプリで、作業が止まっている品物をまとめました。','','検品中（1件）','　BDZ-ZW1700、2541（6日）','','よろしくお願いいたします。'].join('\n');
  const withList=validation.invoiceApprovalMessages({...base,stalled_text:list});
  assert.equal(withList.length,2);
  assert(withList[0].text.includes('請求書を承認しました'));

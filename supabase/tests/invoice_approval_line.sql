@@ -52,7 +52,7 @@ begin
   perform app.approve_invoice_documents(other_invoice,2,null,'2098-02-28');
   execute 'reset role';
   if (select stalled_text from app.invoice_approval_line_outbox where invoice_id=worker_invoice)
-     is distinct from left(app.stalled_items_text(worker),4800) then
+     is distinct from app.stalled_items_text(worker) then
     raise exception 'Approval did not keep the stalled-items list of that moment';
   end if;
   execute 'set local role authenticated';

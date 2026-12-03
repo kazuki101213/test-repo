@@ -3,7 +3,8 @@
 -- 集計の決まりは、2026-11-27に手で作って送った文と同じ：
 --   検品中・商品登録前・Amazon返送依頼は3日以上、受取前は5日以上同じ状態のもの。
 --   通し番号ごとに1行、型番、通し番号、その状態になってからの日数。
--- 一覧は承認した時点のものを控えて送る（承認の画面に出した内容と同じになるように）。
+-- 一覧は承認した時点のものを控えて送る。文は必ず4,800字以内で、締めの挨拶まで入る（長いときは「ほか n件」）。
+-- この変更より前に承認されて控えのない通知（stalled_textがnull）は、今までどおり1通だけ送る。
 -- 承認ボタンを押したときだけ送る。自動では送らない。
 
 create function app.stalled_items_text(p_staff uuid) returns text
@@ -12,8 +13,13 @@ declare
   first_event timestamptz;
   section record;
   line record;
+  head constant text := 'お疲れさまです。'||E'\n'||'管理アプリで、作業が止まっている品物をまとめました。'||E'\n'||
+    'お手数ですが、ご確認のうえ作業をお願いします。'||E'\n'||
+    'すでに作業が終わっているものは、アプリの状態の更新をお願いします。';
+  foot constant text := E'\n\n'||'よろしくお願いいたします。';
   body text := '';
   shown integer;
+  entry text;
 begin
   select min(created_at) into first_event from app.inventory_workflow_events;
   for section in
@@ -42,15 +48,16 @@ begin
     shown := 0;
     for line in select value->>'t' as t from jsonb_array_elements(section.lines) loop
       exit when shown >= 30;
-      body := body||E'\n　'||line.t;
+      entry := E'\n　'||left(line.t,100);
+      -- LINEの1通は5,000字まで。後ろの区分の見出し・「ほか」の行・締めの挨拶の分を残し、4,600字で止める。
+      exit when char_length(head||body||entry||foot) > 4600;
+      body := body||entry;
       shown := shown+1;
     end loop;
     if section.n > shown then body := body||E'\n　ほか'||(section.n-shown)||'件'; end if;
   end loop;
   if body='' then return null; end if;
-  return 'お疲れさまです。'||E'\n'||'管理アプリで、作業が止まっている品物をまとめました。'||E'\n'||
-    'お手数ですが、ご確認のうえ作業をお願いします。'||E'\n'||
-    'すでに作業が終わっているものは、アプリの状態の更新をお願いします。'||body||E'\n\n'||'よろしくお願いいたします。';
+  return head||body||foot;
 end $$;
 
 -- 承認の画面で、送る内容を先に見せるため（管理者だけ）。
@@ -68,7 +75,7 @@ create or replace function app.capture_invoice_approval_line() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
   insert into app.invoice_approval_line_outbox(invoice_id,staff_id,invoice_version,billing_month,total,staff_name,link_id,stalled_text)
-  select i.id,i.staff_id,i.version,i.billing_month,i.total,s.name,l.id,left(app.stalled_items_text(i.staff_id),4800)
+  select i.id,i.staff_id,i.version,i.billing_month,i.total,s.name,l.id,app.stalled_items_text(i.staff_id)
   from app.delivery_invoices i
   join app.staff s on s.id=i.staff_id
   join app.expenses e on e.id=new.expense_id and e.staff_id=i.staff_id

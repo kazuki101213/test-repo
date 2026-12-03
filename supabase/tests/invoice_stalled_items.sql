@@ -13,7 +13,7 @@ insert into stalled_cases values
  ('997002-AAQS-20261101-100','QS','検品中','99770000-0000-0000-0000-0000000000a1',40,1),   -- 1日なので出さない
  ('997003-AAQS-20261101-100','QS','受取前',null,4,null),                                     -- 受取前は5日から
  ('997004-AAQS-20261101-100','QS','受取前',null,90,null),                                    -- 記録より前から：90日以上
- ('997005-AAQS-20261101-100','QS','商品登録前','99770000-0000-0000-0000-0000000000a2',40,5), -- 同じ通し番号の2点
+ ('997005-AAQS-20261101-100','QS','商品登録前','99770000-0000-0000-0000-0000000000a2',40,5), -- 同じ通し番号の3点（SKUの末尾は原価で変わる）
  ('997005-AAQS-20261101-200','QS','商品登録前','99770000-0000-0000-0000-0000000000a1',40,5),
  ('997005-AAQS-20261101-300','QS','商品登録前',null,40,5),
  ('997006-AAQS-20261101-100','QS','動作不良','99770000-0000-0000-0000-0000000000a1',40,20),  -- 対象外の状態
@@ -21,18 +21,18 @@ insert into stalled_cases values
  ('997008-AAQS-20261101-100','QS','Amazon返送依頼',null,40,3);                               -- 3日ちょうど
 insert into app.items(lot_seq,sku,purchaser_id,deliverer_id,title,cost_amount,marketplace,tracking_no)
 select split_part(c.sku,'-',1)::int,c.sku,(select id from app.staff where code='AA'),(select id from app.staff where code=c.staff),
- 'stalled fixture',100,'ヤフオク',case when c.status='受取前' then null else 'tracking' end
+ c.sku,split_part(c.sku,'-',4)::int,'ヤフオク',case when c.status='受取前' then null else 'tracking' end
 from stalled_cases c;
 update app.items i set status=c.status,product_id=c.product,created_at=now()-make_interval(days=>c.created_days)-interval '1 hour'
-from stalled_cases c where i.sku=c.sku;
+from stalled_cases c where i.title=c.sku;
 insert into app.inventory_workflow_events(id,item_id,actor_id,action,from_status,to_status,created_at)
 select gen_random_uuid(),i.id,i.deliverer_id,'fixture','受取前',c.status,now()-make_interval(days=>c.event_days)-interval '1 hour'
-from stalled_cases c join app.items i on i.sku=c.sku where c.event_days is not null;
+from stalled_cases c join app.items i on i.title=c.sku where c.event_days is not null;
 
 do $$
 declare got text; expected text;
 begin
-  if exists(select 1 from app.items i join stalled_cases c using(sku) where i.status<>c.status) then
+  if exists(select 1 from app.items i join stalled_cases c on c.sku=i.title where i.status<>c.status) then
     raise exception 'Fixture status changed by workflow validation';
   end if;
   got:=app.stalled_items_text('99770000-0000-0000-0000-000000000001');
@@ -63,6 +63,22 @@ begin
     raise exception 'Long list not shortened: %', got;
   end if;
   if char_length(got)>4800 then raise exception 'List too long for LINE'; end if;
+end $$;
+
+-- 型番が長く件数も多いときも、4,800字以内で締めの挨拶まで入り、収まらない分は「ほか」にする
+insert into app.products(id,asin,model_no) values('99770000-0000-0000-0000-0000000000a3','B0STALL003',repeat('LONGMODEL-',12));
+insert into app.items(lot_seq,sku,purchaser_id,deliverer_id,title,cost_amount,marketplace,tracking_no)
+select 999000+n,(999000+n)::text||'-AAQT-20261101-100',(select id from app.staff where code='AA'),
+ '99770000-0000-0000-0000-000000000002','stalled long',100,'ヤフオク','tracking' from generate_series(1,90) n;
+update app.items set status=(array['検品中','Amazon返送依頼','商品登録前']::app.item_status[])[1+(lot_seq%3)],
+ product_id='99770000-0000-0000-0000-0000000000a3',created_at=now()-interval '200 days' where title='stalled long';
+do $$
+declare got text;
+begin
+  got:=app.stalled_items_text('99770000-0000-0000-0000-000000000002');
+  if char_length(got)>4800 or got not like '%よろしくお願いいたします。' or got not like '%　ほか%件%' then
+    raise exception 'Long list not kept within LINE size: % chars', char_length(got);
+  end if;
 end $$;
 
 -- 権限：本体は誰からも直接呼べない。見本は管理者だけ。
