@@ -42,3 +42,4 @@ export * from './taskPurchaseProducts';
 export * from './trackingLink';
 export * from './pageKeepAlive';
 export * from './deviceCache';
+export * from './purchaseKind';

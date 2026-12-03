@@ -70,7 +70,7 @@ jobs:
         run: node scripts/verify-accessory-usage.cjs
 
       - name: 読み込みの連発抑制と新しい版の読み直し
-        run: node scripts/verify-request-guard.cjs && node scripts/verify-release-refresh.cjs && node scripts/verify-page-keep-alive.cjs && node scripts/verify-device-cache.cjs && node scripts/verify-inventory-filter-options.cjs && node scripts/verify-dashboard-cache.cjs && node scripts/verify-fin-columns.cjs
+        run: node scripts/verify-request-guard.cjs && node scripts/verify-release-refresh.cjs && node scripts/verify-page-keep-alive.cjs && node scripts/verify-device-cache.cjs && node scripts/verify-inventory-filter-options.cjs && node scripts/verify-remote-purchase-kind.cjs && node scripts/verify-dashboard-cache.cjs && node scripts/verify-fin-columns.cjs
 
       - name: 仕入れリストから予備登録
         run: node scripts/verify-purchase-draft-spare.cjs

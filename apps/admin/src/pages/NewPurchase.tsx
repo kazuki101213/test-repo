@@ -1,5 +1,5 @@
 import { SALES_DESTINATIONS, PURCHASE_SOURCES, accountLabelFor, marketplaceSelectOptions, purchaseSourceFields, salesDestinationFields, salesChannelLabel, siteDisplayName } from '@bussan/shared';
-import { staffDisplayName, deliveryStaffOptions } from '@bussan/shared';
+import { staffDisplayName, deliveryStaffOptions, accessoryTitleFor } from '@bussan/shared';
 import ColoredSelect from '../components/ColoredSelect';
 import DateInput from '../components/DateInput';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
@@ -143,6 +143,9 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setPlannedPrice(draft.planned_price ?? '');
     setPlannedPayout(draft.planned_payout ?? '');
     setProductId(draft.product_id ?? '');
+    // 2026-12-03：仕入れリストの商品がリモコン・電源ケーブルなら、作業区分を付属品にし、商品名を「リモコン」「電源ケーブル」にする。
+    const accessoryTitle = accessoryTitleFor(draft);
+    if (accessoryTitle) { setWorkStream('付属品'); setTitle(accessoryTitle); }
     if (draft.deliverer_id) setDelivererId(draft.deliverer_id);
     let active=true;
     if (draft.product_id) fetchProduct(draft.product_id).then(product=>{if(active && product)setProducts(current=>current.some(row=>row.id===product.id)?current:[...current,product]);}).catch(()=>undefined);
