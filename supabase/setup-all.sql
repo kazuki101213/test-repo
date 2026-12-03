@@ -33285,6 +33285,12 @@ revoke all on function app.switch_item_to_self_shipping(uuid,text,text,text) fro
 grant execute on function app.switch_item_to_self_shipping(uuid,text,text,text) to service_role;
 
 
+-- ▼▼▼ 20261203010924_switch_item_to_self_shipping_definer.sql ▼▼▼
+
+-- service_role は app.items を直接更新できないため、作成者の権限で動かす（実行は service_role だけ）。
+alter function app.switch_item_to_self_shipping(uuid,text,text,text) security definer;
+
+
 -- ▼▼▼ 20261203030000_purchase_draft_deliverer_from_address.sql ▼▼▼
 
 -- 2026-12-03 ユーザー指示「仕入れリストに追加するとき、金額と納品担当者も入れて。入力を減らしたい」。
