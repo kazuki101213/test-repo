@@ -403,7 +403,7 @@ Deno.test('The completion timestamp is written once and returned unchanged on su
 });
 
 Deno.test('Inherited catalog-only errors right after submission wait only for a matching, Amazon-validated offer within two hours',async()=>{
- const cases:[string,boolean][]=[['ok',true],['previewInvalid',false],['old',false],['ownModel',false],['mixed',false],['wrongPrice',false],['wrongAsin',false],['wrongChannel',false],['enforced',false],['accolade',true],['packageType',true]];
+ const cases:[string,boolean][]=[['ok',true],['previewInvalid',false],['old',false],['ownModel',false],['mixed',false],['wrongPrice',false],['wrongAsin',false],['wrongChannel',false],['enforced',false],['accolade',true],['packageType',true],['unreflected',true],['unreflectedOld',false],['unreflectedWrongAsin',false],['unreflectedWrongCondition',false],['unreflectedWrongPrice',false]];
  for(const [variant,waits] of cases){
   const i=item(),remote:any=listing(i);
   // No live offer row yet while FBA shows a quantity, so validateRegisteredOffer cannot verify the offer.
@@ -417,7 +417,12 @@ Deno.test('Inherited catalog-only errors right after submission wait only for a 
   if(variant==='enforced')remote.issues[0].enforcements={actions:[{action:'LISTING_SUPPRESSED'}]};
   if(variant==='accolade')remote.issues=[{code:'100339',severity:'ERROR',attributeNames:['product_accolade']}];
   if(variant==='packageType')remote.issues=[{code:'100095',severity:'ERROR',attributeNames:['customer_package_type']}];
-  const created=new Date(Date.now()-(variant==='old'?3*3600000:5*60000)).toISOString();
+  // 2546：送信直後は、カタログ側のエラーだけが先に返り、出品内容（価格・コンディション・配送方式）がまだ出ていない。
+  if(variant.startsWith('unreflected')){remote.issues=[{code:'90244',severity:'ERROR',attributeNames:['variation_theme']}];delete remote.summaries[0].conditionType;delete remote.attributes.purchasable_offer;delete remote.attributes.fulfillment_availability;remote.fulfillmentAvailability=[];}
+  if(variant==='unreflectedWrongAsin')remote.summaries[0].asin='B000000000';
+  if(variant==='unreflectedWrongCondition')remote.summaries[0].conditionType='used_acceptable';
+  if(variant==='unreflectedWrongPrice')remote.attributes.purchasable_offer=[{audience:'ALL',currency:'JPY',marketplace_id:market,our_price:[{schedule:[{value_with_tax:(i.planned_price??0)+1}]}]}];
+  const created=new Date(Date.now()-(variant==='old'||variant==='unreflectedOld'?3*3600000:5*60000)).toISOString();
   const r:any={request_id:requestId,item_id:id,state:'accepted',created_at:created,sku:i.sku,asin:i.asin,price:i.planned_price,item_condition:i.condition,sales_channel:i.sales_channel,description:i.description,seller_id:'seller',photo_ids:[photoId]};
   const svc:any={rpc:async()=>({data:true}),storage:{from:()=>({createSignedUrls:async()=>({data:[{signedUrl:photoUrl}]})})},from(table:string){let update:any;const q:any={select(){return q},eq(){return q},in(){return q},order(){return q},update(value:any){update=value;return q},maybeSingle:async()=>({data:r}),single:async()=>({data:i}),then(resolve:any){if(update)Object.assign(r,update);return Promise.resolve(table==='item_photos'?{data:[{id:photoId,storage_path:'photo.jpg'}]}:{}).then(resolve)}};return q;}};
   const put=async(sku:string,payload:any,preview:boolean)=>{assert(preview===true&&payload.requirements==='LISTING_OFFER_ONLY'&&!('model_name'in payload.attributes),'only offer previews are allowed');return variant==='previewInvalid'?{status:'INVALID',issues:[{code:'X',severity:'ERROR'}]}:{status:'VALID',sku};};
