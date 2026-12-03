@@ -438,10 +438,10 @@ export async function performInventoryAction(task:Pick<DeliveryTask,'id'|'status
  announceReturnTaskChange();
 }
 export interface AmazonListingResult {verified:boolean;state:string;note:string;offerVerified?:boolean;requestId?:string;workCompletedOn?:string;verifiedAt?:string;}
-export async function fetchAmazonListingPending(itemId:string):Promise<{requestId:string;date:string;photoIds:string[];state:string;verifiedAt:string|null;sku:string;asin:string;price:number;condition:string;salesChannel:string;description:string}|null>{
- const {data,error}=await getSupabase().from('amazon_listing_submissions').select('request_id,work_completed_on,photo_ids,state,verified_at,sku,asin,price,item_condition,sales_channel,description').eq('item_id',itemId).in('state',['submitting','accepted','uncertain','verified']).order('created_at',{ascending:false}).limit(1).maybeSingle();
+export async function fetchAmazonListingPending(itemId:string):Promise<{requestId:string;date:string;photoIds:string[];state:string;verifiedAt:string|null;sku:string;asin:string;price:number;followedPrice:number|null;condition:string;salesChannel:string;description:string}|null>{
+ const {data,error}=await getSupabase().from('amazon_listing_submissions').select('request_id,work_completed_on,photo_ids,state,verified_at,sku,asin,price,followed_price,item_condition,sales_channel,description').eq('item_id',itemId).in('state',['submitting','accepted','uncertain','verified']).order('created_at',{ascending:false}).limit(1).maybeSingle();
  if(error)throw error;
- return data?{requestId:data.request_id,date:data.work_completed_on,photoIds:data.photo_ids??[],state:data.state,verifiedAt:data.verified_at,sku:data.sku,asin:data.asin,price:data.price,condition:data.item_condition,salesChannel:data.sales_channel,description:data.description}:null;
+ return data?{requestId:data.request_id,date:data.work_completed_on,photoIds:data.photo_ids??[],state:data.state,verifiedAt:data.verified_at,sku:data.sku,asin:data.asin,price:data.price,followedPrice:data.followed_price??null,condition:data.item_condition,salesChannel:data.sales_channel,description:data.description}:null;
 }
 // 危険物などでFBAに送れない商品を、出品前に自己発送へ切り替える（管理者のみ）。
 export async function switchAmazonToSelf(itemId:string,expectedSku:string):Promise<{salesChannel:string}>{
