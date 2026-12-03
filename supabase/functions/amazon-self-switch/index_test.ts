@@ -1,0 +1,32 @@
+import {switchToSelf} from './index.ts';
+Deno.test('FBA item that cannot be sent to FBA switches to self-fulfilled on Amazon and in the app',async()=>{
+ const id='0e70f1ea-e6ce-4008-b99a-a455d2e6b8b9',sku='2558-AALL-20261129-960',asin='B00YQO2Q3K';
+ const run=async(opts:{reserved?:boolean,fbaQty?:number,status?:string,channel?:string,remoteAsin?:string|null,already?:boolean,patchFails?:boolean}={})=>{
+  const calls:any[]=[];
+  const item={id,sku,asin,status:opts.status??'商品登録前',sales_channel:opts.channel??'FBA2'};
+  const query=(table:string)=>{const q:any={select:()=>q,eq:()=>q,is:()=>q,limit:async()=>({data:table==='fba_inbound_items'&&opts.reserved?[{plan_id:'p'}]:[],error:null}),single:async()=>({data:item,error:null})};return q;};
+  const svc={from:query,rpc:async(name:string,args:any)=>{calls.push([name,args]);return{data:true,error:null};}};
+  const api={inspectFba:async()=>({httpStatus:200,rows:opts.fbaQty?[{sku,totalQuantity:opts.fbaQty}]:[]}),
+   get:async()=>opts.remoteAsin===null?null:{summaries:[{marketplaceId:'A1VC38T7YXB528',asin:opts.remoteAsin??asin,productType:'BLU_RAY_PLAYER'}],attributes:{fulfillment_availability:[{fulfillment_channel_code:opts.already?'DEFAULT':'AMAZON_JP'}]}},
+   patch:async(s:string,body:any)=>{calls.push(['patch',s,body]);if(opts.patchFails)throw new Error('timeout');return{status:'ACCEPTED',issues:[]};}};
+  try{return{result:await switchToSelf(svc,{itemId:id,expectedSku:sku},async(account)=>{calls.push(['account',account]);return api;}),calls};}
+  catch(e){return{error:(e as Error).message,calls};}
+ };
+ const ok=await run();
+ if(ok.error)throw new Error(ok.error);
+ const patch=ok.calls.find(c=>c[0]==='patch');
+ if(JSON.stringify(patch[2])!==JSON.stringify({productType:'BLU_RAY_PLAYER',patches:[{op:'replace',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'DEFAULT',quantity:1}]}]}))throw new Error('patch body '+JSON.stringify(patch));
+ if(JSON.stringify(ok.calls.find(c=>c[0]==='switch_item_to_self_shipping')?.[1])!==JSON.stringify({p_item:id,p_sku:sku,p_from:'FBA2',p_to:'自己発送2'}))throw new Error('rpc');
+ if(ok.calls.find(c=>c[0]==='account')?.[1]!=='amazon-2')throw new Error('account');
+ for(const [opts,text] of [[{reserved:true},'FBA納品に入っています'],[{fbaQty:1},'FBA在庫に入っている'],[{status:'出品中'},'出品前のFBA'],[{channel:'メルカリ'},'出品前のFBA'],[{remoteAsin:'B000000000'},'ASIN']] as const){
+  const r=await run(opts as any);
+  if(!r.error?.includes(text))throw new Error('expected '+text+' got '+r.error);
+  if(r.calls.some(c=>c[0]==='patch'||c[0]==='switch_item_to_self_shipping'))throw new Error('no change on refusal '+text);
+ }
+ const again=await run({already:true});
+ if(again.error||again.calls.some(c=>c[0]==='patch')||!again.calls.some(c=>c[0]==='switch_item_to_self_shipping'))throw new Error('a retry after Amazon already switched only updates the app');
+ const lost=await run({patchFails:true});
+ if(!lost.error?.includes('もう一度')||lost.calls.some(c=>c[0]==='switch_item_to_self_shipping'))throw new Error('an unknown Amazon result leaves the app unchanged');
+ const none=await run({remoteAsin:null});
+ if(none.error||none.calls.some(c=>c[0]==='patch')||!none.calls.some(c=>c[0]==='switch_item_to_self_shipping'))throw new Error('no remote listing switches only the app');
+});
