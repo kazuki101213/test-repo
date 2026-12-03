@@ -48,8 +48,10 @@ export async function switchToSelf(svc:any,input:Obj,connect:(id:AmazonAccountId
   const summary=remote.summaries?.find((v:Obj)=>v.marketplaceId===marketplace);
   if(summary?.asin!==item.asin)throw new SafeError(409,'Amazonの出品のASINが在庫と一致しません。');
   // もう一度押したとき（前回Amazonだけ変わった・結果が不明だった）は、Amazonの今の状態を読んで、自己発送になっていれば送り直さない。
-  const channels=(remote.attributes?.fulfillment_availability??[]).map((v:Obj)=>v.fulfillment_channel_code);
-  if(channels.includes('DEFAULT')&&!channels.includes('AMAZON_JP'))amazonResult='already';
+  const entries:Obj[]=remote.attributes?.fulfillment_availability??[],channels=entries.map((v:Obj)=>v.fulfillment_channel_code);
+  // 自己発送（在庫1）が入っているか。数量が0・未設定・1以外なら入れ直す。
+  const hasSelf=entries.some((v:Obj)=>v.fulfillment_channel_code==='DEFAULT'&&v.quantity===1);
+  if(hasSelf&&!channels.includes('AMAZON_JP'))amazonResult='already';
   else{
    const send=async(patch:Obj)=>{
     let result:Obj|null;
@@ -58,7 +60,7 @@ export async function switchToSelf(svc:any,input:Obj,connect:(id:AmazonAccountId
     const errors=issues(result);
     if(result?.status!=='ACCEPTED'||errors.length)throw new SafeError(422,'Amazonが自己発送への切り替えを受け付けませんでした。'+errors.join(' '));
    };
-   if(!channels.includes('DEFAULT'))await send(addSelfPatch);
+   if(!hasSelf)await send(addSelfPatch);
    await send(removeFbaPatch);
    amazonResult='patched';
   }
