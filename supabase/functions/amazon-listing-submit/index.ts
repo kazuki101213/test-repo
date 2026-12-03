@@ -10,6 +10,23 @@ const columns='id,sku,asin,condition,description,planned_price,sales_channel,sta
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const conditionTypes:Record<string,string>={'ほぼ新品':'used_like_new','非常に良い':'used_very_good','良い':'used_good','可':'used_acceptable'};
 const selfChannels=['自己発送','自己発送1','自己発送2'];
+// 2026-12-03：Amazonは短い時間に続けて呼ぶと 429（QuotaExceeded）を返す。何件か続けて出品・確認すると実際に半分近くが429になった。
+// 429・一時的な障害（500/502/503/504・通信の失敗）は、少し待って再試行する（最大3回、1→2→4秒、Retry-Afterは10秒まで従う）。
+// 本送信（write）は、Amazonが処理していない429だけ再試行する。5xx・通信の失敗は結果が分からないので、再送せずに照合へ回す（今まで通り）。
+export async function amazonFetch(url:string|URL,init:RequestInit&{timeoutMs?:number}={},write=false,wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms))):Promise<Response>{
+ const delays=[1000,2000,4000],{timeoutMs,...rest}=init;
+ for(let attempt=0;;attempt++){
+  let response:Response;
+  try{response=await fetch(url,{...rest,signal:AbortSignal.timeout(timeoutMs??20000)});}
+  catch(e){if(write||attempt>=delays.length)throw e;await wait(delays[attempt]);continue;}
+  if(!(response.status===429||(!write&&[500,502,503,504].includes(response.status)))||attempt>=delays.length)return response;
+  // Retry-After は秒数と日時の両方の形がある。続けて同時に再試行しないよう、少しばらつかせる（0〜0.5秒）。
+  const header=response.headers.get('retry-after')??'',seconds=Number(header),date=Date.parse(header);
+  const after=header&&Number.isFinite(seconds)?seconds*1000:Number.isFinite(date)?date-Date.now():NaN;
+  await response.body?.cancel().catch(()=>{});
+  await wait(Math.min(10000,(after>0?after:delays[attempt])+Math.floor(Math.random()*500)));
+ }
+}
 export function accountFor(channel:string|null):AmazonAccountId{if(channel==='FBA2'||channel==='自己発送2')return'amazon-2';if(['FBA','FBA1','自己発送','自己発送1'].includes(channel??''))return'amazon-1';throw new SafeError(422,'Amazonの販売先を選択してください。');}
 export function observedSelfListing(listing:Obj|null,receipt:Obj) {
  if(!listing||listing.sku!==receipt.sku)return false;
@@ -250,11 +267,14 @@ export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
  if(!verifiedListing(remote,target))return waiting(verificationNote(remote));
  // Offer-only registration never writes or repairs Amazon catalog model/variation facts.
  let fingerprint=await photoFingerprint(images),photosVerified=verifiedImages(remote,images)||r.photo_fingerprint===fingerprint&&!!r.photos_verified_at&&Date.now()-Date.parse(r.photos_verified_at)<600000;
- if(!photosVerified){const result=await verifyAmazonPhotoCopies(remote,images,!r.photo_ids?.length);photosVerified=result.verified;if(result.verified&&result.order.some((n,i)=>n!==i)){ids=result.order.map(n=>ids[n]);images=offerImages(result.order.map(n=>signed[n].signedUrl));fingerprint=await photoFingerprint(images);}}
+ let photoCheckUnavailable=false;
+ if(!photosVerified){const result=await verifyAmazonPhotoCopies(remote,images,!r.photo_ids?.length);photosVerified=result.verified;photoCheckUnavailable=!!result.unavailable;if(result.verified&&result.order.some((n,i)=>n!==i)){ids=result.order.map(n=>ids[n]);images=offerImages(result.order.map(n=>signed[n].signedUrl));fingerprint=await photoFingerprint(images);}}
  if(!photosVerified){
   // 2026-12-03：写真の再送で結果が分からないまま予約（pending:）が残ると、二度と再送できず「再確認待ち」から抜けられなかった。
   // 30分たっても照合できない予約は、Amazonの写真を読み直した上で（上の照合で一致しなかった）、もう一度送れるようにする。写真は置き換えなので二重送信の害はない。
   const stalePending=typeof r.photo_submission_id==='string'&&r.photo_submission_id.startsWith('pending:')&&!!r.photo_submitted_at&&Date.now()-Date.parse(r.photo_submitted_at)>1800000;
+  // 写真を読めなかっただけ（一時的な障害）のときは、写真が違うとは限らないので送り直さず、次の確認を待つ。
+  if(photoCheckUnavailable)return waiting('Amazonへの商品登録は確認済みです。商品写真の照合を一時的に行えないため、少し待って再確認します。','accepted',true);
   const canRepair=(!r.photo_submission_id||stalePending)&&(!r.photo_submitted_at||Date.now()-Date.parse(r.photo_submitted_at)>600000);
   if((input.recoverMissing||input.repairPhotos)&&canRepair){
    const preview=await api.patchImages(r.sku,images,remote,true);if(!['VALID','ACCEPTED'].includes(preview?.status??'')||issues(preview).length)throw new SafeError(422,'Amazonが商品写真を受け付けませんでした。'+issues(preview).join(' '));
@@ -263,7 +283,11 @@ export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
    const reserveQuery=svc.from('amazon_listing_submissions').update({photo_ids:ids,photo_submitted_at:new Date().toISOString(),photo_submitted_fingerprint:fingerprint,photo_submission_id:reservation}).eq('request_id',r.request_id).eq('state',r.state);
    const {data:reserved,error}=await(stalePending?reserveQuery.eq('photo_submission_id',r.photo_submission_id):reserveQuery.is('photo_submission_id',null)).select('request_id').maybeSingle();
    if(error||!reserved)return waiting('商品写真の送信結果を確認中です。');
-   const result=await api.patchImages(r.sku,images,remote);if(result?.status!=='ACCEPTED'||issues(result).length)throw new SafeError(422,'Amazonが商品写真を受け付けませんでした。'+issues(result).join(' '));
+   // Amazonが混み合って受け付けなかった（429）ときは、送っていないので予約を外す（30分待たずに次の確認で送り直せる）。
+   let result:Obj|null;
+   try{result=await api.patchImages(r.sku,images,remote);}
+   catch(e){if(e instanceof SafeError&&e.status===429)await svc.from('amazon_listing_submissions').update({photo_submission_id:r.photo_submission_id??null,photo_submitted_at:r.photo_submitted_at??null,photo_submitted_fingerprint:r.photo_submitted_fingerprint??null}).eq('request_id',r.request_id).eq('photo_submission_id',reservation);throw e;}
+   if(result?.status!=='ACCEPTED'||issues(result).length)throw new SafeError(422,'Amazonが商品写真を受け付けませんでした。'+issues(result).join(' '));
    const {error:saveError}=await svc.from('amazon_listing_submissions').update({photo_submission_id:result.submissionId??'accepted:'+reservation}).eq('request_id',r.request_id).eq('photo_submission_id',reservation);
    if(saveError)throw new SafeError(503,'写真の受付結果を保存できません。再送せず確認してください。');
    return waiting('Amazonに商品写真を送信済みです。取り込みを確認中です。','accepted',true);
@@ -282,19 +306,31 @@ export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
  if(completeError)throw new SafeError(409,'Amazon登録は確認済みですが、アプリへの反映に失敗しました。再度結果を確認してください。');
  return{verified:true,state:'verified',verifiedAt:r.verified_at??now,note:'Amazonへの登録を確認しました。',requestId:r.request_id,workCompletedOn:r.work_completed_on};
 }
+// 2026-12-03：出品の登録確認は、これまで出品画面を開いている間だけ進んだ（画面を閉じる・別のタブにすると「確認中」のまま）。
+// 定期処理から、確認中の受付を1件ずつ、画面と同じ照合（reconcileReceipt）にかける。Amazonへの出品・写真の送信はしない（登録状況の読み取りと、送信しない事前チェックだけ）。
+// 呼ぶ間隔は定期処理側で受付ごとに制限する（auto_checked_at）。
+// 照合でエラーになっても受付の状態は変えない（画面を開いたときに同じエラーが出る）。
+export async function reconcilePending(svc:any,requestId:string,connect=amazon){
+ const {data:r,error}=await svc.from('amazon_listing_submissions').select('request_id,item_id,state').eq('request_id',requestId).maybeSingle();
+ if(error||!r||!['accepted','uncertain','submitting'].includes(r.state))return{requestId,result:'skip'};
+ const {data:item,error:itemError}=await svc.from('items').select(columns).eq('id',r.item_id).single();
+ if(itemError||!item)return{requestId,result:'skip'};
+ try{const result=await reconcileReceipt(svc,{itemId:item.id,requestId,expectedSku:item.sku,expectedPrice:item.planned_price},connect);return{requestId,result:result.verified?'verified':'waiting',state:result.state};}
+ catch(e){return{requestId,result:'error',status:e instanceof SafeError||e instanceof AmazonAccountError?e.status:502,note:e instanceof SafeError||e instanceof AmazonAccountError?e.message:'Amazonの照合に失敗しました。'};}
+}
 async function amazon(id:AmazonAccountId){
  const credentials=amazonCredentials(id),expected=id==='amazon-2'?'A3E7BXJWH9TP11':'A1WI3OGPE43N2T';if(credentials.sellerId!==expected)throw new SafeError(503,'販売先とAmazon出品者IDの設定が一致しません。');
- const r=await fetch('https://api.amazon.com/auth/o2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:credentials.clientId,client_secret:credentials.clientSecret,refresh_token:credentials.refreshToken}),signal:AbortSignal.timeout(15000)});
+ const r=await amazonFetch('https://api.amazon.com/auth/o2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:credentials.clientId,client_secret:credentials.clientSecret,refresh_token:credentials.refreshToken}),timeoutMs:15000});
  const token=await r.json().catch(()=>null);if(!r.ok||!token?.access_token)throw new SafeError(502,'Amazonの認証に失敗しました。');
  const path='/listings/2021-08-01/items/'+encodeURIComponent(credentials.sellerId)+'/';
  async function inspectFba(sku:string){
   const params=new URLSearchParams({granularityType:'Marketplace',granularityId:marketplace,marketplaceIds:marketplace,sellerSkus:sku,details:'false'});
-  const response=await fetch(endpoint+'/fba/inventory/v1/summaries?'+params,{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},signal:AbortSignal.timeout(15000)});
+  const response=await amazonFetch(endpoint+'/fba/inventory/v1/summaries?'+params,{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},timeoutMs:15000});
   const result=await response.json().catch(()=>null);
   return{httpStatus:response.status,rows:(result?.payload?.inventorySummaries??[]).filter((v:Obj)=>v.sellerSku===sku).map((v:Obj)=>({sku:v.sellerSku,asin:v.asin,fnSku:v.fnSku,condition:v.condition,totalQuantity:v.totalQuantity,lastUpdatedTime:v.lastUpdatedTime})),errorCodes:(result?.errors??[]).map((v:Obj)=>v.code)};
  }
  async function feedCall(path:string,body?:Obj){
-  const r=await fetch(endpoint+'/feeds/2021-06-30/'+path,{method:body?'POST':'GET',headers:{'x-amz-access-token':token.access_token,'content-type':'application/json','user-agent':'BussanDelivery/1.0'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)});
+  const r=await amazonFetch(endpoint+'/feeds/2021-06-30/'+path,{method:body?'POST':'GET',headers:{'x-amz-access-token':token.access_token,'content-type':'application/json','user-agent':'BussanDelivery/1.0'},body:body?JSON.stringify(body):undefined,timeoutMs:15000},!!body);
   const data=await r.json().catch(()=>null);if(!r.ok||!data)throw new SafeError(502,'Amazon価格フィードAPIの確認に失敗しました（HTTP '+r.status+'）。');return data as Obj;
  }
  function documentUrl(value:unknown){const u=new URL(String(value));if(u.protocol!=='https:'||!/(^|\.)amazonaws\.com(?:\.cn)?$/.test(u.hostname))throw new SafeError(502,'Amazonのフィード保存先を確認できません。');return u.href;}
@@ -314,31 +350,32 @@ async function amazon(id:AmazonAccountId){
   return{feedId,processingStatus:feed.processingStatus,report};
  }
  async function diagnosePrice(sku:string,asin:string,condition:string){
-  const read=async(path:string,params:URLSearchParams)=>{const r=await fetch(endpoint+path+'?'+params,{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},signal:AbortSignal.timeout(15000)});const data=await r.json().catch(()=>null);return{httpStatus:r.status,data};};
+  const read=async(path:string,params:URLSearchParams)=>{const r=await amazonFetch(endpoint+path+'?'+params,{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},timeoutMs:15000});const data=await r.json().catch(()=>null);return{httpStatus:r.status,data};};
   const [own,offers,restrictions]=await Promise.all([read('/products/pricing/v0/price',new URLSearchParams({MarketplaceId:marketplace,ItemType:'Sku',Skus:sku})),read('/products/pricing/v0/listings/'+encodeURIComponent(sku)+'/offers',new URLSearchParams({MarketplaceId:marketplace,ItemCondition:'Used',CustomerType:'Consumer'})),read('/listings/2021-08-01/restrictions',new URLSearchParams({asin,sellerId:credentials.sellerId,marketplaceIds:marketplace,conditionType:conditionTypes[condition],reasonLocale:'ja_JP'}))]);
   return{ownPrice:{httpStatus:own.httpStatus,rows:(own.data?.payload??[]).map((v:Obj)=>({status:v.status,sku:v.SellerSKU,offers:v.Product?.Offers,errors:v.errors}))},offerStatus:{httpStatus:offers.httpStatus,status:offers.data?.payload?.status,summary:offers.data?.payload?.Summary,errors:offers.data?.errors},restrictions:{httpStatus:restrictions.httpStatus,rows:restrictions.data?.restrictions,errors:restrictions.data?.errors}};
  }
  async function offerPlan(asin:string,condition:string){
   const request=async(url:string)=>{
-   const response=await fetch(url,{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},signal:AbortSignal.timeout(15000)});
+   const response=await amazonFetch(url,{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},timeoutMs:15000});
    const data=await response.json().catch(()=>null);if(!response.ok||!data)throw new SafeError(502,'Amazonの出品要件を取得できません（HTTP '+response.status+'）。');
    return data as Obj;
   };
   const eligibility=await request(endpoint+'/listings/2021-08-01/restrictions?'+new URLSearchParams({asin,sellerId:credentials.sellerId,marketplaceIds:marketplace,conditionType:conditionTypes[condition],reasonLocale:'ja_JP'}));
   const definition=await request(endpoint+'/definitions/2020-09-01/productTypes/PRODUCT?'+new URLSearchParams({marketplaceIds:marketplace,sellerId:credentials.sellerId,requirements:'LISTING_OFFER_ONLY',requirementsEnforced:'ENFORCED',locale:'ja_JP'}));
   const u=new URL(definition.schema?.link?.resource??'');if(u.protocol!=='https:'||!/(^|\.)amazonaws\.com$/.test(u.hostname))throw new SafeError(502,'Amazonの出品要件の保存先を確認できません。');
-  const response=await fetch(u,{redirect:'error',signal:AbortSignal.timeout(15000)}),schema=await response.json().catch(()=>null);
+  const response=await amazonFetch(u,{redirect:'error',timeoutMs:15000}),schema=await response.json().catch(()=>null);
   if(!response.ok||!schema)throw new SafeError(502,'Amazonの出品要件を読み取れません。');
   return{restrictions:eligibility.restrictions,productType:definition.productType,requirements:definition.requirements,rootRequired:schema.required,rootProperties:Object.keys(schema.properties??{}),attributeRequired:schema.properties?.attributes?.required,attributeProperties:Object.keys(schema.properties?.attributes?.properties??{})};
  }
  async function call(sku:string,method:'GET'|'PUT'|'PATCH',body?:Obj,preview=false){
   const params=new URLSearchParams({marketplaceIds:marketplace,issueLocale:'ja_JP',includedData:method==='GET'?'summaries,attributes,issues,offers,fulfillmentAvailability':'issues'});if(preview)params.set('mode','VALIDATION_PREVIEW');
-  const response=await fetch(endpoint+path+encodeURIComponent(sku)+'?'+params,{method,headers:{'x-amz-access-token':token.access_token,'x-amz-date':new Date().toISOString().replace(/[:-]|\.\d{3}/g,''),'Content-Type':'application/json','user-agent':'BussanDelivery/1.0 (Language=TypeScript; Platform=Supabase)'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
+  const response=await amazonFetch(endpoint+path+encodeURIComponent(sku)+'?'+params,{method,headers:{'x-amz-access-token':token.access_token,'x-amz-date':new Date().toISOString().replace(/[:-]|\.\d{3}/g,''),'Content-Type':'application/json','user-agent':'BussanDelivery/1.0 (Language=TypeScript; Platform=Supabase)'},body:body?JSON.stringify(body):undefined,timeoutMs:20000},method!=='GET'&&!preview);
   const data=await response.json().catch(()=>null);if(method==='GET'&&response.status===404)return null;
+  if(response.status===429)throw new SafeError(429,'Amazonが混み合っているため、受け付けられませんでした（HTTP 429、'+(method==='GET'?'登録状況の確認':preview?'送信前の事前チェック':'送信')+'）。'+(method!=='GET'&&!preview?'Amazonには送信されていません。':'')+'1分ほど待ってから、もう一度押してください。');
   if(!response.ok)throw new SafeError(response.status>=500?502:response.status,'Amazon登録APIがエラーになりました（HTTP '+response.status+'、'+(method==='GET'?'登録状況の確認':preview?'送信前の事前チェック':'送信')+'）。'+([...issues(data),...apiErrors(data)].join(' ')||'アカウントの権限・状態を確認してください。'));
   if(!data||typeof data!=='object')throw new SafeError(502,'Amazonの登録結果を確認できません。');return data as Obj;
  }
- return{sellerId:credentials.sellerId,offerPlan,diagnosePrice,inspectFba,submitPriceFeed,priceFeedStatus,catalog:async(asin:string)=>{const params=new URLSearchParams({marketplaceIds:marketplace,includedData:'attributes,productTypes'});const r=await fetch(endpoint+'/catalog/2022-04-01/items/'+encodeURIComponent(asin)+'?'+params,{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},signal:AbortSignal.timeout(15000)});if(!r.ok)throw new SafeError(502,'Amazonの商品情報を取得できません（HTTP '+r.status+'）。');return await r.json() as Obj;},get:(sku:string)=>call(sku,'GET'),inspect:(sku:string)=>call(sku,'GET'),patchPrice:(sku:string,body:Obj,preview=false)=>call(sku,'PATCH',body,preview),put:(sku:string,body:Obj,preview=false)=>call(sku,'PUT',body,preview),patchImages:(sku:string,images:Obj,listing:Obj,preview=false)=>call(sku,'PATCH',{productType:photoProductType(listing),patches:imagePatches(images,listing)},preview)};
+ return{sellerId:credentials.sellerId,offerPlan,diagnosePrice,inspectFba,submitPriceFeed,priceFeedStatus,catalog:async(asin:string)=>{const params=new URLSearchParams({marketplaceIds:marketplace,includedData:'attributes,productTypes'});const r=await amazonFetch(endpoint+'/catalog/2022-04-01/items/'+encodeURIComponent(asin)+'?'+params,{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},timeoutMs:15000});if(!r.ok)throw new SafeError(502,'Amazonの商品情報を取得できません（HTTP '+r.status+'）。');return await r.json() as Obj;},get:(sku:string)=>call(sku,'GET'),inspect:(sku:string)=>call(sku,'GET'),patchPrice:(sku:string,body:Obj,preview=false)=>call(sku,'PATCH',body,preview),put:(sku:string,body:Obj,preview=false)=>call(sku,'PUT',body,preview),patchImages:(sku:string,images:Obj,listing:Obj,preview=false)=>call(sku,'PATCH',{productType:photoProductType(listing),patches:imagePatches(images,listing)},preview)};
 }
 async function syncSelfListingStatus(db:any,body:Obj) {
  if((body.requestId!==undefined&&!uuid(body.requestId))||(body.after!==undefined&&!uuid(body.after)))
@@ -440,7 +477,10 @@ export async function repairReceiptPrice(svc:any,input:Obj,connect=amazon){
   const result:Obj|null=feedMode?await api.submitPriceFeed(r.sku,payload):await api.patchPrice(r.sku,payload);
   if(result?.status!=='ACCEPTED'||issues(result).length)throw new SafeError(422,'Amazonが価格補正を受け付けませんでした。'+issues(result).join(' '));
   if(feedMode){audit.feed.state='accepted';audit.feed.id=result.feedId;}else{audit.state='accepted';audit.submissionId=typeof result.submissionId==='string'?result.submissionId:null;}
- }catch(e){if(feedMode)audit.feed.state=e instanceof SafeError&&e.status<500?'rejected':'uncertain';else audit.state=e instanceof SafeError&&e.status<500?'rejected':'uncertain';await svc.from('amazon_listing_submissions').update({note:prefix+JSON.stringify(audit)}).eq('request_id',r.request_id).eq('note',reservation);throw e;}
+ }catch(e){
+  // 429はAmazonが処理していない。拒否（rejected）として残すと二度と補正できなくなるので、予約を外して元に戻す。
+  if(e instanceof SafeError&&e.status===429){await svc.from('amazon_listing_submissions').update({note:r.note??null}).eq('request_id',r.request_id).eq('note',reservation);throw e;}
+  if(feedMode)audit.feed.state=e instanceof SafeError&&e.status<500?'rejected':'uncertain';else audit.state=e instanceof SafeError&&e.status<500?'rejected':'uncertain';await svc.from('amazon_listing_submissions').update({note:prefix+JSON.stringify(audit)}).eq('request_id',r.request_id).eq('note',reservation);throw e;}
  const {error:saveError}=await svc.from('amazon_listing_submissions').update({note:prefix+JSON.stringify(audit)}).eq('request_id',r.request_id).eq('note',reservation);
  if(saveError)throw new SafeError(503,'Amazon受付後の補正履歴を保存できません。再送せず結果を確認してください。');
  const result=await api.get(r.sku);
@@ -534,6 +574,7 @@ export async function handler(req:Request):Promise<Response>{
    const {data,error}=await svc.rpc('verify_amazon_cron_token',{p_token:req.headers.get('x-amazon-cron-token')});
    if(error||data!==true)throw new SafeError(401,'定期処理の認証が必要です。');
    const body=await req.json().catch(()=>null);
+   if(body?.action==='reconcile-pending'&&uuid(body.requestId))return respond(200,await reconcilePending(svc,body.requestId));
    if(body?.action!=='sync-status'||!uuid(body.requestId))throw new SafeError(400,'定期処理の照合対象を指定してください。');
    return respond(200,await syncSelfListingStatus(svc,body));
   }
