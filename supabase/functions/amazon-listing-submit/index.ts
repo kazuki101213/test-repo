@@ -30,7 +30,9 @@ export function listingBody(item:ListingItem,catalog?:Obj|null){
   (!entry.marketplace_id||entry.marketplace_id===marketplace)&&Array.isArray(entry.cell_composition)
  );
  const cellComposition=battery?.cell_composition.find((entry:Obj)=>typeof entry.value==='string'&&entry.value.trim());
- if(cellComposition)attributes.battery=[{cell_composition:[{value:cellComposition.value}],marketplace_id:marketplace}];
+ // 2026-12-03 2560：電池の重量（battery.weight）も必須だった。カタログにある重量も一緒に引き継ぐ（値は作らない）。
+ const batteryWeight=Array.isArray(battery?.weight)?battery.weight.filter((entry:Obj)=>entry&&typeof entry.unit==='string'&&typeof entry.value==='number'&&Number.isFinite(entry.value)&&entry.value>0):[];
+ if(cellComposition)attributes.battery=[{cell_composition:[{value:cellComposition.value}],...(batteryWeight.length?{weight:batteryWeight.map((entry:Obj)=>({unit:entry.unit,value:entry.value}))}:{}),marketplace_id:marketplace}];
  // Only forward known battery requirements and dangerous-goods declarations.
  for(const name of ['batteries_required','supplier_declared_dg_hz_regulation']){const values=(catalog?.attributes?.[name]??[]).filter((v:Obj)=>(!v.marketplace_id||v.marketplace_id===marketplace)&&(name==='batteries_required'?typeof v.value==='boolean':typeof v.value==='string'));if(values.length)attributes[name]=values.map((v:Obj)=>({value:v.value,marketplace_id:marketplace}));}
  // 2026-12-03 2560（B002BAOPG2 充電器）：Amazonがリチウム電池の情報（電池の数・リチウムイオン電池の数・電力量・包装）を必須にし、

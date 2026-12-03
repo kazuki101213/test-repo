@@ -506,3 +506,12 @@ Deno.test('Same photograph with Amazon resampling detail (up to ~4% sharp-differ
  const noisy=base.map((v,i)=>i%8===0?v+50:v);
  assert(!samePhotograph({ratio:1,pixels:base},{ratio:1,pixels:noisy}),'too many sharp differences must not match');
 });
+
+Deno.test('2560: battery weight from the Amazon catalog is forwarded with the cell composition, never invented',()=>{
+ const withWeight=listingBody(item(),{attributes:{battery:[{cell_composition:[{value:'lithium_ion'}],weight:[{unit:'grams',value:120}],marketplace_id:'A1VC38T7YXB528'}]}});
+ assert(JSON.stringify(withWeight.attributes.battery)===JSON.stringify([{cell_composition:[{value:'lithium_ion'}],weight:[{unit:'grams',value:120}],marketplace_id:'A1VC38T7YXB528'}]));
+ const noWeight=listingBody(item(),{attributes:{battery:[{cell_composition:[{value:'alkaline'}]}]}});
+ assert(!('weight' in noWeight.attributes.battery[0]),'no invented weight');
+ const badWeight=listingBody(item(),{attributes:{battery:[{cell_composition:[{value:'alkaline'}],weight:[{unit:'grams',value:'heavy'}]}]}});
+ assert(!('weight' in badWeight.attributes.battery[0]),'invalid weight is not sent');
+});
