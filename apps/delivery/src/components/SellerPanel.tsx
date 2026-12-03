@@ -292,7 +292,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
    <button type="button" className="btn primary" disabled={disabled||photoAnalysis.reading||!!categoryError||!!yahooShippingError||!draft.title.trim()||!draft.description.trim()||!draft.listingCategory?.trim()||draft.price<1||!draft.origin||!draft.condition||selected.length<1||selected.length>10} onClick={()=>setConfirming('listing')}>出品</button>
    {context?.listing&&<a href={context.listing.url} target="_blank" rel="noreferrer">出品した商品を確認</a>}
    </>}
-   {amazonListing&&staff.role==='admin'&&/^FBA/.test(task.sales_channel??'')&&task.status==='商品登録前'&&<button type="button" className="btn" disabled={busy||!!amazonAwaiting} onClick={()=>void switchToSelf()}>自己発送に切り替え</button>}
+   {amazonListing&&staff.role==='admin'&&/^FBA/.test(task.sales_channel??'')&&task.status==='商品登録前'&&<button type="button" className="btn" disabled={busy} onClick={()=>void switchToSelf()}>自己発送に切り替え</button>}
    {!amazonListing&&staff.role==='admin'&&<LineShippingSettings key={task.id} itemId={task.id} draft={draft} overviewId={selected[0]} listing/>}
   </>:!trade?<p>販売先の取引情報の取得待ちです。</p>:mode==='shipping'?<>
    <div className="seller-form">
