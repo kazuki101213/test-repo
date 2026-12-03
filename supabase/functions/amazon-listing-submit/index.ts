@@ -510,7 +510,7 @@ export async function switchToSelf(svc:any,input:Obj,connect=amazon){
   const channels=(remote.attributes?.fulfillment_availability??[]).map((v:Obj)=>v.fulfillment_channel_code);
   if(channels.includes('DEFAULT')&&!channels.includes('AMAZON_JP'))amazonResult='already';
   else{
-   let result:Obj;
+   let result:Obj|null;
    try{result=await api.patchPrice(item.sku,{productType:photoProductType(remote),patches:[{op:'replace',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'DEFAULT',quantity:1}]}]});}
    catch(e){throw new SafeError(e instanceof SafeError&&e.status<500?e.status:502,(e instanceof SafeError?e.message:'')+' Amazonの結果が分からない場合は、もう一度「自己発送に切り替え」を押してください。Amazonの状態を読み直してから進めます。');}
    const errors=issues(result);
