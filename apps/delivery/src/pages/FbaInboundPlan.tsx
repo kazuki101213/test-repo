@@ -10,7 +10,8 @@ const shipmentStatus:Record<string,string>={UNCONFIRMED:'未確定',WORKING:'発
 const defaultBox=(items:string[]=[]):Box=>({length:50,width:30,height:30,weight:8,items});
 const serial=(sku:string)=>sku.match(/^(\d+[a-z]*)(?:[-_]|$)/i)?.[1]?.toLowerCase() || sku.split('-')[0] || sku;
 const shortDate=(s:string)=>new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric'}).format(new Date(s));
-const createPlanLabel='FBA納品プラン';
+// 2026-12-03 ユーザー指示：ボタンは「FBA納品プラン作成」。
+const createPlanLabel='FBA納品プラン作成';
 const sellerCentralShipments='https://sellercentral.amazon.co.jp/gp/ssof/shipping-queue.html';
 type PrepReview={owners:Record<string,{prepOwner:string;labelOwner:string}>;requirements:Record<string,string[]>};
 type PlanResult={plan:InboundPlan;prepReview?:PrepReview};
@@ -191,7 +192,7 @@ export default function FbaInboundPlan({plan,onUpdate}:{plan:InboundPlan;onUpdat
  const hazmatItems=items.filter(item=>work.hazmat?.includes(item.item_id));
  const hazmatNames=hazmatItems.map(item=>serial(item.sku)+' '+item.title.slice(0,30)).join('、');
  const hazmatProblem=!hazmatCodes.length?'':hazmatItems.length
-  ? 'Amazonで危険物の扱いになる商品があり、今は受け入れ先の倉庫がありません：'+hazmatNames+'。「この商品を外す」を押すと、残りの商品で'+createPlanLabel+'を作成できます。外した商品は在庫に戻ります。'
+  ? 'Amazonで危険物の扱いになる商品があり、今は受け入れ先の倉庫がありません：'+hazmatNames+'。「この商品を外す」を押すと、残りの商品でFBA納品プランを作成できます。外した商品は在庫に戻ります。'
   : work.hazmat
   ? 'Amazonで危険物の扱いになる商品があり、今は受け入れ先の倉庫がありません（FNSKU：'+hazmatCodes.join('、')+'）。どの商品か特定できませんでした。商品ラベルのFNSKUで確かめて、その商品を外して作り直してください。'
   : 'Amazonで危険物の扱いになる商品を確認しています…';
