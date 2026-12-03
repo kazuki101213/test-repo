@@ -1,4 +1,4 @@
-import {apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,type ListingItem} from './index.ts';
+import {apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -483,4 +483,11 @@ Deno.test('2560: lithium battery declarations already in the Amazon catalog are 
  assert(body.attributes.lithium_battery[0].energy_content[0].value===6.5,'a copy, not a shared reference');
  const plain=listingBody(item(),{attributes:{}});
  for(const name of ['num_batteries','number_of_lithium_ion_cells','number_of_lithium_metal_cells','lithium_battery'])assert(!(name in plain.attributes),'not invented: '+name);
+});
+
+Deno.test('Errors on forwarded battery declarations are never treated as catalog-side',()=>{
+ for(const name of ['num_batteries','number_of_lithium_ion_cells','number_of_lithium_metal_cells','lithium_battery','battery','batteries_required','supplier_declared_dg_hz_regulation','batteries_included'])
+  assert(!inheritedCatalogIssue({code:'90220',severity:'ERROR',attributeNames:[name]},{attributes:{}}),'must stop: '+name);
+ // 送っていないカタログ項目は従来どおりカタログ側。
+ assert(inheritedCatalogIssue({code:'90244',severity:'ERROR',attributeNames:['variation_theme']},{attributes:{}}));
 });
