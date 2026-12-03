@@ -37,3 +37,6 @@ begin
 end $$;
 revoke all on function app.claim_invoice_receipt_ai_read(uuid,text,uuid) from public,anon,authenticated;
 grant execute on function app.claim_invoice_receipt_ai_read(uuid,text,uuid) to service_role;
+
+-- Edge関数（service_role）が領収書の一覧を読むため。書き込みは許さない。
+grant select on app.invoice_receipts to service_role;

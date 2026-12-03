@@ -10,6 +10,7 @@ begin
  values(receipt,worker,'2099-05-01',worker::text||'/2099-05/'||receipt::text||'.jpg','r.jpg','2099-05-02','クリックポスト',240,'配送費',true);
  if has_table_privilege('authenticated','app.invoice_receipt_ai_reads','SELECT') or has_function_privilege('authenticated','app.claim_invoice_receipt_ai_read(uuid,text,uuid)','EXECUTE')
   or has_function_privilege('anon','app.claim_invoice_receipt_ai_read(uuid,text,uuid)','EXECUTE') then raise exception 'Client can bypass Edge Function'; end if;
+ if not has_table_privilege('service_role','app.invoice_receipts','SELECT') then raise exception 'Edge Function cannot read receipts'; end if;
  result:=app.claim_invoice_receipt_ai_read(receipt,repeat('a',64),actor);
  if result->>'claim' is null then raise exception 'First read not claimed'; end if;
  if not coalesce((app.claim_invoice_receipt_ai_read(receipt,repeat('a',64),actor)->>'wait')::boolean,false) then raise exception 'Duplicate read permitted'; end if;
