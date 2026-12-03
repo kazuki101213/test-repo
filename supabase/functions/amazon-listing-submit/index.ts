@@ -284,7 +284,7 @@ export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
    const {data:reserved,error}=await(stalePending?reserveQuery.eq('photo_submission_id',r.photo_submission_id):reserveQuery.is('photo_submission_id',null)).select('request_id').maybeSingle();
    if(error||!reserved)return waiting('商品写真の送信結果を確認中です。');
    // Amazonが混み合って受け付けなかった（429）ときは、送っていないので予約を外す（30分待たずに次の確認で送り直せる）。
-   let result:Obj;
+   let result:Obj|null;
    try{result=await api.patchImages(r.sku,images,remote);}
    catch(e){if(e instanceof SafeError&&e.status===429)await svc.from('amazon_listing_submissions').update({photo_submission_id:r.photo_submission_id??null,photo_submitted_at:r.photo_submitted_at??null,photo_submitted_fingerprint:r.photo_submitted_fingerprint??null}).eq('request_id',r.request_id).eq('photo_submission_id',reservation);throw e;}
    if(result?.status!=='ACCEPTED'||issues(result).length)throw new SafeError(422,'Amazonが商品写真を受け付けませんでした。'+issues(result).join(' '));

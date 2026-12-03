@@ -1,7 +1,7 @@
 -- 2026-12-03：Amazon出品の登録確認を、出品画面を開いていなくても進める。
 -- 10分ごとに、出品から3日以内で確認中（accepted / uncertain / submitting）の受付を、商品ごとに最新の1件だけ、最大5件、
 -- amazon-listing-submit の reconcile-pending（Amazonへは読み取りだけ・送信や写真の送り直しはしない）にかける。
-select cron.unschedule('amazon-listing-pending-reconcile') where exists (select 1 from cron.job where jobname = 'amazon-listing-pending-reconcile');
+select cron.unschedule(jobid) from cron.job where jobname = 'amazon-listing-pending-reconcile';
 select cron.schedule('amazon-listing-pending-reconcile', '*/10 * * * *', $job$
   with latest as (
     select distinct on (receipt.item_id) receipt.request_id, receipt.state, receipt.created_at
