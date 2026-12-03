@@ -118,8 +118,8 @@ begin
     case
       when fee_kind in ('subscription', 'subscriptionfee') then
         expense_category := '固定費';
-        expense_name := 'Amazon大口';
-        candidate_names := array[expense_name, 'Amazon大口(1アカ目)', 'Amazon大口(2アカ目)', 'Amazon月額利用料', 'Amazon 月額利用料'];
+        expense_name := case p_account_label when 'Amazon1' then 'Amazon大口(長部一輝)' else 'Amazon大口(石嶋俊紀)' end;
+        candidate_names := array[expense_name, 'Amazon大口', 'Amazon大口(1アカ目)', 'Amazon大口(2アカ目)', 'Amazon月額利用料', 'Amazon 月額利用料'];
       when fee_kind in ('fbapostinboundtransportation', 'inboundtransportationfee', 'fbainboundtransportationfee') then
         expense_category := '配送費';
         expense_name := 'Amazon 納品時の輸送手数料';
