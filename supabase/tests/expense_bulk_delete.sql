@@ -1,10 +1,11 @@
 begin;
 select set_config('request.jwt.claim.sub',(select p.user_id::text from app.profiles p join app.staff s on s.id=p.staff_id where s.code='AA' limit 1),true);
 insert into app.expense_drafts(id,target_month,category,name) values('99000100-0000-0000-0000-000000000001','2099-11-01','固定費','削除検証');
-insert into app.expenses(id,incurred_on,category,name,amount) values
- ('99000100-0000-0000-0000-000000000001','2099-11-01','固定費','削除検証',100),
- ('99000100-0000-0000-0000-000000000002','2099-11-02','変動費','変更検証',200),
- ('99000100-0000-0000-0000-000000000003','2099-11-03','外注費','残す経費',900);
+insert into app.payment_cards(name,is_active,expense_only) values('振込',true,false) on conflict (name) do nothing;
+insert into app.expenses(id,incurred_on,category,name,amount,card_id) values
+ ('99000100-0000-0000-0000-000000000001','2099-11-01','固定費','削除検証',100,(select id from app.payment_cards where name='振込')),
+ ('99000100-0000-0000-0000-000000000002','2099-11-02','変動費','変更検証',200,(select id from app.payment_cards where name='振込')),
+ ('99000100-0000-0000-0000-000000000003','2099-11-03','外注費','残す経費',900,(select id from app.payment_cards where name='振込'));
 select set_config('expense_test.worker_login',(select p.user_id::text from app.profiles p join app.staff s on s.id=p.staff_id where s.code='DD' limit 1),true);
 set local role authenticated;
 do $$
@@ -54,6 +55,7 @@ begin
  invoice:=(documents->'invoice'->>'id')::uuid;
  expense:=app.approve_delivery_invoice(invoice,1,'2099-12-31');
  if (select incurred_on from app.expenses where id=expense) is distinct from date '2100-01-10' then raise exception 'Invoice expense not posted on the tenth of the next month';end if;
+ if (select c.name from app.expenses e join app.payment_cards c on c.id=e.card_id where e.id=expense) is distinct from '振込' then raise exception 'Invoice expense is not paid by transfer';end if;
  select jsonb_build_array(to_jsonb(e)) into payload from (
   select id,incurred_on,category,name,amount,card_id,staff_id,memo from app.expenses where id=expense
  ) e;
