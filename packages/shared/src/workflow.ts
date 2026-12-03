@@ -17,10 +17,11 @@ export function deliveryWorkflowButtons(task:DeliveryTask):WorkflowButton[]{
  switch(task.status){
  case 'Amazon返送依頼':return [{key:'return_request_complete',label:'発送依頼済'}];
  case '検品中':return [{key:'inspection_complete',label:'検品完了'},{key:'report',label:amazon?'破損報告':'動作不良',note:true},...(amazon?[{key:'return_request_cancel' as const,label:'返送依頼取消'}]:[])];
+ // 2026-12-03 ユーザー指示：FBA商品の出品ボタンは「商品登録」と表示する（自己発送は「出品」のまま）。
  case '商品登録前':return [
   {key:'photos',label:'商品写真'},
   ...(canAddPackingPhotos(task)?[{key:'packingPhotos' as const,label:'梱包写真'}]:[]),
-  ...(task.sales_channel==='メルカリ'||task.sales_channel==='ヤフオク'?[{key:'listing' as const,label:'出品'}]:/^FBA(?:[12１２])?$/.test(task.sales_channel??'')||selfShippingChannel.test(task.sales_channel??'')?[{key:'listing_complete' as const,label:'出品'}]:[]),
+  ...(task.sales_channel==='メルカリ'||task.sales_channel==='ヤフオク'?[{key:'listing' as const,label:'出品'}]:/^FBA(?:[12１２])?$/.test(task.sales_channel??'')||selfShippingChannel.test(task.sales_channel??'')?[{key:'listing_complete' as const,label:/^FBA(?:[12１２])?$/.test(task.sales_channel??'')?'商品登録':'出品'}]:[]),
   ...(task.workflow_decision==='yahoo'?[{key:'yahoo_instruction_cancel' as const,label:'販売不可取消'},...(task.has_malfunction_reply?[{key:'comments' as const,label:'仕入担当者へメッセージ'}]:[])]:!task.workflow_decision?[{key:'inspection_cancel' as const,label:'検品完了取消'}]:[])];
  case '出品中':return [...(canAddPackingPhotos(task)?[{key:'packingPhotos' as const,label:'梱包写真'}]:[]),...(task.seller_message_attention?[{key:'messages' as const,label:'取引メッセージを確認'}]:[]),{key:'listing_cancel',label:'出品中取消',note:true,confirmation:'実際に出品されていないことを確認しましたか？ サイトの出品は取り下げません。'}];
  case '取引中': {
