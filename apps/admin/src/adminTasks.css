@@ -77,3 +77,10 @@
 @media screen and (max-width:1023px) {
  .layout .invoice-tasks > .invoice-task-rows { max-height:calc(50 * var(--app-vh,1dvh)); }
 }
+
+/* 2026-12-03 請求書の行に自動照合の結果（Gemini） */
+.invoice-task-rows > .admin-task-card .task-action-details > small.receipt-ai-badge { display:block; flex-basis:100%; }
+.receipt-ai-badge-ok { color:#2e7d32; }
+.receipt-ai-badge-warn { color:#b45309; font-weight:600; }
+.receipt-ai-badge-wait { color:var(--muted,#666); }
+@media screen and (max-width:1023px) { .invoice-task-rows > .admin-simple-task .task-action-details > small.receipt-ai-badge { grid-column:1 / -1; grid-row:5; } }
