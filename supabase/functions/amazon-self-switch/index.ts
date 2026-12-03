@@ -23,6 +23,12 @@ async function amazon(id:AmazonAccountId):Promise<SwitchApi>{
   patch:async(sku,body)=>{const res=await fetch(listing(sku,'issues'),{method:'PATCH',headers:h,body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});const data=await res.json().catch(()=>null);if(!res.ok||!data)throw new SafeError(res.status>=500||!res.status?502:res.status,'Amazonが自己発送への切り替えを受け付けませんでした（HTTP '+res.status+'）。'+issues(data).join(' '));return data;},
  };
 }
+// 2026-12-03：replace だけでは、Amazon側にFBA（AMAZON_JP）の配送設定が残り、FBAのままになった。
+// FBAの配送設定を消してから、自己発送（在庫1）を入れる。
+export const switchPatches=[
+ {op:'delete',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'AMAZON_JP'}]},
+ {op:'replace',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'DEFAULT',quantity:1}]},
+];
 export async function switchToSelf(svc:any,input:Obj,connect:(id:AmazonAccountId)=>Promise<SwitchApi>=amazon){
  if(!uuid(input?.itemId)||typeof input.expectedSku!=='string')throw new SafeError(400,'対象商品の指定が不正です。');
  const {data:item,error}=await svc.from('items').select('id,sku,asin,status,sales_channel').eq('id',input.itemId).single();
@@ -48,7 +54,7 @@ export async function switchToSelf(svc:any,input:Obj,connect:(id:AmazonAccountId
   if(channels.includes('DEFAULT')&&!channels.includes('AMAZON_JP'))amazonResult='already';
   else{
    let result:Obj|null;
-   try{result=await api.patch(item.sku,{productType:productType(remote),patches:[{op:'replace',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'DEFAULT',quantity:1}]}]});}
+   try{result=await api.patch(item.sku,{productType:productType(remote),patches:switchPatches});}
    catch(e){throw new SafeError(e instanceof SafeError&&e.status<500?e.status:502,(e instanceof SafeError?e.message:'')+' Amazonの結果が分からない場合は、もう一度「自己発送に切り替え」を押してください。Amazonの状態を読み直してから進めます。');}
    const errors=issues(result);
    if(result?.status!=='ACCEPTED'||errors.length)throw new SafeError(422,'Amazonが自己発送への切り替えを受け付けませんでした。'+errors.join(' '));
