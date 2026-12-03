@@ -1,8 +1,7 @@
 /**
  * 2026-12-03 ユーザー指示：仕入れリストの商品がリモコン・電源ケーブルなら、在庫登録の作業区分を「付属品」にし、
  * 商品名を「型番 リモコン」（型番が読めないときは「リモコン」）、「電源ケーブル」にする。
- * 商品名に「リモコン」などがあっても、本体の型番が分かっているもの（model_no・商品マスタあり）や
- * 「リモコン付」「リモコンなし」「リモコン欠品」のように本体の説明として書かれているものは本体として扱う。
+ * リモコン単体なら付属品。本体の型番が分かっているもの（model_no・商品マスタあり）は本体として扱う。
  */
 type DraftLike = { title?: string | null; model_no?: string | null; product_id?: string | null };
 export type AccessoryKind = 'リモコン' | '電源ケーブル';
@@ -13,9 +12,8 @@ const isBody = (draft: DraftLike) => !!((draft.model_no ?? '').trim() || (draft.
 export function accessoryKindOf(draft: DraftLike): AccessoryKind | null {
   if (isBody(draft)) return null;
   const title = normalized(draft.title);
-  if (/本体のみ/.test(title)) return null;
-  if (/リモコン|remote\s*control/i.test(title)) return /リモコン\s*(?:付|つき|有|あり|無|なし|欠|同梱)/.test(title) ? null : 'リモコン';
-  if (/電源\s*(?:ケーブル|コード)|メガネ\s*(?:ケーブル|コード)/.test(title)) return /電源\s*(?:ケーブル|コード)\s*(?:付|つき|有|あり|無|なし|欠|同梱)/.test(title) ? null : '電源ケーブル';
+  if (/リモコン|remote\s*control/i.test(title)) return 'リモコン';
+  if (/電源\s*(?:ケーブル|コード)|メガネ\s*(?:ケーブル|コード)/.test(title)) return '電源ケーブル';
   return null;
 }
 

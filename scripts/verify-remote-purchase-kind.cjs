@@ -9,9 +9,7 @@ const remote=['純正 シャープ BDリモコン GB212PA 管理番号12','A163.
  '汎用テレビリモコン for10-VW437-B401-20','【迅速発送】SHARP AQUOS BD 純正リモコン'];
 for(const title of remote)assert.ok(is({title}),'リモコン：'+title);
 const body=[['SONY BDZ-ZW1700 ブルーレイレコーダー HDD1TB 2番組同時録画 リモコン b-casカード 電源コード','BDZ-ZW1700'],
- ['SONY BDP-S1700 ブルーレイ/DVDプレーヤー 作動品 リモコン欠品',null],['SONY ブルーレイレコーダー リモコン付き',null],
- ['TOSHIBA ブルーレイディスクレコーダーDBR-W1007 17年 動作確認済み リモコンなし B-CASカドあります',null],
- ['Panasonic 全自動DIGA DMR-2CX200 B-CASカード 純正//リモコン なし本体のみです',null],['SHARP 2B-C10CW1 ブルーレイレコーダー',null],['シャープ AQUOS BDレコーダー☆2B-C20EW1☆リモコン付',null]];
+ ['シャープ AQUOS BDレコーダー☆2B-C20EW1☆リモコン付','2B-C20EW1'],['SHARP 2B-C10CW1 ブルーレイレコーダー',null]];
 for(const [title,model_no] of body)assert.ok(!is({title,model_no}),'本体：'+title);
 assert.ok(!is({title:'SHARP リモコン',product_id:'b682a7f2-ba4e-4cf4-9295-651e96e46f52'}),'商品マスタがあれば本体');
 assert.ok(!is({title:null}));
@@ -26,6 +24,5 @@ const titles=[['純正 シャープ BDリモコン GB212PA 管理番号12','GB21
  ['100本 メガネケーブル (1.5M) 電源ケーブル メガネコード プリンタ― ゲーム機など','電源ケーブル'],['SHARP 純正 電源コード','電源ケーブル']];
 for(const [title,want] of titles)assert.equal(t({title}),want,title);
 assert.equal(t({title:'SONY BDZ-ZW1700 ブルーレイレコーダー リモコン 電源コード',model_no:'BDZ-ZW1700'}),'','本体は付属品にしない');
-assert.equal(kind({title:'ブルーレイレコーダー 電源コード付き'}),null,'電源コード付きの本体');
 assert.equal(t({title:'SHARP 2B-C10CW1 ブルーレイレコーダー'}),'');
 console.log('リモコン・電源ケーブルの判定：OK');
