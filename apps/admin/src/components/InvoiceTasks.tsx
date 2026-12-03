@@ -15,6 +15,7 @@ import type { InvoiceSnapshot } from '../../../delivery/src/invoices';
 import { useTaskConfirmation } from './TaskConfirmation';
 import './InvoiceReview.css';
 import ReceiptAiCheck, { ReceiptAiBadge } from './ReceiptAiCheck';
+import StalledItemsPreview from './StalledItemsPreview';
 // 2026-11-30：予備の購入の受取評価は拡張機能が自動でしないので、管理者のやることに出す（本体の分は拡張機能が自動評価）。
 import ReceiptEvaluationTasks from './ReceiptEvaluationTasks';
 
@@ -72,7 +73,8 @@ function InvoiceReview({task,staff,onClose,onApproved,onSaved}:{task:Task;staff:
   <div className="toolbar"><h2 id="invoice-review-title">{staffDisplayName(task.name)} · {task.month.slice(0,7)}</h2></div>
   {/* 2026-12-03 ユーザー指示：領収書の写真をGeminiで読み、金額と送料（着払い・クリックポスト）を自動で照合して出す。承認は今までどおり手で。 */}
   <ReceiptAiCheck staffId={task.staff_id} month={task.month.slice(0,7)} revision={documents.receiptVersion??0}/>
-  <fieldset className="invoice-review-content" disabled={busy}><DeliveryInvoices staff={staff} onNavigationChange={ignoreInvoiceNavigation} review={{staffId:task.staff_id,month:task.month.slice(0,7),receiptVersion:task.receipts?.version??null,onStateChange:updateDocuments,onSaved,toolbarActions:<>{!approved&&<button type="button" className="btn primary" disabled={pending||busy||documents.busy||documents.dirty||!documents.ready||!invoice||invoice.total<=0} onClick={()=>ask('請求書の承認',approve,'承認すると経費の外注費に追加し、この請求書の担当者に公式LINEで通知します。')}>{busy?'承認中…':'承認'}</button>}<button type="button" className="btn" disabled={busy||documents.busy} onClick={close}>閉じる</button></>}}/></fieldset>
+  {!approved&&<StalledItemsPreview staffId={task.staff_id}/>}
+  <fieldset className="invoice-review-content" disabled={busy}><DeliveryInvoices staff={staff} onNavigationChange={ignoreInvoiceNavigation} review={{staffId:task.staff_id,month:task.month.slice(0,7),receiptVersion:task.receipts?.version??null,onStateChange:updateDocuments,onSaved,toolbarActions:<>{!approved&&<button type="button" className="btn primary" disabled={pending||busy||documents.busy||documents.dirty||!documents.ready||!invoice||invoice.total<=0} onClick={()=>ask('請求書の承認',approve,'承認すると経費の外注費に追加し、この請求書の担当者に公式LINEで通知します。作業が止まっている品物があれば、その一覧も一緒に送ります。')}>{busy?'承認中…':'承認'}</button>}<button type="button" className="btn" disabled={busy||documents.busy} onClick={close}>閉じる</button></>}}/></fieldset>
  </dialog>{confirmation}</>;
 }
 

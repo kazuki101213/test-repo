@@ -50,6 +50,12 @@ begin
     raise exception 'Approval is not idempotent';
   end if;
   perform app.approve_invoice_documents(other_invoice,2,null,'2098-02-28');
+  execute 'reset role';
+  if (select stalled_text from app.invoice_approval_line_outbox where invoice_id=worker_invoice)
+     is distinct from app.stalled_items_text(worker) then
+    raise exception 'Approval did not keep the stalled-items list of that moment';
+  end if;
+  execute 'set local role authenticated';
   if app.invoice_approval_line_status(worker_invoice) is distinct from 'pending' or
      app.invoice_approval_line_status(other_invoice) is distinct from 'waiting_link' then
     raise exception 'Admin status incorrect';

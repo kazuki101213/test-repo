@@ -164,3 +164,19 @@ test('Invoice dispatch sends each approved amount and protected link only to its
  assert.equal(timeout.state.calls[0].init.headers['X-Line-Retry-Key'],timeout.state.calls[1].init.headers['X-Line-Retry-Key']);
  assert.equal(timeout.state.rpc.at(-1).args.p_state,'pending');
 });
+
+test('Invoice approval adds the stalled-items list as a second message only when there is one',async()=>{
+ const base={invoice_id:'872a63bb-6095-43af-98be-7fb1a0623ac4',lease:'lease-a',retry_key:'63004842-ad1d-4d5c-8c57-6556d9ba98ae',staff_name:'担当者A',billing_month:'2026-10',total:21970};
+ const list=['お疲れさまです。','管理アプリで、作業が止まっている品物をまとめました。','','検品中（1件）','　BDZ-ZW1700、2541（6日）','','よろしくお願いいたします。'].join('\n');
+ const withList=validation.invoiceApprovalMessages({...base,stalled_text:list});
+ assert.equal(withList.length,2);
+ assert(withList[0].text.includes('請求書を承認しました'));
+ assert.equal(withList[1].text,list);
+ for(const empty of [null,undefined,'','  '])assert.equal(validation.invoiceApprovalMessages({...base,stalled_text:empty}).length,1);
+ const auth={'x-delivery-dispatch':'private-dispatch'};
+ const f=fixture({invoiceRows:[{...base,stalled_text:list}],invoiceRecipients:{[base.invoice_id]:'U'+'a'.repeat(32)}});
+ await f.request('dispatch-invoice-approvals',auth);
+ const body=JSON.parse(f.state.calls[0].init.body);
+ assert.equal(body.messages.length,2);
+ assert.equal(body.messages[1].text,list);
+});
