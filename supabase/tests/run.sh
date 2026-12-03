@@ -40,6 +40,7 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/serial_delivery_invoice.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/delivery_invoice_category_rates.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/spare_holder_manufacturer.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receipt_details_invoice.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/invoice_receipt_ai_check.sql"
 
 
 
