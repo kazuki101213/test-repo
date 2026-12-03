@@ -20,14 +20,16 @@ async function mount(){
  const edit=()=>find('button','送料の支払い方法を編集').props.onClick();
  edit();await app.settle();
  assert(find('h3','支払い方法を編集'));
- let select=find('select','支払い方法');assert.equal(select.props.value,'');assert(text(select).includes('Amazon売上金'));assert(text(select).includes('未指定'));
+ let select=find('select','支払い方法');assert.equal(select.props.value,'');assert(text(select).includes('Amazon売上金'));assert(text(select).includes('選択してください'));assert(!text(select).includes('未指定'));
+ // 2026-12-04 支払い方法は必須：空欄のままでは保存ボタンを押せない
+ assert.equal(find('button','保存').props.disabled,true);
  select.props.onChange({target:{value:cards[0].id}});await app.settle();
  find('button','保存').props.onClick();await app.settle();
  assert.equal(app.writes[0].field,'card_id');assert.equal(app.writes[0].value,cards[0].id);assert.equal(text(find('button','送料の支払い方法を編集')),'Amazon売上金');
  edit();await app.settle();find('button','閉じる').props.onClick();await app.settle();assert.equal(app.writes.length,1);
- edit();await app.settle();find('select','支払い方法').props.onChange({target:{value:''}});await app.settle();
+ edit();await app.settle();find('select','支払い方法').props.onChange({target:{value:cards[1].id}});await app.settle();
  app.setFail(true);find('button','保存').props.onClick();await app.settle();assert(find('h3','支払い方法を編集'),'Failed save closed editor');assert(app.nodes().some(n=>n.props.role==='alert'&&text(n).includes('保存失敗')));
- app.setFail(false);find('button','保存').props.onClick();await app.settle();assert.equal(text(find('button','送料の支払い方法を編集')),'未指定');
+ app.setFail(false);find('button','保存').props.onClick();await app.settle();assert.equal(text(find('button','送料の支払い方法を編集')),'セゾンカード');
  const code=fs.readFileSync('apps/admin/src/api.ts','utf8').split('export type ExpenseField =')[1].split('export async function moveInventoryAccessoryToSpares')[0];
  let calls=[],changed=false;
  const query={update:v=>{calls.push(['update',v]);return query},eq:(...x)=>{calls.push(['eq',...x]);return query},is:(...x)=>{calls.push(['is',...x]);return query},select:()=>query,maybeSingle:async()=>({data:changed?null:{id:'fixture'},error:null})};

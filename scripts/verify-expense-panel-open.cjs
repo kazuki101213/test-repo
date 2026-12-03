@@ -32,6 +32,7 @@ assert(list.nodes().some(n=>n.type==='h3'&&text(n)==='未反映分'));
 assert.equal(list.nodes().filter(n=>n.type==='ul').length,1,'Drafts and Amazon rows share one scroll list');
 const items=list.nodes().filter(n=>n.type==='li');assert.equal(items.length,2);
 assert(text(items[0]).includes('familia会費')&&text(items[0]).includes('11,880円'));
+assert(text(items[1]).includes('Amazon2売上金'),'Amazon rows show which sales balance (2026-12-04)');
 const btns=all(items[0]).filter(n=>n.type==='button');assert.deepEqual(btns.map(text),['編集','削除']);
 btns[0].props.onClick();assert.equal(opened.name,'familia会費');
 await btns[1].props.onClick();await list.settle();assert.deepEqual(deleted,['draft']);assert.equal(refreshed,1);

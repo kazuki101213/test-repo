@@ -7,7 +7,7 @@ export type AskulExpenseInput = {
   category: '変動費';
   name: string;
   amount: number;
-  card_id: null;
+  card_id: string | null;
   staff_id: string | null;
   memo: string;
   askul_item: string | null;

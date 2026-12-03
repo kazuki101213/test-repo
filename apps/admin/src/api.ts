@@ -116,7 +116,7 @@ export async function fetchCards(purpose: 'purchase' | 'expense' = 'purchase'): 
   if (purpose === 'purchase') query.eq('expense_only', false);
   const { data, error } = await query;
   if (error) throw error;
-  const paymentOrder = ['PayPayカード', 'セゾンカード', 'アメックスカード', 'メルカリ残高', 'Amazon売上金', '楽天カード', '振込', '現金'];
+  const paymentOrder = ['PayPayカード', 'セゾンカード', 'アメックスカード', 'メルカリ残高', 'Amazon1売上金', 'Amazon2売上金', '楽天カード', '振込', '現金'];
   return ((data ?? []) as { id: string; name: string }[]).sort((a, b) => {
     const rank = (name: string) => { const index = paymentOrder.indexOf(name); return index < 0 ? paymentOrder.length : index; };
     return rank(a.name) - rank(b.name) || a.name.localeCompare(b.name, 'ja');
@@ -240,7 +240,17 @@ export async function saveExpenses(inputs: ExpenseInput[]): Promise<void> {
   throw new Error(error.message);
 }
 
-export async function importAskulExpenses(rows: readonly AskulExpenseInput[]) {
+// 2026-12-04 ユーザー指示：アスクルから取り込んだ経費の支払い方法はセゾンカード。
+async function askulPaymentCardId(): Promise<string> {
+  const { data, error } = await getSupabase().from('payment_cards').select('id').eq('name', 'セゾンカード').eq('is_active', true).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('支払い方法「セゾンカード」が見つからないため、取り込みを中止しました。');
+  return data.id as string;
+}
+
+export async function importAskulExpenses(source: readonly AskulExpenseInput[]) {
+  const cardId = await askulPaymentCardId();
+  const rows = source.map(row => ({ ...row, card_id: cardId }));
   let inserted = 0;
   let assignedExisting = 0;
   let quantitiesAdded = 0;
