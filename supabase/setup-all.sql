@@ -33541,6 +33541,14 @@ end $function$;
 grant execute on function app.purchase_draft_needs_refill(text,text,date,bigint,uuid) to authenticated;
 
 
+-- ▼▼▼ 20261203080312_listing_suppressed_catalog_issues.sql ▼▼▼
+
+-- 2026-12-03：Amazon出品で「カタログ側の表示エラー（こちらが送っていない項目）」とみなして止めなかったエラーを、登録確認のときに記録する。
+-- 後から、どのエラーを止めずに通したかを確認できるようにするため。書くのは amazon-listing-submit（service_role）だけ。
+alter table app.amazon_listing_submissions add column if not exists suppressed_catalog_issues jsonb;
+comment on column app.amazon_listing_submissions.suppressed_catalog_issues is 'カタログ側とみなして止めなかったAmazonのエラー（code・attributeNames・message）。登録確認時に記録。';
+
+
 -- ▼▼▼ 20261203090000_spare_receipt_extension_targets.sql ▼▼▼
 
 -- 2026-12-03 ユーザー指示：受取評価（予備）のやること（本体が動作不良→ヤフオク販売で、
