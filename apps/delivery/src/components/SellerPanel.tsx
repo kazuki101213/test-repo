@@ -260,7 +260,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
     yearPhotoKey:amazonListing&&!amazonAwaiting&&photos.length?photos.map(photo=>photo.id).join(','):undefined,
     suggestedAccessories:photoAnalysis.overview&&selected[0]===photoAnalysis.overview?photoAnalysis.accessories:undefined,
     beforeActions:amazonListing?photoChooser:undefined,
-    actions:amazonListing?(persistDetails,readingYear)=><button type="button" className="btn primary" disabled={disabled||amazonPhase==='complete'||readingYear||photoAnalysis.reading||selected.length<1||selected.length>6} onClick={()=>void beginAmazonListing(persistDetails)}>出品</button>:undefined,
+    actions:amazonListing?(persistDetails,readingYear)=><button type="button" className="btn primary" disabled={disabled||amazonPhase==='complete'||readingYear||photoAnalysis.reading||selected.length<1||selected.length>6} onClick={()=>void beginAmazonListing(persistDetails)}>{/* 2026-12-03 ユーザー指示：FBAだけ「商品登録」。自己発送は「出品」のまま */}{/^FBA(?:[12１２])?$/.test(task.sales_channel??'')?'商品登録':'出品'}</button>:undefined,
     afterActions:amazonListing&&error?<p className="error" role="alert">{error}</p>:undefined,
    }}/>}
    {!amazonListing&&<>
