@@ -111,7 +111,8 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
    }
    setDraft(initial);
    setDescriptionSource({task:prepared,maker});setContext(info);setPhotos(images);setSelected(selection);
-   const currentReceipt=receipt&&receipt.asin===full.asin&&receipt.price===full.planned_price&&receipt.condition===full.condition&&receipt.salesChannel===full.sales_channel&&receipt.description===(full.description??'');
+   // 2026-12-03：価格合わせでAmazonの価格を直した受付は followed_price を見る（関数側の sameReceiptContent と同じ判定）。
+   const currentReceipt=receipt&&receipt.asin===full.asin&&(receipt.followedPrice??receipt.price)===full.planned_price&&receipt.condition===full.condition&&receipt.salesChannel===full.sales_channel&&receipt.description===(full.description??'');
    if(currentReceipt&&receipt.state==='verified'&&(/^FBA/.test(full.sales_channel??'')||full.status!=='商品登録前')){
     setAmazonPhase('complete');setAmazonVerifiedAt(receipt.verifiedAt);
     setAmazonNotice(/^FBA/.test(full.sales_channel??'')?'商品情報・写真の登録を確認しました。FBA納品手続きは別途必要です。':'商品情報・写真の登録を確認しました。');

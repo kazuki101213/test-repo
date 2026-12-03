@@ -90,10 +90,13 @@ export function onlyInheritedCatalogIssues(listing:Obj):boolean{
 // Wait (instead of failing) only shortly after submission, when the live listing already
 // carries exactly this offer and Amazon validates the same offer in a fresh preview.
 export const catalogWaitLimitMs=2*60*60*1000;
-export async function catalogOnlyWait(listing:Obj,item:ListingItem,api:{put:(sku:string,body:Obj,preview:boolean)=>Promise<Obj|null>},receipt:Obj,now=Date.now()):Promise<boolean>{
+// 戻り値：true＝反映待ち、'stale'＝2時間を過ぎてもまだ反映されていない（エラーにせず確認を促す）、false＝止める。
+export async function catalogOnlyWait(listing:Obj,item:ListingItem,api:{put:(sku:string,body:Obj,preview:boolean)=>Promise<Obj|null>},receipt:Obj,now=Date.now()):Promise<boolean|'stale'>{
  if(!onlyInheritedCatalogIssues(listing))return false;
  const started=Date.parse(receipt?.created_at);
- if(!Number.isFinite(started)||now-started>catalogWaitLimitMs||now<started)return false;
+ if(!Number.isFinite(started)||now<started)return false;
+ // 2026-12-03：以前は2時間を過ぎるとエラーにしていた。Amazonの反映が遅いだけでも止まるので、値が食い違っていなければ確認待ちとして知らせる（完了にはしない）。
+ const stale=now-started>catalogWaitLimitMs;
  const summary=listing.summaries?.find((s:Obj)=>s.marketplaceId===marketplace),a=listing.attributes??{};
  // 価格の情報は全部を見る。返っているのに、日本・JPY・ALL の1件に絞れなければ「違う」とみなす（Codex指摘）。
  const rawOffers=Array.isArray(a.purchasable_offer)?a.purchasable_offer:a.purchasable_offer===undefined?[]:null;
@@ -108,9 +111,10 @@ export async function catalogOnlyWait(listing:Obj,item:ListingItem,api:{put:(sku
   offerMismatch||
   schedules&&(schedules.length!==1||schedules[0].value_with_tax!==item.planned_price||schedules[0].start_at||schedules[0].end_at)||
   availability===null||availability.length&&!availability.some((v:Obj)=>v.fulfillment_channel_code===channel))return false;
- if(!summary?.asin||!summary?.conditionType||!schedules||!availability.length)return true;
+ if(!summary?.asin||!summary?.conditionType||!schedules||!availability.length)return stale?'stale':true;
  const preview=await api.put(item.sku,listingBody(item,{attributes:a}),true);
- return !!preview&&['VALID','ACCEPTED'].includes(preview.status)&&issues(preview).length===0&&preview.sku===item.sku;
+ if(!(!!preview&&preview.status==='VALID'&&issues(preview).length===0&&preview.sku===item.sku))return false;
+ return stale?'stale':true;
 }
 const catalogFieldNames:Record<string,string>={model_name:'型番',customer_package_type:'梱包の種類',variation_theme:'バリエーション',product_accolade:'受賞表示'};
 export function inheritedCatalogNote(listing:Obj):string{
@@ -143,8 +147,8 @@ export async function validateRegisteredOffer(listing:Obj|null,item:ListingItem,
    !Array.isArray(summary?.status)||!summary.status.some((status:string)=>['DISCOVERABLE','BUYABLE'].includes(status)))return listing;
  const payload=listingBody(item,{attributes:listing.attributes});
  const preview=await api.put(item.sku,payload,true);
- if(!preview||!['VALID','ACCEPTED'].includes(preview.status)||issues(preview).length||
-   preview.sku!==undefined&&preview.sku!==item.sku)return listing;
+ // 2026-12-03 Codexと合意：カタログ側のエラーを外して完了にするのは、今回の内容そのままの事前チェックが VALID・エラー0件・SKU一致のときだけ（ACCEPTED やSKUなしは通さない）。
+ if(!preview||preview.status!=='VALID'||issues(preview).length||preview.sku!==item.sku)return listing;
  return candidate;
 }
 export function effectivePrice(listing:Obj):number|null{
@@ -234,22 +238,30 @@ export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
   remote=await api.get(r.sku);
  }
  if(!remote)return waiting('同じSKUでAmazonに送信済みです。登録結果を確認中です。');
+ // カタログ側とみなして止めなかったエラーは、登録確認のときに受付へ記録する（後から確認できるように）。
+ const suppressedCatalogIssues=(Array.isArray(remote.issues)?remote.issues:[]).filter((issue:Obj)=>inheritedCatalogIssue(issue,remote!)).slice(0,20).map((issue:Obj)=>({code:String(issue.code??''),attributeNames:issue.attributeNames??[issue.attributeName].filter(Boolean),message:typeof issue.message==='string'&&!/token|secret|authorization|password|Bearer/i.test(issue.message)?issue.message.slice(0,300):''}));
  remote=(await validateRegisteredOffer(remote,target,api,r))!;
  // 2026-12-02 2480（B07NPV21ZF）：出品直後は、送っていないカタログ項目（型番など）のエラーだけが残り、
  // Amazonの反映前で価格・事前チェックがまだ照合できないことがある。その場合はエラーで止めず、反映待ちにする。
- if(issues(remote).length&&await catalogOnlyWait(remote,target,api,r))return waiting(inheritedCatalogNote(remote));
+ const catalogWait=issues(remote).length?await catalogOnlyWait(remote,target,api,r):false;
+ if(catalogWait==='stale')return waiting('Amazonのカタログ側の項目にエラー表示があり、出品から2時間を過ぎてもAmazonの反映が確認できません（こちらが送った内容は事前チェックを通っています）。セラーセントラルで出品の状態を確認してください。','accepted');
+ if(catalogWait)return waiting(inheritedCatalogNote(remote));
  if(issues(remote).length)throw new SafeError(422,'Amazonの商品登録にエラーがあります。'+listingIssueMessage(remote,r.asin));
  if(!verifiedListing(remote,target))return waiting(verificationNote(remote));
  // Offer-only registration never writes or repairs Amazon catalog model/variation facts.
  let fingerprint=await photoFingerprint(images),photosVerified=verifiedImages(remote,images)||r.photo_fingerprint===fingerprint&&!!r.photos_verified_at&&Date.now()-Date.parse(r.photos_verified_at)<600000;
  if(!photosVerified){const result=await verifyAmazonPhotoCopies(remote,images,!r.photo_ids?.length);photosVerified=result.verified;if(result.verified&&result.order.some((n,i)=>n!==i)){ids=result.order.map(n=>ids[n]);images=offerImages(result.order.map(n=>signed[n].signedUrl));fingerprint=await photoFingerprint(images);}}
  if(!photosVerified){
-  const canRepair=!r.photo_submission_id&&(!r.photo_submitted_at||Date.now()-Date.parse(r.photo_submitted_at)>600000);
+  // 2026-12-03：写真の再送で結果が分からないまま予約（pending:）が残ると、二度と再送できず「再確認待ち」から抜けられなかった。
+  // 30分たっても照合できない予約は、Amazonの写真を読み直した上で（上の照合で一致しなかった）、もう一度送れるようにする。写真は置き換えなので二重送信の害はない。
+  const stalePending=typeof r.photo_submission_id==='string'&&r.photo_submission_id.startsWith('pending:')&&!!r.photo_submitted_at&&Date.now()-Date.parse(r.photo_submitted_at)>1800000;
+  const canRepair=(!r.photo_submission_id||stalePending)&&(!r.photo_submitted_at||Date.now()-Date.parse(r.photo_submitted_at)>600000);
   if((input.recoverMissing||input.repairPhotos)&&canRepair){
    const preview=await api.patchImages(r.sku,images,remote,true);if(!['VALID','ACCEPTED'].includes(preview?.status??'')||issues(preview).length)throw new SafeError(422,'Amazonが商品写真を受け付けませんでした。'+issues(preview).join(' '));
    const {data:latest,error:latestError}=await svc.from('items').select(columns).eq('id',item.id).single();if(latestError||!latest||!sameItem(item,latest))throw new SafeError(409,'写真の送信前に商品情報が変更されています。');
    const reservation='pending:'+crypto.randomUUID();
-   const {data:reserved,error}=await svc.from('amazon_listing_submissions').update({photo_ids:ids,photo_submitted_at:new Date().toISOString(),photo_submitted_fingerprint:fingerprint,photo_submission_id:reservation}).eq('request_id',r.request_id).eq('state',r.state).is('photo_submission_id',null).select('request_id').maybeSingle();
+   const reserveQuery=svc.from('amazon_listing_submissions').update({photo_ids:ids,photo_submitted_at:new Date().toISOString(),photo_submitted_fingerprint:fingerprint,photo_submission_id:reservation}).eq('request_id',r.request_id).eq('state',r.state);
+   const {data:reserved,error}=await(stalePending?reserveQuery.eq('photo_submission_id',r.photo_submission_id):reserveQuery.is('photo_submission_id',null)).select('request_id').maybeSingle();
    if(error||!reserved)return waiting('商品写真の送信結果を確認中です。');
    const result=await api.patchImages(r.sku,images,remote);if(result?.status!=='ACCEPTED'||issues(result).length)throw new SafeError(422,'Amazonが商品写真を受け付けませんでした。'+issues(result).join(' '));
    const {error:saveError}=await svc.from('amazon_listing_submissions').update({photo_submission_id:result.submissionId??'accepted:'+reservation}).eq('request_id',r.request_id).eq('photo_submission_id',reservation);
@@ -261,7 +273,7 @@ export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
   return waiting('Amazonに送信済みです。商品写真の取り込みを確認中です。','accepted',true);
  }
  const {data:latest,error:latestError}=await svc.from('items').select(columns).eq('id',item.id).single();if(latestError||!latest||!sameItem(item,latest))throw new SafeError(409,'Amazon確認中に商品情報が変更されています。');
- const now=new Date().toISOString();const {error:saveError}=await svc.from('amazon_listing_submissions').update({state:'verified',...(r.verified_at?{}:{verified_at:now}),photo_ids:ids,photo_fingerprint:fingerprint,photos_verified_at:now}).eq('request_id',r.request_id).in('state',['accepted','uncertain','submitting','verified']);
+ const now=new Date().toISOString();const {error:saveError}=await svc.from('amazon_listing_submissions').update({state:'verified',...(r.verified_at?{}:{verified_at:now}),...(suppressedCatalogIssues.length?{suppressed_catalog_issues:suppressedCatalogIssues}:{}),photo_ids:ids,photo_fingerprint:fingerprint,photos_verified_at:now}).eq('request_id',r.request_id).in('state',['accepted','uncertain','submitting','verified']);
  if(saveError)throw new SafeError(503,'登録確認を保存できません。');
  // FBA registration and inbound completion are separate workflow steps.
  // Verifying the offer and its photographs must not complete FBA delivery work.
