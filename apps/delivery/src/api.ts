@@ -443,6 +443,12 @@ export async function fetchAmazonListingPending(itemId:string):Promise<{requestI
  if(error)throw error;
  return data?{requestId:data.request_id,date:data.work_completed_on,photoIds:data.photo_ids??[],state:data.state,verifiedAt:data.verified_at,sku:data.sku,asin:data.asin,price:data.price,condition:data.item_condition,salesChannel:data.sales_channel,description:data.description}:null;
 }
+// 危険物などでFBAに送れない商品を、出品前に自己発送へ切り替える（管理者のみ）。
+export async function switchAmazonToSelf(itemId:string,expectedSku:string):Promise<{salesChannel:string}>{
+ const {data,error}=await getSupabase().functions.invoke('amazon-listing-submit',{body:{action:'switchToSelf',itemId,expectedSku}});
+ if(error){const result=error.context instanceof Response?await error.context.json().catch(()=>null):null;throw new Error(result?.error||'自己発送への切り替え結果を確認できませんでした。');}
+ if(!data?.switched)throw new Error('自己発送への切り替え結果が不正です。');return data;
+}
 export async function submitAmazonListing(itemId:string,date:string,requestId:string,photoIds:string[],expected?:{sku:string;price:number},resume=false):Promise<AmazonListingResult>{
  const {data,error}=await getSupabase().functions.invoke('amazon-listing-submit',{body:{action:resume?'resume':'submit',itemId,workCompletedOn:date,requestId,photoIds,expectedSku:expected?.sku,expectedPrice:expected?.price}});
  if(error){const result=error.context instanceof Response?await error.context.json().catch(()=>null):null;throw Object.assign(new Error(result?.error||'Amazonの登録結果を取得できませんでした。'),{status:error.context instanceof Response?error.context.status:undefined});}

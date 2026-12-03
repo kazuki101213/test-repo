@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {applyYahooListingShipping,yahooListingSizes,sellerDefaults,sellerListingCategoryError,sellerShippingDraft,sellerShippingPlaces,sellerShippingSizes,sellerShippingError,sellerShippingCodeError,mercariShippingSize,SMALL_PACKAGES,canViewDeliveryAssignee,isAmazonSalesChannel,marketplaceAccountLabel} from '@bussan/shared';
 import type {DeliveryTask,Staff,SellerDraft} from '@bussan/shared';
-import {fetchSellerContext,fetchSellerOperation,fetchTask,fetchPhotoUrls,fetchProductMaker,queueSellerOperation,retryUncertainShippingCode,requestListingResultCheck,submitAmazonListing,fetchAmazonListingPending,fetchListingPhotoAnalysis,mercariShippingHandoff} from '../api';
+import {fetchSellerContext,fetchSellerOperation,fetchTask,fetchPhotoUrls,fetchProductMaker,queueSellerOperation,retryUncertainShippingCode,requestListingResultCheck,submitAmazonListing,switchAmazonToSelf,fetchAmazonListingPending,fetchListingPhotoAnalysis,mercariShippingHandoff} from '../api';
 import type {SellerContext,ItemPhoto,SellerOperation,MercariShippingHandoffState} from '../api';
 import {listingDraft} from '../listingDraft';
 import {accessoryOptions} from '../description';
@@ -172,6 +172,15 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
  }
  const amazonListing=mode==='listing'&&isAmazonSalesChannel(task.sales_channel);
  const categoryError=draft?sellerListingCategoryError(draft,task.sales_channel):'';
+ // 危険物などでFBAに送れない商品を、Amazonの出品ごと自己発送に切り替える。
+ async function switchToSelf(){
+  if(lock.current||!window.confirm(task.sku+' をFBAから自己発送に切り替えますか？
+Amazonの出品も自己発送（在庫1）に変わり、売れたら納品担当者が発送します。'))return;
+  lock.current=true;setBusy(true);setError('');
+  try{await switchAmazonToSelf(task.id,task.sku);const full=await fetchTask(task.id,canViewDeliveryAssignee(staff));if(full)onChanged(full,true);setAmazonNotice('自己発送に切り替えました。');}
+  catch(cause){setError(cause instanceof Error?cause.message:String(cause));}
+  finally{lock.current=false;setBusy(false);}
+ }
  async function descriptionSaved(){setContext(await fetchSellerContext(task.id));const full=await fetchTask(task.id,canViewDeliveryAssignee(staff));if(full)onChanged(full);}
  const yahooListing=mode==='listing'&&task.sales_channel==='ヤフオク';
  const yahooRule=context?.yahoo_listing_shipping;
@@ -284,6 +293,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
    <button type="button" className="btn primary" disabled={disabled||photoAnalysis.reading||!!categoryError||!!yahooShippingError||!draft.title.trim()||!draft.description.trim()||!draft.listingCategory?.trim()||draft.price<1||!draft.origin||!draft.condition||selected.length<1||selected.length>10} onClick={()=>setConfirming('listing')}>出品</button>
    {context?.listing&&<a href={context.listing.url} target="_blank" rel="noreferrer">出品した商品を確認</a>}
    </>}
+   {amazonListing&&staff.role==='admin'&&/^FBA/.test(task.sales_channel??'')&&task.status==='商品登録前'&&<button type="button" className="btn" disabled={busy||!!amazonAwaiting} onClick={()=>void switchToSelf()}>自己発送に切り替え</button>}
    {!amazonListing&&staff.role==='admin'&&<LineShippingSettings key={task.id} itemId={task.id} draft={draft} overviewId={selected[0]} listing/>}
   </>:!trade?<p>販売先の取引情報の取得待ちです。</p>:mode==='shipping'?<>
    <div className="seller-form">
