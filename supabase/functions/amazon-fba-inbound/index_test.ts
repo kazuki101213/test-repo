@@ -287,3 +287,58 @@ Deno.test('FBA2 draft resumes through confirmed small parcel shipment, labels an
   globalThis.fetch=original;for(const key of Object.keys(env))Deno.env.delete(key);
  }
 });
+
+Deno.test('dangerous goods without a receiving warehouse are identified by FNSKU and removed from the draft',async()=>{
+ const original=globalThis.fetch;
+ const env:Record<string,string>={SUPABASE_URL:'https://database.invalid',SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'service',
+  AMAZON_2_LWA_CLIENT_ID:'fba2',AMAZON_2_LWA_CLIENT_SECRET:'secret',AMAZON_2_LWA_REFRESH_TOKEN:'fba2refresh',AMAZON_2_SELLER_ID:'A3E7BXJWH9TP11'};
+ for(const [key,value] of Object.entries(env))Deno.env.set(key,value);
+ const other='33730aa0-3333-4333-8333-333333333333',otherSku='2540-AALL-20261127-909';
+ let plan:Plan={id,account:'FBA2',name:'担当者2026/12/2',staff_id:'own',stage:'draft',revision:3,created_at:'',amazon_id:null,pending:null,
+  work:{notice:'FBA_INB_0244：ERROR: No fulfillment centers are currently available to receive the total quantity of dangerous goods units in this shipment. [fnskuList: X001F9X4PD]',
+   boxes:[{length:52,width:39,height:29,weight:15,items:[itemId,other]}],owners:{[itemId]:{prepOwner:'SELLER',labelOwner:'SELLER'},[other]:{prepOwner:'SELLER',labelOwner:'SELLER'}}},
+  fba_inbound_items:[{item_id:itemId,sku,asin,title:'商品',condition:'非常に良い',sales_channel:'FBA2'},{item_id:other,sku:otherSku,asin,title:'別の商品',condition:'非常に良い',sales_channel:'FBA2'}]};
+ let deleted='';
+ globalThis.fetch=async(input,init)=>{
+  const url=new URL(input instanceof Request?input.url:String(input));
+  const method=init?.method??'GET',path=url.pathname;
+  const body=typeof init?.body==='string'&&init.body.startsWith('{')?JSON.parse(init.body):null;
+  if(url.hostname==='database.invalid'){
+   if(path==='/auth/v1/user')return json({id:'user'});
+   if(path.endsWith('/current_staff_id'))return json('own');
+   if(path.endsWith('/staff'))return json({id:'own',is_active:true,role:'deliverer'});
+   if(path.endsWith('/fba_inbound_plans')){
+    if(method==='PATCH'){equal(url.searchParams.get('revision'),'eq.'+plan.revision);plan={...plan,...body};}
+    return json(plan);
+   }
+   if(path.endsWith('/fba_inbound_items')&&method==='DELETE'){
+    deleted=url.searchParams.get('item_id')!;
+    plan={...plan,fba_inbound_items:plan.fba_inbound_items.filter(item=>!deleted.includes(item.item_id))};
+    return new Response(null,{status:204});
+   }
+   throw new Error(path);
+  }
+  if(url.hostname==='api.amazon.com')return json({access_token:'for-fba2'});
+  equal(path,'/fba/inventory/v1/summaries');
+  equal(url.searchParams.get('sellerSkus'),sku+','+otherSku);
+  return json({payload:{inventorySummaries:[{sellerSku:sku,fnSku:'X001AAAAAA'},{sellerSku:otherSku,fnSku:'X001F9X4PD'}]}});
+ };
+ const send=async(action:string,fields:Record<string,unknown>={},status=200)=>{
+  const res=await handler(new Request('https://function.invalid',{method:'POST',headers:{authorization:'Bearer fixture'},
+   body:JSON.stringify({action,id,revision:plan.revision,...fields})}));
+  if(res.status!==status)throw new Error(action+' returned '+res.status+' '+await res.text());
+ };
+ try{
+  await send('findHazmat');equal(plan.work.hazmat,[other]);
+  await send('removeItems',{items:[itemId,other]},422);
+  await send('removeItems',{items:['44740aa0-4444-4444-8444-444444444444']},422);
+  await send('removeItems',{items:[other]});
+  assert(deleted.includes(other)&&!deleted.includes(itemId),'only the dangerous goods item leaves the draft');
+  equal(plan.fba_inbound_items.map(item=>item.item_id),[itemId]);
+  equal(plan.work.boxes,[{length:52,width:39,height:29,weight:15,items:[itemId]}]);
+  equal(Object.keys(plan.work.owners??{}),[itemId]);
+  assert(!plan.work.notice&&!plan.work.hazmat,'the old Amazon error is cleared for the next attempt');
+ }finally{
+  globalThis.fetch=original;for(const key of Object.keys(env))Deno.env.delete(key);
+ }
+});

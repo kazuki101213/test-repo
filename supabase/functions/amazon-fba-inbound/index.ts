@@ -1,7 +1,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.45.4';
 import {AmazonAccountError} from '../_shared/amazonAccounts.ts';
 import {AmazonError,amazonClient,amazonPdfUrl,amazonProblem,charge,charges,enc,inbound,marketplace,planPath,type Amazon} from './amazon.ts';
-import {canPublish,canResizeBoxes,expired,invalid,needsWindow,senders,transportSelection,unknownPrecondition,uuid,validateBoxes,WorkflowError,
+import {canPublish,canResizeBoxes,dangerousFnskus,expired,invalid,needsWindow,senders,transportSelection,unknownPrecondition,uuid,validateBoxes,withoutDraftItems,WorkflowError,
  type Box,type Item,type Owner,type Pending,type Plan,type Shipment,type Stage,type Work} from './workflow.ts';
 
 const headers={
@@ -281,7 +281,21 @@ export async function handler(req:Request):Promise<Response>{
   if(action==='saveBoxes'){
    eligiblePhase(plan,'draft','created','packing-options','packing-confirmed');
    if(plan.pending)throw new WorkflowError(409,'Amazonの処理結果を先に確認してください。');
-   await patch({work:{...plan.work,boxes:validateBoxes(input.boxes,plan.fba_inbound_items,plan.work.groups),notice:undefined}});
+   await patch({work:{...plan.work,boxes:validateBoxes(input.boxes,plan.fba_inbound_items,plan.work.groups),notice:undefined,hazmat:undefined}});
+   return result();
+  }
+  if(action==='removeItems'){
+   // 危険物の受け入れ先がない商品などを、Amazonへ送る前の下書きから外す。外した商品は在庫に戻り、別の納品で選べる。
+   eligiblePhase(plan,'draft');
+   if(plan.pending||plan.amazon_id)throw new WorkflowError(409,'Amazonの処理結果を先に確認してください。');
+   const planned=new Set(plan.fba_inbound_items.map(item=>item.item_id));
+   const removed:unknown[]=Array.isArray(input.items)?input.items:[];
+   if(!removed.length||!removed.every(id=>uuid(id)&&planned.has(id))||new Set(removed).size!==removed.length)return invalid('外す商品を選んでください。');
+   if(removed.length>=planned.size)return invalid('すべての商品は外せません。この納品を取り消してください。');
+   await patch({work:withoutDraftItems(plan.work,removed as string[])});
+   const response=await db.from('fba_inbound_items').delete().eq('plan_id',plan.id).in('item_id',removed as string[]);
+   if(response.error)throw new WorkflowError(502,'商品を外せませんでした。画面を更新して、もう一度お試しください。');
+   plan=await read(plan.id);
    return result();
   }
   if(action==='cancel'&&plan.stage==='draft'&&!plan.pending){await cancel();return result();}
@@ -291,9 +305,23 @@ export async function handler(req:Request):Promise<Response>{
   const api=await amazonClient(plan.account);
   const path=plan.amazon_id?planPath(plan.amazon_id):'';
   const items=plan.fba_inbound_items;
+  if(action==='findHazmat'){
+   // FBA_INB_0244 のFNSKUが、どの商品かをAmazonのFBA在庫で調べる（読むだけ）。
+   eligiblePhase(plan,'draft');
+   const codes=dangerousFnskus(plan.work.notice);
+   if(!codes.length)return invalid('危険物の確認が必要な商品はありません。');
+   const matched=new Set<string>();
+   for(let i=0;i<items.length;i+=50){
+    const response=await api.call('/fba/inventory/v1/summaries',{granularityType:'Marketplace',granularityId:marketplace,marketplaceIds:marketplace,
+     sellerSkus:items.slice(i,i+50).map(item=>item.sku).join(',')});
+    for(const row of response?.payload?.inventorySummaries??[])if(codes.includes(row?.fnSku))matched.add(String(row.sellerSku));
+   }
+   await patch({work:{...plan.work,hazmat:items.filter(item=>matched.has(item.sku)).map(item=>item.item_id)}});
+   return result();
+  }
   async function start(work:Work,remote:string,method='POST',body?:unknown,details:Partial<Pending>={}){
    const pending:Pending={action,at:new Date().toISOString(),...details};
-   const submitted={...work,notice:undefined};
+   const submitted={...work,notice:undefined,hazmat:undefined};
    // Keep the box edits on a definite rejection so they can be corrected or retried.
    const rejectedWork=pending.action==='boxes'?submitted:plan.work;
    await patch({pending,work:submitted});
