@@ -328,9 +328,7 @@ export default function FbaInboundPlan({plan,onUpdate}:{plan:InboundPlan;onUpdat
     {plan.pending?.createAfterPrep&&<p role="status">Amazonに梱包不要を登録しています。反映後に納品プランを作成します。</p>}
     {draftProblem&&<p className="error" role="alert">{draftProblem}</p>}
     {hazmatItems.length>0&&hazmatItems.length<items.length&&<button type="button" className="btn primary" disabled={blocked} onClick={()=>{
-     if(window.confirm('この納品から外しますか？
-'+hazmatNames+'
-外した商品は在庫に戻ります。'))void apply('removeItems',{items:hazmatItems.map(item=>item.item_id)});
+     if(window.confirm('この納品から外しますか？\n'+hazmatNames+'\n外した商品は在庫に戻ります。'))void apply('removeItems',{items:hazmatItems.map(item=>item.item_id)});
     }}>この商品を外す</button>}
    </>}
    {autoPackingOptions&&(error||work.notice?act('梱包方法を再取得','packing'):<p role="status">梱包方法を取得しています…</p>)}
