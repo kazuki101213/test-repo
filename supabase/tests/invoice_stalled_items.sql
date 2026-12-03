@@ -24,17 +24,30 @@ insert into app.items(lot_seq,sku,purchaser_id,deliverer_id,title,cost_amount,ma
 select split_part(c.sku,'-',1)::int,c.sku,(select id from app.staff where code='AA'),(select id from app.staff where code=c.staff),
  c.sku,1000,'ヤフオク',case when c.status='受取前' then null else 'tracking' end
 from stalled_cases c where split_part(c.sku,'-',4)='100';
-insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,is_accessory,parent_item_id)
+insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,is_accessory,parent_item_id,tracking_no)
 select split_part(c.sku,'-',1)::int,(select id from app.staff where code='AA'),(select id from app.staff where code=c.staff),
  current_date,c.sku,split_part(c.sku,'-',4)::int,'ヤフオク',true,
- (select b.id from app.items b where b.title=split_part(c.sku,'-',1)||'-AAQS-20261101-100')
+ (select b.id from app.items b where b.title=split_part(c.sku,'-',1)||'-AAQS-20261101-100'),'tracking'
 from stalled_cases c where split_part(c.sku,'-',4)<>'100' order by c.sku;
 do $$begin
   if (select count(distinct split_part(sku,'-',1)) from app.items where title like '997005-%')<>1 then
     raise exception 'Accessory fixture did not share the body serial: %',(select string_agg(sku,' ') from app.items where title like '997005-%');
   end if;
 end $$;
-update app.items i set status=c.status,product_id=c.product,created_at=now()-make_interval(days=>c.created_days)-interval '1 hour'
+-- 付属品の状態は本体に合わせて動くので、付属品→本体の順に1行ずつ直す
+do $$
+declare r record;
+begin
+  for r in select i.id,c.status,c.product,c.created_days from app.items i join stalled_cases c on c.sku=i.title
+    order by i.is_accessory desc, c.sku loop
+    update app.items set status=r.status,product_id=r.product where id=r.id;
+  end loop;
+  for r in select i.id,c.status from app.items i join stalled_cases c on c.sku=i.title
+    where i.status<>c.status order by i.is_accessory, c.sku loop
+    update app.items set status=r.status where id=r.id;
+  end loop;
+end $$;
+update app.items i set created_at=now()-make_interval(days=>c.created_days)-interval '1 hour'
 from stalled_cases c where i.title=c.sku;
 insert into app.inventory_workflow_events(id,item_id,actor_id,action,from_status,to_status,created_at)
 select gen_random_uuid(),i.id,i.deliverer_id,'fixture','受取前',c.status,now()-make_interval(days=>c.event_days)-interval '1 hour'
