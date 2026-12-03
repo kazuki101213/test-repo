@@ -93,6 +93,7 @@ function all(n,out=[]){if(!n||typeof n!=='object')return out;if(Array.isArray(n)
  assert.equal(all(tree).find(n=>n.props?.role==='table'&&n.props.className==='approved-inventory').props['aria-rowcount'],1,'Keep headings with zero matching rows');
  selector().props.onChange({target:{value:'serial'}});await settle();
  all(tree).find(n=>n.props?.['aria-label']==='在庫を検索').props.onChange({target:{value:'search'}});await settle();
+ selector().props.onChange({target:{value:'model'}});await settle();assert.equal(lastRequest.queryField,'model');assert.equal(lastRequest.query,'search','検索項目を切り替えても入力した文字は残す');assert.equal(all(tree).find(n=>n.props?.['aria-label']==='在庫を検索').props.value,'search');selector().props.onChange({target:{value:'serial'}});await settle();
  all(tree).find(n=>n.type==='button'&&n.props.children==='全て解除').props.onClick();await settle();
  assert.equal(lastRequest.queryField,'serial');assert.equal(selector().props.value,'serial');
  assert.equal(lastRequest.query,'');assert.equal(lastRequest.statuses,undefined);assert.equal(lastRequest.delivererIds.length,0);assert.equal(lastRequest.from,'');assert.equal(lastRequest.to,'');

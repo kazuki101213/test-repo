@@ -51,7 +51,7 @@ export default function Spares({ staff }: { staff: Staff }) {
 
     {!canSearchOwner && <p className="muted staff-scope">担当者：{staffDisplayName(staff)}</p>}
     <div className="spare-search" role="group" aria-label="予備検索">
-      <select aria-label="予備の検索項目" value={queryField} onChange={event => { setQueryField(event.target.value as SpareSearchField); setQuery(''); setDelivererId(''); }}>
+      <select aria-label="予備の検索項目" value={queryField} onChange={event => { setQueryField(event.target.value as SpareSearchField); setDelivererId(''); }}>
         {spareSearchFields.filter(field => canSearchOwner || field.value !== 'owner').map(field => <option key={field.value} value={field.value}>{field.label}</option>)}
       </select>
       {queryField === 'owner' && canSearchOwner

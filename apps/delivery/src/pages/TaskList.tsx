@@ -167,7 +167,7 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
     setExpandedId(null);
   }
   // スマホの「検索・絞り込み」ボタンに、使っている間だけ印を付ける（2026-12-02）
-  const filtersActive = query.trim() !== '' || delivererId !== '' || purchasedFrom !== '' || purchasedTo !== ''
+  const filtersActive = (queryField !== 'deliverer' && query.trim() !== '') || delivererId !== '' || purchasedFrom !== '' || purchasedTo !== ''
     || purchaserIds.length > 0 || assigneeFilterIds.length > 0
     || Object.values(inventoryFilters).some(value => Array.isArray(value) ? value.length > 0 : !!value);
   useEffect(() => { onFiltersActiveChange?.(filtersActive); }, [filtersActive, onFiltersActiveChange]);
@@ -206,7 +206,7 @@ export default function TaskList({ staff,selectedIds=[],onSelectionChange,onFbaD
       {filtersOpen&&<button type="button" className="filter-sheet-backdrop mobile-only" aria-label="検索・絞り込みを閉じる" onClick={onFiltersClose} />}
       <div className={'delivery-inventory-search'+(filtersOpen?' filters-open':'')} role="group" aria-label="在庫検索">
         <div className="filter-sheet-head mobile-only"><strong>検索・絞り込み</strong><button type="button" className="filter-sheet-close" onClick={onFiltersClose}>閉じる</button></div>
-        <select aria-label="検索項目" data-search-field={queryField} value={queryField} onChange={event => { setQueryField(event.target.value as DeliverySearchField | 'deliverer'); setDelivererId(''); setQuery(''); setExpandedId(null); }}>
+        <select aria-label="検索項目" data-search-field={queryField} value={queryField} onChange={event => { setQueryField(event.target.value as DeliverySearchField | 'deliverer'); setDelivererId(''); setExpandedId(null); }}>
           {canViewDeliveryAssignee(staff) && <option value="deliverer">納品担当者</option>}
           {deliverySearchFields.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}
         </select>

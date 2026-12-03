@@ -50,6 +50,7 @@ const change=(label,value)=>nodes(tree).find(n=>n.props['aria-label']===label).p
 change('検索項目','sku');tree=render();change('在庫を検索','100');tree=render();
 change('仕入日・開始日','2026-11-01');tree=render();change('仕入日・終了日','2026-11-09');tree=render();
 assert.equal(filters.from,'2026-11-01');assert.equal(filters.to,'2026-11-09');assert.equal(filters.query,'100');
+change('検索項目','model');tree=render();assert.equal(filters.queryField,'model');assert.equal(filters.query,'100','検索項目を切り替えても入力した文字は残す');assert.equal(nodes(tree).find(n=>n.props['aria-label']==='在庫を検索').props.value,'100');
 button(tree,'全て解除').props.onClick();tree=render();
 assert.equal(scope,'delivery');assert.equal(filters.status,'all');assert.equal(Object.keys(filters.states).length,0);
 assert.equal(filters.from,'');assert.equal(filters.to,'');assert.equal(filters.query,'');assert.equal(filters.queryField,'serial');
