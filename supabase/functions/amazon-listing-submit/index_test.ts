@@ -491,3 +491,18 @@ Deno.test('Errors on forwarded battery declarations are never treated as catalog
  // 送っていないカタログ項目は従来どおりカタログ側。
  assert(inheritedCatalogIssue({code:'90244',severity:'ERROR',attributeNames:['variation_theme']},{attributes:{}}));
 });
+
+Deno.test('Same photograph with Amazon resampling detail (up to ~4% sharp-difference blocks) still matches; different photographs do not',()=>{
+ const base=Array.from({length:768},(_,i)=>(i*37)%200+20);
+ // 2475の5枚目相当：平均の差 約3.8、差の大きい点 約3.5%
+ const resampled=base.map((v,i)=>i%28===0?v+40:v+2);
+ const mean=(a:number[],b:number[])=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0)/a.length;
+ assert(mean(base,resampled)<8);
+ assert(samePhotograph({ratio:1,pixels:base},{ratio:1,pixels:resampled}),'resampled copy must match');
+ // 違う写真（平均の差 23以上）は一致しない
+ const other=base.map((v,i)=>(v+23+(i%7))%255);
+ assert(!samePhotograph({ratio:1,pixels:base},{ratio:1,pixels:other}),'different photo must not match');
+ // 差の大きい点が10%を超えるものは一致しない
+ const noisy=base.map((v,i)=>i%8===0?v+50:v);
+ assert(!samePhotograph({ratio:1,pixels:base},{ratio:1,pixels:noisy}),'too many sharp differences must not match');
+});

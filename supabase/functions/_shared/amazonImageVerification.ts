@@ -16,7 +16,9 @@ export function photographSignature(image:Raster):Signature{
 export function samePhotograph(a:Signature,b:Signature):boolean{
  if(Math.abs(a.ratio/b.ratio-1)>.02||a.pixels.length!==768||b.pixels.length!==768)return false;
  const differences=a.pixels.map((v,i)=>Math.abs(v-b.pixels[i]));
- return differences.reduce((s,v)=>s+v,0)/differences.length<=8&&differences.filter(v=>v>30).length/differences.length<=.02;
+ // 2026-12-03：同じ写真でも、Amazonが縮めたときの細かい模様のずれで「差の大きい点」が最大3.9%出た（2475・2500・2478・2544・2529）。
+ // 2%の基準で全部止まっていた。違う写真どうしは平均の差が23以上なので、平均8以下を主の基準にし、差の大きい点は10%まで認める。
+ return differences.reduce((s,v)=>s+v,0)/differences.length<=8&&differences.filter(v=>v>30).length/differences.length<=.1;
 }
 const decoderUrl='https://cdn.jsdelivr.net/npm/@jsquash/jpeg@1.6.0/codec/dec/mozjpeg_dec.wasm';
 const decoderHash='a7c4b12169817e779ff4af137981393ae924944e167ad1bd95747c9199162d3e';
