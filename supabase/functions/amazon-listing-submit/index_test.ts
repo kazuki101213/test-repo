@@ -549,6 +549,16 @@ Deno.test('photo check that cannot fetch images is reported as unavailable, not 
  const okSource=(async()=>new Response(new Uint8Array([1,2,3]),{status:200})) as typeof fetch;
  const r2=await verifyAmazonPhotoCopies(untrusted,images,false,okSource);
  if(r2.verified||r2.unavailable)throw new Error('untrusted or unsupported image is a mismatch, not unavailable');
+ const amazonListing={attributes:{main_product_image_locator:[{marketplace_id:'A1VC38T7YXB528',media_location:'https://m.media-amazon.com/images/I/abc.jpg'}]}};
+ const broken=(async()=>new Response(new Uint8Array([255,216,0,1,2,3]),{status:200})) as typeof fetch;
+ const r3=await verifyAmazonPhotoCopies(amazonListing,images,false,broken);
+ if(r3.verified||r3.unavailable)throw new Error('invalid JPEG is a mismatch, not unavailable');
+ const huge=(async()=>new Response(new Uint8Array([1]),{status:200,headers:{'content-length':String(9*1024*1024)}})) as typeof fetch;
+ const r4=await verifyAmazonPhotoCopies(amazonListing,images,false,huge);
+ if(r4.verified||r4.unavailable)throw new Error('oversized image is a mismatch, not unavailable');
+ const offline=(async()=>{throw new TypeError('network');}) as typeof fetch;
+ const r5=await verifyAmazonPhotoCopies(amazonListing,images,false,offline);
+ if(r5.verified||!r5.unavailable)throw new Error('network failure is unavailable');
 });
 
 Deno.test('scheduled reconcile only touches receipts still being confirmed and never throws',async()=>{

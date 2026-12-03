@@ -307,7 +307,8 @@ export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
  return{verified:true,state:'verified',verifiedAt:r.verified_at??now,note:'Amazonへの登録を確認しました。',requestId:r.request_id,workCompletedOn:r.work_completed_on};
 }
 // 2026-12-03：出品の登録確認は、これまで出品画面を開いている間だけ進んだ（画面を閉じる・別のタブにすると「確認中」のまま）。
-// 定期処理から、確認中の受付を1件ずつ、画面と同じ照合（reconcileReceipt）にかける。Amazonへは読み取りだけで、送信・写真の送り直しはしない。
+// 定期処理から、確認中の受付を1件ずつ、画面と同じ照合（reconcileReceipt）にかける。Amazonへの出品・写真の送信はしない（登録状況の読み取りと、送信しない事前チェックだけ）。
+// 呼ぶ間隔は定期処理側で受付ごとに制限する（auto_checked_at）。
 // 照合でエラーになっても受付の状態は変えない（画面を開いたときに同じエラーが出る）。
 export async function reconcilePending(svc:any,requestId:string,connect=amazon){
  const {data:r,error}=await svc.from('amazon_listing_submissions').select('request_id,item_id,state').eq('request_id',requestId).maybeSingle();
