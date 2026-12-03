@@ -292,9 +292,11 @@ export async function handler(req:Request):Promise<Response>{
    const removed:unknown[]=Array.isArray(input.items)?input.items:[];
    if(!removed.length||!removed.every(id=>uuid(id)&&planned.has(id))||new Set(removed).size!==removed.length)return invalid('外す商品を選んでください。');
    if(removed.length>=planned.size)return invalid('すべての商品は外せません。この納品を取り消してください。');
-   await patch({work:withoutDraftItems(plan.work,removed as string[])});
-   const response=await db.from('fba_inbound_items').delete().eq('plan_id',plan.id).in('item_id',removed as string[]);
-   if(response.error)throw new WorkflowError(502,'商品を外せませんでした。画面を更新して、もう一度お試しください。');
+   // 箱情報の書き換えと商品の予約の削除は、DBの1つの処理でまとめて行う（途中で失敗しても食い違わない）。
+   const response=await db.rpc('remove_fba_inbound_draft_items',{p_plan:plan.id,p_revision:plan.revision,p_items:removed,
+    p_work:withoutDraftItems(plan.work,removed as string[])});
+   if(response.error)throw new WorkflowError(response.error.code==='22023'?422:502,response.error.code==='22023'?response.error.message:'商品を外せませんでした。画面を更新して、もう一度お試しください。');
+   if(response.data!==true)throw new WorkflowError(409,'別の画面で納品が更新されました。画面を更新してください。');
    plan=await read(plan.id);
    return result();
   }

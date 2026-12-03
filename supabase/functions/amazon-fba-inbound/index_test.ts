@@ -311,10 +311,11 @@ Deno.test('dangerous goods without a receiving warehouse are identified by FNSKU
     if(method==='PATCH'){equal(url.searchParams.get('revision'),'eq.'+plan.revision);plan={...plan,...body};}
     return json(plan);
    }
-   if(path.endsWith('/fba_inbound_items')&&method==='DELETE'){
-    deleted=url.searchParams.get('item_id')!;
-    plan={...plan,fba_inbound_items:plan.fba_inbound_items.filter(item=>!deleted.includes(item.item_id))};
-    return new Response(null,{status:204});
+   if(path.endsWith('/remove_fba_inbound_draft_items')){
+    equal([body.p_plan,body.p_revision],[id,plan.revision]);
+    deleted=body.p_items.join(',');
+    plan={...plan,revision:plan.revision+1,work:body.p_work,fba_inbound_items:plan.fba_inbound_items.filter(item=>!body.p_items.includes(item.item_id))};
+    return json(true);
    }
    throw new Error(path);
   }
