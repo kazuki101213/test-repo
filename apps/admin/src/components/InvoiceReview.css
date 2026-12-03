@@ -35,3 +35,16 @@
  .invoice-review .invoice-extra > .btn { grid-column:3; grid-row:3; }
  .invoice-review .invoice-extra-draft .invoice-extra-label { position:static; width:auto; height:auto; clip-path:none; }
 }
+
+/* 2026-12-03 領収書の自動照合（Gemini） */
+.receipt-ai-check { margin:0 0 12px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.receipt-ai-check h3 { margin:0 0 6px; font-size:15px; }
+.receipt-ai-check h3 small { margin-left:8px; font-weight:normal; color:var(--muted,#666); }
+.receipt-ai-check ul { list-style:none; margin:0; padding:0; }
+.receipt-ai-check li { display:grid; grid-template-columns:96px 48px minmax(0,1fr) 80px; gap:2px 10px; align-items:baseline; padding:4px 0; border-top:1px solid var(--border); }
+.receipt-ai-check li:first-child { border-top:0; }
+.receipt-ai-check li > span:nth-of-type(3) { text-align:right; }
+.receipt-ai-check li > small { grid-column:1 / -1; color:var(--muted,#666); }
+.receipt-ai-check li.receipt-ai-warn,.receipt-ai-check li.receipt-ai-error { background:#fff4e5; }
+.receipt-ai-check li.receipt-ai-warn > small,.receipt-ai-check li.receipt-ai-error > small { color:#8a4b00; }
+@media(max-width:700px) { .receipt-ai-check li { grid-template-columns:84px 44px minmax(0,1fr) 64px; gap:2px 6px; } }
