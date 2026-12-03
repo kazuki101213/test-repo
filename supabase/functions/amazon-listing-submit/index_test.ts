@@ -407,7 +407,7 @@ Deno.test('The completion timestamp is written once and returned unchanged on su
 });
 
 Deno.test('Inherited catalog-only errors right after submission wait only for a matching, Amazon-validated offer within two hours',async()=>{
- const cases:[string,boolean][]=[['ok',true],['previewInvalid',false],['old',false],['ownModel',false],['mixed',false],['wrongPrice',false],['wrongAsin',false],['wrongChannel',false],['enforced',false],['accolade',true],['packageType',true],['unreflected',true],['unreflectedOld',false],['unreflectedWrongAsin',false],['unreflectedWrongCondition',false],['unreflectedWrongPrice',false],['unreflectedForeignOffer',false],['unreflectedTwoOffers',false],['newCatalogCode',true]];
+ const cases:[string,boolean][]=[['ok',true],['previewInvalid',false],['old',false],['ownModel',false],['mixed',false],['wrongPrice',false],['wrongAsin',false],['wrongChannel',false],['enforced',false],['accolade',true],['packageType',true],['unreflected',true],['unreflectedOld',false],['unreflectedWrongAsin',false],['unreflectedWrongCondition',false],['unreflectedWrongPrice',false],['unreflectedForeignOffer',false],['unreflectedTwoOffers',false],['newCatalogCode',true],['unreflectedBadChannel',false]];
  for(const [variant,waits] of cases){
   const i=item(),remote:any=listing(i);
   // No live offer row yet while FBA shows a quantity, so validateRegisteredOffer cannot verify the offer.
@@ -427,6 +427,7 @@ Deno.test('Inherited catalog-only errors right after submission wait only for a 
   if(variant==='unreflectedWrongCondition')remote.summaries[0].conditionType='used_acceptable';
   if(variant==='unreflectedForeignOffer')remote.attributes.purchasable_offer=[{audience:'ALL',currency:'USD',marketplace_id:market,our_price:[{schedule:[{value_with_tax:i.planned_price}]}]}];
   if(variant==='unreflectedTwoOffers')remote.attributes.purchasable_offer=[{audience:'ALL',currency:'JPY',marketplace_id:market,our_price:[{schedule:[{value_with_tax:i.planned_price}]}]},{audience:'B2B',currency:'JPY',marketplace_id:market,our_price:[{schedule:[{value_with_tax:1}]}]}];
+  if(variant==='unreflectedBadChannel')remote.attributes.fulfillment_availability={fulfillment_channel_code:'AMAZON_JP'};
   if(variant==='newCatalogCode')remote.issues=[{code:'99999',severity:'ERROR',attributeNames:['item_name']}];
   if(variant==='unreflectedWrongPrice')remote.attributes.purchasable_offer=[{audience:'ALL',currency:'JPY',marketplace_id:market,our_price:[{schedule:[{value_with_tax:(i.planned_price??0)+1}]}]}];
   const created=new Date(Date.now()-(variant==='old'||variant==='unreflectedOld'?3*3600000:5*60000)).toISOString();
@@ -447,16 +448,16 @@ Deno.test('A receipt whose price was later followed on Amazon matches the curren
 });
 
 Deno.test('preview-listing only runs a validation preview with the listing photos and never writes',async()=>{
- for(const variant of ['ok','invalid','registered','conflict','notReady','unapproved']){
+ for(const variant of ['ok','invalid','registered','conflict','notReady','unapproved','unapprovedInvalid']){
   const i={...item(),status:variant==='notReady'?'出品中':'商品登録前'};
   let writes=0,previews=0;
-  const svc:any={rpc:async()=>({data:variant!=='unapproved'}),storage:{from:()=>({createSignedUrls:async(paths:string[])=>{assert(paths.join(',')==='photo.jpg');return{data:[{signedUrl:photoUrl}]};}})},from(table:string){const q:any={select(){return q},eq(){return q},is(){return q},order(){return q},single:async()=>({data:i}),update(){writes++;return q},insert(){writes++;return q},upsert(){writes++;return q},delete(){writes++;return q},then(resolve:any){return Promise.resolve(table==='item_photos'?{data:[{id:photoId,storage_path:'photo.jpg'}]}:{}).then(resolve);}};return q;}};
+  const svc:any={rpc:async()=>({data:!variant.startsWith('unapproved')}),storage:{from:()=>({createSignedUrls:async(paths:string[])=>{assert(!variant.startsWith('unapproved'),'unapproved photos are never signed for Amazon');assert(paths.join(',')==='photo.jpg');return{data:[{signedUrl:photoUrl}]};}})},from(table:string){const q:any={select(){return q},eq(){return q},is(){return q},order(){return q},single:async()=>({data:i}),update(){writes++;return q},insert(){writes++;return q},upsert(){writes++;return q},delete(){writes++;return q},then(resolve:any){return Promise.resolve(table==='item_photos'?{data:[{id:photoId,storage_path:'photo.jpg'}]}:{}).then(resolve);}};return q;}};
   const remote=variant==='registered'?listing(i):variant==='conflict'?listing({...i,asin:'B000000000'}):null;
-  const api:any={sellerId:'seller',get:async()=>remote,catalog:async()=>({asin:i.asin,attributes:{}}),put:async(_sku:string,payload:any,preview:boolean)=>{assert(preview===true);assert(payload.attributes.main_offer_image_locator[0].media_location===photoUrl);previews++;return variant==='invalid'?{status:'INVALID',issues:[{severity:'ERROR',code:'90000',message:'bad'}]}:{status:'VALID',issues:[]};}};
+  const api:any={sellerId:'seller',get:async()=>remote,catalog:async()=>({asin:i.asin,attributes:{}}),put:async(_sku:string,payload:any,preview:boolean)=>{assert(preview===true);if(variant.startsWith('unapproved'))assert(!Object.keys(payload.attributes).some(k=>k.includes('image')),'no unapproved photos');else assert(payload.attributes.main_offer_image_locator[0].media_location===photoUrl);previews++;return variant==='invalid'||variant==='unapprovedInvalid'?{status:'INVALID',issues:[{severity:'ERROR',code:'90000',message:'bad'}]}:{status:'VALID',issues:[]};}};
   const result:any=await previewListing(svc,{action:'preview-listing',itemId:id},async()=>api);
   assert(writes===0,variant);
-  assert(result.result===({ok:'ok',invalid:'error',registered:'registered',conflict:'conflict',notReady:'skip',unapproved:'photo-unapproved'} as any)[variant],variant+':'+result.result);
-  assert(previews===(['ok','invalid'].includes(variant)?1:0),variant);
+  assert(result.result===({ok:'ok',invalid:'error',registered:'registered',conflict:'conflict',notReady:'skip',unapproved:'photo-unapproved',unapprovedInvalid:'error'} as any)[variant],variant+':'+result.result);
+  assert(previews===(['ok','invalid','unapproved','unapprovedInvalid'].includes(variant)?1:0),variant);
   if(variant==='invalid')assert(result.errors[0].startsWith('90000'));
  }
 });

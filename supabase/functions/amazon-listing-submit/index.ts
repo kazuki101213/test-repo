@@ -94,14 +94,14 @@ export async function catalogOnlyWait(listing:Obj,item:ListingItem,api:{put:(sku
  const offers=(rawOffers??[]).filter((o:Obj)=>o.currency==='JPY'&&o.audience==='ALL'&&o.marketplace_id===marketplace);
  const offerMismatch=rawOffers===null||rawOffers.length>0&&(rawOffers.length!==1||offers.length!==1||offers[0].our_price?.length!==1||!Array.isArray(offers[0].our_price[0].schedule));
  const schedules=!offerMismatch&&offers.length===1?offers[0].our_price[0].schedule:null;
- const channel=/^FBA/.test(item.sales_channel??'')?'AMAZON_JP':'DEFAULT',availability=a.fulfillment_availability??[];
+ const channel=/^FBA/.test(item.sales_channel??'')?'AMAZON_JP':'DEFAULT',availability=Array.isArray(a.fulfillment_availability)?a.fulfillment_availability:a.fulfillment_availability===undefined?[]:null;
  // 2026-12-03 2546（B07XLQ9J2G、90244 variation_theme）：送信16秒後の確認では、カタログ側のエラーだけが先に返り、
  // 出品内容（ASIN・コンディション・価格・配送方式）はまだ反映されていなかった。8分後には一致し事前チェックもVALIDだった。
  // 出ている値が1つでも違えば今までどおり止める。まだ出ていない値があるときだけ、2時間の範囲で反映待ちにする。
  if(listing.sku!==item.sku||summary?.asin&&summary.asin!==item.asin||summary?.conditionType&&summary.conditionType!==conditionTypes[item.condition??'']||
   offerMismatch||
   schedules&&(schedules.length!==1||schedules[0].value_with_tax!==item.planned_price||schedules[0].start_at||schedules[0].end_at)||
-  availability.length&&!availability.some((v:Obj)=>v.fulfillment_channel_code===channel))return false;
+  availability===null||availability.length&&!availability.some((v:Obj)=>v.fulfillment_channel_code===channel))return false;
  if(!summary?.asin||!summary?.conditionType||!schedules||!availability.length)return true;
  const preview=await api.put(item.sku,listingBody(item,{attributes:a}),true);
  return !!preview&&['VALID','ACCEPTED'].includes(preview.status)&&issues(preview).length===0&&preview.sku===item.sku;
