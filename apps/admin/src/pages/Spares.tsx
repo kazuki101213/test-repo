@@ -219,13 +219,13 @@ export default function Spares({ me }: { me: Staff }) {
     {confirmation.confirmation}
     <div className="mobile-tiles mobile-only">
       <button type="button" className="mobile-tile primary" aria-expanded={entryOpen} onClick={() => setEntryOpen(open => !open)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>予備登録</span></button>
-      <button type="button" className="mobile-tile" aria-label="検索・絞り込み" aria-expanded={searchOpen} data-active={query.trim() !== ''} onClick={() => setSearchOpen(open => !open)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg><span>検索・絞り込み</span></button>
+      <button type="button" className="mobile-tile" aria-label="検索・絞り込み" aria-expanded={searchOpen} data-active={queryField === 'owner' ? ownerId !== '' : query.trim() !== ''} onClick={() => setSearchOpen(open => !open)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg><span>検索・絞り込み</span></button>
     </div>
     {searchOpen && <button type="button" className="filter-sheet-backdrop mobile-only" aria-label="検索・絞り込みを閉じる" onClick={() => setSearchOpen(false)} />}
     <div className="card dashboard-content spare-list">
     <div className={`spare-search spare-toolbar${searchOpen ? ' filters-open' : ''}`} role="group" aria-label="予備検索">
       <div className="filter-sheet-head mobile-only"><strong>検索・絞り込み</strong><button type="button" className="filter-sheet-close" onClick={() => setSearchOpen(false)}>閉じる</button></div>
-      <select aria-label="予備の検索項目" value={queryField} onChange={event => { setSelected(new Set()); setQueryField(event.target.value as SpareSearchField); setQuery(''); setOwnerId(''); }}>
+      <select aria-label="予備の検索項目" value={queryField} onChange={event => { setSelected(new Set()); setQueryField(event.target.value as SpareSearchField); setOwnerId(''); }}>
         {spareSearchFields.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}
       </select>
       {queryField === 'owner'

@@ -171,7 +171,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
       <div className={`toolbar inventory-toolbar${filtersOpen ? ' filters-open' : ''}`}>
         <div className="filter-sheet-head mobile-only"><strong>検索・絞り込み</strong><button type="button" className="filter-sheet-close" onClick={() => setFiltersOpen(false)}>閉じる</button></div>
         <div className="inventory-search" role="group" aria-label="在庫検索">
-          <select aria-label="検索項目" value={queryField} onChange={event => { setQueryField(event.target.value as InventorySearchField); setQuery(''); }}>
+          <select aria-label="検索項目" value={queryField} onChange={event => { setQueryField(event.target.value as InventorySearchField); }}>
             {inventorySearchFields.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}
           </select>
           <input type="search" placeholder="検索" value={query} aria-label="在庫を検索" onChange={event => setQuery(event.target.value)} />
