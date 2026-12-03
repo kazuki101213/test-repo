@@ -1,4 +1,4 @@
-import {apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,type ListingItem} from './index.ts';
+import {apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -467,4 +467,42 @@ Deno.test('Amazon 400 errors show their code and message, without secrets',()=>{
  assert(shown[0]==='InvalidInput：Request has missing or invalid parameters and cannot be parsed.',shown[0]);
  assert(shown[1]==='X',shown[1]);
  assert(apiErrors(null).length===0&&apiErrors({issues:[]}).length===0);
+});
+
+Deno.test('2560: lithium battery declarations already in the Amazon catalog are forwarded unchanged, never invented',()=>{
+ const catalog={attributes:{
+  number_of_lithium_ion_cells:[{value:1,marketplace_id:'A1VC38T7YXB528'}],
+  num_batteries:[{quantity:1,type:'lithium_ion',marketplace_id:'A1VC38T7YXB528'}],
+  lithium_battery:[{energy_content:[{unit:'watt_hours',value:6.5}],weight:[{unit:'grams',value:100}],packaging:[{value:'batteries_only'}],marketplace_id:'A1VC38T7YXB528'},{energy_content:[{unit:'watt_hours',value:99}],marketplace_id:'OTHER'}],
+ }};
+ const body=listingBody(item(),catalog);
+ assert(JSON.stringify(body.attributes.lithium_battery)===JSON.stringify([catalog.attributes.lithium_battery[0]]),'only the Japan entry, unchanged');
+ assert(body.attributes.num_batteries[0].quantity===1&&body.attributes.num_batteries[0].type==='lithium_ion');
+ assert(body.attributes.number_of_lithium_ion_cells[0].value===1);
+ catalog.attributes.lithium_battery[0].energy_content[0].value=1;
+ assert(body.attributes.lithium_battery[0].energy_content[0].value===6.5,'a copy, not a shared reference');
+ const plain=listingBody(item(),{attributes:{}});
+ for(const name of ['num_batteries','number_of_lithium_ion_cells','number_of_lithium_metal_cells','lithium_battery'])assert(!(name in plain.attributes),'not invented: '+name);
+});
+
+Deno.test('Errors on forwarded battery declarations are never treated as catalog-side',()=>{
+ for(const name of ['num_batteries','number_of_lithium_ion_cells','number_of_lithium_metal_cells','lithium_battery','battery','batteries_required','supplier_declared_dg_hz_regulation','batteries_included'])
+  assert(!inheritedCatalogIssue({code:'90220',severity:'ERROR',attributeNames:[name]},{attributes:{}}),'must stop: '+name);
+ // 送っていないカタログ項目は従来どおりカタログ側。
+ assert(inheritedCatalogIssue({code:'90244',severity:'ERROR',attributeNames:['variation_theme']},{attributes:{}}));
+});
+
+Deno.test('Same photograph with Amazon resampling detail (up to ~4% sharp-difference blocks) still matches; different photographs do not',()=>{
+ const base=Array.from({length:768},(_,i)=>(i*37)%200+20);
+ // 2475の5枚目相当：平均の差 約3.8、差の大きい点 約3.5%
+ const resampled=base.map((v,i)=>i%28===0?v+40:v+2);
+ const mean=(a:number[],b:number[])=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0)/a.length;
+ assert(mean(base,resampled)<8);
+ assert(samePhotograph({ratio:1,pixels:base},{ratio:1,pixels:resampled}),'resampled copy must match');
+ // 違う写真（平均の差 23以上）は一致しない
+ const other=base.map((v,i)=>(v+23+(i%7))%255);
+ assert(!samePhotograph({ratio:1,pixels:base},{ratio:1,pixels:other}),'different photo must not match');
+ // 差の大きい点が10%を超えるものは一致しない
+ const noisy=base.map((v,i)=>i%8===0?v+50:v);
+ assert(!samePhotograph({ratio:1,pixels:base},{ratio:1,pixels:noisy}),'too many sharp differences must not match');
 });
