@@ -484,6 +484,44 @@ export async function revalidateAsinOffer(svc:any,input:Obj,connect=amazon){
   throw error;
  }
 }
+// 2026-12-03：危険物などでFBAに送れない商品を、出品前に自己発送へ切り替える。
+// Amazonの出品の配送方式を自己発送（在庫1）に変え、在庫の販売先と出品受付の販売先を合わせる。
+export async function switchToSelf(svc:any,input:Obj,connect=amazon){
+ if(!uuid(input.itemId)||typeof input.expectedSku!=='string')throw new SafeError(400,'対象商品の指定が不正です。');
+ const {data:item,error}=await svc.from('items').select(columns).eq('id',input.itemId).single();
+ if(error||!item)throw new SafeError(404,'商品が見つかりません。');
+ if(item.sku!==input.expectedSku)throw new SafeError(409,'SKUが変更されています。画面を開き直してください。');
+ const from=String(item.sales_channel??'');
+ const to=from==='FBA2'?'自己発送2':['FBA','FBA1'].includes(from)?'自己発送1':null;
+ if(!to||item.status!=='商品登録前')throw new SafeError(409,'出品前のFBAの商品だけ自己発送に切り替えられます。');
+ const {data:reserved,error:reservedError}=await svc.from('fba_inbound_items').select('plan_id').eq('item_id',item.id).is('released_at',null).limit(1);
+ if(reservedError)throw new SafeError(503,'FBA納品の状況を確認できません。');
+ if(reserved?.length)throw new SafeError(409,'FBA納品に入っています。先に納品から外してください。');
+ const api=await connect(accountFor(from));
+ const fba=await api.inspectFba(item.sku);
+ if(fba.httpStatus!==200)throw new SafeError(502,'AmazonのFBA在庫を確認できません。');
+ if(fba.rows.some((row:Obj)=>(row.totalQuantity??0)>0))throw new SafeError(409,'AmazonのFBA在庫に入っているため、自己発送に切り替えられません。');
+ const remote=await api.get(item.sku);
+ let amazonResult='none';
+ if(remote){
+  const summary=remote.summaries?.find((v:Obj)=>v.marketplaceId===marketplace);
+  if(summary?.asin!==item.asin)throw new SafeError(409,'Amazonの出品のASINが在庫と一致しません。');
+  // もう一度押したとき（前回Amazonだけ変わった・結果が不明だった）は、Amazonの今の状態を読んで、自己発送になっていれば送り直さない。
+  const channels=(remote.attributes?.fulfillment_availability??[]).map((v:Obj)=>v.fulfillment_channel_code);
+  if(channels.includes('DEFAULT')&&!channels.includes('AMAZON_JP'))amazonResult='already';
+  else{
+   let result:Obj|null;
+   try{result=await api.patchPrice(item.sku,{productType:photoProductType(remote),patches:[{op:'replace',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'DEFAULT',quantity:1}]}]});}
+   catch(e){throw new SafeError(e instanceof SafeError&&e.status<500?e.status:502,(e instanceof SafeError?e.message:'')+' Amazonの結果が分からない場合は、もう一度「自己発送に切り替え」を押してください。Amazonの状態を読み直してから進めます。');}
+   const errors=issues(result);
+   if(result?.status!=='ACCEPTED'||errors.length)throw new SafeError(422,'Amazonが自己発送への切り替えを受け付けませんでした。'+errors.join(' '));
+   amazonResult='patched';
+  }
+ }
+ const {data:ok,error:switchError}=await svc.rpc('switch_item_to_self_shipping',{p_item:item.id,p_sku:item.sku,p_from:from,p_to:to});
+ if(switchError||ok!==true)throw new SafeError(409,'Amazon側は自己発送に変わりましたが、アプリの販売先を変えられませんでした。画面を開き直して、もう一度「自己発送に切り替え」を押してください（Amazonへは送り直しません）。');
+ return{switched:true,salesChannel:to,amazon:amazonResult};
+}
 export async function handler(req:Request):Promise<Response>{
  const respond=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers});
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});if(req.method!=='POST')return respond(405,{error:'POSTのみ利用できます。'});
@@ -513,6 +551,11 @@ export async function handler(req:Request):Promise<Response>{
    if(error||admin!==true)throw new SafeError(403,'出品状態の一括更新は管理者のみ利用できます。');
    const svc=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,options);
    return respond(200,await syncSelfListingStatus(svc,body));
+  }
+  if(body?.action==='switchToSelf'){
+   const {data:admin,error}=await sb.rpc('is_admin');
+   if(error||admin!==true)throw new SafeError(403,'自己発送への切り替えは管理者のみ利用できます。');
+   return respond(200,await switchToSelf(createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,options),body));
   }
   if(!body||!['submit','resume','check'].includes(body.action)||!uuid(body.itemId))throw new SafeError(400,'対象商品の指定が不正です。');
   const {data:item,error:itemError}=await sb.from('items').select(columns).eq('id',body.itemId).single();if(itemError||!item)throw new SafeError(404,'商品が見つかりません。');
