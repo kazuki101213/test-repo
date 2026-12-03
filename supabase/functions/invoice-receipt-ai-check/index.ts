@@ -67,10 +67,16 @@ const responseSchema={type:'OBJECT',properties:{readable:{type:'BOOLEAN'},amount
 function base64(bytes:Uint8Array){let out='';for(let i=0;i<bytes.length;i+=0x8000)out+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(out);}
 
 async function readWithGemini(key:string,model:string,mime:string,bytes:Uint8Array):Promise<Reading>{
- const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
-  method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(45000),
-  body:JSON.stringify({systemInstruction:{parts:[{text:PROMPT}]},contents:[{role:'user',parts:[{inline_data:{mime_type:mime,data:base64(bytes)}},{text:'この写真を読み取ってください。'}]}],generationConfig:{temperature:0,maxOutputTokens:1024,responseMimeType:'application/json',responseSchema}})});
- if(!response.ok)throw new Error(response.status===429?'Geminiの利用上限に達しました。':'Geminiで読み取れませんでした。');
+ const body=JSON.stringify({systemInstruction:{parts:[{text:PROMPT}]},contents:[{role:'user',parts:[{inline_data:{mime_type:mime,data:base64(bytes)}},{text:'この写真を読み取ってください。'}]}],generationConfig:{temperature:0,maxOutputTokens:1024,responseMimeType:'application/json',responseSchema}});
+ // Geminiが一時的に混んで5xxを返すことがある（2026-12-03の本番試験で1回）。そのときだけ2秒おいて1回だけ読み直す。
+ let response:Response|null=null;
+ for(let attempt=0;attempt<2;attempt++){
+  response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(45000),body});
+  if(response.status<500||attempt===1)break;
+  await new Promise(resolve=>setTimeout(resolve,2000));
+ }
+ if(!response)throw new Error('Geminiで読み取れませんでした。');
+ if(!response.ok)throw new Error(response.status===429?'Geminiの利用上限に達しました。':`Geminiで読み取れませんでした（${response.status}）。`);
  const result=await response.json();
  const candidate=result.candidates?.[0];
  if(candidate?.finishReason!=='STOP')throw new Error('読み取り結果を確認できません。');

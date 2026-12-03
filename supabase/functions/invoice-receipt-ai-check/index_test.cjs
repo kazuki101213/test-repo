@@ -11,7 +11,7 @@ function load({role='admin',key=true,claim={claim:'token'},reading=goodReading,s
   storage:{from:()=>({download:async()=>({data:new Blob([new Uint8Array([1,2,3])]),error:null})})},
   from(table){const q={select(){return q;},eq(){return q;},order(){return q;},update(value){state.updates.push({table,value});return q;},limit:async()=>({data:rows,error:null}),maybeSingle:async()=>({data:tables[table]?.[0]??null,error:null}),then:(a,b)=>Promise.resolve({data:stored?[{receipt_id:'r1'}]:[],error:null}).then(a,b)};return q;}};
  const source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
- const context={exports:{},createClient:()=>client,crypto:webcrypto,TextEncoder,Uint8Array,AbortSignal,Response,Request,Blob,btoa,
+ const context={exports:{},createClient:()=>client,crypto:webcrypto,TextEncoder,Uint8Array,AbortSignal,Response,Request,Blob,btoa,setTimeout:(fn)=>setTimeout(fn,0),
   fetch:async(url,init)=>{state.calls.push({url,init});return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(reading)}]}}]},{status});},
   Deno:{env:{get:name=>name==='GEMINI_API_KEY'?(key?'test-key':undefined):name.startsWith('GEMINI_')?undefined:'test-setting'}}};
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
@@ -81,4 +81,10 @@ test('100件を超えたら、照合しきれていないことを返す',async(
  const {request}=load({rows,claim:{cached:true,reading:goodReading}});const body=await (await request()).json();
  assert.equal(body.truncated,true);assert.equal(body.results.length,100);
  const few=load({claim:{cached:true,reading:goodReading}});assert.equal((await (await few.request()).json()).truncated,false);
+});
+
+test('Geminiが一時的に5xxを返したら1回だけ読み直す',async()=>{
+ const {request,state}=load({status:503});const body=await (await request()).json();
+ assert.equal(state.calls.length,2);assert.equal(body.results[0].status,'error');assert.match(body.results[0].reasons[0],/503/);
+ const quota=load({status:429});await quota.request();assert.equal(quota.state.calls.length,1,'429は読み直さない');
 });
