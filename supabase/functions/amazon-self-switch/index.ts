@@ -23,6 +23,10 @@ async function amazon(id:AmazonAccountId):Promise<SwitchApi>{
   patch:async(sku,body)=>{const res=await fetch(listing(sku,'issues'),{method:'PATCH',headers:h,body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});const data=await res.json().catch(()=>null);if(!res.ok||!data)throw new SafeError(res.status>=500||!res.status?502:res.status,'Amazonが自己発送への切り替えを受け付けませんでした（HTTP '+res.status+'）。'+issues(data).join(' '));return data;},
  };
 }
+// 2026-12-03：replace だけでは、Amazon側にFBA（AMAZON_JP）の配送設定が残り、FBAのままになった（2558）。
+// 2558で確かめた2つの手順を、別々のPATCHで順に送る：①自己発送（在庫1）を入れる ②FBAの配送設定だけを消す。
+export const addSelfPatch={op:'replace',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'DEFAULT',quantity:1}]};
+export const removeFbaPatch={op:'delete',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'AMAZON_JP'}]};
 export async function switchToSelf(svc:any,input:Obj,connect:(id:AmazonAccountId)=>Promise<SwitchApi>=amazon){
  if(!uuid(input?.itemId)||typeof input.expectedSku!=='string')throw new SafeError(400,'対象商品の指定が不正です。');
  const {data:item,error}=await svc.from('items').select('id,sku,asin,status,sales_channel').eq('id',input.itemId).single();
@@ -44,14 +48,20 @@ export async function switchToSelf(svc:any,input:Obj,connect:(id:AmazonAccountId
   const summary=remote.summaries?.find((v:Obj)=>v.marketplaceId===marketplace);
   if(summary?.asin!==item.asin)throw new SafeError(409,'Amazonの出品のASINが在庫と一致しません。');
   // もう一度押したとき（前回Amazonだけ変わった・結果が不明だった）は、Amazonの今の状態を読んで、自己発送になっていれば送り直さない。
-  const channels=(remote.attributes?.fulfillment_availability??[]).map((v:Obj)=>v.fulfillment_channel_code);
-  if(channels.includes('DEFAULT')&&!channels.includes('AMAZON_JP'))amazonResult='already';
+  const entries:Obj[]=remote.attributes?.fulfillment_availability??[],channels=entries.map((v:Obj)=>v.fulfillment_channel_code);
+  // 自己発送（在庫1）が入っているか。数量が0・未設定・1以外なら入れ直す。
+  const hasSelf=entries.some((v:Obj)=>v.fulfillment_channel_code==='DEFAULT'&&v.quantity===1);
+  if(hasSelf&&!channels.includes('AMAZON_JP'))amazonResult='already';
   else{
-   let result:Obj|null;
-   try{result=await api.patch(item.sku,{productType:productType(remote),patches:[{op:'replace',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'DEFAULT',quantity:1}]}]});}
-   catch(e){throw new SafeError(e instanceof SafeError&&e.status<500?e.status:502,(e instanceof SafeError?e.message:'')+' Amazonの結果が分からない場合は、もう一度「自己発送に切り替え」を押してください。Amazonの状態を読み直してから進めます。');}
-   const errors=issues(result);
-   if(result?.status!=='ACCEPTED'||errors.length)throw new SafeError(422,'Amazonが自己発送への切り替えを受け付けませんでした。'+errors.join(' '));
+   const send=async(patch:Obj)=>{
+    let result:Obj|null;
+    try{result=await api.patch(item.sku,{productType:productType(remote),patches:[patch]});}
+    catch(e){throw new SafeError(e instanceof SafeError&&e.status<500?e.status:502,(e instanceof SafeError?e.message:'')+' Amazonの結果が分からない場合は、もう一度「自己発送に切り替え」を押してください。Amazonの状態を読み直してから進めます。');}
+    const errors=issues(result);
+    if(result?.status!=='ACCEPTED'||errors.length)throw new SafeError(422,'Amazonが自己発送への切り替えを受け付けませんでした。'+errors.join(' '));
+   };
+   if(!hasSelf)await send(addSelfPatch);
+   await send(removeFbaPatch);
    amazonResult='patched';
   }
  }
