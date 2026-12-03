@@ -76,7 +76,8 @@ do $$
 declare got text;
 begin
   got:=app.stalled_items_text('99770000-0000-0000-0000-000000000002');
-  if char_length(got)>4800 or got not like '%よろしくお願いいたします。' or got not like '%　ほか%件%' then
+  if char_length(got)>4800 or got not like '%よろしくお願いいたします。' or got not like '%　ほか%件%'
+     or got not like '%　'||repeat('LONGMODEL-',12)||'、%' then
     raise exception 'Long list not kept within LINE size: % chars', char_length(got);
   end if;
 end $$;

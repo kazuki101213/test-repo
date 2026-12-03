@@ -48,7 +48,7 @@ begin
     shown := 0;
     for line in select value->>'t' as t from jsonb_array_elements(section.lines) loop
       exit when shown >= 30;
-      entry := E'\n　'||left(line.t,100);
+      entry := E'\n　'||line.t;
       -- LINEの1通は5,000字まで。後ろの区分の見出し・「ほか」の行・締めの挨拶の分を残し、4,600字で止める。
       exit when char_length(head||body||entry||foot) > 4600;
       body := body||entry;
