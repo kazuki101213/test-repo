@@ -113,7 +113,7 @@ export async function catalogOnlyWait(listing:Obj,item:ListingItem,api:{put:(sku
   availability===null||availability.length&&!availability.some((v:Obj)=>v.fulfillment_channel_code===channel))return false;
  if(!summary?.asin||!summary?.conditionType||!schedules||!availability.length)return stale?'stale':true;
  const preview=await api.put(item.sku,listingBody(item,{attributes:a}),true);
- if(!(!!preview&&['VALID','ACCEPTED'].includes(preview.status)&&issues(preview).length===0&&preview.sku===item.sku))return false;
+ if(!(!!preview&&preview.status==='VALID'&&issues(preview).length===0&&preview.sku===item.sku))return false;
  return stale?'stale':true;
 }
 const catalogFieldNames:Record<string,string>={model_name:'型番',customer_package_type:'梱包の種類',variation_theme:'バリエーション',product_accolade:'受賞表示'};
@@ -147,8 +147,8 @@ export async function validateRegisteredOffer(listing:Obj|null,item:ListingItem,
    !Array.isArray(summary?.status)||!summary.status.some((status:string)=>['DISCOVERABLE','BUYABLE'].includes(status)))return listing;
  const payload=listingBody(item,{attributes:listing.attributes});
  const preview=await api.put(item.sku,payload,true);
- if(!preview||!['VALID','ACCEPTED'].includes(preview.status)||issues(preview).length||
-   preview.sku!==undefined&&preview.sku!==item.sku)return listing;
+ // 2026-12-03 Codexと合意：カタログ側のエラーを外して完了にするのは、今回の内容そのままの事前チェックが VALID・エラー0件・SKU一致のときだけ（ACCEPTED やSKUなしは通さない）。
+ if(!preview||preview.status!=='VALID'||issues(preview).length||preview.sku!==item.sku)return listing;
  return candidate;
 }
 export function effectivePrice(listing:Obj):number|null{
