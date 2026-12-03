@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { deleteExpenseDraft, fetchAmazonUnreflectedPayments, reviewAmazonPayment, type AmazonUnreflectedPayment } from '../api';
 import type { ExpenseDraft } from '../expenses';
 
+export const salesPaymentKind = '注文に対する支払い';
+
 const formatter = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 10 });
 
 function displayAmount({ amount, currency }: AmazonUnreflectedPayment) {
@@ -60,7 +62,9 @@ export default function AmazonUnreflectedPayments({ onReflected, drafts = [], dr
     } finally { setBusyId(null); }
   }
 
-  const amazonRows = rows ?? [];
+  // 2026-12-04 ユーザー指示：Order Payment（注文に対する支払い）はAmazon上でプラスの売上で、経費ではないので経費画面に出さない。
+  // 売上の照合は毎日の定期更新（amazon-payments の daily）が行う。
+  const amazonRows = (rows ?? []).filter(row => row.kind !== salesPaymentKind);
   // 入力待ちとAmazonの明細は1つのリストにして、スクロールも1つにする（2026-11-22 ユーザー指定）。
   return <section className="card expense-column amazon-unreflected" aria-labelledby="amazon-unreflected-title">
     <h3 id="amazon-unreflected-title">未反映分</h3>
