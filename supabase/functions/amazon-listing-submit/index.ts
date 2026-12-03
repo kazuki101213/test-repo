@@ -440,21 +440,29 @@ export async function previewListing(svc:any,input:Obj,connect=amazon){
  if(!item.asin)return{...base,result:'skip',note:'ASINがありません。'};
  // 本番の出品と同じく、写真の承認がなければ出品できない（Amazonのエラーではないので分けて返す）
  const {data:approved,error:approvalError}=await svc.rpc('listing_photos_approved',{p_item_id:item.id});
- if(approvalError||approved!==true)return{...base,result:'photo-unapproved',note:'管理アプリで商品写真の承認が必要です。'};
+ // 2026-12-03 ユーザー指示「Amazon登録の直前まで確認」：写真が未承認でも、写真以外の出品内容はAmazonの事前チェックにかける。
+ // 未承認の写真はAmazonに渡さない（事前チェックでも写真なし）。結果は photo-unapproved のまま、出品内容のチェック結果を添える。
+ const photoPending=!!approvalError||approved!==true;
+ let signed:Obj[]=[];
+ if(!photoPending){
  // 写真はこの商品の商品写真（ドライブへ移していないもの）の先頭6枚で近似する。出品画面はログインした人の写真一覧から選ぶため完全には同じでない。
  // 写真そのもののずれは出品後の「写真の反映」確認で別に見る。この事前チェックはAmazonの項目エラーを見つけるためのもの。
- const {data:photos,error:photoError}=await svc.from('item_photos').select('id,storage_path').eq('item_id',item.id).eq('photo_kind','product').is('archived_at',null).order('sort_order').order('created_at');
- if(photoError||!photos?.length)return{...base,result:'error',note:'商品写真を確認できません。'};
- const {data:signed,error:signError}=await svc.storage.from('item-photos').createSignedUrls(photos.slice(0,6).map((p:Obj)=>p.storage_path),600);
- if(signError||!signed?.length||signed.some((p:Obj)=>!p.signedUrl))return{...base,result:'error',note:'Amazon用の商品写真を準備できません。'};
+  const {data:photos,error:photoError}=await svc.from('item_photos').select('id,storage_path').eq('item_id',item.id).eq('photo_kind','product').is('archived_at',null).order('sort_order').order('created_at');
+  if(photoError||!photos?.length)return{...base,result:'error',note:'商品写真を確認できません。'};
+  const {data:urls,error:signError}=await svc.storage.from('item-photos').createSignedUrls(photos.slice(0,6).map((p:Obj)=>p.storage_path),600);
+  if(signError||!urls?.length||urls.some((p:Obj)=>!p.signedUrl))return{...base,result:'error',note:'Amazon用の商品写真を準備できません。'};
+  signed=urls;
+ }
  const api=await connect(accountFor(item.sales_channel));
  const remote=await api.get(item.sku);
  if(remote)return{...base,result:verifiedListing(remote,item)?'registered':'conflict',note:verifiedListing(remote,item)?'同じ内容でAmazonに登録済みです（出品で受付を作り、確認に進みます）。':'同じSKUがAmazonにありますが、ASIN・価格・コンディション・配送方式が一致しません。'};
  const catalog=await api.catalog(item.asin);
  if(catalog.asin!==item.asin)return{...base,result:'error',note:'Amazonの商品情報のASINが一致しません。'};
- const payload=listingBody(item);Object.assign(payload.attributes,offerImages(signed.map((p:Obj)=>p.signedUrl)));Object.assign(payload.attributes,listingBody(item,catalog).attributes);
+ const payload=listingBody(item);if(!photoPending)Object.assign(payload.attributes,offerImages(signed.map((p:Obj)=>p.signedUrl)));Object.assign(payload.attributes,listingBody(item,catalog).attributes);
  const preview=await api.put(item.sku,payload,true);const errors=issues(preview);
- return{...base,result:['VALID','ACCEPTED'].includes(preview?.status??'')&&!errors.length?'ok':'error',status:preview?.status??null,errors};
+ const valid=['VALID','ACCEPTED'].includes(preview?.status??'')&&!errors.length;
+ if(photoPending)return{...base,result:valid?'photo-unapproved':'error',status:preview?.status??null,errors,note:valid?'写真以外の出品内容はAmazonの事前チェックを通りました。管理アプリで商品写真の承認が必要です。':'管理アプリで商品写真の承認が必要です。写真以外の出品内容にもAmazonのエラーがあります。'};
+ return{...base,result:valid?'ok':'error',status:preview?.status??null,errors};
 }
 export async function revalidateAsinOffer(svc:any,input:Obj,connect=amazon){
  if(input.action!=='revalidate-asin-offer'||!uuid(input.itemId)||!uuid(input.requestId))throw new SafeError(400,'対象の受付を指定してください。');
