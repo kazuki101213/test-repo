@@ -34065,14 +34065,33 @@ begin
   end if;
 end $$;
 
+-- 説明文に出てくる型番が1種類だけか（ほかの型番の一部になっている短い型番は数えない）。
+-- 「対応機種」「関連商品」など別の型番が書かれた説明文から、誤って型番を付けないため（Codex検証の指摘）。
+create or replace function app.purchase_text_single_model(p_text text)
+ returns boolean language sql stable set search_path to '' as $$
+  with t as (select lower(normalize(coalesce(p_text,''), NFKC)) v),
+  found as (select distinct lower(normalize(btrim(p.model_no), NFKC)) k from app.products p, t
+    where p.is_active and nullif(btrim(p.model_no),'') is not null and position(lower(normalize(btrim(p.model_no), NFKC)) in t.v) > 0)
+  select count(*) = 1 from found f where not exists (select 1 from found g where g.k <> f.k and position(f.k in g.k) > 0);
+$$;
+
 -- 商品名 → （付属品でなければ）説明文 の順で探す。
+-- 説明文は「型番」「品番」「型式」の行を先に見る。その行がなければ説明文全体を見るが、別の型番が2種類以上あれば決めない。
 create or replace function app.purchase_draft_product_match(p_title text, p_description text,
   out product_id uuid, out model_no text, out product_no integer, out asin char(10), out planned_price bigint, out planned_payout bigint)
  language plpgsql stable set search_path to '' as $$
+declare v_labeled text;
 begin
   select m.* into product_id, model_no, product_no, asin, planned_price, planned_payout from app.purchase_text_product_match(p_title) m;
   if model_no is null and not app.purchase_title_is_accessory(p_title) and nullif(btrim(coalesce(p_description,'')),'') is not null then
-    select m.* into product_id, model_no, product_no, asin, planned_price, planned_payout from app.purchase_text_product_match(p_description) m;
+    select string_agg(line, E'\n') into v_labeled
+      from regexp_split_to_table(normalize(p_description, NFKC), E'\n') line
+      where line ~ '(型番|品番|型式)';
+    if v_labeled is not null and app.purchase_text_single_model(v_labeled) then
+      select m.* into product_id, model_no, product_no, asin, planned_price, planned_payout from app.purchase_text_product_match(v_labeled) m;
+    elsif v_labeled is null and app.purchase_text_single_model(p_description) then
+      select m.* into product_id, model_no, product_no, asin, planned_price, planned_payout from app.purchase_text_product_match(p_description) m;
+    end if;
   end if;
 end $$;
 
@@ -34296,6 +34315,8 @@ select app.rematch_unidentified_purchase_drafts();
 revoke all on function app.purchase_title_is_accessory(text) from public, anon;
 revoke all on function app.purchase_text_product_match(text) from public, anon;
 revoke all on function app.purchase_draft_product_match(text,text) from public, anon;
+revoke all on function app.purchase_text_single_model(text) from public, anon;
+grant execute on function app.purchase_text_single_model(text) to authenticated;
 grant execute on function app.purchase_title_is_accessory(text) to authenticated;
 grant execute on function app.purchase_text_product_match(text) to authenticated;
 grant execute on function app.purchase_draft_product_match(text,text) to authenticated;

@@ -20,8 +20,10 @@ begin
   row_of||jsonb_build_object('marketplace_item_id','zzt-wide','marketplace_url','https://jp.mercari.com/item/zzt-wide','title','ＺＺＴＥＳＴ－ＢＲＴ１０６０ 本体'),
   row_of||jsonb_build_object('marketplace_item_id','zzt-dup','marketplace_url','https://jp.mercari.com/item/zzt-dup','title','ZZDUP-100 本体'),
   row_of||jsonb_build_object('marketplace_item_id','zzt-diff','marketplace_url','https://jp.mercari.com/item/zzt-diff','title','ZZDIFF-100 本体'),
+  row_of||jsonb_build_object('marketplace_item_id','zzt-compat','marketplace_url','https://jp.mercari.com/item/zzt-compat','title','レコーダー 本体','description','ZZTEST-BRT1060 の後継機です。ZZDIFF-100 にも対応'),
+  row_of||jsonb_build_object('marketplace_item_id','zzt-label','marketplace_url','https://jp.mercari.com/item/zzt-label','title','レコーダー 本体','description',E'型番：ZZTEST-BRT1060\n比較：ZZDIFF-100 より新しい'),
   row_of||jsonb_build_object('marketplace_item_id','zzt-late','marketplace_url','https://jp.mercari.com/item/zzt-late','title','本体のみ','description','型番 ZZLATE-900')),false);
- if (result->>'inserted')::int<>7 then raise exception 'fixture drafts were not inserted: %',result; end if;
+ if (result->>'inserted')::int<>9 then raise exception 'fixture drafts were not inserted: %',result; end if;
  reset role;
 
  select * into r from app.marketplace_purchase_drafts where marketplace_item_id='zzt-desc';
@@ -42,6 +44,10 @@ begin
  then raise exception 'same model and price rows must fill model and price: %',row_to_json(r); end if;
  select * into r from app.marketplace_purchase_drafts where marketplace_item_id='zzt-diff';
  if r.model_no is not null or r.planned_price is not null then raise exception 'different prices must stay unidentified: %',row_to_json(r); end if;
+ select * into r from app.marketplace_purchase_drafts where marketplace_item_id='zzt-compat';
+ if r.model_no is not null then raise exception 'description with two models must stay unidentified: %',row_to_json(r); end if;
+ select * into r from app.marketplace_purchase_drafts where marketplace_item_id='zzt-label';
+ if r.model_no is distinct from 'ZZTEST-BRT1060' then raise exception 'labeled model line must win: %',row_to_json(r); end if;
  select * into r from app.marketplace_purchase_drafts where marketplace_item_id='zzt-late';
  if r.model_no is not null then raise exception 'unknown model must stay empty: %',row_to_json(r); end if;
 
