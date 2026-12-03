@@ -75,3 +75,10 @@ test('Geminiの失敗・おかしな結果は保存せず開放する',async()=>
  }
  const pdf=load({rows:[{...receipt,mime_type:'text/plain'}]});assert.equal((await (await pdf.request()).json()).results[0].status,'error');assert.equal(pdf.state.calls.length,0);
 });
+
+test('100件を超えたら、照合しきれていないことを返す',async()=>{
+ const rows=Array.from({length:101},(_,i)=>({...receipt,id:'r'+i,storage_path:'s/'+i+'.jpg'}));
+ const {request}=load({rows,claim:{cached:true,reading:goodReading}});const body=await (await request()).json();
+ assert.equal(body.truncated,true);assert.equal(body.results.length,100);
+ const few=load({claim:{cached:true,reading:goodReading}});assert.equal((await (await few.request()).json()).truncated,false);
+});

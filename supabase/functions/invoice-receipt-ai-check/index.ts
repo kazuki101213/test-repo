@@ -6,7 +6,8 @@ const json = (status:number, body:unknown) => new Response(JSON.stringify(body),
 class RequestError extends Error { constructor(readonly status:number,message:string){super(message);} }
 const READ_VERSION=1;
 const MAX_BYTES=15*1024*1024;
-const MAX_RECEIPTS=40;
+const MAX_RECEIPTS=100;
+// 写真の保存先は毎回新しい名前で、上書きしない（packages/shared/src/receipts.ts の upload は upsert:false）。なので保存先が同じなら同じ写真として扱う。
 const MIME=new Set(['image/jpeg','image/png','image/webp','image/heic','image/heif','application/pdf']);
 const CARRIERS=['japan_post','yamato','sagawa','other','none'] as const;
 const COD=['explicit','likely','no','unknown'] as const;
@@ -103,7 +104,7 @@ export async function handler(req:Request):Promise<Response>{
   const {data:me,error:meError}=await service.from('staff').select('role,is_active').eq('id',profile.staff_id).maybeSingle();
   if(meError||!me?.is_active||me.role!=='admin')throw new RequestError(403,'管理者だけが使えます。');
   const {data:rows,error:rowsError}=await service.from('invoice_receipts').select('id,storage_path,mime_type,spent_on,description,amount,category')
-   .eq('staff_id',staffId).eq('billing_month',month+'-01').eq('include_in_invoice',true).order('spent_on').order('id').limit(MAX_RECEIPTS);
+   .eq('staff_id',staffId).eq('billing_month',month+'-01').eq('include_in_invoice',true).order('spent_on').order('id').limit(MAX_RECEIPTS+1);
   if(rowsError)throw new RequestError(502,'領収書を読み込めません。');
   const key=Deno.env.get('GEMINI_API_KEY');
   if(!key)throw new RequestError(503,'Geminiの接続設定が未完了です。');
@@ -139,11 +140,12 @@ export async function handler(req:Request):Promise<Response>{
    const judged=judgeReceipt(row,reading);
    return {...base,...judged,summary:reading.summary,amount:reading.amount,date:reading.date};
   };
-  const list=(rows??[]) as Row[];
+  const truncated=(rows?.length??0)>MAX_RECEIPTS;
+  const list=((rows??[]) as Row[]).slice(0,MAX_RECEIPTS);
   const results:Result[]=new Array(list.length);
   let next=0;
   await Promise.all(Array.from({length:Math.min(3,list.length)},async()=>{while(next<list.length){const index=next++;results[index]=await check(list[index]);}}));
-  return json(200,{results});
+  return json(200,{results,truncated});
  }catch(error){
   return json(error instanceof RequestError?error.status:502,{error:error instanceof RequestError?error.message:'照合に接続できませんでした。'});
  }

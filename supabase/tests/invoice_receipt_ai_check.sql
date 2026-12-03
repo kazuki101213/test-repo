@@ -5,6 +5,7 @@ do $$
 declare actor uuid:='99990000-0000-0000-0000-000000000077'; worker uuid; receipt uuid:=gen_random_uuid(); result jsonb;
 begin
  select id into worker from app.staff where code='DD';
+ insert into app.delivery_invoice_profiles(staff_id,details,enabled,unit_price,tax_percent) values(worker,'{"issuer_name":"検証担当者"}',true,500,10) on conflict(staff_id) do nothing;
  insert into app.invoice_receipts(id,staff_id,billing_month,storage_path,original_name,spent_on,description,amount,category,include_in_invoice)
  values(receipt,worker,'2099-05-01',worker::text||'/2099-05/'||receipt::text||'.jpg','r.jpg','2099-05-02','クリックポスト',240,'配送費',true);
  if has_table_privilege('authenticated','app.invoice_receipt_ai_reads','SELECT') or has_function_privilege('authenticated','app.claim_invoice_receipt_ai_read(uuid,text,uuid)','EXECUTE')
