@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import DateInput from '../components/DateInput';
 import FbaLabelControls from './FbaLabelControls';
 import {amount,fbaCarrierGroups,fbaCarrierName,InboundRequestError,inboundRequest,preferredFbaCarrier,tokyoDate,type Box,type InboundPlan,type Shipment} from './fbaInboundApi';
-import {canResizeBoxes,needsWindow,validateBoxes,type Transport} from '../../../../supabase/functions/amazon-fba-inbound/workflow';
+import {canResizeBoxes,dangerousFnskus,needsWindow,validateBoxes,type Transport} from '../../../../supabase/functions/amazon-fba-inbound/workflow';
 
 const shipmentStatus:Record<string,string>={UNCONFIRMED:'未確定',WORKING:'発送前',READY_TO_SHIP:'発送前',SHIPPED:'発送済み',
  IN_TRANSIT:'配送中',DELIVERED:'到着済み',CHECKED_IN:'到着確認済み',RECEIVING:'受領中',CLOSED:'受領完了',CANCELLED:'取消済み',
@@ -112,6 +112,7 @@ export default function FbaInboundPlan({plan,onUpdate}:{plan:InboundPlan;onUpdat
    }
    const {plan:next,prepReview}=await inboundRequest<PlanResult>(action,{...request,...fields});
    if((action==='recover'&&resizePending)||action==='resizeBoxes')finishResize(next);
+   if(action==='removeItems'){setBoxes(next.work.boxes??[defaultBox(next.fba_inbound_items.map(i=>i.item_id))]);setDirty(!next.work.boxes);}
    onUpdate(next);setPrep(prepReview??null);if(action==='boxes'){setBoxes(next.work.boxes??boxes);setDirty(false);}
    if(action==='confirmTransport')setShippingApproval(null);
   }catch(cause){
@@ -185,7 +186,16 @@ export default function FbaInboundPlan({plan,onUpdate}:{plan:InboundPlan;onUpdat
  const invalidItems=itemNumbersFor(/MSKUs are not valid:\s*\[([^\]]+)\]/i);
  const unavailableItems=itemNumbersFor(/MSKUs are not available for inbound\b[^／]*?\bMSKUs:\s*\[([^\]]+)\]/i);
  const retryDraft='反映後に同じ下書きで「'+createPlanLabel+'」を押してください。';
- const draftProblem=unavailableItems
+ // Amazonが危険物の扱いにした商品で、今は受け入れ先の倉庫がない（FBA_INB_0244）。
+ const hazmatCodes=plan.stage==='draft'?dangerousFnskus(work.notice):[];
+ const hazmatItems=items.filter(item=>work.hazmat?.includes(item.item_id));
+ const hazmatNames=hazmatItems.map(item=>serial(item.sku)+' '+item.title.slice(0,30)).join('、');
+ const hazmatProblem=!hazmatCodes.length?'':hazmatItems.length
+  ? 'Amazonで危険物の扱いになる商品があり、今は受け入れ先の倉庫がありません：'+hazmatNames+'。「この商品を外す」を押すと、残りの商品で'+createPlanLabel+'を作成できます。外した商品は在庫に戻ります。'
+  : work.hazmat
+  ? 'Amazonで危険物の扱いになる商品があり、今は受け入れ先の倉庫がありません（FNSKU：'+hazmatCodes.join('、')+'）。どの商品か特定できませんでした。商品ラベルのFNSKUで確かめて、その商品を外して作り直してください。'
+  : 'Amazonで危険物の扱いになる商品を確認しています…';
+ const draftProblem=hazmatProblem?(error?error+' ':'')+hazmatProblem:unavailableItems
   ? plan.account+'でAmazonがまだ納品を受け付けていません（'+unavailableItems+'）。出品した直後は反映をお待ちください。セラーセントラルの「Amazonへ納品」で同じSKUを選べるようになったら、同じ下書きで「'+createPlanLabel+'」を押してください。'
   : invalidItems
   ? plan.account+'で納品に使える商品登録を確認できません：'+invalidItems+'。写真が未承認の場合は管理アプリで承認し、在庫の「出品」からAmazonへ商品登録してください。'+retryDraft
@@ -212,6 +222,14 @@ export default function FbaInboundPlan({plan,onUpdate}:{plan:InboundPlan;onUpdat
   }
   run();
  },[autoPackingOptions,autoPackingId,autoSendBoxes,autoPlacements,quotePlacementId,date,missingWindowId,shippingApproval,autoConfirmTransport,blocked,problem,editingSize,plan.stage,plan.revision]);
+ const hazmatLookup=useRef('');
+ useEffect(()=>{
+  if(!hazmatCodes.length||work.hazmat||blocked)return;
+  const attempt=plan.id+':'+plan.revision;
+  if(hazmatLookup.current===attempt)return;
+  hazmatLookup.current=attempt;
+  void apply('findHazmat');
+ },[hazmatCodes.join(','),work.hazmat,blocked,plan.id,plan.revision]);
  const ready=plan.stage==='ready';
  const labelDestinations=ready?work.placement?.shipmentIds??[]:[];
  const labelDestination=labelDestinations.includes(labelShipmentId)?labelShipmentId:labelDestinations[0];
@@ -309,6 +327,9 @@ export default function FbaInboundPlan({plan,onUpdate}:{plan:InboundPlan;onUpdat
    {plan.stage==='draft'&&<>
     {plan.pending?.createAfterPrep&&<p role="status">Amazonに梱包不要を登録しています。反映後に納品プランを作成します。</p>}
     {draftProblem&&<p className="error" role="alert">{draftProblem}</p>}
+    {hazmatItems.length>0&&hazmatItems.length<items.length&&<button type="button" className="btn primary" disabled={blocked} onClick={()=>{
+     if(window.confirm('この納品から外しますか？\n'+hazmatNames+'\n外した商品は在庫に戻ります。'))void apply('removeItems',{items:hazmatItems.map(item=>item.item_id)});
+    }}>この商品を外す</button>}
    </>}
    {autoPackingOptions&&(error||work.notice?act('梱包方法を再取得','packing'):<p role="status">梱包方法を取得しています…</p>)}
    {plan.stage==='packing-options'&&(autoPackingId&&!error&&!work.notice

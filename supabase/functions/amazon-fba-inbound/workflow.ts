@@ -13,7 +13,21 @@ export type Work = {
  boxes?:Box[]; owners?:Record<string,Owner>; packing?:Packing[]; groups?:Record<string,string>; placements?:Placement[];
  placement?:Placement; transport?:Transport[]; selections?:Transport[]; shipDate?:string; dispatchRequestedAt?:string;
  windows?:Record<string,Window[]>; selectedWindows?:Record<string,string>; shipments?:Shipment[]; notice?:string;
+ // 危険物の扱いで受け入れ先がない商品（FBA_INB_0244）。調べた結果の商品ID。空なら特定できなかった。
+ hazmat?:string[];
 };
+// Amazonの「危険物の受け入れ先がない」エラー（FBA_INB_0244）に書かれたFNSKU。
+export function dangerousFnskus(notice?:string|null):string[] {
+ const list=notice?.match(/FBA_INB_0244[^\[]*\[fnskuList:\s*([^\]]*)\]/)?.[1]??'';
+ return [...new Set(list.split(',').map(x=>x.trim()).filter(x=>/^[A-Z0-9]{10}$/.test(x)))];
+}
+// 下書きから商品を外したあとの箱と梱包条件。空になった箱は消す。
+export function withoutDraftItems(work:Work,removed:string[]):Work {
+ const gone=new Set(removed);
+ const boxes=work.boxes?.map(box=>({...box,items:box.items.filter(id=>!gone.has(id))})).filter(box=>box.items.length);
+ const owners=work.owners&&Object.fromEntries(Object.entries(work.owners).filter(([id])=>!gone.has(id)));
+ return {...work,boxes:boxes?.length?boxes:undefined,owners,hazmat:undefined,notice:undefined};
+}
 export const canResizeBoxes = (stage:Stage) => stage==='packed' || stage==='placement-options' || stage==='transport-options';
 export type Pending = {action:string; at:string; op?:string; boxes?:Box[]; createAfterPrep?:boolean; shipmentId?:string; windowId?:string; tracking?:Record<string,string>; remote?:string};
 export type Plan = {id:string; account:Account; name:string; staff_id:string; stage:Stage; revision:number; amazon_id:string|null; pending:Pending|null; work:Work; created_at:string; received_at?:string|null; fba_inbound_items:Item[]};
