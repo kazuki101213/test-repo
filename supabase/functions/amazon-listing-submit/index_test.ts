@@ -1,4 +1,4 @@
-import {apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
+import {amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -518,4 +518,42 @@ Deno.test('2560: battery weight from the Amazon catalog is forwarded with the ce
  assert(!('weight' in noWeight.attributes.battery[0]),'no invented weight');
  const badWeight=listingBody(item(),{attributes:{battery:[{cell_composition:[{value:'alkaline'}],weight:[{unit:'grams',value:'heavy'}]}]}});
  assert(!('weight' in badWeight.attributes.battery[0]),'invalid weight is not sent');
+});
+
+Deno.test('Amazon calls wait and retry on 429 and temporary failures; writes retry only 429',async()=>{
+ const saved=globalThis.fetch,waits:number[]=[],wait=async(ms:number)=>{waits.push(Math.floor(ms/1000)*1000);};
+ try{
+  let n=0;globalThis.fetch=(async()=>{n++;return n<3?new Response('{}',{status:429,headers:n===1?{'retry-after':'3'}:{}}):new Response('{"ok":true}',{status:200});}) as typeof fetch;
+  let r=await amazonFetch('https://x.example/a',{},false,wait);if(r.status!==200||n!==3||waits.join()!=='3000,2000')throw new Error('read 429 retry '+n+' '+waits);
+  n=0;waits.length=0;globalThis.fetch=(async()=>{n++;return new Response('{}',{status:503});}) as typeof fetch;
+  r=await amazonFetch('https://x.example/a',{},false,wait);if(r.status!==503||n!==4||waits.join()!=='1000,2000,4000')throw new Error('read 503 gives up after 3 retries');
+  n=0;waits.length=0;r=await amazonFetch('https://x.example/a',{method:'PUT'},true,wait);if(r.status!==503||n!==1)throw new Error('write must not retry 5xx');
+  n=0;globalThis.fetch=(async()=>{n++;return n<2?new Response('{}',{status:429}):new Response('{}',{status:200});}) as typeof fetch;
+  r=await amazonFetch('https://x.example/a',{method:'PUT'},true,wait);if(r.status!==200||n!==2)throw new Error('write retries 429');
+  n=0;globalThis.fetch=(async()=>{n++;throw new TypeError('network');}) as typeof fetch;
+  let threw=false;try{await amazonFetch('https://x.example/a',{method:'PUT'},true,wait);}catch{threw=true;}if(!threw||n!==1)throw new Error('write must not retry network errors');
+  n=0;threw=false;try{await amazonFetch('https://x.example/a',{},false,wait);}catch{threw=true;}if(!threw||n!==4)throw new Error('read retries network errors');
+  n=0;waits.length=0;const at=new Date(Date.now()+6500).toUTCString();globalThis.fetch=(async()=>{n++;return n<2?new Response('{}',{status:429,headers:{'retry-after':at}}):new Response('{}',{status:200});}) as typeof fetch;
+  r=await amazonFetch('https://x.example/a',{},false,wait);if(r.status!==200||!(waits[0]>=5000&&waits[0]<=7000))throw new Error('Retry-After date is honoured '+waits);
+  n=0;globalThis.fetch=(async()=>{n++;return new Response('{}',{status:400});}) as typeof fetch;
+  r=await amazonFetch('https://x.example/a',{},false,wait);if(r.status!==400||n!==1)throw new Error('400 is not retried');
+ }finally{globalThis.fetch=saved;}
+});
+Deno.test('photo check that cannot fetch images is reported as unavailable, not as a different photograph',async()=>{
+ const listing={attributes:{main_product_image_locator:[{marketplace_id:'A1VC38T7YXB528',media_location:'https://m.media-amazon.com/images/I/abc.jpg'}]}};
+ const images={main_offer_image_locator:[{media_location:'https://example.supabase.co/storage/v1/object/sign/a.jpg'}]};
+ const down=(async()=>new Response('',{status:503})) as typeof fetch;
+ const result=await verifyAmazonPhotoCopies(listing,images,false,down);
+ if(result.verified||!result.unavailable)throw new Error('fetch failure must be unavailable');
+ const untrusted={attributes:{main_product_image_locator:[{marketplace_id:'A1VC38T7YXB528',media_location:'https://untrusted.example/x.jpg'}]}};
+ const okSource=(async()=>new Response(new Uint8Array([1,2,3]),{status:200})) as typeof fetch;
+ const r2=await verifyAmazonPhotoCopies(untrusted,images,false,okSource);
+ if(r2.verified||r2.unavailable)throw new Error('untrusted or unsupported image is a mismatch, not unavailable');
+});
+
+Deno.test('scheduled reconcile only touches receipts still being confirmed and never throws',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const svc=(row:any)=>({from:(t:string)=>{const q:any={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:t==='amazon_listing_submissions'?row:null,error:null}),single:async()=>({data:null,error:{message:'x'}})};return q;}});
+ for(const state of ['verified','failed'])if((await reconcilePending(svc({request_id:id,item_id:id,state}),id,(async()=>{throw new Error('must not connect');}) as any)).result!=='skip')throw new Error('non-pending receipt must be skipped');
+ if((await reconcilePending(svc({request_id:id,item_id:id,state:'accepted'}),id,(async()=>{throw new Error('must not connect');}) as any)).result!=='skip')throw new Error('missing item is skipped');
 });

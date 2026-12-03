@@ -80,7 +80,7 @@ async function signature(url:string,amazon:boolean,fetcher:typeof fetch):Promise
  signatures.set(key,result);
  return result;
 }
-export async function verifyAmazonPhotoCopies(listing:Record<string,any>,images:Record<string,any>,allowLegacyOrder=false,fetcher:typeof fetch=fetch):Promise<{verified:boolean;order:number[]}>{
+export async function verifyAmazonPhotoCopies(listing:Record<string,any>,images:Record<string,any>,allowLegacyOrder=false,fetcher:typeof fetch=fetch):Promise<{verified:boolean;order:number[];unavailable?:boolean}>{
  const originals=Object.entries(images),urls:string[]=[];
  for(const [name] of originals){const values=listing.attributes?.[name.replace('_offer_','_product_')]??[];const found=values.filter((v:any)=>v.marketplace_id==='A1VC38T7YXB528'&&typeof v.media_location==='string');if(found.length!==1)return{verified:false,order:[]};urls.push(found[0].media_location);}
  for(let i=originals.length;i<6;i++){const key=i?'other_product_image_locator_'+i:'main_product_image_locator';if((listing.attributes?.[key]??[]).some((v:any)=>v.marketplace_id==='A1VC38T7YXB528'))return{verified:false,order:[]};}
@@ -90,5 +90,7 @@ export async function verifyAmazonPhotoCopies(listing:Record<string,any>,images:
   const order:number[]=[];
   for(let i=0;i<urls.length;i++){const copy=await signature(urls[i],true,fetcher),matches=source.flatMap((s,index)=>samePhotograph(s,copy)?[index]:[]);if(allowLegacyOrder){if(matches.length!==1||order.includes(matches[0]))return{verified:false,order:[]};order.push(matches[0]);}else{if(!matches.includes(i))return{verified:false,order:[]};order.push(i);}}
   return{verified:true,order};
- }catch{return{verified:false,order:[]};}
+ // 2026-12-03：写真の取得・読み取りの失敗（Amazonや配信元の一時的な障害）は「写真が違う」とは分けて返す。呼び出し側は写真を送り直さずに待つ。
+ // 信頼できない配信元・JPEGでない・大きすぎる写真は、待っても変わらないので「不一致」のまま（写真の送り直しで直す）。
+ }catch(e){return{verified:false,order:[],unavailable:!(e instanceof Error&&/Untrusted|Unsupported|too large/i.test(e.message))};}
 }
