@@ -38,6 +38,8 @@ export default function ExpensePanel({ onSaved, onBusyChange, onClose, initial, 
     try {
       if (!category) throw new Error('経費区分を選択してください。');
       if (!amount.trim()) throw new Error('金額を入力してください。');
+      // 2026-12-04 ユーザー指示：経費を登録するときは支払い方法も必須。
+      if (!card) throw new Error('支払い方法を選択してください。');
       if (template && date.slice(0, 7) !== template.month) throw new Error(`${template.month}の日付を入力してください。`);
       const input: ExpenseInput = {
         id: id.current, incurred_on: date, category, name: name.trim(), amount: Number(amount),
@@ -63,7 +65,7 @@ export default function ExpensePanel({ onSaved, onBusyChange, onClose, initial, 
         <label className="field expense-date-field"><span>日付</span><DateInput className="expense-date-input" required value={date} onChange={e => setDate(e.target.value)} /></label>
         <label className="field expense-wide"><span>内容</span><input type="text" required maxLength={200} value={name} onChange={e => setName(e.target.value)} placeholder="梱包資材、家賃など" /></label>
         <label className="field"><span>金額（円）</span><input type="number" required step={1} value={amount} onChange={e => setAmount(e.target.value)} /></label>
-        <label className="field"><span>支払い方法</span><select value={card} onChange={e => setCard(e.target.value)}><option value="">未指定</option>{cards.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label className="field"><span>支払い方法</span><select required value={card} onChange={e => setCard(e.target.value)}><option value="" disabled>選択してください</option>{cards.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <button className="btn primary expense-submit" type="submit">{busy ? '保存中…' : '経費登録'}</button>
       </fieldset>
     </form>

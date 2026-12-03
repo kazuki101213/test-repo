@@ -82,7 +82,7 @@ export default function AmazonUnreflectedPayments({ onReflected, drafts = [], dr
           </div>
         </li>)}
         {amazonRows.map(row => <li key={row.id}>
-          <div className="amazon-unreflected-meta"><time dateTime={row.date}>{row.date}</time><span>{row.account}</span></div>
+          <div className="amazon-unreflected-meta"><time dateTime={row.date}>{row.date}</time><span>{/^Amazon[12]$/.test(row.account) ? row.account + '売上金' : row.account}</span></div>
           <div className="amazon-unreflected-entry">
             <div>{row.description}<div className="expense-hint">区分 {row.kind}{row.partiallyReflected ? ' · 一部反映済み' : ''}</div></div>
             <strong>{row.partiallyReflected && <small className="expense-hint">明細総額</small>}{displayAmount(row)}</strong>
