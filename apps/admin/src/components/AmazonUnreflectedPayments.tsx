@@ -4,6 +4,20 @@ import type { ExpenseDraft } from '../expenses';
 
 export const salesPaymentKind = '注文に対する支払い';
 
+// 2026-12-04 ユーザー指示：英語では分からないので、Amazonの明細名・区分を日本語で出し、反映できない理由も添える。
+const descriptionLabels: Record<string, string> = {
+  Disbursement: 'Amazonから口座への入金', LabmanLabelPurchase: '配送ラベルの購入', 'Order Payment': '注文の入金',
+};
+const kindLabels: Record<string, string> = { Transfer: '口座への振込', Adjustment: '調整', ShippingService: '配送サービス' };
+const label = (labels: Record<string, string>, value: string) => Object.hasOwn(labels, value) ? labels[value] : value;
+function reasonFor(row: AmazonUnreflectedPayment) {
+  if (row.description === 'Disbursement') return 'Amazonの残高を銀行口座へ移した入金です。経費でも売上でもないので反映できません。';
+  if (row.description === 'LabmanLabelPurchase') return '配送ラベル代です。自動の反映にはまだ対応していません。';
+  if (row.description === '残高不足分の精算') return '反映すると「精算済み」として一覧から消えます。経費は増えません。';
+  if (!row.canReflect) return 'この区分は反映先が決まっていません。';
+  return '';
+}
+
 const formatter = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 10 });
 
 function displayAmount({ amount, currency }: AmazonUnreflectedPayment) {
@@ -37,7 +51,7 @@ export default function AmazonUnreflectedPayments({ onReflected, drafts = [], dr
   }, [revision]);
 
   async function review(row: AmazonUnreflectedPayment, decision: 'reflect' | 'delete') {
-    if (busyId || (decision === 'delete' && !window.confirm(`「${row.description}」を未反映分から削除しますか？`))) return;
+    if (busyId || (decision === 'delete' && !window.confirm(`「${label(descriptionLabels, row.description)}」を未反映分から削除しますか？`))) return;
     setBusyId(row.id); setActionError(''); setMessage('');
     try {
       const result = await reviewAmazonPayment(row.id, decision);
@@ -88,7 +102,7 @@ export default function AmazonUnreflectedPayments({ onReflected, drafts = [], dr
         {amazonRows.map(row => <li key={row.id}>
           <div className="amazon-unreflected-meta"><time dateTime={row.date}>{row.date}</time><span>{/^Amazon[12]$/.test(row.account) ? row.account + '売上金' : row.account}</span></div>
           <div className="amazon-unreflected-entry">
-            <div>{row.description}<div className="expense-hint">区分 {row.kind}{row.partiallyReflected ? ' · 一部反映済み' : ''}</div></div>
+            <div>{label(descriptionLabels, row.description)}<div className="expense-hint">区分 {label(kindLabels, row.kind)}{row.partiallyReflected ? ' · 一部反映済み' : ''}</div>{reasonFor(row) && <div className="expense-hint">{reasonFor(row)}</div>}</div>
             <strong>{row.partiallyReflected && <small className="expense-hint">明細総額</small>}{displayAmount(row)}</strong>
           </div>
           <div className="amazon-unreflected-actions">
