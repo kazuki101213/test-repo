@@ -60,15 +60,21 @@ export function verifiedListing(listing:Obj,item:ListingItem):boolean{
 }
 // Old catalog metadata can produce errors on offer-only listings despite a valid
 // offer. Exempt only these exact inherited fields after Amazon validates the offer.
+// 2026-12-03：以前は「エラー番号×項目名」の許可リスト（90244 variation_theme など）で見分けていたため、
+// 新しい番号・項目のカタログ由来エラーが出るたびに出品が止まり、再発していた。
+// 一般のルールに変える：こちらが送る項目（出品・写真）に関係せず、出品者の属性にも無く、強制措置も無いエラーだけを
+// カタログ側の表示エラーとみなす。それでも完了には、出品内容の一致と、今回の内容そのままの事前チェックVALIDが要る。
+export const offerAttributeNames=new Set(['merchant_suggested_asin','condition_type','purchasable_offer','fulfillment_availability','batteries_included','battery','batteries_required','supplier_declared_dg_hz_regulation','condition_note','list_price','externally_assigned_product_identifier','skip_offer','merchant_shipping_group','main_offer_image_locator',...Array.from({length:8},(_,i)=>'other_offer_image_locator_'+(i+1)),'main_product_image_locator',...Array.from({length:8},(_,i)=>'other_product_image_locator_'+(i+1)),'swatch_product_image_locator']);
 export function inheritedCatalogIssue(issue:Obj,listing:Obj):boolean {
- const names=Array.isArray(issue.attributeNames)?issue.attributeNames:[issue.attributeName].filter(Boolean);
- // 100095 (invalid value) also comes from catalog-only packaging data, e.g. 2520 customer_package_type='常规包装' (2026-11-27).
- // 100339 product_accolade is Amazon's own catalog markup on the ASIN (2268b/2494 B07WZK3RJR, 2026-11-27); this offer never sends it.
- const allowed:Record<string,string[]>={'90244':['variation_theme'],'100095':['model_name','customer_package_type'],'100339':['product_accolade']};
- const name=names.length===1&&allowed[String(issue.code)]?.includes(names[0])?names[0]:null;
- return issue.severity==='ERROR'&&!!name&&
-  !Object.hasOwn(listing.attributes??{},name)&&
-  (issue.enforcements===undefined||Array.isArray(issue.enforcements?.actions)&&issue.enforcements.actions.length===0);
+ if(issue?.severity!=='ERROR')return false;
+ const names=Array.isArray(issue.attributeNames)?issue.attributeNames:issue.attributeName!==undefined?[issue.attributeName]:[];
+ // 項目名が無い・形が不正なものは判定できないので止める。
+ if(!names.length||names.some((name:unknown)=>typeof name!=='string'||!/^[a-z][a-z0-9_]{0,99}$/.test(name)))return false;
+ // こちらが送る項目、または出品者自身の属性に出ている項目のエラーは止める。
+ if(names.some((name:string)=>offerAttributeNames.has(name)||Object.hasOwn(listing?.attributes??{},name)))return false;
+ // 強制措置：欄が無いのは「なし」（2546のAmazonの応答も欄なし）。欄があれば actions が空の配列のときだけ。
+ if(issue.enforcements!==undefined&&!(Array.isArray(issue.enforcements?.actions)&&issue.enforcements.actions.length===0))return false;
+ return true;
 }
 // True when every ERROR on the listing is an inherited catalog field this offer never sends.
 export function onlyInheritedCatalogIssues(listing:Obj):boolean{
@@ -83,14 +89,17 @@ export async function catalogOnlyWait(listing:Obj,item:ListingItem,api:{put:(sku
  const started=Date.parse(receipt?.created_at);
  if(!Number.isFinite(started)||now-started>catalogWaitLimitMs||now<started)return false;
  const summary=listing.summaries?.find((s:Obj)=>s.marketplaceId===marketplace),a=listing.attributes??{};
- const offers=(a.purchasable_offer??[]).filter((o:Obj)=>o.currency==='JPY'&&o.audience==='ALL'&&o.marketplace_id===marketplace);
- const schedules=offers.length===1&&offers[0].our_price?.length===1?offers[0].our_price[0].schedule:null;
+ // 価格の情報は全部を見る。返っているのに、日本・JPY・ALL の1件に絞れなければ「違う」とみなす（Codex指摘）。
+ const rawOffers=Array.isArray(a.purchasable_offer)?a.purchasable_offer:a.purchasable_offer===undefined?[]:null;
+ const offers=(rawOffers??[]).filter((o:Obj)=>o.currency==='JPY'&&o.audience==='ALL'&&o.marketplace_id===marketplace);
+ const offerMismatch=rawOffers===null||rawOffers.length>0&&(rawOffers.length!==1||offers.length!==1||offers[0].our_price?.length!==1||!Array.isArray(offers[0].our_price[0].schedule));
+ const schedules=!offerMismatch&&offers.length===1?offers[0].our_price[0].schedule:null;
  const channel=/^FBA/.test(item.sales_channel??'')?'AMAZON_JP':'DEFAULT',availability=a.fulfillment_availability??[];
  // 2026-12-03 2546（B07XLQ9J2G、90244 variation_theme）：送信16秒後の確認では、カタログ側のエラーだけが先に返り、
  // 出品内容（ASIN・コンディション・価格・配送方式）はまだ反映されていなかった。8分後には一致し事前チェックもVALIDだった。
  // 出ている値が1つでも違えば今までどおり止める。まだ出ていない値があるときだけ、2時間の範囲で反映待ちにする。
  if(listing.sku!==item.sku||summary?.asin&&summary.asin!==item.asin||summary?.conditionType&&summary.conditionType!==conditionTypes[item.condition??'']||
-  offers.length>1||offers.length===1&&schedules===null||
+  offerMismatch||
   schedules&&(schedules.length!==1||schedules[0].value_with_tax!==item.planned_price||schedules[0].start_at||schedules[0].end_at)||
   availability.length&&!availability.some((v:Obj)=>v.fulfillment_channel_code===channel))return false;
  if(!summary?.asin||!summary?.conditionType||!schedules||!availability.length)return true;
