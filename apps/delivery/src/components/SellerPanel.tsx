@@ -174,8 +174,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
  const categoryError=draft?sellerListingCategoryError(draft,task.sales_channel):'';
  // 危険物などでFBAに送れない商品を、Amazonの出品ごと自己発送に切り替える。
  async function switchToSelf(){
-  if(lock.current||!window.confirm(task.sku+' をFBAから自己発送に切り替えますか？
-Amazonの出品も自己発送（在庫1）に変わり、売れたら納品担当者が発送します。'))return;
+  if(lock.current||!window.confirm(task.sku+' をFBAから自己発送に切り替えますか？\nAmazonの出品も自己発送（在庫1）に変わり、売れたら納品担当者が発送します。'))return;
   lock.current=true;setBusy(true);setError('');
   try{await switchAmazonToSelf(task.id,task.sku);const full=await fetchTask(task.id,canViewDeliveryAssignee(staff));if(full)onChanged(full,true);setAmazonNotice('自己発送に切り替えました。');}
   catch(cause){setError(cause instanceof Error?cause.message:String(cause));}
