@@ -45,13 +45,17 @@ export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping
   void read();const timer=window.setInterval(()=>void read(),300000);
   return()=>{active=false;window.clearInterval(timer);};
  },[kind]);
- return <>{error&&<li className="error" role="alert">{error}</li>}{rows.map(row=>{
+ const receiptOf=(row:ShippingReminder)=>[row.marketplace_item_id,...(row.purchase_products??[]).map(p=>p.marketplace_item_id)].map(id=>id?overdue.get(id):undefined).find(Boolean);
+ // 2026-12-04 ユーザー指示：動作確認は、受取評価の遅れ→注意→それ以外の順。その中は今までどおり経過日数の多い順。
+ const rank=(row:ShippingReminder)=>{const level=receiptOf(row)?.level;return level==='遅れ'?0:level==='注意'?1:2;};
+ const ordered=kind==='inspection'?rows.map((row,index)=>({row,index})).sort((a,b)=>rank(a.row)-rank(b.row)||a.index-b.index).map(entry=>entry.row):rows;
+ return <>{error&&<li className="error" role="alert">{error}</li>}{ordered.map(row=>{
   const inspection=kind==='inspection';
   const inventory=deliveryAppUrl+'?itemId='+encodeURIComponent(row.item_id);
   const supplier=row.purchase_account_label || siteDisplayName(row.marketplace) || '仕入先未登録';
   const model=inspection?productModelText({model_no:row.model_no??null,title:row.title??'',marketplace:row.marketplace??''}):'';
   const pendingParts=inspection&&row.waiting_for_parts;
-  const receipt=inspection?[row.marketplace_item_id,...(row.purchase_products??[]).map(p=>p.marketplace_item_id)].map(id=>id?overdue.get(id):undefined).find(Boolean):undefined;
+  const receipt=inspection?receiptOf(row):undefined;
   return <li key={row.id} className="admin-task-card admin-simple-task admin-shipping-reminder admin-task-overdue">
   <div className="task-action-details listing-task-details">
    <strong title={pendingParts?'本体・付属品の追跡番号または到着確認がそろっていません。':undefined}>{inspection?`動作確認${supplier}(${inspectionReminderDays(row.created_at,checkedAt)}日経過)${pendingParts?'※':''}`:row.sales_channel+'発送(24時間経過)'}</strong>
