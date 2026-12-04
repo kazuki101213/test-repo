@@ -169,7 +169,10 @@ export function mountCatalogView(root) {
   // 相場を書き換えたら、その金額で振込想定・仕入れ目標を出し直す（下の金額の欄とは別）。
   marketInput.addEventListener('input', () => {
     clearTimeout(payoutTimer);
-    if (mercariTarget !== null) { mercariTarget = null; showModel(); }
+    // 前の振込想定は捨てる（新しい相場と混ぜて仕入目標価格・メルカリの範囲を出さない）。計算中の古い結果も無効にする。
+    ++payoutRequest;
+    insightPayout = null;
+    showInsightAmounts();
     payoutTimer = setTimeout(() => { void refreshPayout(); }, 700);
     fillBottomDefaults();
   });
