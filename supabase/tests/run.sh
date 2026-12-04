@@ -161,6 +161,7 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/marketplace_receipt_purchase_grou
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/yahoo_bundle_receipt_gate.sql"
 
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/admin_invoice_edit.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/watch_notice_ignore_item.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/shipping_receipt_label.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receipt_duplicate_guard.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/invoice_approval_line.sql"
