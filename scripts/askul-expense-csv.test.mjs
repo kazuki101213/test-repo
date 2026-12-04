@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findAskulDeliveryAssignee, parseAskulExpenseCsv, parseAskulExpenseReport } from '../packages/shared/src/askulCsv.ts';
+import { findAskulDeliveryAssignee, parseAskulExpenseCsv, parseAskulExpenseReport, shortAskulName } from '../packages/shared/src/askulCsv.ts';
 
 const headers = '注文先サプライヤ名,出荷日,出荷オーダーNo,出荷オーダー行No,注文時商品名,出荷数量,小計金額（税込）,値引額（税込）,税率,経費区分';
 const purchase = `アスクル,2026/11/10,'74439335,'1,"梱包材, ""透明""",1,"1,020",100,0.1,1`;
@@ -40,4 +40,18 @@ test('uses all three address columns for an unambiguous match without adding the
   assert.equal(report.rows[0].id, (await parse([purchase]))[0].id);
   assert.ok(!JSON.stringify(report.rows).includes('千代田区'));
   await assert.rejects(parseAskulExpenseReport(new TextEncoder().encode(headers + ',注文時お届け先住所1\n' + purchase + ',東京都').buffer), /住所1・2・3/);
+});
+
+test('shortens long ASKUL product names the way the user decided (2026-11-12)', async () => {
+  assert.equal(shortAskulName('現場のチカラ 軽梱包用OPPテープ 0.05mm厚 幅48mm×長さ50m アスクル 1セット（10巻入） オリジナル', 1), 'OPPテープ10巻');
+  assert.equal(shortAskulName('ウェットティッシュ　ノンアルコール　シルコット純水99%　ピュアウォーター　詰め替え　（58枚入）ユニ・チャーム', 5), 'ウェットティッシュ（5個）');
+  assert.equal(shortAskulName('「現場のチカラ」 プチプチ ライトプチ（R） 幅600mm×42m巻　半透明　1巻　プチプチ オリジナル', 1), 'プチプチ 600mm×42m');
+  assert.equal(shortAskulName('「現場のチカラ」 プチプチ ライトプチ（R） 幅600mm×42m巻　半透明　1巻　プチプチ オリジナル', 2), 'プチプチ 600mm×42m×2');
+  assert.equal(shortAskulName('「現場のチカラ」 巻きダンボール 幅1000mm×長さ25m巻 T2 1×25 1袋（1巻入） タナックス  オリジナル', 1), '巻きダンボール 1000mm×25m');
+  assert.equal(shortAskulName('梱包材, "透明"', 1), '梱包材, "透明"');
+  const header = '注文先サプライヤ名,出荷日,出荷オーダーNo,出荷オーダー行No,注文時商品名,出荷数量,小計金額（税込）,値引額（税込）,税率,経費区分';
+  const [row] = await parseAskulExpenseCsv(new TextEncoder().encode([header, `アスクル,2026/11/16,'75298843,'1,ウェットティッシュ　ノンアルコール　（58枚入）ユニ・チャーム,5,"1,030",0,0.1,1`, ''].join('
+')).buffer);
+  assert.equal(row.name, 'ウェットティッシュ（5個）');
+  assert.equal(row.askul_item, 'ウェットティッシュ　ノンアルコール　（58枚入）ユニ・チャーム');
 });
