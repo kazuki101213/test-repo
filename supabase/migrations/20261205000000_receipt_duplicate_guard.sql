@@ -7,7 +7,7 @@
 -- 登録・日付や金額などを変えたときだけ見る（名前だけの変更や、既にある組を直す更新は止めない）。
 create or replace function app.receipt_serials(p_text text) returns integer[]
 language sql immutable set search_path='' as $$
- select coalesce(array_agg(distinct m[1]::integer),'{}')
+ select coalesce(array_agg(distinct m[1]::integer order by m[1]::integer),'{}')
    from regexp_matches(upper(normalize(coalesce(p_text,''),NFKC)),'(?:^|[^0-9A-Z¥￥円\-.,])([0-9]{4})(?=[^0-9A-Z円\-.,]|$)','g') m
 $$;
 
