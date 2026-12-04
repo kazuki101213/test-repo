@@ -33,8 +33,13 @@ test('着払いの送料・クリックポスト・金額違い・着払いで�
  // 取引日が空欄（-）の利用控えは、ラベル有効期限の7日前を決済日とみなす
  const expiry={...clickPost,label_expiry:'2026-11-26'};
  const byExpiry=judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},expiry);
- assert.equal(byExpiry.status,'ok');assert.match(byExpiry.notes.join(),/ラベル有効期限（2026-11-26）の7日前/);
- assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-20',description:'クリックポスト'},expiry).reasons.join(),/日付が違います（写真 2026-11-19（ラベル有効期限の7日前）/);
+ assert.equal(byExpiry.status,'ok');assert.match(byExpiry.notes.join(),/決済日（ラベル有効期限 2026-11-26 の7日前）/);
+ // 取引日（差し出した日）と決済日が違っても、入力がどちらかと同じなら一致
+ const both={...clickPost,date:'2026-11-29',label_expiry:'2026-12-04'};
+ assert.equal(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-27',description:'クリックポスト'},both).status,'ok');
+ assert.equal(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-29',description:'クリックポスト'},both).status,'ok');
+ assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-28',description:'クリックポスト'},both).reasons.join(),/取引日 2026-11-29・決済日 2026-11-27/);
+ assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-20',description:'クリックポスト'},expiry).reasons.join(),/日付が違います（写真 決済日 2026-11-19（ラベル有効期限の7日前）/);
  assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},{...dated,amount:250}).reasons.join(),/金額が違います/);
  assert.equal(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},{...dated,carrier:'none',cod:'unknown'}).status,'warn','クリックポストの文字が載っているだけの書類は一致にしない');
  const wrong=judgeReceipt({...receipt,amount:240},clickPost.amount===240?{...clickPost,amount:250}:clickPost);
