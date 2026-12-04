@@ -31,6 +31,7 @@ test('着払いの送料・クリックポスト・金額違い・着払いで�
  assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-18',description:'クリックポスト'},dated).reasons.join(),/日付が違います/);
  assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},clickPost).reasons.join(),/日付を読めません/);
  assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},{...dated,amount:250}).reasons.join(),/金額が違います/);
+ assert.equal(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},{...dated,carrier:'none',cod:'unknown'}).status,'warn','クリックポストの文字が載っているだけの書類は一致にしない');
  const wrong=judgeReceipt({...receipt,amount:240},clickPost.amount===240?{...clickPost,amount:250}:clickPost);
  assert.equal(wrong.status,'warn');assert.match(wrong.reasons[0],/金額が違います/);
  const prepaid=judgeReceipt({...receipt,amount:440},{...goodReading,amount:440,cod:'no',carrier:'yamato'});

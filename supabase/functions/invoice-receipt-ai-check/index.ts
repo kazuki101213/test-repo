@@ -38,7 +38,8 @@ export function judgeReceipt(entry:Entry, reading:Reading, codByMemo=false):Judg
  else if(entry.amount===null)reasons.push(`金額が入力されていません（写真 ${yen(reading.amount)}）`);
  else if(reading.amount!==entry.amount)reasons.push(`金額が違います（写真 ${yen(reading.amount)}・入力 ${yen(entry.amount)}）`);
  if(entry.category==='配送費'){
-  if(reading.click_post){
+  // クリックポストの利用控え＝「クリックポスト」の文字があり、日本郵便の控えで、送る側が払ったもの（文字が載っているだけの別の書類は除く）
+  if(reading.click_post&&reading.carrier==='japan_post'&&reading.cod==='no'){
    notes.push('クリックポスト');
    if(!reading.date)reasons.push('写真から日付を読めません（クリックポスト）');
    else if(reading.date!==entry.spent_on)reasons.push(`日付が違います（写真 ${reading.date}・入力 ${entry.spent_on??'空欄'}）`);
