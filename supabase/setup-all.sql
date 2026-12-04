@@ -35063,7 +35063,141 @@ end $function$;
 revoke all on function app.stalled_items_text(uuid) from public, anon, authenticated;
 
 
--- ▼▼▼ 20261204160000_amazon_plan_names_auto_settlement.sql ▼▼▼
+-- ▼▼▼ 20261204160000_stalled_items_always.sql ▼▼▼
+
+-- 作業が止まっている品物の一覧：4区分すべて0件の担当者にも一覧を付ける（ユーザー指示 2026-12-04）。
+-- 承認LINEは誰でも2通（承認の文＋一覧）になる。
+create or replace function app.stalled_items_text(p_staff uuid)
+returns text
+language plpgsql
+stable security definer
+set search_path to ''
+as $function$
+declare
+  first_event timestamptz;
+  section record;
+  line record;
+  head constant text := 'お疲れさまです。'||E'\n'||'管理アプリで、作業が止まっている品物をまとめました。'||E'\n'||
+    'お手数ですが、ご確認のうえ作業をお願いします。'||E'\n'||
+    'すでに作業が終わっているものは、アプリの状態の更新をお願いします。';
+  foot constant text := E'\n\n'||'よろしくお願いいたします。';
+  body text := '';
+  shown integer;
+  entry text;
+begin
+  select min(created_at) into first_event from app.inventory_workflow_events;
+  for section in
+    with cur as (
+      select split_part(i.sku,'-',1) as serial, i.status::text as st, i.created_at,
+        nullif(trim(p.model_no),'') as model,
+        (select max(e.created_at) from app.inventory_workflow_events e
+          where e.item_id=i.id and e.to_status=i.status) as ev_at
+      from app.items i left join app.products p on p.id=i.product_id
+      where i.deliverer_id=p_staff and i.status::text in ('検品中','商品登録前','Amazon返送依頼','受取前')
+    ), g as (
+      select st, serial,
+        coalesce(string_agg(distinct model,'・' order by model),'型番なし') as models,
+        floor(extract(epoch from now()-min(coalesce(ev_at,created_at)))/86400)::int as days,
+        bool_or(ev_at is null and (first_event is null or created_at<first_event)) as before_data
+      from cur group by st, serial
+    ), s as (
+      select st, count(*) as n,
+        jsonb_agg(jsonb_build_object('t',models||'、'||serial||'（'||days||'日'||case when before_data then '以上' else '' end||'）')
+          order by days desc, serial) as lines
+      from g where days >= case when st='受取前' then 5 else 3 end
+      group by st
+    )
+    select a.st, coalesce(s.n,0) as n, coalesce(s.lines,'[]'::jsonb) as lines
+    from unnest(array['検品中','商品登録前','Amazon返送依頼','受取前']) with ordinality a(st,ord)
+    left join s on s.st=a.st
+    order by a.ord
+  loop
+    body := body||E'\n\n'||section.st||'（'||section.n||'件）';
+    shown := 0;
+    for line in select value->>'t' as t from jsonb_array_elements(section.lines) loop
+      exit when shown >= 30;
+      entry := E'\n　'||line.t;
+      exit when char_length(head||body||entry||foot) > 4600;
+      body := body||entry;
+      shown := shown+1;
+    end loop;
+    if section.n > shown then body := body||E'\n　ほか'||(section.n-shown)||'件'; end if;
+  end loop;
+  return head||body||foot;
+end $function$;
+revoke all on function app.stalled_items_text(uuid) from public, anon, authenticated;
+
+
+-- ▼▼▼ 20261204170000_stalled_items_zero_wording.sql ▼▼▼
+
+-- 作業が止まっている品物の一覧：4区分すべて0件のときは「お手数ですが…」「すでに作業が…更新をお願いします。」の2行を出さない（ユーザー指示 2026-12-04）。
+create or replace function app.stalled_items_text(p_staff uuid)
+returns text
+language plpgsql
+stable security definer
+set search_path to ''
+as $function$
+declare
+  first_event timestamptz;
+  section record;
+  line record;
+  head_top constant text := 'お疲れさまです。'||E'\n'||'管理アプリで、作業が止まっている品物をまとめました。';
+  head_ask constant text := E'\n'||'お手数ですが、ご確認のうえ作業をお願いします。'||E'\n'||
+    'すでに作業が終わっているものは、アプリの状態の更新をお願いします。';
+  head constant text := head_top||head_ask;
+  total integer := 0;
+  foot constant text := E'\n\n'||'よろしくお願いいたします。';
+  body text := '';
+  shown integer;
+  entry text;
+begin
+  select min(created_at) into first_event from app.inventory_workflow_events;
+  for section in
+    with cur as (
+      select split_part(i.sku,'-',1) as serial, i.status::text as st, i.created_at,
+        nullif(trim(p.model_no),'') as model,
+        (select max(e.created_at) from app.inventory_workflow_events e
+          where e.item_id=i.id and e.to_status=i.status) as ev_at
+      from app.items i left join app.products p on p.id=i.product_id
+      where i.deliverer_id=p_staff and i.status::text in ('検品中','商品登録前','Amazon返送依頼','受取前')
+    ), g as (
+      select st, serial,
+        coalesce(string_agg(distinct model,'・' order by model),'型番なし') as models,
+        floor(extract(epoch from now()-min(coalesce(ev_at,created_at)))/86400)::int as days,
+        bool_or(ev_at is null and (first_event is null or created_at<first_event)) as before_data
+      from cur group by st, serial
+    ), s as (
+      select st, count(*) as n,
+        jsonb_agg(jsonb_build_object('t',models||'、'||serial||'（'||days||'日'||case when before_data then '以上' else '' end||'）')
+          order by days desc, serial) as lines
+      from g where days >= case when st='受取前' then 5 else 3 end
+      group by st
+    )
+    select a.st, coalesce(s.n,0) as n, coalesce(s.lines,'[]'::jsonb) as lines
+    from unnest(array['検品中','商品登録前','Amazon返送依頼','受取前']) with ordinality a(st,ord)
+    left join s on s.st=a.st
+    order by a.ord
+  loop
+    total := total+section.n;
+    body := body||E'\n\n'||section.st||'（'||section.n||'件）';
+    shown := 0;
+    for line in select value->>'t' as t from jsonb_array_elements(section.lines) loop
+      exit when shown >= 30;
+      entry := E'\n　'||line.t;
+      exit when char_length(head||body||entry||foot) > 4600;
+      body := body||entry;
+      shown := shown+1;
+    end loop;
+    if section.n > shown then body := body||E'\n　ほか'||(section.n-shown)||'件'; end if;
+  end loop;
+  -- 全部0件なら、作業のお願いの2行は出さない
+  if total=0 then return head_top||body||foot; end if;
+  return head||body||foot;
+end $function$;
+revoke all on function app.stalled_items_text(uuid) from public, anon, authenticated;
+
+
+-- ▼▼▼ 20261204180000_amazon_plan_names_auto_settlement.sql ▼▼▼
 
 -- 2026-12-04 ユーザー指示：
 --  1) Amazonの大口（月額利用料）の経費名を「Amazon1大口」「Amazon2大口」に統一する（Amazon1＝長部一輝、Amazon2＝石嶋俊紀）。
@@ -35301,140 +35435,6 @@ grant update (card_id) on app.expenses to service_role;
 revoke all on function app.auto_confirm_amazon_debt_settlements(text, text, text, uuid) from public, anon, authenticated;
 grant execute on function app.auto_confirm_amazon_debt_settlements(text, text, text, uuid) to service_role;
 notify pgrst, 'reload schema';
-
-
--- ▼▼▼ 20261204160000_stalled_items_always.sql ▼▼▼
-
--- 作業が止まっている品物の一覧：4区分すべて0件の担当者にも一覧を付ける（ユーザー指示 2026-12-04）。
--- 承認LINEは誰でも2通（承認の文＋一覧）になる。
-create or replace function app.stalled_items_text(p_staff uuid)
-returns text
-language plpgsql
-stable security definer
-set search_path to ''
-as $function$
-declare
-  first_event timestamptz;
-  section record;
-  line record;
-  head constant text := 'お疲れさまです。'||E'\n'||'管理アプリで、作業が止まっている品物をまとめました。'||E'\n'||
-    'お手数ですが、ご確認のうえ作業をお願いします。'||E'\n'||
-    'すでに作業が終わっているものは、アプリの状態の更新をお願いします。';
-  foot constant text := E'\n\n'||'よろしくお願いいたします。';
-  body text := '';
-  shown integer;
-  entry text;
-begin
-  select min(created_at) into first_event from app.inventory_workflow_events;
-  for section in
-    with cur as (
-      select split_part(i.sku,'-',1) as serial, i.status::text as st, i.created_at,
-        nullif(trim(p.model_no),'') as model,
-        (select max(e.created_at) from app.inventory_workflow_events e
-          where e.item_id=i.id and e.to_status=i.status) as ev_at
-      from app.items i left join app.products p on p.id=i.product_id
-      where i.deliverer_id=p_staff and i.status::text in ('検品中','商品登録前','Amazon返送依頼','受取前')
-    ), g as (
-      select st, serial,
-        coalesce(string_agg(distinct model,'・' order by model),'型番なし') as models,
-        floor(extract(epoch from now()-min(coalesce(ev_at,created_at)))/86400)::int as days,
-        bool_or(ev_at is null and (first_event is null or created_at<first_event)) as before_data
-      from cur group by st, serial
-    ), s as (
-      select st, count(*) as n,
-        jsonb_agg(jsonb_build_object('t',models||'、'||serial||'（'||days||'日'||case when before_data then '以上' else '' end||'）')
-          order by days desc, serial) as lines
-      from g where days >= case when st='受取前' then 5 else 3 end
-      group by st
-    )
-    select a.st, coalesce(s.n,0) as n, coalesce(s.lines,'[]'::jsonb) as lines
-    from unnest(array['検品中','商品登録前','Amazon返送依頼','受取前']) with ordinality a(st,ord)
-    left join s on s.st=a.st
-    order by a.ord
-  loop
-    body := body||E'\n\n'||section.st||'（'||section.n||'件）';
-    shown := 0;
-    for line in select value->>'t' as t from jsonb_array_elements(section.lines) loop
-      exit when shown >= 30;
-      entry := E'\n　'||line.t;
-      exit when char_length(head||body||entry||foot) > 4600;
-      body := body||entry;
-      shown := shown+1;
-    end loop;
-    if section.n > shown then body := body||E'\n　ほか'||(section.n-shown)||'件'; end if;
-  end loop;
-  return head||body||foot;
-end $function$;
-revoke all on function app.stalled_items_text(uuid) from public, anon, authenticated;
-
-
--- ▼▼▼ 20261204170000_stalled_items_zero_wording.sql ▼▼▼
-
--- 作業が止まっている品物の一覧：4区分すべて0件のときは「お手数ですが…」「すでに作業が…更新をお願いします。」の2行を出さない（ユーザー指示 2026-12-04）。
-create or replace function app.stalled_items_text(p_staff uuid)
-returns text
-language plpgsql
-stable security definer
-set search_path to ''
-as $function$
-declare
-  first_event timestamptz;
-  section record;
-  line record;
-  head_top constant text := 'お疲れさまです。'||E'\n'||'管理アプリで、作業が止まっている品物をまとめました。';
-  head_ask constant text := E'\n'||'お手数ですが、ご確認のうえ作業をお願いします。'||E'\n'||
-    'すでに作業が終わっているものは、アプリの状態の更新をお願いします。';
-  head constant text := head_top||head_ask;
-  total integer := 0;
-  foot constant text := E'\n\n'||'よろしくお願いいたします。';
-  body text := '';
-  shown integer;
-  entry text;
-begin
-  select min(created_at) into first_event from app.inventory_workflow_events;
-  for section in
-    with cur as (
-      select split_part(i.sku,'-',1) as serial, i.status::text as st, i.created_at,
-        nullif(trim(p.model_no),'') as model,
-        (select max(e.created_at) from app.inventory_workflow_events e
-          where e.item_id=i.id and e.to_status=i.status) as ev_at
-      from app.items i left join app.products p on p.id=i.product_id
-      where i.deliverer_id=p_staff and i.status::text in ('検品中','商品登録前','Amazon返送依頼','受取前')
-    ), g as (
-      select st, serial,
-        coalesce(string_agg(distinct model,'・' order by model),'型番なし') as models,
-        floor(extract(epoch from now()-min(coalesce(ev_at,created_at)))/86400)::int as days,
-        bool_or(ev_at is null and (first_event is null or created_at<first_event)) as before_data
-      from cur group by st, serial
-    ), s as (
-      select st, count(*) as n,
-        jsonb_agg(jsonb_build_object('t',models||'、'||serial||'（'||days||'日'||case when before_data then '以上' else '' end||'）')
-          order by days desc, serial) as lines
-      from g where days >= case when st='受取前' then 5 else 3 end
-      group by st
-    )
-    select a.st, coalesce(s.n,0) as n, coalesce(s.lines,'[]'::jsonb) as lines
-    from unnest(array['検品中','商品登録前','Amazon返送依頼','受取前']) with ordinality a(st,ord)
-    left join s on s.st=a.st
-    order by a.ord
-  loop
-    total := total+section.n;
-    body := body||E'\n\n'||section.st||'（'||section.n||'件）';
-    shown := 0;
-    for line in select value->>'t' as t from jsonb_array_elements(section.lines) loop
-      exit when shown >= 30;
-      entry := E'\n　'||line.t;
-      exit when char_length(head||body||entry||foot) > 4600;
-      body := body||entry;
-      shown := shown+1;
-    end loop;
-    if section.n > shown then body := body||E'\n　ほか'||(section.n-shown)||'件'; end if;
-  end loop;
-  -- 全部0件なら、作業のお願いの2行は出さない
-  if total=0 then return head_top||body||foot; end if;
-  return head||body||foot;
-end $function$;
-revoke all on function app.stalled_items_text(uuid) from public, anon, authenticated;
 
 
 -- ▼▼▼ 20261204190000_shipping_receipt_label.sql ▼▼▼
