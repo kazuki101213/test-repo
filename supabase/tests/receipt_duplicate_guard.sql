@@ -6,6 +6,8 @@ declare worker uuid; buyer uuid; r1 uuid; r2 uuid; r3 uuid; failed boolean;
 begin
  select id into worker from app.staff where code='DD';
  select id into buyer from app.staff where code='AA';
+ insert into app.delivery_invoice_profiles(staff_id,details,enabled,unit_price,tax_percent)
+ values(worker,'{"issuer_name":"二重検証"}',true,500,10) on conflict(staff_id) do nothing;
  perform set_config('request.jwt.claim.sub',(select user_id::text from app.profiles where staff_id=buyer limit 1),true);
  insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,sales_channel)
  values(9411,buyer,worker,'2099-10-10','dup1',1000,'ヤフオク','FBA'),(9483,buyer,worker,'2099-10-10','dup2',1000,'ヤフオク','FBA');
