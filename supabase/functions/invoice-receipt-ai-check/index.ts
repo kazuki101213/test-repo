@@ -105,7 +105,7 @@ export function deliveryCheck(data:unknown,failed:boolean):InvoiceCheck|null {
  if(missing.length||extra.length||d.invoice_count!==d.now_count){
   reasons.push(`納品の個数が違います（請求書 ${d.invoice_count??0}件・今の記録 ${d.now_count??0}件`
    +(missing.length?`。請求書にない通番号：${missing.join('・')}`:'')+(extra.length?`。今の記録にない通番号：${extra.join('・')}`:'')+'）');
-  count+=Math.max(missing.length+extra.length,1);
+  count+=Math.max(missing.length+extra.length,Math.abs((d.invoice_count??0)-(d.now_count??0)),1);  // 足りない・余分な品物の数（編集済みなら数量の差）
  } else notes.push(`納品の個数 ${d.now_count??0}件は今の記録と同じ`);
  const cod=Array.isArray(d.cod_without_shipping)?d.cod_without_shipping:[];
  if(cod.length){reasons.push(`着払いの品物の送料（配送費）がどの月にも請求されていません：${cod.map(item=>`${item.model??''}、${item.lot_seq??item.serial??''}`).join('／')}`);count+=cod.length;}
@@ -118,7 +118,7 @@ export function receiptSerials(description:string|null):string[] {
  const canonical=shippingSerial(description);
  if(canonical)return [canonical];
  const text=(description??'').normalize('NFKC').toUpperCase();
- return [...new Set([...text.matchAll(/(?:^|[^0-9A-Z¥円\-.,])([0-9]{4})(?=[^0-9A-Z円\-.,]|$)/g)].map(m=>m[1]))];
+ return [...new Set([...text.matchAll(/(?:^|[^0-9A-Z¥円\-.,])([0-9]{4})(?=[^0-9A-Z¥円\-.,]|$)/g)].map(m=>m[1]))];
 }
 export function duplicateShipping(row:{id:string;category:string|null;description:string|null}, others:{id:string;billing_month:string;description:string|null}[]|null, truncated=false):string|null {
  const serial=row.category==='配送費'?shippingSerial(row.description):null;

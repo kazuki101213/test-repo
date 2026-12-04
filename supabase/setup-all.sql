@@ -35895,7 +35895,7 @@ begin
     where not t.is_accessory and coalesce(t.memo,'') ~ '着払'
       -- 配送費の明細の名前に、その通番号が「通番号として」書かれているか（型番の一部・金額・ハイフンでつながった数字は除く）
       and not exists(select 1 from app.invoice_receipts r
-        cross join lateral regexp_matches(upper(normalize(coalesce(r.description,''),NFKC)),'(?:^|[^0-9A-Z¥￥円\-.,])([0-9]+)(?=[^0-9A-Z円\-.,]|$)','g') m
+        cross join lateral regexp_matches(upper(normalize(coalesce(r.description,''),NFKC)),'(?:^|[^0-9A-Z¥￥円\-.,])([0-9]+)(?=[^0-9A-Z¥￥円\-.,]|$)','g') m
         where r.staff_id=p_staff and r.category='配送費' and r.include_in_invoice and ltrim(m[1],'0')=t.lot_seq::text)),'[]'::jsonb)
  into now_serials, cod;
  return jsonb_build_object('invoice',true,
