@@ -13,6 +13,8 @@ type Variant = { cost: number; payout: number | null };
 export function furimaWatchCsvRows(products: readonly Product[], stock: ReadonlyMap<string, number>) {
   const groups = new Map<string, Product[]>();
   for (const product of products) {
+    // 2026-12-04 ユーザー指示：「通知しない」にチェックした商品は見張りに入れない。
+    if (product.notify_muted) continue;
     // 2026-11-25 ユーザー指定：色違い（金額が違う）は商品ごとに別の行・別の通知。
     const key = 'id:' + product.id;
     groups.set(key, [...(groups.get(key) ?? []), product]);
