@@ -23,13 +23,13 @@ const carrierLabel:Record<string,string>={japan_post:'日本郵便',yamato:'ヤ�
 // - 配送費は「着払い」の送料なら一致。クリックポストは、写真に「クリックポスト」の文字があり金額が合えば一致。
 // - 配達員が出す運賃だけの領収書（着払いの文字なし）は、着払いとして一致にし、その旨を添える。
 // - 日付は8日以上ずれたときだけ、参考として添える（判定は変えない）。
-// - 2026-12-04 ユーザー指示：配送費の名前は「配送費（通番号、型番）」。なっていなければこの照合で自動で直す
+// - 2026-12-04 ユーザー指示：配送費の名前は「配送費（型番、通番号）」。なっていなければこの照合で自動で直す
 //   （名前の通番号 → 写真の伝票番号・注文番号と品物の追跡番号・商品ID → 型番＋着払いのメモ。決め方は app.shipping_receipt_label）。
 //   通番号・型番が分からず、直せなかったものは要確認（NG）。
 // - 2026-12-04 ユーザー指示：クリックポストは、日付と金額とクリックポストの領収書（利用控え）があれば大丈夫。
-//   名前（配送費（通番号、型番））は見ない。そのかわり写真の日付が入力と同じであること（読めない・違えば要確認）。
-export const SHIPPING_LABEL=/^配送費（(\d+)、[^（）]+）$/;  // 通番号は古い品物だと4桁未満もある
-export function shippingSerial(description:string|null):string|null { return SHIPPING_LABEL.exec((description??'').trim())?.[1]??null; }
+//   名前（配送費（型番、通番号））は見ない。そのかわり写真の日付が入力と同じであること（読めない・違えば要確認）。
+export const SHIPPING_LABEL=/^配送費（([^（）、]+)、(\d+)）$/;  // 2026-12-04 請求書のひな形どおり型番が先、通番号が後  // 通番号は古い品物だと4桁未満もある
+export function shippingSerial(description:string|null):string|null { return SHIPPING_LABEL.exec((description??'').trim())?.[2]??null; }
 // - 2026-12-04 ユーザー指示：写真で着払いと分からなくても、その通番号の品物のコメント（メモ）に「着払い」
 //   （仕入れ登録の定型文「着払いです。」）があれば、着払いの送料として一致にする。金額は今までどおり写真と同じであること。
 export function judgeReceipt(entry:Entry, reading:Reading, codByMemo=false):Judgement {
@@ -52,7 +52,7 @@ export function judgeReceipt(entry:Entry, reading:Reading, codByMemo=false):Judg
   else if(reading.cod==='likely')notes.push('着払い（配達員の領収書。着払いの文字はなし）');
   else if(codByMemo)notes.push(`着払い（${shippingSerial(entry.description)}の商品のコメントに着払い）`);
   else reasons.push(`着払いの送料ではありません（${carrierLabel[reading.carrier]??'不明'}）`);
-  if(!shippingSerial(entry.description))reasons.push('名前が「配送費（通番号、型番）」になっていません（通番号・型番が分かりません）');
+  if(!shippingSerial(entry.description))reasons.push('名前が「配送費（型番、通番号）」になっていません（通番号・型番が分かりません）');
  }
  if(reading.date&&entry.spent_on){
   const days=Math.abs(Date.parse(reading.date+'T00:00:00Z')-Date.parse(entry.spent_on+'T00:00:00Z'))/86400000;
@@ -208,7 +208,7 @@ export async function handler(req:Request):Promise<Response>{
   const results:Result[]=new Array(list.length);
   let next=0;
   await Promise.all(Array.from({length:Math.min(3,list.length)},async()=>{while(next<list.length){const index=next++;results[index]=await check(list[index]);}}));
-  // 配送費の名前を、品物の記録と写真の番号で決めた「配送費（通番号、型番）」に合わせる。形が合っていても中身（型番の打ち間違いなど）が違えば直す。
+  // 配送費の名前を、品物の記録と写真の番号で決めた「配送費（型番、通番号）」に合わせる。形が合っていても中身（型番の打ち間違いなど）が違えば直す。
   // 決まらなければそのまま（形が合わなければ要確認）。
   const unnamed=list.filter(row=>row.category==='配送費');  // 読み取り中の明細も、名前だけで決まれば直す（番号は空）
   const renamed=new Map<string,string>();
