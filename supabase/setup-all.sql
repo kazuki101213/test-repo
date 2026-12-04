@@ -36200,9 +36200,9 @@ begin
   if new.turnover is distinct from old.turnover and new.target_profit_rate is null
      and new.target_cost is not distinct from old.target_cost and old.target_cost is not null
      and new.list_price is not distinct from old.list_price and new.payout_estimate is not distinct from old.payout_estimate then
-    v_old := app.rule_target_cost(old.list_price, old.payout_estimate, old.target_profit_rate, old.turnover);
+    v_old := app.rule_target_cost(old.list_price, old.payout_estimate, old.target_profit_rate, old.turnover::text);
     if v_old is not null and abs(old.target_cost - v_old) <= 1 then
-      new.target_cost := app.rule_target_cost(new.list_price, new.payout_estimate, null, new.turnover);
+      new.target_cost := app.rule_target_cost(new.list_price, new.payout_estimate, null, new.turnover::text);
     end if;
   end if;
   return new;
@@ -36223,11 +36223,11 @@ as $$
 begin
   if new.turnover is distinct from old.turnover then
     update app.product_options o
-       set target_cost = app.rule_target_cost(o.list_price, o.payout_estimate, null, new.turnover)
+       set target_cost = app.rule_target_cost(o.list_price, o.payout_estimate, null, new.turnover::text)
      where o.product_id = new.id and o.turnover is null and o.target_profit_rate is null
        and o.target_cost is not null and o.list_price is not null and o.payout_estimate is not null
-       and abs(o.target_cost - app.rule_target_cost(o.list_price, o.payout_estimate, null, old.turnover)) <= 1
-       and o.target_cost is distinct from app.rule_target_cost(o.list_price, o.payout_estimate, null, new.turnover);
+       and abs(o.target_cost - app.rule_target_cost(o.list_price, o.payout_estimate, null, old.turnover::text)) <= 1
+       and o.target_cost is distinct from app.rule_target_cost(o.list_price, o.payout_estimate, null, new.turnover::text);
   end if;
   return null;
 end;
@@ -36249,10 +36249,10 @@ begin
   if new.turnover is distinct from old.turnover and new.target_profit_rate is null
      and new.target_cost is not distinct from old.target_cost and old.target_cost is not null
      and new.list_price is not distinct from old.list_price and new.payout_estimate is not distinct from old.payout_estimate then
-    select p.turnover into v_owner from app.products p where p.id = new.product_id;
-    v_old := app.rule_target_cost(old.list_price, old.payout_estimate, old.target_profit_rate, coalesce(old.turnover, v_owner));
+    select p.turnover::text into v_owner from app.products p where p.id = new.product_id;
+    v_old := app.rule_target_cost(old.list_price, old.payout_estimate, old.target_profit_rate, coalesce(old.turnover::text, v_owner));
     if v_old is not null and abs(old.target_cost - v_old) <= 1 then
-      new.target_cost := app.rule_target_cost(new.list_price, new.payout_estimate, null, coalesce(new.turnover, v_owner));
+      new.target_cost := app.rule_target_cost(new.list_price, new.payout_estimate, null, coalesce(new.turnover::text, v_owner));
     end if;
   end if;
   return new;
@@ -36289,7 +36289,7 @@ as $$
        where p.is_active and p.list_price > 0
       union all
       select 'option', o.id, p.asin::text, o.list_price, o.payout_estimate, o.target_cost, o.target_profit_rate,
-             coalesce(o.turnover, p.turnover)::text, c.checked_at
+             coalesce(o.turnover::text, p.turnover::text)::text, c.checked_at
         from app.product_options o
         join app.products p on p.id = o.product_id
         left join app.product_payout_checks c on c.kind = 'option' and c.target_id = o.id
@@ -36340,19 +36340,19 @@ grant execute on function app.price_patrol_due(text, integer) to service_role;
 -- 今ある商品も直す：利益率が空欄・振込想定5万円超・低回転で、仕入れ目標が前の決まり（17%）どおりのもの。
 -- 手で入れた仕入れ目標（決まりと2円以上違う）は残す。
 update app.products p
-   set target_cost = app.rule_target_cost(p.list_price, p.payout_estimate, null, p.turnover)
- where p.target_profit_rate is null and p.payout_estimate > 50000 and p.turnover = '低'
+   set target_cost = app.rule_target_cost(p.list_price, p.payout_estimate, null, p.turnover::text)
+ where p.target_profit_rate is null and p.payout_estimate > 50000 and p.turnover::text = '低'
    and p.list_price is not null and p.target_cost is not null
    and abs(p.target_cost - greatest(0, p.payout_estimate - round(p.list_price * 17 / 100.0))) <= 1
-   and p.target_cost is distinct from app.rule_target_cost(p.list_price, p.payout_estimate, null, p.turnover);
+   and p.target_cost is distinct from app.rule_target_cost(p.list_price, p.payout_estimate, null, p.turnover::text);
 
 update app.product_options o
-   set target_cost = app.rule_target_cost(o.list_price, o.payout_estimate, null, coalesce(o.turnover, p.turnover))
+   set target_cost = app.rule_target_cost(o.list_price, o.payout_estimate, null, coalesce(o.turnover::text, p.turnover::text))
   from app.products p
  where p.id = o.product_id and o.target_profit_rate is null and o.payout_estimate > 50000
-   and coalesce(o.turnover, p.turnover) = '低'
+   and coalesce(o.turnover::text, p.turnover::text) = '低'
    and o.list_price is not null and o.target_cost is not null
    and abs(o.target_cost - greatest(0, o.payout_estimate - round(o.list_price * 17 / 100.0))) <= 1
-   and o.target_cost is distinct from app.rule_target_cost(o.list_price, o.payout_estimate, null, coalesce(o.turnover, p.turnover));
+   and o.target_cost is distinct from app.rule_target_cost(o.list_price, o.payout_estimate, null, coalesce(o.turnover::text, p.turnover::text));
 
 
