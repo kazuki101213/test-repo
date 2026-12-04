@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test}=require('node:test'),assert=require('node:assert/strict'),{webcrypto}=require('node:crypto');
 const staffId='00000000-0000-0000-0000-000000000009';
 const receipt={id:'r1',billing_month:'2026-11-01',storage_path:'s/2026-11/a.jpg',mime_type:'image/jpeg',spent_on:'2026-11-16',description:'配送費（BDZ-ZW1500、2484）',amount:1960,category:'配送費'};
-const goodReading={readable:true,amount:1960,date:'2026-11-16',click_post:false,cod:'explicit',carrier:'japan_post',summary:'着払いゆうパック100サイズ',numbers:[],label_expiry:''};
+const goodReading={readable:true,amount:1960,date:'2026-11-16',click_post:false,cod:'explicit',carrier:'japan_post',summary:'着払いゆうパック100サイズ',numbers:[],label_expiry:'',items:[],tax_mode:'unknown'};
 function load({role='admin',key=true,claim={claim:'token'},reading=goodReading,status=200,rows=[receipt],stored=true,applied=[],applyError=null,codItems=[],auctionItems=[],auctionHtml='',auctionStatus=200}={}){
  const state={calls:[],rpc:[],updates:[]};
  const tables={profiles:[{staff_id:'me'}],staff:[{role,is_active:true}]};
@@ -96,6 +96,17 @@ test('2026-12-04 名前が決まっていない配送費は、写真の番号も
  assert.equal((await failed.request()).status,502);
 });
 
+test('2026-12-04 一部の品物だけの立替は、品物の行（税抜きなら税込み）で金額を照合する',()=>{
+ const musashi={...goodReading,amount:3753,cod:'unknown',carrier:'none',summary:'ホームセンタームサシ 領収証',tax_mode:'excluded',
+  items:[{name:'布テープ50幅5巻',amount:1456},{name:'巻きダンボール',amount:1680},{name:'クラフトテープ1巻',amount:276}]};
+ const box={...receipt,category:'梱包資材費',description:'巻きダンボール',amount:1848,spent_on:'2026-11-16'};
+ const ok=judgeReceipt(box,musashi);assert.equal(ok.status,'ok');assert.match(ok.notes.join(),/巻きダンボール 1,680円＋税10%＝1,848円/);
+ assert.equal(judgeReceipt({...box,amount:1680},musashi).status,'ok','行の金額そのままでも一致');
+ assert.equal(judgeReceipt({...box,amount:1849},musashi).status,'warn','どの行とも合わなければ要確認');
+ assert.equal(judgeReceipt(box,{...musashi,tax_mode:'included'}).status,'warn','税込み表示なら税を足さない');
+ assert.equal(judgeReceipt({...box,amount:3753},musashi).status,'ok','合計と同じなら今までどおり一致');
+});
+
 test('読み取り結果の形を確かめる',()=>{
  assert.deepEqual(JSON.parse(JSON.stringify(parseReading(goodReading))),goodReading);
  for(const bad of [null,{...goodReading,amount:-1},{...goodReading,amount:1.5},{...goodReading,cod:'maybe'},{...goodReading,carrier:'x'},{...goodReading,readable:'yes'}])assert.equal(parseReading(bad),null);
@@ -104,6 +115,8 @@ test('読み取り結果の形を確かめる',()=>{
  assert.equal(parseReading({...goodReading,label_expiry:'2026-11-26'}).label_expiry,'2026-11-26');
  assert.deepEqual([...parseReading({...goodReading,numbers:['1234-5678-9012','03-1234','1234-5678-9012',5,'abcd efgh 12']}).numbers],['123456789012','ABCDEFGH12'],'番号は英数字だけ・8文字以上・重複なし');
  assert.deepEqual([...parseReading({...goodReading,numbers:undefined}).numbers],[]);
+ const parsed=parseReading({...goodReading,items:[{name:'a\n<b>',amount:100},{name:'x',amount:-5},{name:'y',amount:1.5},'bad'],tax_mode:'maybe'});
+ assert.equal(JSON.stringify(parsed.items),JSON.stringify([{name:'a  b',amount:100}]));assert.equal(parsed.tax_mode,'unknown');
  assert.ok(!/[\n<>]/.test(parseReading({...goodReading,summary:'a\n<b>'}).summary));
 });
 
