@@ -11,16 +11,19 @@ let rows=[1,2,3].map(n=>({id:'p'+n,asin:'B00000000'+n,model_no:'MODEL'+n,amazon_
 const react={useState(initial){const i=cursor++;hooks[i]??={value:typeof initial==='function'?initial():initial};return[hooks[i].value,v=>{hooks[i].value=typeof v==='function'?v(hooks[i].value):v;dirty=true;}];},useRef(v){return hooks[cursor++]??={current:v};},useEffect(fn,deps){const i=cursor++;if(!hooks[i]||deps.some((v,j)=>v!==hooks[i].deps[j])){hooks[i]?.cleanup?.();const h=hooks[i]={deps};effects.push(()=>h.cleanup=fn());}}};
 const confirmation={useTaskConfirmation:()=>({pending:!!request,confirmation:null,ask(label,action,notice){request={label,action,notice};dirty=true;}})};
 const me={id:'admin-a',name:'管理者'};
-const api={fetchProductCatalogOwners:async()=>[me],fetchProducts:async query=>rows.filter(row=>!query||row.model_no.includes(query)),fetchProductSaleSummaries:async()=>[],deleteProducts:async ids=>{calls.push([...ids]);await new Promise(r=>release=r);if(fail)throw Error('通信エラー');rows=rows.filter(row=>!ids.includes(row.id));return ids;}};
+const muteCalls=[];const api={updateProductNotifyMuted:async(p,m)=>{muteCalls.push([p.id,m]);},fetchProductCatalogOwners:async()=>[me],fetchProducts:async query=>rows.filter(row=>!query||row.model_no.includes(query)),fetchProductSaleSummaries:async()=>[],deleteProducts:async ids=>{calls.push([...ids]);await new Promise(r=>release=r);if(fail)throw Error('通信エラー');rows=rows.filter(row=>!ids.includes(row.id));return ids;}};
 const ctx={exports:{},Error,require:id=>id==='react'?react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='../api'?api:id==='../components/TaskConfirmation'?confirmation:id==='../productEstimates'?estimates.exports:id==='../errorMessage'?errorMessageModule():id==='../mercariSearch'?{mercariSearchUrl:m=>'https://jp.mercari.com/search?keyword='+encodeURIComponent(m)}:id==='@bussan/shared'?{yen:n=>String(n??'—'),staffDisplayName:staff=>staff.name}:{default:'stub'},setTimeout:fn=>{fn();return 1;},clearTimeout(){}};
 vm.runInNewContext(compile('apps/admin/src/pages/Products.tsx'),ctx);
 async function settle(){for(let i=0;i<30;i++){if(dirty){cursor=0;dirty=false;tree=ctx.exports.default({me});effects.splice(0).forEach(fn=>fn());}await Promise.resolve();}}
-const checks=()=>all(tree).filter(n=>n.type==='input'&&n.props.type==='checkbox');
+const checks=()=>all(tree).filter(n=>n.type==='input'&&n.props.type==='checkbox'&&String(n.props['aria-label']).endsWith('を選択'));
+const mutes=()=>all(tree).filter(n=>n.type==='input'&&n.props.type==='checkbox'&&String(n.props['aria-label']).endsWith('を通知しない'));
 const remove=()=>all(tree).find(n=>n.type==='button'&&text(n)==='削除');
 (async()=>{
  await settle();assert(remove().props.disabled);assert.equal(checks().length,3);
  const toolbar=all(tree).find(n=>n.props?.className==='toolbar product-search-toolbar');assert.equal(all(toolbar).filter(n=>n.type==='button').map(text).join(','),'CSV,削除');
-  const headers=all(tree).filter(n=>n.type==='thead')[0];const labels=all(headers).filter(n=>n.type==='th');assert.equal(labels.at(-3).props.children,'実績');assert.equal(labels.at(-2).props.children,'サイズ');assert.equal(labels.at(-1).props['aria-label'],'選択');
+  const headers=all(tree).filter(n=>n.type==='thead')[0];const labels=all(headers).filter(n=>n.type==='th');assert.equal(labels.at(-4).props.children,'実績');assert.equal(labels.at(-3).props.children,'サイズ');assert.equal(labels.at(-2).props.children,'通知しない');assert.equal(labels.at(-1).props['aria-label'],'選択');
+  // 2026-12-04 通知しない：サイズの右のチェック。押すと保存し、表示も付く。選択のチェックとは別。
+  assert.equal(mutes().length,3);assert(mutes().every(n=>!n.props.checked));await mutes()[2].props.onChange({target:{checked:true}});await settle();assert.deepEqual(muteCalls,[['p3',true]]);assert(mutes()[2].props.checked);assert.equal(checks().filter(n=>n.props.checked).length,0);
  checks()[0].props.onChange({target:{checked:true}});checks()[1].props.onChange({target:{checked:true}});await settle();assert(!remove().props.disabled);
  remove().props.onClick();await settle();assert.equal(calls.length,0);assert(request.label.includes('2件'));assert(request.label.includes('MODEL1'));assert(request.label.includes('MODEL2'));assert(!request.label.includes('MODEL3'));
  request=null;dirty=true;await settle();assert.equal(calls.length,0,'Cancel has no writes');
