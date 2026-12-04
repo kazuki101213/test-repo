@@ -41,6 +41,8 @@ export interface Product {
   model_no: string | null;
   shipping_category: 'モ' | 'ブ' | '小' | null;
   shipping_size: string | null;
+  /** 通知しない（フリマウォッチの見張りから外す）。2026-12-04 */
+  notify_muted?: boolean;
   maker: string | null;
   genre: string | null;
   list_price: number | null;

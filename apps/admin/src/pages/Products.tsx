@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { staffDisplayName, yen } from '@bussan/shared';
 import type { Product, ProductOption, Staff } from '@bussan/shared';
-import { createProduct, deleteProductOptions, deleteProducts, updateProductOption, type ProductOptionField, fetchProductCatalogOwners, fetchFurimaWatchStock, fetchProductSaleHistory, fetchProductSaleSummaries, type ProductCatalogOwner, type ProductSaleSummary, fetchProducts, updateProductField, updateProductDetails, updateProductShippingSettings, type ProductDetailsInput, type ProductField, type ProductRegistrationInput, type ProductSaleHistory, ruleProfitRate } from '../api';
+import { createProduct, updateProductNotifyMuted, deleteProductOptions, deleteProducts, updateProductOption, type ProductOptionField, fetchProductCatalogOwners, fetchFurimaWatchStock, fetchProductSaleHistory, fetchProductSaleSummaries, type ProductCatalogOwner, type ProductSaleSummary, fetchProducts, updateProductField, updateProductDetails, updateProductShippingSettings, type ProductDetailsInput, type ProductField, type ProductRegistrationInput, type ProductSaleHistory, ruleProfitRate } from '../api';
 import { downloadCsv } from '../csv';
 import { errorMessage } from '../errorMessage';
 import { mercariSearchUrl } from '../mercariSearch';
@@ -152,6 +152,15 @@ export default function Products({ me }: { me: Staff }) {
     finally { setBusy(false); }
   }
 
+  async function toggleNotifyMuted(product: Product, muted: boolean) {
+    setBusy(true); setError(null);
+    try {
+      await updateProductNotifyMuted(product, muted);
+      setRows(current => current.map(row => row.id === product.id ? { ...row, notify_muted: muted } : row));
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setBusy(false); }
+  }
+
   async function exportFurimaWatchCsv() {
     setExporting(true);
     setExportError('');
@@ -248,7 +257,7 @@ export default function Products({ me }: { me: Staff }) {
               <th className="num">品番</th><th>ASIN</th><th>型番</th><th>メーカー</th><th>色</th><th>付属品・状態</th>
               {!ownerFilter && <th>管理者</th>}<th>ジャンル</th><th>回転</th><th>Amazon販売価格</th>
               <th className="num">販売想定金額</th><th className="num">振込想定金額</th><th className="num">利益率</th><th className="num">利益想定金額</th>
-              <th className="num">仕入れ目標金額</th><th>実績</th><th>サイズ</th><th aria-label="選択" />
+              <th className="num">仕入れ目標金額</th><th>実績</th><th>サイズ</th><th title="チェックを付けた商品はフリマウォッチで通知しません">通知しない</th><th aria-label="選択" />
             </tr>
           </thead>
           <tbody>
@@ -280,6 +289,7 @@ export default function Products({ me }: { me: Staff }) {
                 <td className="num" style={{ color: 'var(--accent)' }}>{cell(p, 'target_cost', yen(p.target_cost))}</td>
                 <td>{cell(p, 'has_sold_before', p.has_sold_before ? '有' : '無')}</td>
                 <td><button type="button" className="inventory-cell-edit" title="クリックしてサイズ区分・配送サイズを変更" onClick={() => startSizeEdit(p)}>{p.shipping_category ? `${p.shipping_category} ${p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}` : p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}</button></td>
+                <td><label className="expense-selection" title="チェックを付けるとフリマウォッチで通知しません"><input type="checkbox" aria-label={`${p.model_no || p.asin}（${p.asin}）を通知しない`} checked={Boolean(p.notify_muted)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => void toggleNotifyMuted(p, event.target.checked)} /></label></td>
                 <td><label className="expense-selection"><input type="checkbox" aria-label={`${p.model_no || p.asin}（${p.asin}）を選択`} checked={selected.has(p.id)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => { const checked = event.target.checked; setSelected(current => { const next = new Set(current); if (checked) next.add(p.id); else next.delete(p.id); return next; }); }} /></label></td>
               </tr>
               {activeOptions(p).map(option => {
@@ -295,7 +305,7 @@ export default function Products({ me }: { me: Staff }) {
                   <td className="num"><button className="inventory-cell-edit" onClick={() => editOption('target_profit_rate')}>{option.target_profit_rate != null ? option.target_profit_rate + '%' : option.payout_estimate != null ? ruleProfitRate(option.payout_estimate) + '%' : '—'}</button></td>
                   <td className="num">{option.payout_estimate != null && option.target_cost != null ? yen(option.payout_estimate - option.target_cost) : '—'}</td>
                   <td className="num" style={{ color: 'var(--accent)' }}>{yen(option.target_cost)}</td>
-                  <td /><td />
+                  <td /><td /><td />
                   <td><label className="expense-selection"><input type="checkbox" aria-label={`${p.model_no || p.asin} ${option.label}を選択`} checked={selected.has('opt:' + option.id)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => { const checked = event.target.checked; setSelected(current => { const next = new Set(current); if (checked) next.add('opt:' + option.id); else next.delete('opt:' + option.id); return next; }); }} /></label></td>
                 </tr>;
               })}

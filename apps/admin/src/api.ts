@@ -1034,6 +1034,14 @@ export async function updateProductShippingSettings(product: Product, input: { s
   if (!data) throw new Error('商品リストのサイズ設定が更新されたため、編集を中止しました。再読み込みしてください。');
 }
 
+/** 2026-12-04 ユーザー指示：商品リストのチェックボックス。付けた商品はフリマウォッチの通知（見張り）から外す。 */
+export async function updateProductNotifyMuted(product: Product, muted: boolean): Promise<void> {
+  const { data, error } = await getSupabase().from('products').update({ notify_muted: muted }).eq('id', product.id)
+    .eq('notify_muted', Boolean(product.notify_muted)).select('id').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('商品リストが更新されたため、変更を中止しました。再読み込みしてください。');
+}
+
 export async function updateProductDetails(product: Product, input: ProductDetailsInput): Promise<void> {
   const asin = input.asin.trim().toUpperCase();
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('ASINは英数字10文字で入力してください。');
