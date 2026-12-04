@@ -35197,6 +35197,365 @@ end $function$;
 revoke all on function app.stalled_items_text(uuid) from public, anon, authenticated;
 
 
+-- ▼▼▼ 20261204180000_amazon_plan_names_auto_settlement.sql ▼▼▼
+
+-- 2026-12-04 ユーザー指示：
+--  1) Amazonの大口（月額利用料）の経費名を「Amazon1大口」「Amazon2大口」に統一する（Amazon1＝長部一輝、Amazon2＝石嶋俊紀）。
+--     既存の経費は、名前と支払い方法から決まるものだけ直す：
+--       「Amazon大口」「Amazon大口(長部一輝)」で Amazon1売上金払い → Amazon1大口
+--       「Amazon大口(石嶋俊紀)」で 2026-10-01 以降 → Amazon2大口
+--     （2026年5〜7月の「Amazon大口(石嶋俊紀)」「Amazon大口(3アカ目)」は Amazon3売上金払いで、ユーザー確認待ちのため変えない）
+--     変更前の名前は app.backup_20261204_amazon_plan_names に残す。
+--  2) Amazon2の「残高不足分の精算」を自動で処理する。週1回の手数料取り込み（service-fees）のたびに、
+--     まだ精算済みになっていない精算について、同じ金額・精算日から31日以内・Amazon2売上金払いの手数料が1件だけなら、
+--     支払い方法をアメックスカードにして精算済みにする（1つの処理で）。決められないものは残して、画面の「反映」で扱う。
+
+create table if not exists app.backup_20261204_amazon_plan_names as
+select e.id, e.name, now() as backed_up_at from app.expenses e where false;
+alter table app.backup_20261204_amazon_plan_names enable row level security;
+revoke all on app.backup_20261204_amazon_plan_names from public, anon, authenticated;
+
+with targets as (
+  select e.id,
+         case when e.name in ('Amazon大口', 'Amazon大口(長部一輝)') and c.name = 'Amazon1売上金' then 'Amazon1大口'
+              when e.name = 'Amazon大口(石嶋俊紀)' and e.incurred_on >= date '2026-10-01'
+                   and c.name in ('Amazon2売上金', 'アメックスカード') then 'Amazon2大口' end as new_name
+    from app.expenses e left join app.payment_cards c on c.id = e.card_id
+   where e.name in ('Amazon大口', 'Amazon大口(長部一輝)', 'Amazon大口(石嶋俊紀)') and e.deleted_at is null
+), saved as (
+  insert into app.backup_20261204_amazon_plan_names(id, name, backed_up_at)
+  select e.id, e.name, now() from app.expenses e join targets t on t.id = e.id where t.new_name is not null
+  returning id
+)
+update app.expenses e set name = t.new_name
+  from targets t
+ where e.id = t.id and t.new_name is not null and exists (select 1 from saved s where s.id = t.id);
+
+create or replace function app.apply_amazon_service_fee_expenses(
+  p_account text, p_marketplace text, p_transactions text[], p_account_label text
+) returns jsonb
+language plpgsql security invoker
+set search_path = ''
+as $$
+declare
+  fee app.amazon_payment_transactions%rowtype;
+  expense_category app.expenses.category%type;
+  expense_date date;
+  expense_amount bigint;
+  expense_name text;
+  candidate_names text[];
+  fee_kind text;
+  method_id uuid;
+  expense_id uuid;
+  existing_ids uuid[];
+  created integer := 0;
+  matched integer := 0;
+  linked integer := 0;
+  zero integer := 0;
+  review integer := 0;
+begin
+  if p_account !~ '^[0-9a-f]{64}$' or p_marketplace is distinct from 'A1VC38T7YXB528'
+    or p_account_label is null or p_account_label not in ('Amazon1', 'Amazon2')
+    or coalesce(cardinality(p_transactions), 0) not between 1 and 500 then
+    raise exception 'Invalid Amazon service fee batch';
+  end if;
+
+  select id into strict method_id
+    from app.payment_cards where name = p_account_label || '売上金' and is_active and expense_only;
+  -- Serialize matching and creation across Amazon accounts and simultaneous retries.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('app.apply_amazon_service_fee_expenses', 0));
+
+  for fee in
+    select t.* from app.amazon_payment_transactions t
+    where t.account_key = p_account and t.marketplace_id = p_marketplace
+      and t.transaction_id = any(p_transactions)
+      and (t.transaction_type = 'ServiceFee'
+           or (t.transaction_type = 'ShippingService' and t.description = 'LabmanLabelPurchase' and t.amount < 0))
+      and t.status in ('RELEASED', 'DEFERRED_RELEASED')
+    order by t.posted_at, t.transaction_id
+  loop
+    if exists (select 1 from app.amazon_fee_expense_links l where l.account_key = p_account
+       and l.marketplace_id = p_marketplace and l.transaction_id = fee.transaction_id) then
+      linked := linked + 1;
+      continue;
+    end if;
+
+    if fee.currency is distinct from 'JPY' or fee.amount is null
+      or trunc(fee.amount) <> fee.amount or abs(fee.amount) > 9007199254740991 then
+      review := review + 1;
+      continue;
+    end if;
+
+    if fee.amount = 0 then
+      insert into app.amazon_fee_expense_links(account_key, marketplace_id, transaction_id, resolution)
+      values (p_account, p_marketplace, fee.transaction_id, 'zero');
+      zero := zero + 1;
+      continue;
+    end if;
+
+    expense_date := (fee.posted_at at time zone 'Asia/Tokyo')::date;
+    expense_amount := -fee.amount;
+    fee_kind := pg_catalog.lower(pg_catalog.regexp_replace(coalesce(fee.description, ''), '[^a-zA-Z]', '', 'g'));
+    case
+      when fee.transaction_type = 'ShippingService' then
+        -- 2026-12-04 ユーザー指示：Amazonで買った配送ラベル代は配送費。
+        expense_category := '配送費';
+        expense_name := 'Amazon 配送ラベル代';
+        candidate_names := array[expense_name];
+      when fee_kind in ('subscription', 'subscriptionfee') then
+        expense_category := '固定費';
+        -- 2026-12-04 ユーザー指示：大口は「Amazon1大口」「Amazon2大口」に統一（Amazon1＝長部一輝、Amazon2＝石嶋俊紀）。
+        expense_name := p_account_label || '大口';
+        -- 旧い人名つきの名前は候補に入れない（Amazon3売上金払いの「Amazon大口(石嶋俊紀)」と結び付かないように）。
+        candidate_names := array[expense_name, 'Amazon大口', 'Amazon大口(1アカ目)', 'Amazon大口(2アカ目)', 'Amazon月額利用料', 'Amazon 月額利用料'];
+      when fee_kind in ('fbapostinboundtransportation', 'inboundtransportationfee', 'fbainboundtransportationfee') then
+        expense_category := '配送費';
+        expense_name := 'Amazon 納品時の輸送手数料';
+        candidate_names := array[expense_name, 'Amazon FBAパートナーキャリアの配送料', 'Amazon FBAパートナーキャリアの配送料:', 'FBA納品送料'];
+      when fee_kind in ('fbainventorystoragefee', 'fbastoragefee', 'storagefee', 'longtermstoragefee', 'agedinventorysurcharge') then
+        expense_category := '保管料';
+        expense_name := 'Amazon FBA保管手数料';
+        candidate_names := array[expense_name, 'Amazon FBA保管手数料：', 'Amazon FBA在庫保管手数料'];
+      when fee_kind in ('fbainventoryreturnfee', 'fbainventoryremovalfee', 'fbaremovalfee', 'returnfee', 'removalfee') then
+        expense_category := '配送費';
+        expense_name := 'Amazon FBA在庫の返送手数料';
+        candidate_names := array[expense_name, expense_name || ':'];
+      when fee_kind in ('fbainventorydisposalfee', 'fbadisposalfee', 'disposalfee') then
+        expense_category := '支払手数料';
+        expense_name := 'Amazon FBA在庫の廃棄手数料';
+        candidate_names := array[expense_name];
+      else
+        expense_category := '支払手数料';
+        expense_name := 'Amazon サービス料金';
+        candidate_names := array[expense_name];
+    end case;
+
+    -- A real expense may already have been recorded by a person or the older CSV import.
+    select array_agg(e.id order by e.id) into existing_ids
+    from app.expenses e
+    where e.incurred_on = expense_date and e.category = expense_category and e.amount = expense_amount
+      and e.name = any(candidate_names) and e.deleted_at is null
+      -- 大口は、そのアカウントの売上金払いの経費とだけ結び付ける（別アカウントの同日・同額と取り違えない）。
+      and (expense_category is distinct from '固定費' or e.card_id = method_id)
+      and not exists (
+        select 1 from app.amazon_fee_expense_links l
+        join app.amazon_payment_transactions t using (account_key, marketplace_id, transaction_id)
+        where l.expense_id = e.id and t.transaction_type in ('ServiceFee', 'ShippingService')
+      );
+
+    if cardinality(existing_ids) > 1 or exists (
+      select 1 from app.amazon_fee_expense_links l where l.expense_id = any(existing_ids)
+    ) then
+      review := review + 1;
+      continue;
+    end if;
+
+    if cardinality(existing_ids) = 1 then
+      insert into app.amazon_fee_expense_links(account_key, marketplace_id, transaction_id, expense_id, resolution)
+      values (p_account, p_marketplace, fee.transaction_id, existing_ids[1], 'matched_existing');
+      matched := matched + 1;
+    else
+      insert into app.expenses(incurred_on, category, name, amount, card_id, memo)
+      values (expense_date, expense_category, expense_name, expense_amount, method_id,
+        pg_catalog.concat_ws(' / ', p_account_label, nullif(fee.description, ''), '取引ID ' || fee.transaction_id))
+      returning id into expense_id;
+      insert into app.amazon_fee_expense_links(account_key, marketplace_id, transaction_id, expense_id, resolution)
+      values (p_account, p_marketplace, fee.transaction_id, expense_id, 'created');
+      created := created + 1;
+    end if;
+  end loop;
+
+  return jsonb_build_object('created', created, 'matched', matched, 'linked', linked, 'zero', zero, 'review', review);
+end
+$$;
+
+
+revoke all on function app.apply_amazon_service_fee_expenses(text, text, text[], text) from public, anon, authenticated;
+grant execute on function app.apply_amazon_service_fee_expenses(text, text, text[], text) to service_role;
+notify pgrst, 'reload schema';
+
+create or replace function app.auto_confirm_amazon_debt_settlements(
+  p_account text, p_marketplace text, p_account_label text, p_actor uuid
+) returns integer
+language plpgsql security invoker
+set search_path = ''
+as $$
+declare
+  debt app.amazon_payment_transactions%rowtype;
+  sales_card uuid;
+  amex uuid;
+  targets uuid[];
+  done integer := 0;
+begin
+  if p_account !~ '^[0-9a-f]{64}$' or p_marketplace is distinct from 'A1VC38T7YXB528' or p_actor is null then
+    raise exception 'Invalid Amazon settlement batch';
+  end if;
+  if p_account_label is distinct from 'Amazon2' then
+    return 0;
+  end if;
+  select id into sales_card from app.payment_cards where name = 'Amazon2売上金';
+  select id into amex from app.payment_cards where name = 'アメックスカード' and is_active;
+  if sales_card is null or amex is null then
+    raise exception '支払い方法「Amazon2売上金」または「アメックスカード」が見つかりません';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('app.apply_amazon_service_fee_expenses', 0));
+  for debt in
+    select t.* from app.amazon_payment_transactions t
+     where t.account_key = p_account and t.marketplace_id = p_marketplace
+       and t.transaction_type = 'DebtRecovery' and t.description = 'DebtPayment'
+       and t.currency = 'JPY' and t.amount > 0 and trunc(t.amount) = t.amount
+       and t.status = 'RELEASED'
+       and not exists (select 1 from app.amazon_payment_review_resolutions r
+                        where r.account_key = t.account_key and r.marketplace_id = t.marketplace_id
+                          and r.transaction_id = t.transaction_id)
+     order by t.posted_at, t.transaction_id
+  loop
+    select array_agg(distinct e.id) into targets
+      from app.expenses e
+      join app.amazon_fee_expense_links l on l.expense_id = e.id
+     where l.account_key = p_account and l.marketplace_id = p_marketplace
+       and e.deleted_at is null and e.card_id = sales_card
+       and e.amount = debt.amount::bigint
+       and e.incurred_on between (debt.posted_at at time zone 'Asia/Tokyo')::date - 31
+                             and (debt.posted_at at time zone 'Asia/Tokyo')::date;
+    continue when coalesce(cardinality(targets), 0) <> 1;
+    update app.expenses set card_id = amex where id = targets[1] and card_id = sales_card;
+    insert into app.amazon_payment_review_resolutions(account_key, marketplace_id, transaction_id, resolution, resolved_by)
+    values (p_account, p_marketplace, debt.transaction_id, 'settlement_confirmed', p_actor)
+    on conflict (account_key, marketplace_id, transaction_id) do nothing;
+    done := done + 1;
+  end loop;
+  return done;
+end
+$$;
+
+-- 精算の処理（confirm_amazon_debt_settlement・auto_confirm_amazon_debt_settlements）はサーバー側（service_role）で
+-- 経費の支払い方法だけを書き換える。service_role には経費の更新権限がなかったので、card_id の列だけ許可する。
+grant update (card_id) on app.expenses to service_role;
+revoke all on function app.auto_confirm_amazon_debt_settlements(text, text, text, uuid) from public, anon, authenticated;
+grant execute on function app.auto_confirm_amazon_debt_settlements(text, text, text, uuid) to service_role;
+notify pgrst, 'reload schema';
+
+
+-- ▼▼▼ 20261204190000_shipping_receipt_label.sql ▼▼▼
+
+-- 2026-12-04 ユーザー指示：請求書の立替で、区分が配送費のものの名前は「配送費（通番号、型番）」。
+-- なっていなければ、領収書の自動照合（Geminiが写真を読む Edge関数 invoice-receipt-ai-check）が自動でそろえる。
+-- 分からないものはそのまま残し、照合で要確認（NG）にする。
+-- 名前の決め方（上から順に、通番号と型番が1組に決まったところで決める）：
+-- 1) 名前に通番号（4桁）が書いてあれば、その人が納品担当の本体の型番を付ける。
+--    型番の一部（BDZ-ZW1500 の 1500）・金額（1320円、¥1320、入力した金額と同じ数字）・ハイフンなどでつながった数字は通番号とみなさない。
+-- 2) Geminiが領収書の写真から読んだ番号（伝票番号・お問い合わせ番号・注文番号）が、その人が納品担当の本体の
+--    追跡番号（tracking_no）か商品ID・注文番号（marketplace_item_id）と同じなら、その品物にする（着払いのメモがなくてもよい）。
+-- 3) 型番だけなら、その人が納品担当で「着払い」とメモのある本体のうち、その型番のものが1つだけならその通番号にする
+--    （ほかの配送費で使った通番号は除く）。
+-- どれも仕入日が支払日の90日前〜3日後の品物だけ（3は60日前〜当日）。型番に全角のかっこがあれば決めない（名前の形が崩れるため）。
+-- 一般の利用者は app.delivery_invoices を直接更新できない（update 権限なし）ので、app.shipping_label_refresh で作り直しを止められるのは下の関数だけ。
+create function app.shipping_receipt_label(p_staff uuid, p_receipt uuid, p_spent date, p_amount bigint, p_text text, p_numbers text[] default '{}')
+returns text language plpgsql stable security definer set search_path='' as $$
+declare
+ t text:=upper(normalize(coalesce(p_text,''),NFKC));
+ compact text:=regexp_replace(upper(normalize(coalesce(p_text,''),NFKC)),'[[:space:]_\-‐－ー―−]','','g');
+ numbers text[];
+ serials integer[]; found_count integer; lot integer; model text;
+begin
+ if p_staff is null then return null; end if;
+ -- 1) 名前の中の通番号
+ select array_agg(distinct m[1]::integer) into serials
+   from regexp_matches(t,'(?:^|[^0-9A-Z¥￥円\-.,])([0-9]{4})(?=[^0-9A-Z円\-.,]|$)','g') m
+  where p_amount is null or m[1]::bigint<>p_amount;
+ if serials is not null then
+  select count(distinct (i.lot_seq,trim(p.model_no))), min(i.lot_seq), min(trim(p.model_no)) into found_count, lot, model
+    from app.items i join app.products p on p.id=i.product_id
+   where i.lot_seq=any(serials) and not i.is_accessory and i.deliverer_id=p_staff
+     and length(trim(coalesce(p.model_no,'')))>0
+     and (p_spent is null or i.purchased_at between p_spent-90 and p_spent+3);
+  if found_count=1 then return case when model ~ '[（）]' then null else format('配送費（%s、%s）',lot,model) end; end if;
+  if found_count>1 then return null; end if;
+ end if;
+ -- 2) 写真の番号（伝票番号・注文番号）と品物の追跡番号・商品IDが同じ
+ select array_agg(distinct n) into numbers
+   from (select regexp_replace(upper(normalize(x,NFKC)),'[^0-9A-Z]','','g') n from unnest(coalesce(p_numbers,'{}')) x) s
+  where length(n) between 8 and 30;
+ if numbers is not null then
+  select count(distinct (i.lot_seq,trim(p.model_no))), min(i.lot_seq), min(trim(p.model_no)) into found_count, lot, model
+    from app.items i join app.products p on p.id=i.product_id
+   where i.deliverer_id=p_staff and not i.is_accessory
+     and length(trim(coalesce(p.model_no,'')))>0
+     and (p_spent is null or i.purchased_at between p_spent-90 and p_spent+3)
+     and (regexp_replace(upper(coalesce(i.tracking_no,'')),'[^0-9A-Z]','','g')=any(numbers)
+       or regexp_replace(upper(coalesce(i.marketplace_item_id,'')),'[^0-9A-Z]','','g')=any(numbers));
+  if found_count=1 then return case when model ~ '[（）]' then null else format('配送費（%s、%s）',lot,model) end; end if;
+  if found_count>1 then return null; end if;
+ end if;
+ -- 3) 型番＋着払いのメモ
+ if p_spent is null then return null; end if;
+ select count(distinct (i.lot_seq,trim(p.model_no))), min(i.lot_seq), min(trim(p.model_no)) into found_count, lot, model
+   from app.items i join app.products p on p.id=i.product_id
+  where i.deliverer_id=p_staff and not i.is_accessory and coalesce(i.memo,'') ~ '着払'
+    and length(regexp_replace(upper(normalize(coalesce(p.model_no,''),NFKC)),'[[:space:]_\-‐－ー―−]','','g'))>=4
+    and strpos(compact,regexp_replace(upper(normalize(p.model_no,NFKC)),'[[:space:]_\-‐－ー―−]','','g'))>0
+    and i.purchased_at between p_spent-60 and p_spent
+    and not exists(select 1 from app.invoice_receipts r
+      where r.staff_id=p_staff and r.id is distinct from p_receipt and r.category='配送費'
+        and r.description ~ ('(^|[^0-9])'||i.lot_seq||'([^0-9]|$)'));
+ if found_count=1 then return case when model ~ '[（）]' then null else format('配送費（%s、%s）',lot,model) end; end if;
+ return null;
+end $$;
+revoke all on function app.shipping_receipt_label(uuid,uuid,date,bigint,text,text[]) from public,anon,authenticated;
+
+-- 照合（Edge関数・service_role）が呼ぶ。決まった名前に直し、請求書の控えの立替明細（snapshot.receipt_lines）も同じ名前にする。
+-- 承認時の照合（check_invoice_receipts_on_approval）は「控えの明細＝今の明細」を見るので、控えも直さないと承認できなくなる。
+-- 控えを直すとき、請求書の作り直し（fill_delivery_invoice・管理者の編集の反映・立替の足し込み）は動かさない
+-- （納品の明細・金額・版を変えないため。版が変わらないので管理者への通知も出ない）。この取引の中だけ app.shipping_label_refresh=on にして止める。
+-- 承認済みの月は何もしない。提出し直し待ち（控えと今の明細が違う）の請求書は、明細の名前だけ直し、控えはそのまま（今までどおり再提出が必要）。
+-- p_items: [{"id":領収書のid,"numbers":[写真から読んだ番号]}]。戻り値: [{"id","old","new"}]（直したものだけ）。
+create function app.apply_shipping_receipt_labels(p_staff uuid, p_month date, p_items jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare item jsonb; stored app.invoice_receipts; label text; done jsonb:='[]'; inv app.delivery_invoices; in_sync boolean;
+begin
+ if p_staff is null or p_month is null or jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items)>100 then
+  raise exception '入力を確認してください';
+ end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_staff::text||p_month::text,0));
+ select * into inv from app.delivery_invoices where staff_id=p_staff and billing_month=p_month for update;
+ if inv.id is not null and exists(select 1 from app.delivery_invoice_approvals where invoice_id=inv.id) then return done; end if;
+ in_sync:=inv.id is not null and coalesce(inv.snapshot->'receipt_lines','[]'::jsonb) is not distinct from app.invoice_receipt_lines(p_staff,p_month);
+ for item in select value from jsonb_array_elements(p_items) loop
+  if jsonb_typeof(item) is distinct from 'object' or coalesce(item->>'id','') !~ '^[0-9a-fA-F-]{36}$' then continue; end if;
+  select * into stored from app.invoice_receipts
+   where id=(item->>'id')::uuid and staff_id=p_staff and billing_month=p_month and category='配送費' and include_in_invoice for update;
+  if not found then continue; end if;
+  label:=app.shipping_receipt_label(stored.staff_id,stored.id,stored.spent_on,stored.amount,stored.description,
+   array(select x from jsonb_array_elements_text(case when jsonb_typeof(item->'numbers')='array' then item->'numbers' else '[]' end) x limit 10));
+  if label is null or label=stored.description then continue; end if;
+  update app.invoice_receipts set description=label where id=stored.id;
+  done:=done||jsonb_build_array(jsonb_build_object('id',stored.id,'old',stored.description,'new',label));
+ end loop;
+ if jsonb_array_length(done)>0 and in_sync then
+  perform set_config('app.shipping_label_refresh','on',true);
+  update app.delivery_invoices set snapshot=jsonb_set(snapshot,'{receipt_lines}',app.invoice_receipt_lines(p_staff,p_month)) where id=inv.id;
+  perform set_config('app.shipping_label_refresh','off',true);
+ end if;
+ return done;
+end $$;
+revoke all on function app.apply_shipping_receipt_labels(uuid,date,jsonb) from public,anon,authenticated;
+grant execute on function app.apply_shipping_receipt_labels(uuid,date,jsonb) to service_role;
+
+-- 上の控えの直しのときだけ、請求書の作り直しの3つのトリガーを動かさない（ほかの更新は今までどおり）。
+drop trigger fill_delivery_invoice on app.delivery_invoices;
+create trigger fill_delivery_invoice before insert or update on app.delivery_invoices for each row
+ when (current_setting('app.shipping_label_refresh',true) is distinct from 'on') execute function app.fill_delivery_invoice();
+drop trigger y_apply_invoice_review_content on app.delivery_invoices;
+create trigger y_apply_invoice_review_content before update on app.delivery_invoices for each row
+ when (current_setting('app.shipping_label_refresh',true) is distinct from 'on') execute function app.apply_invoice_review_content();
+drop trigger z_fill_invoice_receipt_lines on app.delivery_invoices;
+create trigger z_fill_invoice_receipt_lines before insert or update on app.delivery_invoices for each row
+ when (current_setting('app.shipping_label_refresh',true) is distinct from 'on') execute function app.fill_invoice_receipt_lines();
+
+notify pgrst, 'reload schema';
+
+
 -- ▼▼▼ 20261204200000_watch_notice_ignore_item.sql ▼▼▼
 
 -- 2026-12-04 ユーザー指示「フリマウォッチの通知のボタンに『無視』を追加。押したら以降その商品IDからは通知が来ないように」。

@@ -25,7 +25,9 @@ const defaultAuctionDays = (month: string) => {
   const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
   return Array.from({ length: days }, (_, index) => index + 1)
     .filter(day => [1, 3, 5].includes(new Date(Date.UTC(year, monthNumber - 1, day)).getUTCDay()))
-    .map(day => `${month}-${String(day).padStart(2, '0')}`);
+    .map(day => `${month}-${String(day).padStart(2, '0')}`)
+    // まだ来ていない日は作業していないので入れない（月の途中で申請しても、押すだけで済むように）。
+    .filter(date => date <= japanToday());
 };
 // 入札作業の変更カレンダー（ユーザーと石川さんの取り決め）：2026-11-21までは従来の方法（11/8〜21はCodex方式と併用）で4,500円、2026-11-22からはCodex方式のみで2,500円。
 const auctionWorkdayLine = (date: string): InvoiceLine => ({ date, description: 'ヤフオク入札作業日', quantity: 1, unit_price: date < '2026-11-22' ? 4500 : 2500 });
