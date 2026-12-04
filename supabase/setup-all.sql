@@ -35035,4 +35035,6 @@ end $$;
 revoke all on function public.watch_notice_ignore_item(text, text) from public;
 grant execute on function public.watch_notice_ignore_item(text, text) to anon, authenticated;
 
+notify pgrst, 'reload schema';
+
 
