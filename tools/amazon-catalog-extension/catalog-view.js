@@ -91,6 +91,7 @@ export function mountCatalogView(root) {
     const rateOk = insightRate.value !== '' && Number.isSafeInteger(rate) && rate >= 0 && rate <= 99;
     $('#insight-payout').textContent = ok ? yen(insightPayout) : '—';
     $('#insight-target').textContent = ok && rateOk ? yen(Math.max(0, insightPayout - Math.round(market * rate / 100))) : '—';
+    fillBottomRates();
   }
   insightRate.addEventListener('input', () => {
     rateTouched = insightRate.value !== '';
@@ -100,7 +101,7 @@ export function mountCatalogView(root) {
     if (!product || insightAsin === product.asin) return;
     insightAsin = product.asin;
     rateTouched = false;
-    for (const input of bottomPrices()) delete input.dataset.edited;
+    for (const input of [...bottomPrices(), ...bottomRates()]) delete input.dataset.edited;
     insight.hidden = false;
     showEligibility('eligible-1', 'left');
     showEligibility('eligible-2', 'right');
@@ -165,12 +166,20 @@ export function mountCatalogView(root) {
   options('shipping_category', PRODUCT_SHIPPING_CATEGORIES, 'サイズ区分');
   const optionForm = $('#option-form');
   // 2026-11-30 ユーザー指示：下の追加の行の金額も、相場価格と同じ金額を入れる（手で変えたらそのまま）。
-  // 利益率は初めから20%を入れておく（変えてもよい）。
+  // 2026-12-04 ユーザー指示：下の利益率も、上の仕入目標価格の利益率と同じ決まり（23／20／17%、商品の利益率があればそれ）を初期値にする（手で変えたらそのまま）。
   const bottomPrices = () => [fields.list_price, optionForm.elements.list_price];
   const bottomRates = () => [fields.target_profit_rate, optionForm.elements.target_profit_rate];
-  for (const input of bottomPrices()) input.addEventListener('input', () => {
+  for (const input of [...bottomPrices(), ...bottomRates()]) input.addEventListener('input', () => {
     if (input.value === '') delete input.dataset.edited; else input.dataset.edited = '1';
   });
+  function fillBottomRates() {
+    const rate = insightRate.value;
+    for (const input of bottomRates()) {
+      if (input.dataset.edited === '1') continue;
+      if (rate !== '') input.value = rate;
+      else if (input.value === '') input.value = '20';
+    }
+  }
   // 2026-11-30 ユーザー指示：未登録の登録欄に、登録したら付く品番を出す（手で変えたらその番号で登録）。
   const numberInput = fields.product_no;
   let numberTimer;
@@ -199,7 +208,7 @@ export function mountCatalogView(root) {
   }
   function fillBottomDefaults() {
     for (const input of bottomPrices()) if (input.dataset.edited !== '1') input.value = marketInput.value;
-    for (const input of bottomRates()) if (input.value === '') input.value = '20';
+    fillBottomRates();
   }
   optionForm.elements.turnover.add(new Option('回転', ''));
   for (const item of PRODUCT_TURNOVER) optionForm.elements.turnover.add(typeof item === 'string' ? new Option(item, item) : new Option(item.label, item.value));
@@ -535,6 +544,7 @@ export function mountCatalogView(root) {
       if (!result.option) throw new Error([values.color, values.variant_label].map(v => String(v ?? '').trim()).filter(Boolean).join(' ') + 'は登録済みです。');
       optionForm.reset();
       delete optionForm.elements.list_price.dataset.edited;
+      delete optionForm.elements.target_profit_rate.dataset.edited;
       fillBottomDefaults();
       if (catalogItem?.turnover) optionForm.elements.turnover.value = catalogItem.turnover;
       $('#option-status').textContent = '追加しました。';
