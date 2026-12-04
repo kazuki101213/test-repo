@@ -15,6 +15,13 @@ begin
        (9813,buyer,worker,'2099-04-03','送料テスト3',1000,'ヤフオク','FBA',p2,null,'777788889999','m12345678901'),
        (9814,buyer,other,'2099-04-03','送料テスト4',1000,'ヤフオク','FBA',p1,'着払いです。','999900001111','x100000004');
 
+ -- 型番に「、」があれば名前を決めない（照合で通番号を読めなくなるため）
+ insert into app.products(asin,model_no) values('B0SHIPL003','SHIP、EF300') returning id into p1;
+ insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,sales_channel,product_id,memo)
+ values(9815,buyer,worker,'2099-04-03','送料テスト5',1000,'ヤフオク','FBA',p1,'着払いです。');
+ if app.shipping_receipt_label(worker,null,'2099-04-05',1320,'9815') is not null then raise exception 'model with comma'; end if;
+ select id into p1 from app.products where asin='B0SHIPL001';
+
  -- 1) 名前の中の通番号
  if app.shipping_receipt_label(worker,null,'2099-04-05',1320,'9811')<>'配送費（SHIP-AB100、9811）' then raise exception 'serial only'; end if;
  if app.shipping_receipt_label(worker,null,'2099-04-05',1320,'配送料(SHIP-XX、9811)')<>'配送費（SHIP-AB100、9811）' then raise exception 'reorder'; end if;
