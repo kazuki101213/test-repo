@@ -1,0 +1,49 @@
+\set ON_ERROR_STOP on
+-- 2026-12-04 同じ領収書を別の請求月に二重登録できないこと。CI用の使い捨てデータのみ。
+begin;
+do $test$
+declare worker uuid; r1 uuid; r2 uuid; failed boolean;
+begin
+ select id into worker from app.staff where code='DD';
+ insert into app.invoice_receipts(staff_id,billing_month,storage_path,original_name,document_type,mime_type,spent_on,description,amount,category,include_in_invoice)
+ values(worker,'2099-10-01','t/dup/1.jpg','a.jpg','receipt_photo','image/jpeg','2099-10-19','配送費（BD-UT2200、9411）',1440,'配送費',true) returning id into r1;
+ -- 別の月に同じ日付・金額・区分・通番号 → 止める
+ failed:=false;
+ begin
+  insert into app.invoice_receipts(staff_id,billing_month,storage_path,original_name,document_type,mime_type,spent_on,description,amount,category,include_in_invoice)
+  values(worker,'2099-11-01','t/dup/2.jpg','b.jpg','receipt_photo','image/jpeg','2099-10-19','配送費（BD-NT220、9411）',1440,'配送費',true);
+ exception when unique_violation then failed:=true;
+  if sqlerrm not like '%2099年10月分%' then raise exception 'message %',sqlerrm; end if;
+ end;
+ if not failed then raise exception 'duplicate in another month was saved'; end if;
+ -- 通番号がない名前でも、日付・金額・区分が同じなら止める
+ failed:=false;
+ begin
+  insert into app.invoice_receipts(staff_id,billing_month,storage_path,original_name,document_type,mime_type,spent_on,description,amount,category,include_in_invoice)
+  values(worker,'2099-11-01','t/dup/3.jpg','c.jpg','receipt_photo','image/jpeg','2099-10-19','送料',1440,'配送費',true);
+ exception when unique_violation then failed:=true; end;
+ if not failed then raise exception 'duplicate without serial was saved'; end if;
+ -- 通番号が両方あって違えば、別の品物の送料なので止めない
+ insert into app.invoice_receipts(staff_id,billing_month,storage_path,original_name,document_type,mime_type,spent_on,description,amount,category,include_in_invoice)
+ values(worker,'2099-11-01','t/dup/4.jpg','d.jpg','receipt_photo','image/jpeg','2099-10-19','配送費（BDZ-ZW1500、9483）',1440,'配送費',true) returning id into r2;
+ -- 同じ月の中の同じ日・同じ金額は止めない（クリックポストを2通など）
+ insert into app.invoice_receipts(staff_id,billing_month,storage_path,original_name,document_type,mime_type,spent_on,description,amount,category,include_in_invoice)
+ values(worker,'2099-10-01','t/dup/5.jpg','e.jpg','receipt_photo','image/jpeg','2099-10-19','送料',1440,'配送費',true);
+ -- 区分が違えば止めない
+ insert into app.invoice_receipts(staff_id,billing_month,storage_path,original_name,document_type,mime_type,spent_on,description,amount,category,include_in_invoice)
+ values(worker,'2099-11-01','t/dup/6.jpg','f.jpg','receipt_photo','image/jpeg','2099-10-19','テープ',1440,'梱包資材費',true);
+ -- 請求から外したものは数えない
+ update app.invoice_receipts set include_in_invoice=false where id=r1;
+ delete from app.invoice_receipts where storage_path='t/dup/5.jpg';
+ insert into app.invoice_receipts(staff_id,billing_month,storage_path,original_name,document_type,mime_type,spent_on,description,amount,category,include_in_invoice)
+ values(worker,'2099-11-01','t/dup/7.jpg','g.jpg','receipt_photo','image/jpeg','2099-10-19','配送費（BD-UT2200、9411）',1440,'配送費',true);
+ -- 外したものを請求に戻すと二重になるので止める
+ failed:=false;
+ begin update app.invoice_receipts set include_in_invoice=true where id=r1;
+ exception when unique_violation then failed:=true; end;
+ if not failed then raise exception 're-including a duplicate was allowed'; end if;
+ -- 名前だけの変更は止めない
+ update app.invoice_receipts set description='配送費（BDZ-ZW1500、9483）' where id=r2;
+ if app.receipt_serials('配送費（BDZ-ZW1500、2483）・2411')<>array[2411,2483] then raise exception 'serials'; end if;
+end $test$;
+rollback;
