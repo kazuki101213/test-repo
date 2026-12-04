@@ -251,8 +251,8 @@ export async function handler(req:Request):Promise<Response>{
   const codSerials=new Set<string>();
   if(serials.length){
    const {data:codItems,error:codError}=await service.from('items').select('lot_seq').eq('deliverer_id',staffId).eq('is_accessory',false).in('lot_seq',serials).ilike('memo','%着払%');
-   if(codError)throw new RequestError(502,'商品のコメントを読み込めません。');
-   for(const item of codItems??[])codSerials.add(String(item.lot_seq));
+   // 読み込めなければ照合は止めず、メモによる着払いの扱いをしない（その明細は要確認のまま）
+   if(!codError)for(const item of codItems??[])codSerials.add(String(item.lot_seq));
   }
   // メモに着払いがない本体は、ヤフオクの商品ページの送料が着払いかを見る（写真で着払いと分かったもの・クリックポストは見ない）。
   // 開くのは決まった場所（auctions.yahoo.co.jp）の形の正しい商品IDのページだけ（転送は追わない）。1回の照合で10ページまで、同時に開いて各8秒・2MBまで。
