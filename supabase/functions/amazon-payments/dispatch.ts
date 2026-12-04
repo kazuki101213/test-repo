@@ -46,7 +46,12 @@ export function orderDispatchEvidence(value: unknown, now = Date.now()): Dispatc
       .map(packageItem => ({ pkg, quantity: packageItem.quantity })));
     if (matches.length !== 1 || matches[0].quantity !== 1) continue;
     const { pkg } = matches[0];
-    const shipped = time(pkg.shipTime);
+    // 2026-12-04（2558）：出荷通知の出荷日時が未来の日付で入っていても、荷物がすでに集荷・輸送中・配達済みなら、
+    // Amazonで荷物を登録した日時（createdTime）を出荷日にする。出荷予定の段階（状態なし）では今までどおり使わない。
+    const moving = ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(String(obj(pkg.packageStatus).status))
+      || String(obj(pkg.packageStatus).detailedStatus) === 'PICKED_UP';
+    let shipped = time(pkg.shipTime);
+    if (moving && (!Number.isFinite(shipped) || shipped > now)) shipped = time(pkg.createdTime);
     if (['CANCELED', 'CANCELLED'].includes(String(obj(pkg.packageStatus).status)) ||
         !Number.isFinite(shipped) || shipped < created || shipped > now) continue;
     result.push({ sku, asin, orderId: order.orderId, orderedOn: jstDay(created),

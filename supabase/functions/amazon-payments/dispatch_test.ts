@@ -35,6 +35,18 @@ Deno.test('Planned, Amazon-fulfilled, unrelated, duplicate and cancelled package
   ]) equal(orderDispatchEvidence(bad, now), []);
 });
 
+Deno.test('2558: a future ship time on a package already picked up uses the package creation time', () => {
+  const base = order();
+  const picked = { ...base, packages: [{ ...base.packages[0], shipTime: '2026-11-13T22:00:00Z', createdTime: shippedAt,
+    packageStatus: { status: 'IN_TRANSIT', detailedStatus: 'PICKED_UP' } }] };
+  equal(orderDispatchEvidence(picked, now), [{
+    sku, asin, orderId: '123-1234567-1234567', orderedOn: '2026-11-11', shippedAt, shippedOn: '2026-11-12',
+  }]);
+  // 荷物の状態がないとき（出荷予定）や、登録日時も未来のときは使わない。
+  equal(orderDispatchEvidence({ ...picked, packages: [{ ...picked.packages[0], packageStatus: undefined }] }, now), []);
+  equal(orderDispatchEvidence({ ...picked, packages: [{ ...picked.packages[0], createdTime: '2026-11-13T00:00:00Z' }] }, now), []);
+});
+
 function database(allowWrite = true, aliases: { item_id: string; sku: string }[] = [], aliasFailure = false) {
   const writes: Record<string, unknown>[] = [];
   const rows = [{
