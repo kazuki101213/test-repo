@@ -70,8 +70,41 @@ begin
     '受取前（1件）'||E'\n'||'　型番なし、997004（90日以上）'||E'\n\n'||
     'よろしくお願いいたします。';
   if got is distinct from expected then raise exception 'Stalled text mismatch: %', got; end if;
-  if app.stalled_items_text('99770000-0000-0000-0000-000000000099') is not null then
-    raise exception 'Staff without stalled items should have no list';
+  -- 止まっている品物が1件もない担当者にも、4区分とも0件の一覧を付ける。作業のお願いの2行は出さない
+  if app.stalled_items_text('99770000-0000-0000-0000-000000000099') is distinct from
+    'お疲れさまです。'||E'\n'||'管理アプリで、作業が止まっている品物をまとめました。'||E'\n\n'||
+    '検品中（0件）'||E'\n\n'||'商品登録前（0件）'||E'\n\n'||'Amazon返送依頼（0件）'||E'\n\n'||'受取前（0件）'||E'\n\n'||
+    'よろしくお願いいたします。' then
+    raise exception 'Staff without stalled items should get an all-zero list: %',app.stalled_items_text('99770000-0000-0000-0000-000000000099');
+  end if;
+end $$;
+
+-- 該当が無い区分も「（0件）」と出す
+do $$
+declare got text;
+begin
+  got:=app.stalled_items_text('99770000-0000-0000-0000-000000000002');
+  if got is distinct from 'お疲れさまです。'||E'
+'||'管理アプリで、作業が止まっている品物をまとめました。'||E'
+'||
+    'お手数ですが、ご確認のうえ作業をお願いします。'||E'
+'||
+    'すでに作業が終わっているものは、アプリの状態の更新をお願いします。'||E'
+
+'||
+    '検品中（1件）'||E'
+'||'　MODEL-A、997007（20日）'||E'
+
+'||
+    '商品登録前（0件）'||E'
+
+'||'Amazon返送依頼（0件）'||E'
+
+'||'受取前（0件）'||E'
+
+'||
+    'よろしくお願いいたします。' then
+    raise exception 'Zero sections not shown: %', got;
   end if;
 end $$;
 
@@ -84,7 +117,7 @@ do $$
 declare got text;
 begin
   got:=app.stalled_items_text('99770000-0000-0000-0000-000000000002');
-  if got not like '%商品登録前（35件）%' or got not like '%　ほか5件%' or got not like '%検品中（1件）%' then
+  if got not like '%商品登録前（35件）%' or got not like '%　ほか5件%' or got not like '%検品中（1件）%' or got not like '%Amazon返送依頼（0件）%受取前（0件）%よろしく%' then
     raise exception 'Long list not shortened: %', got;
   end if;
   if char_length(got)>4800 then raise exception 'List too long for LINE'; end if;

@@ -12,7 +12,8 @@ const kindLabels: Record<string, string> = { Transfer: '口座への振込', Adj
 const label = (labels: Record<string, string>, value: string) => Object.hasOwn(labels, value) ? labels[value] : value;
 function reasonFor(row: AmazonUnreflectedPayment) {
   if (row.description === 'LabmanLabelPurchase') return '配送ラベル代です。反映すると配送費として経費に入ります。';
-  if (row.description === '残高不足分の精算') return 'Amazonの残高がマイナスになったため、登録カードから引き落とされて残高が0に戻った分です。元の手数料は経費に入っているので、反映しても経費は増えず「精算済み」として消えます。Amazon2では、元の手数料の支払い方法をアメックスカードに直します。';
+  // 2026-12-04 ユーザー指示：精算の行は区分を出さず、この一文だけにする。
+  if (row.description === '残高不足分の精算') return '反映するとアメックスカードの決済になります。';
   if (!row.canReflect) return 'この区分は反映先が決まっていません。';
   return '';
 }
@@ -102,7 +103,7 @@ export default function AmazonUnreflectedPayments({ onReflected, drafts = [], dr
         {amazonRows.map(row => <li key={row.id}>
           <div className="amazon-unreflected-meta"><time dateTime={row.date}>{row.date}</time><span>{/^Amazon[12]$/.test(row.account) ? row.account + '売上金' : row.account}</span></div>
           <div className="amazon-unreflected-entry">
-            <div>{label(descriptionLabels, row.description)}<div className="expense-hint">区分 {label(kindLabels, row.kind)}{row.partiallyReflected ? ' · 一部反映済み' : ''}</div>{reasonFor(row) && <div className="expense-hint">{reasonFor(row)}</div>}</div>
+            <div>{label(descriptionLabels, row.description)}{row.description !== '残高不足分の精算' && <div className="expense-hint">区分 {label(kindLabels, row.kind)}{row.partiallyReflected ? ' · 一部反映済み' : ''}</div>}{reasonFor(row) && <div className="expense-hint">{reasonFor(row)}</div>}</div>
             <strong>{row.partiallyReflected && <small className="expense-hint">明細総額</small>}{displayAmount(row)}</strong>
           </div>
           <div className="amazon-unreflected-actions">
