@@ -57,7 +57,7 @@ h2 { font-family: inherit; font-size: 20px; margin: 0 0 4px; }
 .invoice-tasks .toolbar span { color: var(--muted); font-size: 12px; }
 .invoice-tasks .toolbar select { padding: 2px 3px; margin-left: auto; font-size: 12px; }
 .invoice-task-rows { padding: 0 6px 0 0; margin: 0; list-style: none; max-height: 200px; overflow-y: auto; scrollbar-gutter: stable; }
-.receipt-overdue-rows:not(:empty) { margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.receipt-overdue-note { color: var(--danger, #a5473d) !important; font-weight: 600; }
 .invoice-task-rows button { display: flex; align-items: center; gap: 10px; justify-content: space-between; width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .invoice-task-rows button:hover { background: var(--surface-2); }
 .invoice-task-rows small { display: block; margin-top: 4px; color: var(--muted); }
