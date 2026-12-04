@@ -336,7 +336,14 @@ export function mountCatalogView(root) {
     put(priceInput, item?.list_price ?? product.amazonPrice ?? '');
     put(priceForm.elements.product_no, item?.product_no ?? '');
     priceForm.elements.product_no.hidden = !item;
-    put(rateInput, item?.target_profit_rate ?? '');
+    // 2026-12-04 ユーザー指示：変更の左の利益率は、今の値を表示する。個別の登録がない（空欄）ときは、
+    // 仕入れ目標の計算に使っている決まりの利益率を表示し、触らずに「変更」したときは空欄（決まりに従う）のまま送る。
+    const ruleShown = item && item.target_profit_rate == null && Number.isSafeInteger(item.payout_estimate) && item.payout_estimate > 0
+      ? String(ruleRate(item.payout_estimate, null)) : '';
+    put(rateInput, item?.target_profit_rate ?? ruleShown);
+    if (rateInput.dataset.edited !== '1') {
+      if (ruleShown) rateInput.dataset.rule = ruleShown; else delete rateInput.dataset.rule;
+    }
     $('#catalog-price-status').textContent = '';
     $('#catalog-message').textContent = '';
     const status = $('#catalog-status');
@@ -459,7 +466,9 @@ export function mountCatalogView(root) {
     try {
       const item = await send('catalog-update-price', {
         asin: product.asin, id: catalogItem.id, userId, previousPrice: catalogItem.list_price, price: priceInput.value,
-        previousRate: catalogItem.target_profit_rate ?? null, rate: rateInput.value, payout: catalogItem.payout_estimate ?? null,
+        previousRate: catalogItem.target_profit_rate ?? null,
+        rate: rateInput.dataset.rule && rateInput.dataset.edited !== '1' && rateInput.value === rateInput.dataset.rule ? '' : rateInput.value,
+        payout: catalogItem.payout_estimate ?? null,
       });
       // 2026-11-30 品番を変えたら、その番号へ移す（間の商品は1つずつずれる）。
       const wanted = Number(numberField.value);
