@@ -56,6 +56,8 @@ Deno.test('review applies service fees and keeps settlements and deletions out o
     fee: { transaction_type: 'ServiceFee', description: 'Subscription' },
     settlement: { transaction_type: 'DebtRecovery', description: 'DebtPayment' },
     unknown: { transaction_type: 'Unknown', description: 'Unknown' },
+    label: { transaction_type: 'ShippingService', description: 'LabmanLabelPurchase' },
+    payout: { transaction_type: 'Transfer', description: 'Disbursement' },
   };
   const resolutions: string[] = [];
   let admin = false;
@@ -74,7 +76,7 @@ Deno.test('review applies service fees and keeps settlements and deletions out o
       }
       if (url.pathname === '/rest/v1/rpc/apply_amazon_service_fee_expenses') {
         const args = JSON.parse(String(init?.body));
-        assert(args.p_transactions[0] === 'fee', 'An unrelated transaction reached expense posting');
+        assert(['fee', 'label'].includes(args.p_transactions[0]), 'An unrelated transaction reached expense posting');
         expenseCalls++;
         return json({ created: 1 });
       }
@@ -97,6 +99,9 @@ Deno.test('review applies service fees and keeps settlements and deletions out o
     assert((await act('fee', 'reflect')).ok && expenseCalls === 1, 'Service fee was not booked');
     assert((await act('settlement', 'reflect')).ok && (await act('unknown', 'delete')).ok, 'Review actions failed');
     assert(resolutions.join(',') === 'settlement:settlement_confirmed,unknown:dismissed' && expenseCalls === 1, 'Wrong review resolutions');
+    // 2026-12-04：配送ラベル代は経費に入り、口座への入金は経費に入らない。
+    assert((await act('label', 'reflect')).ok && expenseCalls === 2, 'Shipping label purchase was not booked');
+    assert((await act('payout', 'reflect')).status === 409 && expenseCalls === 2, 'A bank payout was booked as an expense');
   } finally {
     globalThis.fetch = originalFetch;
     env.forEach((name, index) => saved[index] == null ? Deno.env.delete(name) : Deno.env.set(name, saved[index]!));
