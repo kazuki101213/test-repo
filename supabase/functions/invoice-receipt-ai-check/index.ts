@@ -176,7 +176,7 @@ export async function handler(req:Request):Promise<Response>{
   await Promise.all(Array.from({length:Math.min(3,list.length)},async()=>{while(next<list.length){const index=next++;results[index]=await check(list[index]);}}));
   // 配送費の名前を、品物の記録と写真の番号で決めた「配送費（通番号、型番）」に合わせる。形が合っていても中身（型番の打ち間違いなど）が違えば直す。
   // 決まらなければそのまま（形が合わなければ要確認）。
-  const unnamed=list.filter((row,index)=>row.category==='配送費'&&results[index].status!=='checking');
+  const unnamed=list.filter(row=>row.category==='配送費');  // 読み取り中の明細も、名前だけで決まれば直す（番号は空）
   const renamed=new Map<string,string>();
   if(unnamed.length){
    const {data:applied,error:applyError}=await service.rpc('apply_shipping_receipt_labels',{p_staff:staffId,p_month:month+'-01',
