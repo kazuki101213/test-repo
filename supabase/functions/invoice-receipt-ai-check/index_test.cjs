@@ -105,7 +105,9 @@ test('2026-12-04 一部の品物だけの立替は、品物の行（税抜きな
  assert.equal(judgeReceipt({...box,amount:1849},musashi).status,'warn','どの行とも合わなければ要確認');
  assert.equal(judgeReceipt(box,{...musashi,tax_mode:'included'}).status,'warn','税込み表示なら税を足さない');
  assert.equal(judgeReceipt({...box,amount:3753},musashi).status,'ok','合計と同じなら今までどおり一致');
- assert.equal(judgeReceipt({...box,description:'布テープ',amount:1601},musashi).status,'ok','品名が合う行（布テープ 1,456円＋税）');
+ assert.equal(judgeReceipt({...box,description:'布テープ50幅5巻',amount:1601},musashi).status,'ok','品名が合う行（布テープ 1,456円＋税）');
+ assert.equal(judgeReceipt({...box,description:'テープ',amount:1601},musashi).status,'warn','短すぎる・複数の行に合う品名は使わない');
+ assert.equal(judgeReceipt({...box,description:'巻きダンボール',amount:1848},{...musashi,items:[...musashi.items,{name:'巻きダンボール大',amount:1680,reduced:false}]}).status,'warn','合う行が2つあれば決めない');
  assert.equal(judgeReceipt({...box,description:'梱包資材',amount:1848},musashi).status,'warn','品名が合わなければ金額が合っても一致にしない');
  assert.equal(judgeReceipt({...box,description:'★巻き＊ダンボール♪'},musashi).status,'ok','記号はそろえて比べる');
  assert.equal(judgeReceipt({...box,amount:1814},{...musashi,items:[{name:'巻きダンボール',amount:1680,reduced:true}]}).status,'ok','軽減税率の品物は8%');

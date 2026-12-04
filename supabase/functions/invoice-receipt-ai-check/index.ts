@@ -76,11 +76,15 @@ export function judgeReceipt(entry:Entry, reading:Reading, codByMemo:boolean|'me
 const compactName=(value:string|null)=>(value??'').normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{N}]/gu,'');  // 文字と数字だけ残す（空白・記号はすべて除く）
 export function lineNameMatches(itemName:string,description:string|null):boolean {
  const a=compactName(itemName),b=compactName(description);
- return a.length>=2&&b.length>=2&&(a.includes(b)||b.includes(a));
+ // 短い方が長い方の半分以上の長さで、どちらかがもう一方を含むときだけ（「テープ」と「布テープ50幅5巻」のような短すぎる一致は使わない）
+ if(a.length<2||b.length<2||Math.min(a.length,b.length)*2<Math.max(a.length,b.length))return false;
+ return a.includes(b)||b.includes(a);
 }
 export function matchLineItem(reading:Reading,amount:number,description:string|null):string|null {
- for(const item of reading.items??[]){
-  if(!lineNameMatches(item.name,description))continue;
+ // 品名が合う行がちょうど1つのときだけ照合する（複数の行に合うなら、どの品物か決められないので使わない）
+ const named=(reading.items??[]).filter(item=>lineNameMatches(item.name,description));
+ if(named.length!==1)return null;
+ for(const item of named){
   if(item.amount===amount)return `品物の行と一致（${item.name} ${yen(item.amount)}）`;
   if(reading.tax_mode!=='excluded')continue;
   const rate=item.reduced?8:10;
