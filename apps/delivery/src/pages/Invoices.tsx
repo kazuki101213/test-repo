@@ -27,10 +27,8 @@ const defaultAuctionDays = (month: string) => {
     .filter(day => [1, 3, 5].includes(new Date(Date.UTC(year, monthNumber - 1, day)).getUTCDay()))
     .map(day => `${month}-${String(day).padStart(2, '0')}`);
 };
-// AIの判定（ヤフオク案件リストの赤・黄の行）がない作業日は4,500円、ある日は2,500円。
-// 2026-11-04はAIのシート書き込みが止まり、手作業だった（ヤフオク案件リストと判定の記録で確認）。
-const auctionManualDays = new Set(['2026-11-04']);
-const auctionWorkdayLine = (date: string): InvoiceLine => ({ date, description: 'ヤフオク入札作業日', quantity: 1, unit_price: auctionManualDays.has(date) ? 4500 : 2500 });
+// 入札作業の変更カレンダー（ユーザーと石川さんの取り決め）：2026-11-21までは従来の方法（11/8〜21はCodex方式と併用）で4,500円、2026-11-22からはCodex方式のみで2,500円。
+const auctionWorkdayLine = (date: string): InvoiceLine => ({ date, description: 'ヤフオク入札作業日', quantity: 1, unit_price: date < '2026-11-22' ? 4500 : 2500 });
 const workdaysPerRow = 8;
 
 function ProfileEditor({ profile, onSave }: { profile: InvoiceProfile; onSave: (p: InvoiceProfile) => void }) {
