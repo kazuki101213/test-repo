@@ -151,6 +151,8 @@ export function mountCatalogView(root) {
     const market = Number(marketInput.value);
     const ticket = ++payoutRequest;
     insightPayout = null;
+    // 計算し直すあいだは、前の仕入目標価格の範囲でメルカリを検索しない。
+    if (mercariTarget !== null) { mercariTarget = null; showModel(); }
     if (!Number.isSafeInteger(market) || market <= 0) { showInsightAmounts(); return; }
     $('#insight-payout').textContent = '計算中…';
     try {
@@ -167,6 +169,7 @@ export function mountCatalogView(root) {
   // 相場を書き換えたら、その金額で振込想定・仕入れ目標を出し直す（下の金額の欄とは別）。
   marketInput.addEventListener('input', () => {
     clearTimeout(payoutTimer);
+    if (mercariTarget !== null) { mercariTarget = null; showModel(); }
     payoutTimer = setTimeout(() => { void refreshPayout(); }, 700);
     fillBottomDefaults();
   });
