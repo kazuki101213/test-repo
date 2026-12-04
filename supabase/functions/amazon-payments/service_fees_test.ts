@@ -62,6 +62,7 @@ Deno.test('review applies service fees and keeps settlements and deletions out o
   const resolutions: string[] = [];
   let admin = false;
   let expenseCalls = 0;
+  let cardCalls = 0;
   try {
     for (const name of env) Deno.env.set(name, name === 'SUPABASE_URL' ? 'https://test.supabase.co' : 'test-value');
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -79,6 +80,13 @@ Deno.test('review applies service fees and keeps settlements and deletions out o
         assert(['fee', 'label'].includes(args.p_transactions[0]), 'An unrelated transaction reached expense posting');
         expenseCalls++;
         return json({ created: 1 });
+      }
+      if (url.pathname === '/rest/v1/rpc/confirm_amazon_debt_settlement') {
+        const args = JSON.parse(String(init?.body));
+        assert(args.p_transaction === 'settlement' && args.p_account_label === 'Amazon1' && args.p_actor === 'test-admin', 'Only a reflected settlement may be confirmed');
+        cardCalls++;
+        resolutions.push(args.p_transaction + ':settlement_confirmed');
+        return json(0);
       }
       if (url.pathname === '/rest/v1/amazon_payment_review_resolutions' && init?.method === 'POST') {
         const row = JSON.parse(String(init.body));
@@ -99,6 +107,7 @@ Deno.test('review applies service fees and keeps settlements and deletions out o
     assert((await act('fee', 'reflect')).ok && expenseCalls === 1, 'Service fee was not booked');
     assert((await act('settlement', 'reflect')).ok && (await act('unknown', 'delete')).ok, 'Review actions failed');
     assert(resolutions.join(',') === 'settlement:settlement_confirmed,unknown:dismissed' && expenseCalls === 1, 'Wrong review resolutions');
+    assert(cardCalls === 1, 'Settlement did not check the fee payment card');
     // 2026-12-04：配送ラベル代は経費に入り、口座への入金は経費に入らない。
     assert((await act('label', 'reflect')).ok && expenseCalls === 2, 'Shipping label purchase was not booked');
     assert((await act('payout', 'reflect')).status === 409 && expenseCalls === 2, 'A bank payout was booked as an expense');
