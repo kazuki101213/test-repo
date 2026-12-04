@@ -68,8 +68,11 @@ test('2026-12-04 名前が決まっていない配送費は、写真の番号も
  const unknown=load({rows:[raw],claim:{cached:true,reading:goodReading},applied:[]});
  const left=await (await unknown.request()).json();
  assert.equal(left.renamed,0);assert.equal(left.results[0].status,'warn');assert.match(left.results[0].reasons.join(),/通番号、型番/);
- const named=load({claim:{cached:true,reading:goodReading}});await named.request();
- assert.ok(!named.state.rpc.some(c=>c.name==='apply_shipping_receipt_labels'),'名前がそろっていれば直さない');
+ const named=load({claim:{cached:true,reading:goodReading}});const kept=await (await named.request()).json();
+ assert.ok(named.state.rpc.some(c=>c.name==='apply_shipping_receipt_labels'),'形が合っていても中身を確かめる');
+ assert.equal(kept.renamed,0);assert.equal(kept.results[0].entry.description,'配送費（2484、BDZ-ZW1500）');
+ const typo=load({rows:[{...receipt,id:'t1',description:'配送費（2484、BDZ-ZW150）'}],claim:{cached:true,reading:goodReading},applied:[{id:'t1',old:'配送費（2484、BDZ-ZW150）',new:'配送費（2484、BDZ-ZW1500）'}]});
+ const fixedTypo=await (await typo.request()).json();assert.equal(fixedTypo.results[0].entry.description,'配送費（2484、BDZ-ZW1500）');
  const failed=load({rows:[raw],claim:{cached:true,reading:goodReading},applyError:{message:'x'}});
  assert.equal((await failed.request()).status,502);
 });
