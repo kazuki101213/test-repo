@@ -120,6 +120,11 @@ export function mountCatalogView(root) {
     rateTouched = false;
     // 前の商品の相場価格でメルカリを検索しないよう、読み直すまで範囲なしに戻す。
     if (mercariBase !== null) { mercariBase = null; mercariRange = null; showModel(); }
+    // 2026-12-04（Codex指摘）：商品が変わったら前の商品の相場価格と、計算中の振込想定を捨てる。
+    clearTimeout(payoutTimer);
+    ++payoutRequest;
+    insightPayout = null;
+    marketInput.value = '';
     for (const input of [...bottomPrices(), ...bottomRates()]) delete input.dataset.edited;
     insight.hidden = false;
     showEligibility('eligible-1', 'left');
