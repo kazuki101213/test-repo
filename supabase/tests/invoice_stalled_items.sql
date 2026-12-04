@@ -75,6 +75,35 @@ begin
   end if;
 end $$;
 
+-- 該当が無い区分も「（0件）」と出す
+do $$
+declare got text;
+begin
+  got:=app.stalled_items_text('99770000-0000-0000-0000-000000000002');
+  if got is distinct from 'お疲れさまです。'||E'
+'||'管理アプリで、作業が止まっている品物をまとめました。'||E'
+'||
+    'お手数ですが、ご確認のうえ作業をお願いします。'||E'
+'||
+    'すでに作業が終わっているものは、アプリの状態の更新をお願いします。'||E'
+
+'||
+    '検品中（1件）'||E'
+'||'　MODEL-A、997007（20日）'||E'
+
+'||
+    '商品登録前（0件）'||E'
+
+'||'Amazon返送依頼（0件）'||E'
+
+'||'受取前（0件）'||E'
+
+'||
+    'よろしくお願いいたします。' then
+    raise exception 'Zero sections not shown: %', got;
+  end if;
+end $$;
+
 -- 30件を超える区分は「ほか n件」にまとめる
 insert into app.items(lot_seq,sku,purchaser_id,deliverer_id,title,cost_amount,marketplace,tracking_no)
 select 998000+n,(998000+n)::text||'-AAQT-20261101-100',(select id from app.staff where code='AA'),
@@ -84,7 +113,7 @@ do $$
 declare got text;
 begin
   got:=app.stalled_items_text('99770000-0000-0000-0000-000000000002');
-  if got not like '%商品登録前（35件）%' or got not like '%　ほか5件%' or got not like '%検品中（1件）%' then
+  if got not like '%商品登録前（35件）%' or got not like '%　ほか5件%' or got not like '%検品中（1件）%' or got not like '%Amazon返送依頼（0件）%受取前（0件）%よろしく%' then
     raise exception 'Long list not shortened: %', got;
   end if;
   if char_length(got)>4800 then raise exception 'List too long for LINE'; end if;
