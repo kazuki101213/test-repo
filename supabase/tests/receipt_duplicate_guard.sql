@@ -64,6 +64,12 @@ begin
  begin update app.invoice_receipts set spent_on='2099-10-19' where id=r3;
  exception when unique_violation then failed:=true; end;
  if not failed then raise exception 'changing the date into a duplicate was allowed'; end if;
+ -- 金額を直して同じ領収書になるときも止める
+ update app.invoice_receipts set spent_on='2099-10-19',amount=1441 where id=r3;
+ failed:=false;
+ begin update app.invoice_receipts set amount=1440 where id=r3;
+ exception when unique_violation then failed:=true; end;
+ if not failed then raise exception 'changing the amount into a duplicate was allowed'; end if;
  if app.staff_receipt_serials(worker,'配送費（X、9411）7777')<>array[9411] then raise exception 'staff serials'; end if;
  if app.receipt_serials('配送費（BDZ-ZW1500、2483）・2411')<>array[2411,2483] then raise exception 'serials'; end if;
 end $test$;
