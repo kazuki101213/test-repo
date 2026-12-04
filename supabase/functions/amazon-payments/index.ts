@@ -64,10 +64,13 @@ const paymentKinds: Record<string, string> = {
 const inventoryRefundTypes = ['inventory reimbursement', 'inventoryreimbursement', 'fba inventory reimbursement', 'fbainventoryreimbursement', 'fba_inventory_reimbursement', '在庫の払い戻し', '在庫払い戻し'];
 const isRefundType = (type: string) => type === 'refund' || type === '返金';
 
+// 2026-12-04 ユーザー指示：Amazonで買った配送ラベル代も経費（配送費）にする。
+const isExpenseFee = (row: Obj) => row.transaction_type === 'ServiceFee'
+  || (row.transaction_type === 'ShippingService' && row.description === 'LabmanLabelPurchase');
 type PaymentAccount = ReturnType<typeof amazonAccounts>[number];
 function paymentReflection(row: Obj, account: PaymentAccount | undefined) {
   if (row.transaction_type === 'DebtRecovery' && row.description === 'DebtPayment') return 'settlement';
-  if (account && row.transaction_type === 'ServiceFee' && row.currency === 'JPY'
+  if (account && isExpenseFee(row) && row.currency === 'JPY'
     && ['RELEASED', 'DEFERRED_RELEASED'].includes(String(row.status))
     && Number.isSafeInteger(row.amount) && Number(row.amount) < 0) return 'expense';
   if (account?.configured && row.transaction_type === 'Shipment' && row.status === 'RELEASED') return 'sale';
@@ -444,7 +447,7 @@ export async function handler(req: Request): Promise<Response> {
       const writer = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { db: { schema: 'app' }, auth: { persistSession: false, autoRefreshToken: false } });
       const { error } = await writer.from('amazon_payment_transactions').upsert(unique, { onConflict: 'account_key,marketplace_id,transaction_id' });
       if (error) throw new SafeError(503, 'Amazonから取得できましたが、履歴の保存に失敗しました。同じ期間で再試行できます。');
-      const feeTransactions = serviceFees ? unique.filter(t => t.transaction_type === 'ServiceFee') : [];
+      const feeTransactions = serviceFees ? unique.filter(t => isExpenseFee(t)) : [];
       if (feeTransactions.length) {
         const { data, error: expenseError } = await writer.rpc('apply_amazon_service_fee_expenses', {
           p_account: accountKey, p_marketplace: marketplace,

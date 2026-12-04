@@ -11,9 +11,8 @@ const descriptionLabels: Record<string, string> = {
 const kindLabels: Record<string, string> = { Transfer: '口座への振込', Adjustment: '調整', ShippingService: '配送サービス' };
 const label = (labels: Record<string, string>, value: string) => Object.hasOwn(labels, value) ? labels[value] : value;
 function reasonFor(row: AmazonUnreflectedPayment) {
-  if (row.description === 'Disbursement') return 'Amazonの残高を銀行口座へ移した入金です。経費でも売上でもないので反映できません。';
-  if (row.description === 'LabmanLabelPurchase') return '配送ラベル代です。自動の反映にはまだ対応していません。';
-  if (row.description === '残高不足分の精算') return '反映すると「精算済み」として一覧から消えます。経費は増えません。';
+  if (row.description === 'LabmanLabelPurchase') return '配送ラベル代です。反映すると配送費として経費に入ります。';
+  if (row.description === '残高不足分の精算') return 'Amazonの残高がマイナスになったため、登録カードから引き落とされて残高が0に戻った分です。元の手数料は経費に入っているので、反映しても経費は増えず「精算済み」として消えます。';
   if (!row.canReflect) return 'この区分は反映先が決まっていません。';
   return '';
 }
@@ -78,7 +77,8 @@ export default function AmazonUnreflectedPayments({ onReflected, drafts = [], dr
 
   // 2026-12-04 ユーザー指示：Order Payment（注文に対する支払い）はAmazon上でプラスの売上で、経費ではないので経費画面に出さない。
   // 売上の照合は毎日の定期更新（amazon-payments の daily）が行う。
-  const amazonRows = (rows ?? []).filter(row => row.kind !== salesPaymentKind);
+  // 2026-12-04 ユーザー指示：口座への入金（Disbursement）はAmazonペイメントの入金一覧で扱うので、経費画面に出さない。
+  const amazonRows = (rows ?? []).filter(row => row.kind !== salesPaymentKind && row.description !== 'Disbursement');
   // 入力待ちとAmazonの明細は1つのリストにして、スクロールも1つにする（2026-11-22 ユーザー指定）。
   return <section className="card expense-column amazon-unreflected" aria-labelledby="amazon-unreflected-title">
     <h3 id="amazon-unreflected-title">未反映分</h3>
