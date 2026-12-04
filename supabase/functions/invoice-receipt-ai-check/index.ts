@@ -94,21 +94,22 @@ export function matchLineItem(reading:Reading,amount:number,description:string|n
  return null;
 }
 // 2026-12-04 ユーザー指示：請求書の納品の個数と、着払いの品物の送料の請求漏れも確かめる（app.invoice_delivery_check の結果を文にする）。
-export interface InvoiceCheck { status:'ok'|'warn'; reasons:string[]; notes:string[] }
+export interface InvoiceCheck { status:'ok'|'warn'; reasons:string[]; notes:string[]; count:number }
 export function deliveryCheck(data:unknown,failed:boolean):InvoiceCheck|null {
- if(failed)return {status:'warn',reasons:['納品の個数・着払いの送料を確かめられませんでした'],notes:[]};
+ if(failed)return {status:'warn',reasons:['納品の個数・着払いの送料を確かめられませんでした'],notes:[],count:1};
  const d=data as {invoice?:boolean;invoice_count?:number;now_count?:number;missing?:string[];extra?:string[];review_edited?:boolean;cod_without_shipping?:{serial?:string;lot_seq?:number;model?:string}[]}|null;
  if(!d||d.invoice!==true)return null;
- const reasons:string[]=[],notes:string[]=[];
+ const reasons:string[]=[],notes:string[]=[];let count=0;
+ if(d.review_edited)notes.push('管理者が請求書の行を編集しているので、通番号ではなく数量の合計で比べています');
  const missing=Array.isArray(d.missing)?d.missing:[],extra=Array.isArray(d.extra)?d.extra:[];
  if(missing.length||extra.length||d.invoice_count!==d.now_count){
   reasons.push(`納品の個数が違います（請求書 ${d.invoice_count??0}件・今の記録 ${d.now_count??0}件`
    +(missing.length?`。請求書にない通番号：${missing.join('・')}`:'')+(extra.length?`。今の記録にない通番号：${extra.join('・')}`:'')+'）');
-  if(d.review_edited)notes.push('管理者が請求書の行を編集しています');
+  count+=Math.max(missing.length+extra.length,1);
  } else notes.push(`納品の個数 ${d.now_count??0}件は今の記録と同じ`);
  const cod=Array.isArray(d.cod_without_shipping)?d.cod_without_shipping:[];
- if(cod.length)reasons.push(`着払いの品物の送料（配送費）がどの月にも請求されていません：${cod.map(item=>`${item.model??''}、${item.lot_seq??item.serial??''}`).join('／')}`);
- return {status:reasons.length?'warn':'ok',reasons,notes};
+ if(cod.length){reasons.push(`着払いの品物の送料（配送費）がどの月にも請求されていません：${cod.map(item=>`${item.model??''}、${item.lot_seq??item.serial??''}`).join('／')}`);count+=cod.length;}
+ return {status:reasons.length?'warn':'ok',reasons,notes,count};
 }
 export const MAX_SHIPPING_HISTORY=5000;
 // 二重請求の確認では、ほかの明細の名前が古い形（「配送費（BD-NT220、2411）」のように型番が先・半角かっこなど）でも通番号を拾う。

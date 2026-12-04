@@ -17,6 +17,11 @@ begin
  result:=app.invoice_delivery_check(worker,'2099-04-01');
  if (result->>'invoice_count')::int<>2 or (result->>'now_count')::int<>2 or jsonb_array_length(result->'missing')<>0 then raise exception 'counts: %',result; end if;
  if jsonb_array_length(result->'cod_without_shipping')<>1 or (result->'cod_without_shipping'->0->>'lot_seq')::int<>9821 then raise exception 'cod: %',result; end if;
+ -- 型番の中の数字で通番号が書かれているように見えても、請求済みとはみなさない
+ r:=gen_random_uuid();
+ insert into app.invoice_receipts(id,staff_id,billing_month,storage_path,original_name,spent_on,description,amount,category,include_in_invoice)
+ values(r,worker,'2099-03-01',worker::text||'/2099-03/'||r::text||'.jpg','z.jpg','2099-03-30','配送費（DLV-9821、9999）',1320,'配送費',true);
+ if jsonb_array_length(app.invoice_delivery_check(worker,'2099-04-01')->'cod_without_shipping')<>1 then raise exception 'model digits counted as serial'; end if;
  -- 配送費の明細があれば請求漏れではない（別の月でもよい）
  r:=gen_random_uuid();
  insert into app.invoice_receipts(id,staff_id,billing_month,storage_path,original_name,spent_on,description,amount,category,include_in_invoice)

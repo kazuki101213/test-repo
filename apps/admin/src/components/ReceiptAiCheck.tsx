@@ -4,7 +4,7 @@ import { getSupabase, yen } from '@bussan/shared';
 // 2026-12-03 ユーザー指示：請求書の領収書写真をGeminiで読み、金額と送料（着払い・クリックポスト）を自動で照合して承認画面に出す。
 // 承認は自動でしない。ここは結果を見せるだけ。
 export interface ReceiptAiResult { id:string; status:'ok'|'warn'|'checking'|'error'; reasons:string[]; notes:string[]; summary:string; amount:number|null; date:string; entry:{spent_on:string|null; description:string; amount:number|null} }
-export interface InvoiceCheck { status:'ok'|'warn'; reasons:string[]; notes:string[] }
+export interface InvoiceCheck { status:'ok'|'warn'; reasons:string[]; notes:string[]; count?:number }
 const label={ok:'✅ 一致',warn:'⚠️ 要確認',checking:'読み取り中…',error:'⚠️ 読み取れず'} as const;
 const messageOf=(e:unknown)=>e instanceof Error?e.message:(e as {message?:string})?.message??'照合できませんでした。';
 
@@ -38,7 +38,7 @@ export function useReceiptAi(staffId:string,month:string,revision:string|number=
 export function receiptAiSummary(results:ReceiptAiResult[]|null,truncated:boolean,error:string,invoice:InvoiceCheck|null=null){
  if(error)return '照合できませんでした';
  if(results===null)return '読み取り中…';
- const invoiceWarned=invoice?.status==='warn'?invoice.reasons.length:0;
+ const invoiceWarned=invoice?.status==='warn'?(typeof invoice.count==='number'&&invoice.count>0?invoice.count:invoice.reasons.length):0;  // 問題のある品物の数
  // 2026-12-04 ユーザー指示：立替（領収書）がない請求書は照合するものがないので ✅（石川さんの作業日だけの請求書など）
  if(!results.length)return invoiceWarned?`要確認 ${invoiceWarned}件`:'領収書なし';
  const warned=results.filter(row=>row.status!=='ok'&&row.status!=='checking').length+invoiceWarned;
