@@ -41,11 +41,13 @@ export function judgeReceipt(entry:Entry, reading:Reading, codByMemo=false):Judg
   // クリックポストの利用控え＝「クリックポスト」の文字があり、日本郵便の控えで、送る側が払ったもの（文字が載っているだけの別の書類は除く）
   if(reading.click_post&&reading.carrier==='japan_post'&&reading.cod==='no'){
    notes.push('クリックポスト');
-   // 利用控えの「取引日」が空欄（-）のことがある。そのときはラベル有効期限（決済から7日間）の7日前を決済日とみなす。
-   const paid=reading.date||(reading.label_expiry?shiftDate(reading.label_expiry,-7):'');
-   if(!paid)reasons.push('写真から日付を読めません（クリックポスト）');
-   else if(paid!==entry.spent_on)reasons.push(`日付が違います（写真 ${paid}${reading.date?'':'（ラベル有効期限の7日前）'}・入力 ${entry.spent_on??'空欄'}）`);
-   else if(!reading.date)notes.push(`日付はラベル有効期限（${reading.label_expiry}）の7日前`);
+   // 利用控えの「取引日」は差し出した日で、空欄（-）のこともある。決済日はラベル有効期限（決済から7日間）の7日前。
+   // 入力の日付が、取引日か決済日のどちらかと同じなら一致。
+   const paid=reading.label_expiry?shiftDate(reading.label_expiry,-7):'';
+   const days=[reading.date,paid].filter(Boolean);
+   if(!days.length)reasons.push('写真から日付を読めません（クリックポスト）');
+   else if(!days.includes(entry.spent_on??''))reasons.push(`日付が違います（写真 ${[reading.date&&`取引日 ${reading.date}`,paid&&`決済日 ${paid}（ラベル有効期限の7日前）`].filter(Boolean).join('・')}・入力 ${entry.spent_on??'空欄'}）`);
+   else if(entry.spent_on!==reading.date)notes.push(`日付は決済日（ラベル有効期限 ${reading.label_expiry} の7日前）`);
    return {status:reasons.length?'warn':'ok',reasons,notes};
   }
   if(reading.cod==='explicit')notes.push('着払い');
