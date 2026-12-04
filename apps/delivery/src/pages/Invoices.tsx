@@ -20,7 +20,6 @@ import '../invoice.css';
 const previewPage = (page: ReactNode, index: number) => <DocumentPreview key={index}>{page}</DocumentPreview>;
 const errorText = (e: unknown) => e instanceof Error ? e.message : (e as { message?: string })?.message ?? '読み込みに失敗しました。';
 const defaultAuctionDays = (month: string) => {
-  if (month === '2026-11') return ['02', '05', '07', '09', '12', '14', '16', '19', '21', '23', '26', '28', '30'].map(day => `${month}-${day}`);
   const [year, monthNumber] = month.split('-').map(Number);
   if (!year || !monthNumber) return [] as string[];
   const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
