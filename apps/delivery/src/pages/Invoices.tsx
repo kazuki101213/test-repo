@@ -20,7 +20,6 @@ import '../invoice.css';
 const previewPage = (page: ReactNode, index: number) => <DocumentPreview key={index}>{page}</DocumentPreview>;
 const errorText = (e: unknown) => e instanceof Error ? e.message : (e as { message?: string })?.message ?? '読み込みに失敗しました。';
 const defaultAuctionDays = (month: string) => {
-  if (month === '2026-11') return ['02', '05', '07', '09', '12', '14', '16', '19', '21', '23', '26', '28', '30'].map(day => `${month}-${day}`);
   const [year, monthNumber] = month.split('-').map(Number);
   if (!year || !monthNumber) return [] as string[];
   const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
@@ -28,7 +27,8 @@ const defaultAuctionDays = (month: string) => {
     .filter(day => [1, 3, 5].includes(new Date(Date.UTC(year, monthNumber - 1, day)).getUTCDay()))
     .map(day => `${month}-${String(day).padStart(2, '0')}`);
 };
-const auctionWorkdayLine = (date: string): InvoiceLine => ({ date, description: 'ヤフオク入札作業日', quantity: 1, unit_price: 2500 });
+// 入札作業の変更カレンダー（ユーザーと石川さんの取り決め）：2026-11-21までは従来の方法（11/8〜21はCodex方式と併用）で4,500円、2026-11-22からはCodex方式のみで2,500円。
+const auctionWorkdayLine = (date: string): InvoiceLine => ({ date, description: 'ヤフオク入札作業日', quantity: 1, unit_price: date < '2026-11-22' ? 4500 : 2500 });
 const workdaysPerRow = 8;
 
 function ProfileEditor({ profile, onSave }: { profile: InvoiceProfile; onSave: (p: InvoiceProfile) => void }) {
