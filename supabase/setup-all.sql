@@ -36194,10 +36194,32 @@ begin
                     and p.variant_no = new.variant_no and p.id <> new.id) then
     return new;  -- 空いている番号へはそのまま
   end if;
-  -- 1) 同じ品番の通り（この行以外）を一時的によける
+  -- この行はいったん外（1999999999）へ出し、更新のあと（AFTERのトリガー）で間をずらして入れる。
+  perform set_config('app.product_number_move', new.id::text||':'||v_from||':'||v_to, true);
+  new.product_no := 1999999999;
+  return new;
+end $function$;
+revoke all on function app.move_product_number_on_edit() from public, anon, authenticated;
+
+create or replace function app.finish_product_number_move()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_move text[] := string_to_array(coalesce(current_setting('app.product_number_move', true), ''), ':');
+  v_from integer; v_to integer;
+begin
+  if pg_trigger_depth() <> 1 or array_length(v_move, 1) is distinct from 3 or v_move[1] <> new.id::text then
+    return null;
+  end if;
+  perform set_config('app.product_number_move', '', true);
+  v_from := v_move[2]::integer; v_to := v_move[3]::integer;
+  -- 1) 同じ品番の通り（この行以外）も一時的によける
   update app.products set product_no = 2000000000
-   where owner_staff_id = new.owner_staff_id and product_no = v_from and id <> new.id;
-  -- 2) 間の商品を1つずつずらす（この行は今も v_from のまま）
+   where owner_staff_id = new.owner_staff_id and product_no = v_from;
+  -- 2) 間の商品を1つずつずらす（この行は外にいるので重ならない）
   if v_to < v_from then
     update app.products set product_no = product_no + 1000000001
      where owner_staff_id = new.owner_staff_id and product_no >= v_to and product_no < v_from;
@@ -36206,21 +36228,23 @@ begin
      where owner_staff_id = new.owner_staff_id and product_no > v_from and product_no <= v_to;
   end if;
   update app.products set product_no = product_no - 1000000000
-   where owner_staff_id = new.owner_staff_id and product_no >= 1000000000 and product_no < 2000000000;
-  -- 3) よけた通りを新しい番号へ
+   where owner_staff_id = new.owner_staff_id and product_no >= 1000000000 and product_no < 1999999999;
+  -- 3) 通りとこの行を新しい番号へ
   update app.products set product_no = v_to
-   where owner_staff_id = new.owner_staff_id and product_no = 2000000000;
-  -- 4) 仕入れリストの品番の控え（この行はまだ更新前なので、ここで v_to にする）
-  update app.marketplace_purchase_drafts d set product_no = case when p.id = new.id then v_to else p.product_no end
+   where owner_staff_id = new.owner_staff_id and (product_no = 2000000000 or id = new.id);
+  -- 4) 仕入れリストの品番の控え
+  update app.marketplace_purchase_drafts d set product_no = p.product_no
     from app.products p
-   where p.id = d.product_id and p.owner_staff_id = new.owner_staff_id
-     and d.product_no is distinct from (case when p.id = new.id then v_to else p.product_no end);
-  return new;
+   where p.id = d.product_id and p.owner_staff_id = new.owner_staff_id and d.product_no is distinct from p.product_no;
+  return null;
 end $function$;
-revoke all on function app.move_product_number_on_edit() from public, anon, authenticated;
+revoke all on function app.finish_product_number_move() from public, anon, authenticated;
 
 drop trigger if exists products_move_number_on_edit on app.products;
 create trigger products_move_number_on_edit before update of product_no on app.products
   for each row execute function app.move_product_number_on_edit();
+drop trigger if exists products_move_number_finish on app.products;
+create trigger products_move_number_finish after update of product_no on app.products
+  for each row execute function app.finish_product_number_move();
 
 
