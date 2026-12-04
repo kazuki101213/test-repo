@@ -19,21 +19,39 @@ export interface Judgement { status:'ok'|'warn'; reasons:string[]; notes:string[
 const yen=(value:number)=>value.toLocaleString('ja-JP')+'円';
 const carrierLabel:Record<string,string>={japan_post:'日本郵便',yamato:'ヤマト運輸',sagawa:'佐川急便',other:'その他の配送',none:'配送以外'};
 
-// 決まり（2026-12-03 ユーザー指示）：
-// - 金額は写真と入力が同じなら一致。
-// - 配送費は「着払い」の送料なら一致。クリックポストは、写真に「クリックポスト」の文字があり金額が合えば一致。
-// - 配達員が出す運賃だけの領収書（着払いの文字なし）は、着払いとして一致にし、その旨を添える。
-// - 日付は8日以上ずれたときだけ、参考として添える（判定は変えない）。
-// - 2026-12-04 ユーザー指示：配送費の名前は「配送費（型番、通番号）」。なっていなければこの照合で自動で直す
-//   （名前の通番号 → 写真の伝票番号・注文番号と品物の追跡番号・商品ID → 型番＋着払いのメモ。決め方は app.shipping_receipt_label）。
-//   通番号・型番が分からず、直せなかったものは要確認（NG）。
-// - 2026-12-04 ユーザー指示：クリックポストは、日付と金額とクリックポストの領収書（利用控え）があれば大丈夫。
-//   名前（配送費（型番、通番号））は見ない。そのかわり写真の日付が入力と同じであること（読めない・違えば要確認）。
+// ===== 領収書の自動照合の決まり（2026-12-04 整理。すべてユーザー指示） =====
+// Geminiは写真の文字（金額・日付・クリックポスト・着払い・運送会社・番号・ラベル有効期限・品物の行・税の表示）を読むだけ。
+// 一致・要確認の判定は、この関数の決まりで出す。承認は自動でしない。
+// 【金額】
+//  A1 写真の合計と入力が同じなら一致。
+//  A2 合わなくても、1枚の領収書の一部の品物だけを立替にしたときは、品物の行で照合する（配送費は除く）。
+//     入力の名前と品名が合う行がちょうど1つあり（文字と数字だけでそろえ、長さが半分以上重なる）、その金額、
+//     または税抜き表示なら＋税（軽減税率の品物は8%、ほかは10%。切り捨てか四捨五入）と入力が同じなら一致。
+// 【配送費の名前】
+//  B1 名前は「配送費（型番、通番号）」。なっていなければ照合が自動で直す（形が合っていても中身が違えば直す）。
+//     決め方（app.shipping_receipt_label）：名前の通番号 → 写真の伝票番号・注文番号と品物の追跡番号・商品ID → 型番＋着払いのメモ。
+//     （通番号・型番が1組に決まったときだけ。型番の中の数字・金額・ハイフンでつながった数字は通番号とみなさない）
+//  B2 決まらず形が合わなければ要確認（NG）。直したら請求書の控えの立替明細も同じ名前にする。
+// 【着払い】
+//  C1 写真に「着払い」の文字があれば着払い。配達員が出す運賃だけの領収書（ヤマト・佐川など）も着払いとして一致（その旨を添える）。
+//  C2 写真で分からなければ、その通番号の品物のメモに「着払い」があるか。
+//  C3 メモにもなければ、ヤフオクの商品ページの送料が「着払い」か（ページのデータの shippingInputCode が arrival）。
+//  C4 どれでもなければ「着払いの送料ではありません」で要確認。
+// 【クリックポスト】
+//  D1 日本郵便のクリックポストの利用控えで、金額と日付が合えば一致。名前の形は見ない。
+//  D2 日付は「取引日」（差し出した日）か「決済日」（ラベル有効期限の7日前）のどちらかと入力が同じなら一致。どちらも読めない・違えば要確認。
+// 【二重請求】
+//  E1 同じ通番号の配送費が、その人の別の明細（どの月でも）にもあれば要確認（古い形の名前からも通番号を拾う）。
+// 【請求書全体（納品の個数・着払いの送料の請求漏れ）】 app.invoice_delivery_check
+//  F1 請求書を出したときの納品の行（通番号）と、今の納品の記録を比べる。違えば要確認。管理者が行を編集した請求書は数量の合計で比べる。
+//  F2 その月に納品した本体で、メモに「着払い」があるのに、配送費の明細がどの月にもないものは要確認（請求漏れ）。
+//  F3 F2 の品物は、ヤフオクの商品ページの送料も確かめて添える（「ヤフオクでも着払い」「ヤフオクでは着払いではない」）。
+//     商品ページは C3 と合わせて1回の照合で10ページまで（それを超えた品物には何も添えない）。ページを開けない・送料が読めないときも何も添えない。
+// 【日付（参考）】
+//  G1 写真の日付と入力が8日以上ずれたときは、参考として添える（判定は変えない）。
+// 【要確認の数】 やることの行の「要確認 n件」は、要確認の明細の数＋請求書全体で問題のある品物の数。
 export const SHIPPING_LABEL=/^配送費（([^（）、]+)、(\d+)）$/;  // 2026-12-04 請求書のひな形どおり型番が先、通番号が後  // 通番号は古い品物だと4桁未満もある
 export function shippingSerial(description:string|null):string|null { return SHIPPING_LABEL.exec((description??'').trim())?.[2]??null; }
-// - 2026-12-04 ユーザー指示：写真で着払いと分からなくても、その通番号の品物のコメント（メモ）に「着払い」
-//   （仕入れ登録の定型文「着払いです。」）があれば、着払いの送料として一致にする。金額は今までどおり写真と同じであること。
-// - 2026-12-04 ユーザー指示：メモに着払いがなければ、ヤフオクの商品ページの送料が「着払い」かも見る（codBy='page'）。
 export function judgeReceipt(entry:Entry, reading:Reading, codByMemo:boolean|'memo'|'page'=false):Judgement {
  const reasons:string[]=[], notes:string[]=[];
  if(!reading.readable||reading.amount===null)reasons.push('写真から金額を読めません');
@@ -95,7 +113,7 @@ export function matchLineItem(reading:Reading,amount:number,description:string|n
 }
 // 2026-12-04 ユーザー指示：請求書の納品の個数と、着払いの品物の送料の請求漏れも確かめる（app.invoice_delivery_check の結果を文にする）。
 export interface InvoiceCheck { status:'ok'|'warn'; reasons:string[]; notes:string[]; count:number }
-export function deliveryCheck(data:unknown,failed:boolean):InvoiceCheck|null {
+export function deliveryCheck(data:unknown,failed:boolean,pageCod:Map<string,boolean>=new Map()):InvoiceCheck|null {
  if(failed)return {status:'warn',reasons:['納品の個数・着払いの送料を確かめられませんでした'],notes:[],count:1};
  const d=data as {invoice?:boolean;invoice_count?:number;now_count?:number;missing?:string[];extra?:string[];review_edited?:boolean;cod_without_shipping?:{serial?:string;lot_seq?:number;model?:string}[]}|null;
  if(!d||d.invoice!==true)return null;
@@ -108,7 +126,10 @@ export function deliveryCheck(data:unknown,failed:boolean):InvoiceCheck|null {
   count+=Math.max(missing.length+extra.length,Math.abs((d.invoice_count??0)-(d.now_count??0)),1);  // 足りない・余分な品物の数（編集済みなら数量の差）
  } else notes.push(`納品の個数 ${d.now_count??0}件は今の記録と同じ`);
  const cod=Array.isArray(d.cod_without_shipping)?d.cod_without_shipping:[];
- if(cod.length){reasons.push(`着払いの品物の送料（配送費）がどの月にも請求されていません：${cod.map(item=>`${item.model??''}、${item.lot_seq??item.serial??''}`).join('／')}`);count+=cod.length;}
+ if(cod.length){
+  const page=(lot:unknown)=>{const found=pageCod.get(String(lot??''));return found===true?'（ヤフオクでも送料は着払い）':found===false?'（ヤフオクの商品ページでは送料は着払いではない。メモを確認）':'';};
+  reasons.push(`着払いの品物の送料（配送費）がどの月にも請求されていません：${cod.map(item=>`${item.model??''}、${item.lot_seq??item.serial??''}${page(item.lot_seq)}`).join('／')}`);count+=cod.length;
+ }
  return {status:reasons.length?'warn':'ok',reasons,notes,count};
 }
 export const MAX_SHIPPING_HISTORY=5000;
@@ -130,10 +151,23 @@ export function duplicateShipping(row:{id:string;category:string|null;descriptio
 }
 // ヤフオクの商品ページのデータで、送料が着払い（"shippingInputCode":"arrival"）か。
 // その商品のページ（"auctionId" が同じ）で、送料の設定（"shippingUlt" の中）の shippingInputCode が arrival のときだけ着払いとみなす。
-export function auctionIsCashOnDelivery(html:string,id:string):boolean {
- if(!html.includes(`"auctionId":"${id}"`))return false;
- return /"shippingUlt"\s*:\s*\{[^{}]*"shippingInputCode"\s*:\s*"arrival"/.test(html);
+// ページのデータでは、商品ごとに "auctionId":"商品ID" のあとに送料の設定 "shippingUlt":{…"shippingInputCode":"…"} が続く。
+// その商品IDから次の商品IDまでの区切りの中の送料の設定だけを読む。値が全部同じで、意味の分かる値（arrival＝着払い、now・later＝着払いではない）のときだけ返す。
+const KNOWN_SHIPPING=new Set(['arrival','now','later']);
+export function auctionShippingCode(html:string,id:string):string|null {
+ const marks=[...html.matchAll(/"auctionId"\s*:\s*"([a-z]\d{9,11})"/g)];
+ const codes=new Set<string>();
+ marks.forEach((mark,index)=>{
+  if(mark[1]!==id)return;
+  const segment=html.slice(mark.index!,marks[index+1]?.index??mark.index!+30000);
+  const code=/"shippingUlt"\s*:\s*\{[^{}]*"shippingInputCode"\s*:\s*"([a-z_]+)"/.exec(segment)?.[1];
+  if(code)codes.add(code);
+ });
+ if(codes.size!==1)return null;
+ const code=[...codes][0];
+ return KNOWN_SHIPPING.has(code)?code:null;
 }
+export function auctionIsCashOnDelivery(html:string,id:string):boolean { return auctionShippingCode(html,id)==='arrival'; }
 const MAX_AUCTION_PAGE=2*1024*1024;
 async function readLimited(response:Response,limit:number):Promise<string|null>{
  const reader=response.body?.getReader();if(!reader)return null;
@@ -141,6 +175,16 @@ async function readLimited(response:Response,limit:number):Promise<string|null>{
  while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();return null;}chunks.push(value);}
  const all=new Uint8Array(size);let offset=0;for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.length;}
  return new TextDecoder().decode(all);
+}
+// 商品ページの送料：着払いなら true、そのページの送料の設定が読めて着払いでなければ false、開けない・読めなければ null。
+export async function auctionPageResult(fetcher:typeof fetch,id:string):Promise<boolean|null>{
+ try{
+  const response=await fetcher(`https://auctions.yahoo.co.jp/jp/auction/${id}`,{headers:{'User-Agent':'Mozilla/5.0','Accept-Language':'ja'},signal:AbortSignal.timeout(8000),redirect:'manual'});
+  if(response.status!==200)return null;
+  const html=await readLimited(response,MAX_AUCTION_PAGE);
+  const code=html?auctionShippingCode(html,id):null;
+  return code===null?null:code==='arrival';
+ }catch{return null;}
 }
 export async function auctionPageCod(fetcher:typeof fetch,id:string):Promise<boolean>{
  try{
@@ -314,6 +358,7 @@ export async function handler(req:Request):Promise<Response>{
   // 開くのは決まった場所（auctions.yahoo.co.jp）の形の正しい商品IDのページだけ（転送は追わない）。1回の照合で10ページまで、同時に開いて各8秒・2MBまで。
   // 開けない・読めない・品物を読み込めないときは、照合を止めずにその明細だけ要確認のまま。
   const pageCod=new Set<string>();
+  let pageBudget=10;  // 1回の照合で開く商品ページは、C3 と F3 を合わせて10ページまで
   const needPage=[...new Set(list.filter(row=>{
    const reading=readings.get(row.id);const serial=shippingSerial(renamed.get(row.id)??row.description);
    return row.category==='配送費'&&reading&&serial&&!codSerials.has(serial)&&reading.cod!=='explicit'&&reading.cod!=='likely'
@@ -321,7 +366,8 @@ export async function handler(req:Request):Promise<Response>{
   }).map(row=>Number(shippingSerial(renamed.get(row.id)??row.description))).filter(Number.isSafeInteger))];
   if(needPage.length){
    const {data:auctionItems,error:auctionError}=await service.from('items').select('lot_seq,marketplace_item_id').eq('deliverer_id',staffId).eq('is_accessory',false).eq('marketplace','ヤフオク').in('lot_seq',needPage);
-   const targets=auctionError?[]:(auctionItems??[]).map(item=>({lot:String(item.lot_seq),id:String(item.marketplace_item_id??'').trim()})).filter(item=>AUCTION_ID.test(item.id)).slice(0,10);
+   const targets=auctionError?[]:(auctionItems??[]).map(item=>({lot:String(item.lot_seq),id:String(item.marketplace_item_id??'').trim()})).filter(item=>AUCTION_ID.test(item.id)).slice(0,pageBudget);
+   pageBudget-=targets.length;
    const found=await Promise.all(targets.map(item=>auctionPageCod(fetch,item.id)));
    targets.forEach((item,index)=>{if(found[index])pageCod.add(item.lot);});
   }
@@ -341,7 +387,16 @@ export async function handler(req:Request):Promise<Response>{
    results[index]={...result,...judged,summary:reading.summary,amount:reading.amount,date:reading.date};
   });
   const {data:delivery,error:deliveryError}=await service.rpc('invoice_delivery_check',{p_staff:staffId,p_month:month+'-01'});
-  const invoice=deliveryCheck(delivery,!!deliveryError);
+  // F3：請求漏れの品物は、ヤフオクの商品ページの送料も確かめる（決まった場所の形の正しい商品IDだけ、10ページまで）
+  const gapPage=new Map<string,boolean>();
+  const gaps=(!deliveryError&&Array.isArray(delivery?.cod_without_shipping)?delivery.cod_without_shipping:[]).map((item:{lot_seq?:number})=>Number(item?.lot_seq)).filter(Number.isSafeInteger);
+  if(gaps.length&&pageBudget>0){
+   const {data:gapItems,error:gapError}=await service.from('items').select('lot_seq,marketplace_item_id').eq('deliverer_id',staffId).eq('is_accessory',false).eq('marketplace','ヤフオク').in('lot_seq',gaps);
+   const targets=gapError?[]:(gapItems??[]).map(item=>({lot:String(item.lot_seq),id:String(item.marketplace_item_id??'').trim()})).filter(item=>AUCTION_ID.test(item.id)).slice(0,pageBudget);
+   const pages=await Promise.all(targets.map(item=>auctionPageResult(fetch,item.id)));
+   targets.forEach((item,index)=>{if(pages[index]!==null)gapPage.set(item.lot,pages[index]!);});
+  }
+  const invoice=deliveryCheck(delivery,!!deliveryError,gapPage);
   return json(200,{results,truncated,renamed:renamed.size,invoice});
  }catch(error){
   return json(error instanceof RequestError?error.status:502,{error:error instanceof RequestError?error.message:'照合に接続できませんでした。'});
