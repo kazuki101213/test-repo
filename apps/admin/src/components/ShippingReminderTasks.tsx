@@ -1,7 +1,7 @@
 import {withTaskPurchaseProducts,type TaskPurchaseReferences} from '@bussan/shared';
 import TaskProductLinks from './TaskProductLinks';
 import {useEffect,useState} from 'react';
-import {compareWorkStartedAt,productModelText,readResourceSnapshot,siteDisplayName} from '@bussan/shared';
+import {compareWorkStartedAt,getSupabase,productModelText,readResourceSnapshot,siteDisplayName} from '@bussan/shared';
 import {productSerial} from '../inventory';
 import {deliveryAppUrl} from '../appUrls';
 type ShippingReminder=TaskPurchaseReferences&{id:string;item_id:string;action_item_id?:string;sku:string;lot_seq:number;sales_channel:string;marketplace:string|null;marketplace_item_id:string|null;marketplace_url:string|null;created_at?:string;purchase_account_label?:string|null;model_no?:string|null;title?:string;waiting_for_parts?:boolean};
@@ -17,6 +17,7 @@ function inspectionReminderDays(trackingRecordedAt:string|undefined,checkedAt:nu
 export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping'|'inspection'}={}){
  const [{rows,checkedAt},setSnapshot]=useState<{rows:ShippingReminder[];checkedAt:number}>({rows:[],checkedAt:0});
  const [error,setError]=useState('');
+ const [overdue,setOverdue]=useState<Map<string,{level:string;reason:string}>>(new Map());
  useEffect(()=>{
   let active=true,reading=false,lastRead=-Infinity;
   async function refresh(){
@@ -30,17 +31,33 @@ export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping
   window.addEventListener('focus',visible);document.addEventListener('visibilitychange',visible);
   return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);};
  },[kind]);
+ // 2026-12-04 ユーザー指示：受取評価の遅れは別の一覧にせず、同じ商品の「動作確認」のカードに書き添える（動作確認できていない＝受取評価していない）。
+ useEffect(()=>{
+  if(kind!=='inspection')return;
+  let active=true;
+  async function read(){
+   try{const {data,error}=await getSupabase().rpc('receipt_overdue_report_items');if(error)throw error;
+    const map=new Map<string,{level:string;reason:string}>();
+    for(const item of (Array.isArray(data)?data:[]) as {item_id?:string;level?:string;reason?:string}[])if(item.item_id&&item.level)map.set(item.item_id,{level:item.level,reason:item.reason??''});
+    if(active)setOverdue(map);}
+   catch{/* 受取評価の報告が読めなくても動作確認のカードは出す */}
+  }
+  void read();const timer=window.setInterval(()=>void read(),300000);
+  return()=>{active=false;window.clearInterval(timer);};
+ },[kind]);
  return <>{error&&<li className="error" role="alert">{error}</li>}{rows.map(row=>{
   const inspection=kind==='inspection';
   const inventory=deliveryAppUrl+'?itemId='+encodeURIComponent(row.item_id);
   const supplier=row.purchase_account_label || siteDisplayName(row.marketplace) || '仕入先未登録';
   const model=inspection?productModelText({model_no:row.model_no??null,title:row.title??'',marketplace:row.marketplace??''}):'';
   const pendingParts=inspection&&row.waiting_for_parts;
+  const receipt=inspection?[row.marketplace_item_id,...(row.purchase_products??[]).map(p=>p.marketplace_item_id)].map(id=>id?overdue.get(id):undefined).find(Boolean):undefined;
   return <li key={row.id} className="admin-task-card admin-simple-task admin-shipping-reminder admin-task-overdue">
   <div className="task-action-details listing-task-details">
    <strong title={pendingParts?'本体・付属品の追跡番号または到着確認がそろっていません。':undefined}>{inspection?`動作確認${supplier}(${inspectionReminderDays(row.created_at,checkedAt)}日経過)${pendingParts?'※':''}`:row.sales_channel+'発送(24時間経過)'}</strong>
    <span className="task-id-line"><a href={inventory} target="_blank" rel="noopener noreferrer" aria-label={inspection?'動作確認する商品の在庫を開く':'発送する商品の在庫を開く'}>【{productSerial(row.sku,row.lot_seq)}】</a><TaskProductLinks products={row.purchase_products} fallback={row}/></span>
    <small>{inspection?`${model==='—'?'型番未登録':model}、${row.sku}`:row.sku}</small>
+   {receipt&&<small className="receipt-overdue-note">受取評価：{receipt.level}（{receipt.reason}）</small>}
   </div>
   <a className="btn" href={deliveryAppUrl+'?itemId='+encodeURIComponent(row.action_item_id ?? row.item_id)} target="_blank" rel="noopener noreferrer">確認</a>
  </li>;})}</>;
