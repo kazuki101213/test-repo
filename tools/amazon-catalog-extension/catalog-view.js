@@ -5,14 +5,14 @@ import { catalogShippingSize, missingCatalogFields, shippingCategory } from './s
 
 // 2026-12-02 型番からメルカリの検索結果のURLを作る。Amazonの型番に混じる見えない文字（向きの印など）は除く。
 // 2026-12-04 ユーザー指示：相場価格が入っていたら、自作フリマウォッチと同じ設定にする。
-// 価格は仕入目標価格の0.5倍〜1.2倍（円未満は切り上げ）、新しい順。
+// 価格は相場価格の0.5倍〜1.2倍（円未満は切り上げ。ユーザー指示で仕入目標価格ではなく相場価格そのものを基準）、新しい順。
 // 2026-12-04 ユーザー指示「販売中だけにはしないで」：販売状況では絞らない（売り切れも出す）。
-export function mercariSearchUrl(model, targetCost = null) {
+export function mercariSearchUrl(model, basePrice = null) {
   const keyword = String(model ?? '').replace(/[​-‏‪-‮⁠-⁤﻿]/g, '').trim();
   const params = new URLSearchParams({ keyword });
-  if (Number.isSafeInteger(targetCost) && targetCost > 0) {
-    params.set('price_min', String(Math.floor((targetCost * 5 + 9) / 10)));
-    params.set('price_max', String(Math.floor((targetCost * 12 + 9) / 10)));
+  if (Number.isSafeInteger(basePrice) && basePrice > 0) {
+    params.set('price_min', String(Math.floor((basePrice * 5 + 9) / 10)));
+    params.set('price_max', String(Math.floor((basePrice * 12 + 9) / 10)));
     params.set('sort', 'created_time');
     params.set('order', 'desc');
   }
@@ -90,7 +90,7 @@ export function mountCatalogView(root) {
   // 利益率：手で入れた値があればそれ、無ければ決まり（商品の利益率、空欄なら23／20／17%）。
   const insightRate = $('#insight-rate');
   let rateTouched = false;
-  let mercariTarget = null;
+  let mercariBase = null;
   function showInsightAmounts() {
     const market = Number(marketInput.value);
     const ok = Number.isSafeInteger(market) && market > 0 && Number.isSafeInteger(insightPayout);
@@ -103,8 +103,9 @@ export function mountCatalogView(root) {
     $('#insight-payout').textContent = ok ? yen(insightPayout) : '—';
     const target = ok && rateOk ? Math.max(0, insightPayout - Math.round(market * rate / 100)) : null;
     $('#insight-target').textContent = target !== null ? yen(target) : '—';
-    // メルカリの矢印：仕入目標価格が出ていればフリマウォッチと同じ範囲で検索する。
-    if (mercariTarget !== target) { mercariTarget = target; showModel(); }
+    // メルカリの矢印：相場価格が入っていれば、その0.5〜1.2倍の範囲で検索する。
+    const marketBase = Number.isSafeInteger(market) && market > 0 ? market : null;
+    if (mercariBase !== marketBase) { mercariBase = marketBase; showModel(); }
     fillBottomRates();
   }
   insightRate.addEventListener('input', () => {
@@ -115,8 +116,8 @@ export function mountCatalogView(root) {
     if (!product || insightAsin === product.asin) return;
     insightAsin = product.asin;
     rateTouched = false;
-    // 前の商品の仕入目標価格でメルカリを検索しないよう、読み直すまで範囲なしに戻す。
-    if (mercariTarget !== null) { mercariTarget = null; showModel(); }
+    // 前の商品の相場価格でメルカリを検索しないよう、読み直すまで範囲なしに戻す。
+    if (mercariBase !== null) { mercariBase = null; showModel(); }
     for (const input of [...bottomPrices(), ...bottomRates()]) delete input.dataset.edited;
     insight.hidden = false;
     showEligibility('eligible-1', 'left');
@@ -151,8 +152,6 @@ export function mountCatalogView(root) {
     const market = Number(marketInput.value);
     const ticket = ++payoutRequest;
     insightPayout = null;
-    // 計算し直すあいだは、前の仕入目標価格の範囲でメルカリを検索しない。
-    if (mercariTarget !== null) { mercariTarget = null; showModel(); }
     if (!Number.isSafeInteger(market) || market <= 0) { showInsightAmounts(); return; }
     $('#insight-payout').textContent = '計算中…';
     try {
@@ -329,7 +328,7 @@ export function mountCatalogView(root) {
     $('#model-display').hidden = !model;
     const mercari = $('#mercari-search');
     mercari.hidden = !model;
-    if (model) mercari.href = mercariSearchUrl(model, mercariTarget);
+    if (model) mercari.href = mercariSearchUrl(model, mercariBase);
     else mercari.removeAttribute('href');
   }
   fields.model_no.addEventListener('input', showModel);
