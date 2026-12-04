@@ -14,8 +14,10 @@ begin
  insert into app.watch_notice_keys(id,secret) values(1,secret);
  sig:=encode(extensions.hmac(convert_to('watch-ignore:v1:m12345678901','UTF8'),secret,'sha256'),'hex');
  if (public.watch_notice_ignore_item('m12345678901',sig)->>'ignored')<>'true' then raise exception 'not ignored'; end if;
- perform public.watch_notice_ignore_item('m12345678901',sig);  -- 2回押しても1行
+ update app.watch_ignored_items set ignored_at=ignored_at-interval '1 hour' where item_id='m12345678901';
+ perform public.watch_notice_ignore_item('m12345678901',sig);  -- 2回押しても1行。押した時刻は新しくなる（確認通知のため）
  if (select count(*) from app.watch_ignored_items where item_id='m12345678901')<>1 then raise exception 'duplicate row'; end if;
+ if (select ignored_at from app.watch_ignored_items where item_id='m12345678901')<now()-interval '1 minute' then raise exception 'repress time not updated'; end if;
  failed:=false;
  begin perform public.watch_notice_ignore_item('m99999999999',sig); exception when others then failed:=sqlerrm like '%署名%'; end;
  if not failed then raise exception 'wrong signature accepted'; end if;
