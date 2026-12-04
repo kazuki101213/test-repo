@@ -34,13 +34,13 @@ begin
  values(worker,'2099-11-01',worker||'/2099-11/'||gen_random_uuid()||'.jpg','d.jpg','receipt_photo','image/jpeg','2099-10-19','配送費（BDZ-ZW1500、9483）',1440,'配送費',true) returning id into r2;
  -- 同じ月の中の同じ日・同じ金額は止めない（クリックポストを2通など）
  insert into app.invoice_receipts(staff_id,billing_month,storage_path,original_name,document_type,mime_type,spent_on,description,amount,category,include_in_invoice)
- values(worker,'2099-10-01',worker||'/2099-10/'||gen_random_uuid()||'.jpg','e.jpg','receipt_photo','image/jpeg','2099-10-19','送料',1440,'配送費',true);
+ values(worker,'2099-10-01',worker||'/2099-10/'||gen_random_uuid()||'.jpg','e.jpg','receipt_photo','image/jpeg','2099-10-25','クリックポスト',240,'配送費',true),
+       (worker,'2099-10-01',worker||'/2099-10/'||gen_random_uuid()||'.jpg','e2.jpg','receipt_photo','image/jpeg','2099-10-25','クリックポスト',240,'配送費',true);
  -- 区分が違えば止めない
  insert into app.invoice_receipts(staff_id,billing_month,storage_path,original_name,document_type,mime_type,spent_on,description,amount,category,include_in_invoice)
  values(worker,'2099-11-01',worker||'/2099-11/'||gen_random_uuid()||'.jpg','f.jpg','receipt_photo','image/jpeg','2099-10-19','テープ',1440,'梱包資材費',true);
  -- 請求から外したものは数えない
  update app.invoice_receipts set include_in_invoice=false where id=r1;
- delete from app.invoice_receipts where staff_id=worker and billing_month='2099-10-01' and description='送料';
  insert into app.invoice_receipts(staff_id,billing_month,storage_path,original_name,document_type,mime_type,spent_on,description,amount,category,include_in_invoice)
  values(worker,'2099-11-01',worker||'/2099-11/'||gen_random_uuid()||'.jpg','g.jpg','receipt_photo','image/jpeg','2099-10-19','配送費（BD-UT2200、9411）',1440,'配送費',true);
  -- 外したものを請求に戻すと二重になるので止める
