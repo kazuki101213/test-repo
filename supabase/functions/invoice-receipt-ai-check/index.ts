@@ -26,6 +26,8 @@ const carrierLabel:Record<string,string>={japan_post:'日本郵便',yamato:'ヤ�
 // - 2026-12-04 ユーザー指示：配送費の名前は「配送費（通番号、型番）」。なっていなければこの照合で自動で直す
 //   （名前の通番号 → 写真の伝票番号・注文番号と品物の追跡番号・商品ID → 型番＋着払いのメモ。決め方は app.shipping_receipt_label）。
 //   通番号・型番が分からず、直せなかったものは要確認（NG）。
+// - 2026-12-04 ユーザー指示：クリックポストは、日付と金額とクリックポストの領収書（利用控え）があれば大丈夫。
+//   名前（配送費（通番号、型番））は見ない。そのかわり写真の日付が入力と同じであること（読めない・違えば要確認）。
 export const SHIPPING_LABEL=/^配送費（(\d+)、[^（）]+）$/;  // 通番号は古い品物だと4桁未満もある
 export function shippingSerial(description:string|null):string|null { return SHIPPING_LABEL.exec((description??'').trim())?.[1]??null; }
 // - 2026-12-04 ユーザー指示：写真で着払いと分からなくても、その通番号の品物のコメント（メモ）に「着払い」
@@ -36,8 +38,14 @@ export function judgeReceipt(entry:Entry, reading:Reading, codByMemo=false):Judg
  else if(entry.amount===null)reasons.push(`金額が入力されていません（写真 ${yen(reading.amount)}）`);
  else if(reading.amount!==entry.amount)reasons.push(`金額が違います（写真 ${yen(reading.amount)}・入力 ${yen(entry.amount)}）`);
  if(entry.category==='配送費'){
-  if(reading.click_post)notes.push('クリックポスト');
-  else if(reading.cod==='explicit')notes.push('着払い');
+  // クリックポストの利用控え＝「クリックポスト」の文字があり、日本郵便の控えで、送る側が払ったもの（文字が載っているだけの別の書類は除く）
+  if(reading.click_post&&reading.carrier==='japan_post'&&reading.cod==='no'){
+   notes.push('クリックポスト');
+   if(!reading.date)reasons.push('写真から日付を読めません（クリックポスト）');
+   else if(reading.date!==entry.spent_on)reasons.push(`日付が違います（写真 ${reading.date}・入力 ${entry.spent_on??'空欄'}）`);
+   return {status:reasons.length?'warn':'ok',reasons,notes};
+  }
+  if(reading.cod==='explicit')notes.push('着払い');
   else if(reading.cod==='likely')notes.push('着払い（配達員の領収書。着払いの文字はなし）');
   else if(codByMemo)notes.push(`着払い（${shippingSerial(entry.description)}の商品のコメントに着払い）`);
   else reasons.push(`着払いの送料ではありません（${carrierLabel[reading.carrier]??'不明'}）`);

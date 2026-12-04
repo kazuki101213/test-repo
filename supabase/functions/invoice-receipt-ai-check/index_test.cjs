@@ -24,9 +24,14 @@ test('着払いの送料・クリックポスト・金額違い・着払いで�
  assert.equal(judgeReceipt(receipt,goodReading).status,'ok');
  assert.equal(judgeReceipt(receipt,{...goodReading,cod:'likely',carrier:'yamato'}).status,'ok');
  const clickPost={readable:true,amount:240,date:'',click_post:true,cod:'no',carrier:'japan_post',summary:'クリックポスト利用控'};
- assert.equal(judgeReceipt({...receipt,amount:240,description:'配送費（2510、リモコン）'},clickPost).status,'ok','クリックポストは文字と金額が合えば一致');
- const unnamed=judgeReceipt({...receipt,amount:240,description:'クリックポスト'},clickPost);
- assert.equal(unnamed.status,'warn');assert.deepEqual([...unnamed.reasons],['名前が「配送費（通番号、型番）」になっていません（通番号・型番が分かりません）']);
+ assert.equal(judgeReceipt({...receipt,amount:240,description:'配送費（2510、リモコン）'},{...clickPost,date:receipt.spent_on}).status,'ok','クリックポストは文字と金額と日付が合えば一致');
+ // 2026-12-04 クリックポストは日付・金額・利用控えがあれば一致（名前は見ない）。日付が読めない・違うなら要確認
+ const dated={...clickPost,date:'2026-11-19'};
+ assert.equal(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'リモコン　クリックポスト'},dated).status,'ok','名前は見ない');
+ assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-18',description:'クリックポスト'},dated).reasons.join(),/日付が違います/);
+ assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},clickPost).reasons.join(),/日付を読めません/);
+ assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},{...dated,amount:250}).reasons.join(),/金額が違います/);
+ assert.equal(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},{...dated,carrier:'none',cod:'unknown'}).status,'warn','クリックポストの文字が載っているだけの書類は一致にしない');
  const wrong=judgeReceipt({...receipt,amount:240},clickPost.amount===240?{...clickPost,amount:250}:clickPost);
  assert.equal(wrong.status,'warn');assert.match(wrong.reasons[0],/金額が違います/);
  const prepaid=judgeReceipt({...receipt,amount:440},{...goodReading,amount:440,cod:'no',carrier:'yamato'});
