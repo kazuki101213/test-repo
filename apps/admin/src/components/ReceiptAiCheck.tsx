@@ -35,6 +35,7 @@ export function useReceiptAi(staffId:string,month:string,revision:string|number=
 export function receiptAiSummary(results:ReceiptAiResult[]|null,truncated:boolean,error:string){
  if(error)return '照合できませんでした';
  if(results===null)return '読み取り中…';
+ // 2026-12-04 ユーザー指示：立替（領収書）がない請求書は照合するものがないので ✅（石川さんの作業日だけの請求書など）
  if(!results.length)return '領収書なし';
  const warned=results.filter(row=>row.status!=='ok'&&row.status!=='checking').length;
  if(warned)return `要確認 ${warned}件`;
@@ -46,7 +47,7 @@ export function receiptAiSummary(results:ReceiptAiResult[]|null,truncated:boolea
 export function ReceiptAiBadge({staffId,month,revision=0,onRenamed}:{staffId:string;month:string;revision?:string|number;onRenamed?:()=>void}){
  const {results,truncated,error}=useReceiptAi(staffId,month,revision,onRenamed);
  const text=receiptAiSummary(results,truncated,error);
- const tone=text==='すべて一致'?'ok':text==='読み取り中…'||text==='領収書なし'?'wait':'warn';
+ const tone=text==='すべて一致'||text==='領収書なし'?'ok':text==='読み取り中…'?'wait':'warn';
  return <small className={`receipt-ai-badge receipt-ai-badge-${tone}`}>{tone==='ok'?'✅ ':tone==='warn'?'⚠️ ':''}自動照合：{text}</small>;
 }
 
