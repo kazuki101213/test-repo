@@ -35111,4 +35111,6 @@ drop trigger z_fill_invoice_receipt_lines on app.delivery_invoices;
 create trigger z_fill_invoice_receipt_lines before insert or update on app.delivery_invoices for each row
  when (current_setting('app.shipping_label_refresh',true) is distinct from 'on') execute function app.fill_invoice_receipt_lines();
 
+notify pgrst, 'reload schema';
+
 
