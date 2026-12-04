@@ -88,15 +88,15 @@ export function decide(current: number, market: number | null) {
 }
 
 /** 管理アプリ・拡張機能と同じ決まり：仕入れ目標金額 ＝ 振込想定金額 － 販売想定金額 × 利益率%（利益率は販売価格（販売想定金額）に対する割合（2026-11-29 ユーザー指定）。）。
- *  利益率が入っていればそれ、空欄なら 23%（振込1万円以下）／20%（5万円以下）／17%。 */
-export function targetCostFor(price: number, payout: number, profitRate: number | null): number {
-  const rate = profitRate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : 17);
+ *  利益率が入っていればそれ、空欄なら 23%（振込1万円以下）／20%（5万円以下）／5万円超は低回転20%・それ以外17%（低回転は2026-12-04 ユーザー指定）。 */
+export function targetCostFor(price: number, payout: number, profitRate: number | null, turnover: string | null = null): number {
+  const rate = profitRate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : turnover === '低' ? 20 : 17);
   return Math.max(0, payout - Math.round(price * rate / 100));
 }
 
 /** 仕入れ目標金額：今の値が決まりどおり（1円の差まで）なら新しい振込から計算し直し、手で入れた値は残す（毎日の照合と同じ）。 */
-export function nextTarget(oldPrice: number, oldPayout: number | null, oldTarget: number | null, profitRate: number | null, newPrice: number, newPayout: number) {
-  const ruleTarget = oldPayout === null ? null : targetCostFor(oldPrice, oldPayout, profitRate);
+export function nextTarget(oldPrice: number, oldPayout: number | null, oldTarget: number | null, profitRate: number | null, newPrice: number, newPayout: number, turnover: string | null = null) {
+  const ruleTarget = oldPayout === null ? null : targetCostFor(oldPrice, oldPayout, profitRate, turnover);
   const manual = oldTarget !== null && ruleTarget !== null && Math.abs(oldTarget - ruleTarget) > 1;
-  return manual ? oldTarget : targetCostFor(newPrice, newPayout, profitRate);
+  return manual ? oldTarget : targetCostFor(newPrice, newPayout, profitRate, turnover);
 }
