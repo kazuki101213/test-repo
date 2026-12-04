@@ -58,7 +58,10 @@ export function mountCatalogView(root) {
   let insightPayout = null;
   let payoutTimer = null;
   let payoutRequest = 0;
-  const ruleRate = (payout, rate) => rate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : 17);
+  // 決まりの利益率：振込想定1万円以下23%・5万円以下20%・5万円超は低回転20%／それ以外17%（5万円超の低回転は2026-12-04 ユーザー指定）。
+  const ruleRate = (payout, rate, turnover = null) => rate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : turnover === '低' ? 20 : 17);
+  // 回転：登録済みなら商品の回転、未登録なら登録欄で選んだ回転。
+  const currentTurnover = () => catalogItem ? catalogItem.turnover ?? null : fields.turnover?.value || null;
   // 2026-11-30 ユーザー指示：出品○×を押すと、セラーセントラルのこのASINの出品ページ（×で申請が要るときは
   // AmazonのAPIが返した申請ページ）を新しいタブで開く。左がAmazon1、右がAmazon2（それぞれのアカウントでログインして使う）。
   const sellerLink = (asin, value) => {
@@ -98,7 +101,7 @@ export function mountCatalogView(root) {
     const ok = Number.isSafeInteger(market) && market > 0 && Number.isSafeInteger(insightPayout);
     if (!rateTouched) {
       const base = Number.isSafeInteger(insightPayout) ? insightPayout : market;
-      insightRate.value = Number.isSafeInteger(base) && base > 0 ? ruleRate(base, catalogItem?.target_profit_rate ?? null) : '';
+      insightRate.value = Number.isSafeInteger(base) && base > 0 ? ruleRate(base, catalogItem?.target_profit_rate ?? null, currentTurnover()) : '';
     }
     const rate = Number(insightRate.value);
     const rateOk = insightRate.value !== '' && Number.isSafeInteger(rate) && rate >= 0 && rate <= 99;
@@ -238,6 +241,8 @@ export function mountCatalogView(root) {
   }
   fields.model_no.addEventListener('input', refreshNumber);
   fields.maker.addEventListener('input', refreshNumber);
+  // 2026-12-04 回転を選び直したら、決まりの利益率（振込5万円超は低回転20%）を出し直す。
+  fields.turnover.addEventListener('change', showInsightAmounts);
   // 登録済みの変更の行：手で触った欄に印を付ける（読み直しで戻さないため）。
   for (const input of [priceForm.elements.product_no, priceForm.elements.list_price, priceForm.elements.target_profit_rate]) {
     input.addEventListener('input', () => { input.dataset.edited = '1'; });
@@ -285,6 +290,7 @@ export function mountCatalogView(root) {
             const updated = await send('catalog-update-option', {
               asin: product.asin, id: entry.id, userId, previousPrice: entry.list_price ?? null, price: price.value,
               previousRate: entry.target_profit_rate ?? null, rate: rate.value, payout: entry.payout_estimate ?? null,
+              turnover: entry.turnover ?? item.turnover ?? null,
             });
             Object.assign(entry, updated);
             $('#option-status').textContent = '変更しました。';
@@ -373,7 +379,7 @@ export function mountCatalogView(root) {
     // 2026-12-04 ユーザー指示：変更の左の利益率は、今の値を表示する。個別の登録がない（空欄）ときは、
     // 仕入れ目標の計算に使っている決まりの利益率を表示し、触らずに「変更」したときは空欄（決まりに従う）のまま送る。
     const ruleShown = item && item.target_profit_rate == null && Number.isSafeInteger(item.payout_estimate) && item.payout_estimate > 0
-      ? String(ruleRate(item.payout_estimate, null)) : '';
+      ? String(ruleRate(item.payout_estimate, null, item.turnover ?? null)) : '';
     put(rateInput, item?.target_profit_rate ?? ruleShown);
     if (rateInput.dataset.edited !== '1') {
       if (ruleShown) rateInput.dataset.rule = ruleShown; else delete rateInput.dataset.rule;
@@ -477,6 +483,8 @@ export function mountCatalogView(root) {
     if (!fields.turnover.value && Number.isInteger(data.drops30) && data.drops30 >= 0) {
       fields.turnover.value = data.drops30 >= 20 ? '高' : data.drops30 <= 5 ? '低' : '中';
     }
+    // 回転で決まりの利益率が変わる（振込5万円超）ので、上の仕入目標価格の%も出し直す。
+    showInsightAmounts();
     suggestShipping(data);
   }
 
@@ -502,7 +510,7 @@ export function mountCatalogView(root) {
         asin: product.asin, id: catalogItem.id, userId, previousPrice: catalogItem.list_price, price: priceInput.value,
         previousRate: catalogItem.target_profit_rate ?? null,
         rate: rateInput.dataset.rule && rateInput.dataset.edited !== '1' && rateInput.value === rateInput.dataset.rule ? '' : rateInput.value,
-        payout: catalogItem.payout_estimate ?? null,
+        payout: catalogItem.payout_estimate ?? null, turnover: catalogItem.turnover ?? null,
       });
       // 2026-11-30 品番を変えたら、その番号へ移す（間の商品は1つずつずれる）。
       const wanted = Number(numberField.value);

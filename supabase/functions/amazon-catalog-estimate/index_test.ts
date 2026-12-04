@@ -4,6 +4,9 @@ import { approvalLink, listingEligibility, payoutCorrection, targetCostFor, used
 Deno.test('rule target: payout minus the profit rate of the selling price (brackets by payout)', () => {
   assertEquals([targetCostFor(12000, 10000, null), targetCostFor(50000, 42775, null), targetCostFor(70000, 60000, null)], [7240, 32775, 48100]);
   assertEquals(targetCostFor(25000, 20000, 15), 16250);
+  // 2026-12-04 振込5万円超：低回転は20%、中・高・未設定は17%。5万円以下は回転に関係なし。
+  assertEquals([targetCostFor(70000, 60000, null, '低'), targetCostFor(70000, 60000, null, '中'), targetCostFor(70000, 60000, null, '高'), targetCostFor(50000, 42775, null, '低')], [46000, 48100, 48100, 32775]);
+  assertEquals(targetCostFor(70000, 60000, 15, '低'), 49500);
   // No.96 の例：26,980円・振込23,539円・20% → 23,539 − 5,396
   assertEquals(targetCostFor(26980, 23539, null), 18143);
 });

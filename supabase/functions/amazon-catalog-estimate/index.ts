@@ -259,16 +259,19 @@ async function estimateFor(service: Service, asin: string, price: number, tokens
 /**
  * 管理アプリ・拡張機能と同じ決まり：仕入れ目標金額 ＝ 振込想定金額 － 販売想定金額 × 利益率%。
  * 利益率は販売価格（販売想定金額）に対する割合（2026-11-29 ユーザー指定）。
- * 利益率が入っていればそれ、空欄なら 23%（振込1万円以下）／20%（5万円以下）／17%。
+ * 利益率が入っていればそれ、空欄なら 23%（振込1万円以下）／20%（5万円以下）／5万円超は低回転20%・それ以外17%
+ * （5万円超の低回転は 2026-12-04 ユーザー指定。DB の app.rule_profit_rate と同じ）。
  */
-export function targetCostFor(price: number, payout: number, profitRate: number | null): number {
-  const rate = profitRate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : 17);
+export function targetCostFor(price: number, payout: number, profitRate: number | null, turnover: string | null = null): number {
+  const rate = profitRate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : turnover === '低' ? 20 : 17);
   return Math.max(0, payout - Math.round(price * rate / 100));
 }
 
 type CheckRow = {
   kind: 'product' | 'option'; id: string; asin: string; list_price: number;
   payout_estimate: number | null; target_cost: number | null; target_profit_rate: number | null;
+  /** 回転（通りは空欄なら商品の回転）。古いDB関数では来ないので省略可。 */
+  turnover?: string | null;
 };
 
 /**
@@ -276,13 +279,13 @@ type CheckRow = {
  * 仕入れ目標金額は、今の値が決まり（利益率）どおり（1円の端数差まで）なら新しい振込から計算し直し、
  * 手で入れた値（決まりと2円以上違う）ならそのまま残す。
  */
-export function payoutCorrection(row: Pick<CheckRow, 'list_price' | 'payout_estimate' | 'target_cost' | 'target_profit_rate'>, payout: number) {
+export function payoutCorrection(row: Pick<CheckRow, 'list_price' | 'payout_estimate' | 'target_cost' | 'target_profit_rate' | 'turnover'>, payout: number) {
   if (row.payout_estimate === payout) return null;
-  const ruleTarget = row.payout_estimate === null ? null : targetCostFor(row.list_price, row.payout_estimate, row.target_profit_rate);
+  const ruleTarget = row.payout_estimate === null ? null : targetCostFor(row.list_price, row.payout_estimate, row.target_profit_rate, row.turnover ?? null);
   const manual = row.target_cost !== null && ruleTarget !== null && Math.abs(row.target_cost - ruleTarget) > 1;
   return {
     payout_estimate: payout,
-    target_cost: manual ? row.target_cost : targetCostFor(row.list_price, payout, row.target_profit_rate),
+    target_cost: manual ? row.target_cost : targetCostFor(row.list_price, payout, row.target_profit_rate, row.turnover ?? null),
     manual_target_kept: manual,
   };
 }

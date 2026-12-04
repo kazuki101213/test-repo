@@ -894,14 +894,15 @@ export async function deleteProducts(ids: string[]): Promise<string[]> {
  * 振込想定金額 ＝ 販売想定金額 − Amazonの手数料見積もり − 500円（Edge Function amazon-catalog-estimate）。
  * 仕入れ目標金額 ＝ 振込想定金額 － 販売想定金額 × 利益率%（利益率は販売価格（販売想定金額）に対する割合（2026-11-29 ユーザー指定）。以前は振込想定金額に掛けていた）。
  * 利益率は商品ごとに入力した値を優先し、
- * 空欄なら 23%（1万円以下）／20%（5万円以下）／17%（5万円超）（2026-11-24 ユーザー指定）。
+ * 空欄なら 23%（1万円以下）／20%（5万円以下）／5万円超は低回転20%・中回転/高回転17%
+ * （2026-11-24 ユーザー指定、5万円超の低回転は 2026-12-04 ユーザー指定。DB の app.rule_profit_rate と同じ）。
  */
-export function ruleProfitRate(payout: number): number {
-  return payout <= 10000 ? 23 : payout <= 50000 ? 20 : 17;
+export function ruleProfitRate(payout: number, turnover: string | null = null): number {
+  return payout <= 10000 ? 23 : payout <= 50000 ? 20 : turnover === '低' ? 20 : 17;
 }
 
-export function targetCostFor(price: number, payout: number, profitRate: number | null = null): number {
-  const rate = profitRate ?? ruleProfitRate(payout);
+export function targetCostFor(price: number, payout: number, profitRate: number | null = null, turnover: string | null = null): number {
+  const rate = profitRate ?? ruleProfitRate(payout, turnover);
   return Math.max(0, payout - Math.round(price * rate / 100));
 }
 
@@ -913,7 +914,7 @@ function parseProfitRate(raw: string): number | null {
   return value;
 }
 
-export async function amazonProductAmounts(asin: string, price: number, profitRate: number | null = null): Promise<{ payout_estimate: number; target_cost: number }> {
+export async function amazonProductAmounts(asin: string, price: number, profitRate: number | null = null, turnover: string | null = null): Promise<{ payout_estimate: number; target_cost: number }> {
   const { data, error } = await getSupabase().functions.invoke<{ payout?: number }>('amazon-catalog-estimate', { body: { asin, price } });
   if (error) {
     const message = await error.context?.json?.().then((body: { error?: string }) => body.error).catch(() => null);
@@ -921,7 +922,7 @@ export async function amazonProductAmounts(asin: string, price: number, profitRa
   }
   const payout = data?.payout;
   if (!Number.isSafeInteger(payout) || payout! < 0 || payout! > price) throw new Error('Amazonの手数料見積もりを確認できませんでした。');
-  return { payout_estimate: payout!, target_cost: targetCostFor(price, payout!, profitRate) };
+  return { payout_estimate: payout!, target_cost: targetCostFor(price, payout!, profitRate, turnover) };
 }
 
 export async function updateProductField(product: Product, field: ProductField, value: string): Promise<void> {
@@ -935,12 +936,13 @@ export async function updateProductField(product: Product, field: ProductField, 
   const update: Record<string, unknown> = { [field]: parsed };
   // 利益率を変えたら、今の振込想定金額から仕入れ目標金額を計算し直す（空欄なら決まりの割合）。
   if (field === 'target_profit_rate' && product.payout_estimate !== null && product.list_price !== null) {
-    update.target_cost = targetCostFor(product.list_price, product.payout_estimate, parsed as number | null);
+    update.target_cost = targetCostFor(product.list_price, product.payout_estimate, parsed as number | null, product.turnover ?? null);
   }
   // 販売想定金額を変えたら、その時だけAmazonの手数料APIで振込想定金額と仕入れ目標金額も計算し直す（2026-11-22 ユーザー指定）。
   if (field === 'list_price' && typeof parsed === 'number' && parsed > 0 && parsed !== product.list_price) {
-    Object.assign(update, await amazonProductAmounts(product.asin, parsed, product.target_profit_rate ?? null));
+    Object.assign(update, await amazonProductAmounts(product.asin, parsed, product.target_profit_rate ?? null, product.turnover ?? null));
   }
+  // 回転を変えたときの仕入れ目標の計算し直しは、DB のトリガー（products_turnover_target）が行う（2026-12-04）。
   let query = getSupabase().from('products').update(update).eq('id', product.id);
   const current = product[field] ?? null;
   query = current === null ? query.is(field, null) : query.eq(field, current as never);
@@ -952,7 +954,7 @@ export async function updateProductField(product: Product, field: ProductField, 
 export type ProductOptionField = 'label' | 'list_price' | 'target_profit_rate';
 
 /** 付属品・状態の通りを追加する（同じASIN）。金額は通りごとにAmazonの手数料と利益率で計算する。 */
-export async function addProductOption(product: Pick<Product, 'id' | 'asin' | 'product_no'>, input: { label: string; list_price: string; target_profit_rate: string }): Promise<void> {
+export async function addProductOption(product: Pick<Product, 'id' | 'asin' | 'product_no'> & { turnover?: string | null }, input: { label: string; list_price: string; target_profit_rate: string }): Promise<void> {
   const label = input.label.trim();
   if (!label) throw new Error('付属品・状態を入力してください。');
   const listPrice = input.list_price.trim() ? Number(input.list_price) : null;
@@ -960,14 +962,16 @@ export async function addProductOption(product: Pick<Product, 'id' | 'asin' | 'p
   const profitRate = parseProfitRate(input.target_profit_rate ?? '');
   const { error } = await getSupabase().from('product_options').insert({
     product_id: product.id, variant_no: 1, label, list_price: listPrice, target_profit_rate: profitRate,
-    ...(listPrice !== null && listPrice > 0 ? await amazonProductAmounts(product.asin, listPrice, profitRate) : { payout_estimate: null, target_cost: null }),
+    ...(listPrice !== null && listPrice > 0 ? await amazonProductAmounts(product.asin, listPrice, profitRate, product.turnover ?? null) : { payout_estimate: null, target_cost: null }),
   });
   if (error?.code === '23505') throw new Error(error.message.includes('登録済み') ? error.message : `「${label}」は ${product.product_no} に登録済みです。`);
   if (error) throw error;
 }
 
-export async function updateProductOption(option: ProductOption, asin: string, field: ProductOptionField, value: string): Promise<void> {
+export async function updateProductOption(option: ProductOption, asin: string, field: ProductOptionField, value: string, ownerTurnover: string | null = null): Promise<void> {
   const next = value.trim();
+  // 通りの回転が空欄なら商品の回転を使う（決まりの利益率が5万円超で回転により変わるため。2026-12-04）。
+  const turnover = option.turnover ?? ownerTurnover;
   const update: Record<string, unknown> = {};
   if (field === 'label') {
     if (!next) throw new Error('付属品・状態を入力してください。');
@@ -975,12 +979,12 @@ export async function updateProductOption(option: ProductOption, asin: string, f
   } else if (field === 'target_profit_rate') {
     const rate = parseProfitRate(next);
     update.target_profit_rate = rate;
-    if (option.payout_estimate !== null && option.list_price !== null) update.target_cost = targetCostFor(option.list_price, option.payout_estimate, rate);
+    if (option.payout_estimate !== null && option.list_price !== null) update.target_cost = targetCostFor(option.list_price, option.payout_estimate, rate, turnover);
   } else {
     const price = next ? Number(next) : null;
     if (price !== null && (!Number.isSafeInteger(price) || price < 0)) throw new Error('販売想定金額は0円以上の整数で入力してください。');
     update.list_price = price;
-    if (price !== null && price > 0 && price !== option.list_price) Object.assign(update, await amazonProductAmounts(asin, price, option.target_profit_rate));
+    if (price !== null && price > 0 && price !== option.list_price) Object.assign(update, await amazonProductAmounts(asin, price, option.target_profit_rate, turnover));
   }
   let query = getSupabase().from('product_options').update(update).eq('id', option.id);
   const current = option[field] ?? null;
@@ -1059,14 +1063,15 @@ export async function updateProductDetails(product: Product, input: ProductDetai
   // 仕入れ目標を手で入れたときはその値を残す（振込想定金額は必ずAPIの値にする：2026-11-26、DBも古い振込のままの保存を断る）。
   if (listPrice !== null && listPrice > 0 && listPrice !== (product.list_price ?? null)
     && payout === (product.payout_estimate ?? null)) {
-    const amounts = await amazonProductAmounts(asin, listPrice, profitRate);
+    const amounts = await amazonProductAmounts(asin, listPrice, profitRate, input.turnover || null);
     payout = amounts.payout_estimate;
     if (!targetEdited) targetCost = amounts.target_cost;
   } else if (!targetEdited && payout !== null && listPrice !== null
     && (profitRate !== (product.target_profit_rate ?? null) || payout !== (product.payout_estimate ?? null) || listPrice !== (product.list_price ?? null))) {
     // 利益率・振込想定金額・販売想定金額を変えたら、仕入れ目標金額を計算し直す（仕入れ目標を手で入れたときはその値を残す）。
-    targetCost = targetCostFor(listPrice, payout, profitRate);
+    targetCost = targetCostFor(listPrice, payout, profitRate, input.turnover || null);
   }
+  // 回転だけ変えたときは、仕入れ目標が決まりどおりなら DB のトリガーが新しい回転で計算し直す（手入力の値は残す。2026-12-04）。
   if (input.turnover && !PRODUCT_TURNOVER.includes(input.turnover)) throw new Error('回転を選択してください。');
   if (input.shipping_category && !PRODUCT_SHIPPING_CATEGORIES.some(category => category.value === input.shipping_category)) throw new Error('サイズ区分を選択してください。');
   if (input.shipping_size && !PRODUCT_SHIPPING_SIZES.includes(input.shipping_size)) throw new Error('対応している配送サイズを選択してください。');
@@ -1101,7 +1106,7 @@ export async function createProduct(input: ProductRegistrationInput): Promise<vo
 
   // 登録済みのASIN：付属品・状態が違えば、その商品の通りとして追加する。
   const { data: existing, error: findError } = await getSupabase().from('products')
-    .select('id,asin,product_no,variant_no,variant_label,is_active').eq('asin', asin).maybeSingle();
+    .select('id,asin,product_no,variant_no,variant_label,is_active,turnover').eq('asin', asin).maybeSingle();
   if (findError) throw findError;
   if (existing?.is_active) {
     if (!label || label.toLowerCase() === (existing.variant_label ?? '').trim().toLowerCase()) throw new Error(await duplicateProductMessage(asin));
@@ -1114,7 +1119,7 @@ export async function createProduct(input: ProductRegistrationInput): Promise<vo
     color: (input.color ?? '').trim() || null, variant_label: label || null,
     genre: input.genre || null, turnover: input.turnover || null, list_price: listPrice, target_profit_rate: profitRate,
     shipping_category: input.shipping_category || null, shipping_size: input.shipping_size || null,
-    ...(listPrice !== null && listPrice > 0 ? await amazonProductAmounts(asin, listPrice, profitRate) : { payout_estimate: null, target_cost: null }),
+    ...(listPrice !== null && listPrice > 0 ? await amazonProductAmounts(asin, listPrice, profitRate, input.turnover || null) : { payout_estimate: null, target_cost: null }),
   });
   if (error?.code === '23505') throw new Error(await duplicateProductMessage(asin));
   if (error) throw error;

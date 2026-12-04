@@ -38,7 +38,7 @@ export default function Products({ me }: { me: Staff }) {
   const [revision, setRevision] = useState(0);
   const [newProduct, setNewProduct] = useState(emptyProduct);
   const [editing, setEditing] = useState<{ product: Product; field: ProductField; value: string } | null>(null);
-  const [optionEditing, setOptionEditing] = useState<{ option: ProductOption; asin: string; field: ProductOptionField; value: string } | null>(null);
+  const [optionEditing, setOptionEditing] = useState<{ option: ProductOption; asin: string; turnover: string | null; field: ProductOptionField; value: string } | null>(null);
   const [fullEditProduct, setFullEditProduct] = useState<Product | null>(null);
   const [fullEditDraft, setFullEditDraft] = useState<ProductDetailsInput | null>(null);
   const [sizeEditProduct, setSizeEditProduct] = useState<Product | null>(null);
@@ -102,7 +102,7 @@ export default function Products({ me }: { me: Staff }) {
   async function saveOptionEdit() {
     if (!optionEditing) return;
     setBusy(true); setError(null);
-    try { await updateProductOption(optionEditing.option, optionEditing.asin, optionEditing.field, optionEditing.value); setOptionEditing(null); setRevision(n => n + 1); }
+    try { await updateProductOption(optionEditing.option, optionEditing.asin, optionEditing.field, optionEditing.value, optionEditing.turnover); setOptionEditing(null); setRevision(n => n + 1); }
     catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   }
@@ -283,7 +283,7 @@ export default function Products({ me }: { me: Staff }) {
                 })()}</td>
                 <td className="num">{cell(p, 'list_price', yen(p.list_price))}</td>
                 <td className="num">{cell(p, 'payout_estimate', yen(p.payout_estimate))}</td>
-                <td className="num">{cell(p, 'target_profit_rate', p.target_profit_rate != null ? p.target_profit_rate + '%' : p.payout_estimate != null ? ruleProfitRate(p.payout_estimate) + '%' : '—')}</td>
+                <td className="num">{cell(p, 'target_profit_rate', p.target_profit_rate != null ? p.target_profit_rate + '%' : p.payout_estimate != null ? ruleProfitRate(p.payout_estimate, p.turnover ?? null) + '%' : '—')}</td>
                 {/* 利益想定金額 ＝ 振込想定金額 − 仕入れ目標金額（2026-11-24 ユーザー指定） */}
                 <td className="num">{p.payout_estimate != null && p.target_cost != null ? yen(p.payout_estimate - p.target_cost) : '—'}</td>
                 <td className="num" style={{ color: 'var(--accent)' }}>{cell(p, 'target_cost', yen(p.target_cost))}</td>
@@ -293,7 +293,7 @@ export default function Products({ me }: { me: Staff }) {
                 <td><label className="expense-selection"><input type="checkbox" aria-label={`${p.model_no || p.asin}（${p.asin}）を選択`} checked={selected.has(p.id)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => { const checked = event.target.checked; setSelected(current => { const next = new Set(current); if (checked) next.add(p.id); else next.delete(p.id); return next; }); }} /></label></td>
               </tr>
               {activeOptions(p).map(option => {
-                const editOption = (field: ProductOptionField) => setOptionEditing({ option, asin: p.asin, field, value: String(option[field] ?? '') });
+                const editOption = (field: ProductOptionField) => setOptionEditing({ option, asin: p.asin, turnover: p.turnover ?? null, field, value: String(option[field] ?? '') });
                 return <tr key={option.id} className="product-option-row">
                   <td className="num">{productNumberLabel(p.product_no)}</td>
                   <td className="sub">{p.asin}</td><td className="sub">{p.model_no ?? ''}</td><td />
@@ -302,7 +302,7 @@ export default function Products({ me }: { me: Staff }) {
                   {!ownerFilter && <td />}<td /><td className={option.turnover ? '' : 'sub'}>{option.turnover ?? p.turnover ?? ''}</td><td />
                   <td className="num"><button className="inventory-cell-edit" onClick={() => editOption('list_price')}>{yen(option.list_price)}</button></td>
                   <td className="num">{yen(option.payout_estimate)}</td>
-                  <td className="num"><button className="inventory-cell-edit" onClick={() => editOption('target_profit_rate')}>{option.target_profit_rate != null ? option.target_profit_rate + '%' : option.payout_estimate != null ? ruleProfitRate(option.payout_estimate) + '%' : '—'}</button></td>
+                  <td className="num"><button className="inventory-cell-edit" onClick={() => editOption('target_profit_rate')}>{option.target_profit_rate != null ? option.target_profit_rate + '%' : option.payout_estimate != null ? ruleProfitRate(option.payout_estimate, option.turnover ?? p.turnover ?? null) + '%' : '—'}</button></td>
                   <td className="num">{option.payout_estimate != null && option.target_cost != null ? yen(option.payout_estimate - option.target_cost) : '—'}</td>
                   <td className="num" style={{ color: 'var(--accent)' }}>{yen(option.target_cost)}</td>
                   <td /><td /><td />

@@ -284,7 +284,7 @@ function parseListPrice(value) {
   return price;
 }
 
-// 利益率（%）。空欄ならnull＝決まりの割合（1万円以下23%・5万円以下20%・5万円超17%）。
+// 利益率（%）。空欄ならnull＝決まりの割合（1万円以下23%・5万円以下20%・5万円超は低回転20%／それ以外17%）。
 function parseProfitRate(value) {
   const text = String(value ?? '').trim();
   if (!text) return null;
@@ -293,8 +293,9 @@ function parseProfitRate(value) {
 }
 
 // 仕入れ目標金額 ＝ 振込想定金額 － 販売想定金額 × 利益率%（利益率は販売価格（販売想定金額）に対する割合（2026-11-29 ユーザー指定）。）。
-export function targetCostFor(price, payout, profitRate) {
-  const rate = profitRate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : 17);
+// 5万円超の低回転を20%にしたのは 2026-12-04 ユーザー指定（DB の app.rule_profit_rate と同じ）。
+export function targetCostFor(price, payout, profitRate, turnover = null) {
+  const rate = profitRate ?? (payout <= 10000 ? 23 : payout <= 50000 ? 20 : turnover === '低' ? 20 : 17);
   return Math.max(0, payout - Math.round(price * rate / 100));
 }
 
@@ -319,7 +320,7 @@ export function productRow(asin, input) {
 }
 
 // Amazonの手数料見積もり（Amazon2）から振込想定金額・仕入れ目標金額を出す。登録時と価格変更時で共通。
-async function estimateAmounts(asin, price, session, profitRate = null) {
+async function estimateAmounts(asin, price, session, profitRate = null, turnover = null) {
   const estimate = await request('/functions/v1/amazon-catalog-estimate', session, {
     method: 'POST',
     body: JSON.stringify({ asin, price }),
@@ -328,7 +329,7 @@ async function estimateAmounts(asin, price, session, profitRate = null) {
   if (!Number.isSafeInteger(estimate.payout) || estimate.payout < 0 || estimate.payout > price) {
     throw new Error('Amazonの手数料見積もりを確認できませんでした。');
   }
-  return { payout_estimate: estimate.payout, target_cost: targetCostFor(price, estimate.payout, profitRate) };
+  return { payout_estimate: estimate.payout, target_cost: targetCostFor(price, estimate.payout, profitRate, turnover) };
 }
 
 // 2026-11-30 Amazonの商品ページ用：Amazon1・2の出品可否、相場（中古・非常に良い・FBAの中央値）、相場での振込想定。
@@ -381,7 +382,7 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
     const option = { product_id: existing.id, variant_no: 1, label, color: color || null, turnover: row.turnover ?? null,
       list_price: row.list_price, target_profit_rate: row.target_profit_rate };
     if (option.list_price !== null && option.list_price > 0) {
-      Object.assign(option, await estimateAmounts(asin, option.list_price, session, option.target_profit_rate));
+      Object.assign(option, await estimateAmounts(asin, option.list_price, session, option.target_profit_rate, option.turnover ?? existing.turnover ?? null));
     }
     const added = await request('/rest/v1/product_options?' + new URLSearchParams({ select: optionColumns }), session, {
       method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(option),
@@ -390,7 +391,7 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
     return { product: existing, created: false, option: added[0] };
   }
   if (row.list_price !== null && row.list_price > 0) {
-    Object.assign(row, await estimateAmounts(asin, row.list_price, session, row.target_profit_rate));
+    Object.assign(row, await estimateAmounts(asin, row.list_price, session, row.target_profit_rate, row.turnover ?? null));
   }
   const params = new URLSearchParams({ select: columns });
   const rows = await request('/rest/v1/products?' + params, session, {
@@ -411,7 +412,10 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
   return { product: rows[0], created: true };
 }
 
-export async function updateCatalogPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null }) {
+// 画面から来た回転は 高・中・低 のどれかだけ使う（それ以外は未設定と同じ）。
+const turnoverOf = value => ['高', '中', '低'].includes(value) ? value : null;
+
+export async function updateCatalogPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null, turnover = null }) {
   validateAsin(asin);
   const listPrice = parseListPrice(price);
   const profitRate = parseProfitRate(rate);
@@ -435,8 +439,8 @@ export async function updateCatalogPrice(asin, { id, userId, previousPrice, pric
       target_profit_rate: profitRate,
       // 価格を変えた時だけAPIで計算し直す（同じ価格・空欄・0円なら振込はそのまま）。
       // 利益率だけ変えた時は、今の振込想定金額から仕入れ目標金額を計算し直す。
-      ...(priceChanged ? await estimateAmounts(asin, listPrice, session, profitRate)
-        : profitRate !== previousRate && Number.isSafeInteger(payout) && Number.isSafeInteger(listPrice) ? { target_cost: targetCostFor(listPrice, payout, profitRate) } : {}),
+      ...(priceChanged ? await estimateAmounts(asin, listPrice, session, profitRate, turnoverOf(turnover))
+        : profitRate !== previousRate && Number.isSafeInteger(payout) && Number.isSafeInteger(listPrice) ? { target_cost: targetCostFor(listPrice, payout, profitRate, turnoverOf(turnover)) } : {}),
     }),
   });
   if (rows.length !== 1 || rows[0].id !== id || rows[0].list_price !== listPrice) {
@@ -446,7 +450,7 @@ export async function updateCatalogPrice(asin, { id, userId, previousPrice, pric
 }
 
 // 付属品・状態の通りの販売想定金額・利益率を保存する（商品の行と同じ計算）。
-export async function updateOptionPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null }) {
+export async function updateOptionPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null, turnover = null }) {
   validateAsin(asin);
   const listPrice = parseListPrice(price);
   const profitRate = parseProfitRate(rate);
@@ -467,8 +471,8 @@ export async function updateOptionPrice(asin, { id, userId, previousPrice, price
     body: JSON.stringify({
       list_price: listPrice,
       target_profit_rate: profitRate,
-      ...(priceChanged ? await estimateAmounts(asin, listPrice, session, profitRate)
-        : profitRate !== previousRate && Number.isSafeInteger(payout) && Number.isSafeInteger(listPrice) ? { target_cost: targetCostFor(listPrice, payout, profitRate) } : {}),
+      ...(priceChanged ? await estimateAmounts(asin, listPrice, session, profitRate, turnoverOf(turnover))
+        : profitRate !== previousRate && Number.isSafeInteger(payout) && Number.isSafeInteger(listPrice) ? { target_cost: targetCostFor(listPrice, payout, profitRate, turnoverOf(turnover)) } : {}),
     }),
   });
   if (rows.length !== 1 || rows[0].id !== id) throw new Error('商品リストが変更されたか、編集権限がありません。登録状況を確認してください。');
