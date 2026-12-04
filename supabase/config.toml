@@ -120,3 +120,6 @@ verify_jwt = false
 
 [functions.amazon-price-follow]
 verify_jwt = false
+
+[functions.receipt-overdue-report]
+verify_jwt = false

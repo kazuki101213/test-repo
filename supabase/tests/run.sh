@@ -23,6 +23,7 @@ for f in "$HERE"/../migrations/*.sql; do
 done
 
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/smoke.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receipt_overdue_report.sql"
 
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/accessory_usage_reassignment.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/accessory_shared_fields.sql"
@@ -162,6 +163,7 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/yahoo_bundle_receipt_gate.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/admin_invoice_edit.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/watch_notice_ignore_item.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/shipping_receipt_label.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receipt_duplicate_guard.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/invoice_approval_line.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/invoice_stalled_items.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/shared_invoice_entry.sql"

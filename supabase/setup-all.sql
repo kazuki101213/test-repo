@@ -35556,6 +35556,65 @@ create trigger z_fill_invoice_receipt_lines before insert or update on app.deliv
 notify pgrst, 'reload schema';
 
 
+-- ▼▼▼ 20261204200000_shipping_label_model_first.sql ▼▼▼
+
+-- 2026-12-04 ユーザー指示（請求書のひな形）：配送費の名前は「配送費（型番、通番号）」。型番が先、通番号が後。
+-- 20261204190000 で通番号を先にしていたのを直す。決め方は同じ。
+-- 型番に全角のかっこや「、」があれば決めない（名前の形が崩れ、照合で通番号を読めなくなるため）。
+create or replace function app.shipping_receipt_label(p_staff uuid, p_receipt uuid, p_spent date, p_amount bigint, p_text text, p_numbers text[] default '{}')
+returns text language plpgsql stable security definer set search_path='' as $$
+declare
+ t text:=upper(normalize(coalesce(p_text,''),NFKC));
+ compact text:=regexp_replace(upper(normalize(coalesce(p_text,''),NFKC)),'[[:space:]_\-‐－ー―−]','','g');
+ numbers text[];
+ serials integer[]; found_count integer; lot integer; model text;
+begin
+ if p_staff is null then return null; end if;
+ -- 1) 名前の中の通番号
+ select array_agg(distinct m[1]::integer) into serials
+   from regexp_matches(t,'(?:^|[^0-9A-Z¥￥円\-.,])([0-9]{4})(?=[^0-9A-Z円\-.,]|$)','g') m
+  where p_amount is null or m[1]::bigint<>p_amount;
+ if serials is not null then
+  select count(distinct (i.lot_seq,trim(p.model_no))), min(i.lot_seq), min(trim(p.model_no)) into found_count, lot, model
+    from app.items i join app.products p on p.id=i.product_id
+   where i.lot_seq=any(serials) and not i.is_accessory and i.deliverer_id=p_staff
+     and length(trim(coalesce(p.model_no,'')))>0
+     and (p_spent is null or i.purchased_at between p_spent-90 and p_spent+3);
+  if found_count=1 then return case when model ~ '[（）、]' then null else format('配送費（%s、%s）',model,lot) end; end if;
+  if found_count>1 then return null; end if;
+ end if;
+ -- 2) 写真の番号（伝票番号・注文番号）と品物の追跡番号・商品IDが同じ
+ select array_agg(distinct n) into numbers
+   from (select regexp_replace(upper(normalize(x,NFKC)),'[^0-9A-Z]','','g') n from unnest(coalesce(p_numbers,'{}')) x) s
+  where length(n) between 8 and 30;
+ if numbers is not null then
+  select count(distinct (i.lot_seq,trim(p.model_no))), min(i.lot_seq), min(trim(p.model_no)) into found_count, lot, model
+    from app.items i join app.products p on p.id=i.product_id
+   where i.deliverer_id=p_staff and not i.is_accessory
+     and length(trim(coalesce(p.model_no,'')))>0
+     and (p_spent is null or i.purchased_at between p_spent-90 and p_spent+3)
+     and (regexp_replace(upper(coalesce(i.tracking_no,'')),'[^0-9A-Z]','','g')=any(numbers)
+       or regexp_replace(upper(coalesce(i.marketplace_item_id,'')),'[^0-9A-Z]','','g')=any(numbers));
+  if found_count=1 then return case when model ~ '[（）、]' then null else format('配送費（%s、%s）',model,lot) end; end if;
+  if found_count>1 then return null; end if;
+ end if;
+ -- 3) 型番＋着払いのメモ
+ if p_spent is null then return null; end if;
+ select count(distinct (i.lot_seq,trim(p.model_no))), min(i.lot_seq), min(trim(p.model_no)) into found_count, lot, model
+   from app.items i join app.products p on p.id=i.product_id
+  where i.deliverer_id=p_staff and not i.is_accessory and coalesce(i.memo,'') ~ '着払'
+    and length(regexp_replace(upper(normalize(coalesce(p.model_no,''),NFKC)),'[[:space:]_\-‐－ー―−]','','g'))>=4
+    and strpos(compact,regexp_replace(upper(normalize(p.model_no,NFKC)),'[[:space:]_\-‐－ー―−]','','g'))>0
+    and i.purchased_at between p_spent-60 and p_spent
+    and not exists(select 1 from app.invoice_receipts r
+      where r.staff_id=p_staff and r.id is distinct from p_receipt and r.category='配送費'
+        and r.description ~ ('(^|[^0-9])'||i.lot_seq||'([^0-9]|$)'));
+ if found_count=1 then return case when model ~ '[（）、]' then null else format('配送費（%s、%s）',model,lot) end; end if;
+ return null;
+end $$;
+revoke all on function app.shipping_receipt_label(uuid,uuid,date,bigint,text,text[]) from public,anon,authenticated;
+
+
 -- ▼▼▼ 20261204200000_watch_notice_ignore_item.sql ▼▼▼
 
 -- 2026-12-04 ユーザー指示「フリマウォッチの通知のボタンに『無視』を追加。押したら以降その商品IDからは通知が来ないように」。
@@ -35597,5 +35656,248 @@ revoke all on function public.watch_notice_ignore_item(text, text) from public;
 grant execute on function public.watch_notice_ignore_item(text, text) to anon, authenticated;
 
 notify pgrst, 'reload schema';
+
+
+-- ▼▼▼ 20261204230000_receipt_overdue_report.sql ▼▼▼
+
+-- 2026-12-04 ユーザー指示：仕入れの受取評価が遅れると、メルカリ・ヤフオクのアカウントが傷つく。
+--   遅れているものをGeminiで判断し、毎日報告する。
+-- ・候補：メルカリ・ヤフオク・Yahoo!フリマ・ラクマで60日以内に買った商品のうち、受取評価の記録がないもの
+--   （app.purchase_receipt_evaluated が偽のもの。受取前・返品処理・ヤフオクのストア購入・購入日が空欄や未来のものは除く）。
+--   同じ購入（サイト＋商品ID）は1件にまとめる。
+-- ・毎朝9時に Edge関数 receipt-overdue-report が Gemini で「遅れ・注意・問題なし」を判断し、
+--   報告を app.receipt_overdue_reports に残して、管理アプリのプッシュ通知（record_sale_notice）で送る。1日1回。
+
+create table if not exists app.receipt_overdue_reports (
+  report_date date primary key,
+  created_at timestamptz not null default now(),
+  candidates jsonb not null,
+  judgments jsonb not null,
+  message text not null check (length(message) between 1 and 250),
+  source text not null check (source in ('gemini', 'rule'))
+);
+alter table app.receipt_overdue_reports enable row level security;
+revoke all on app.receipt_overdue_reports from public, anon, authenticated;
+grant select on app.receipt_overdue_reports to authenticated;
+drop policy if exists receipt_overdue_reports_admin_read on app.receipt_overdue_reports;
+create policy receipt_overdue_reports_admin_read on app.receipt_overdue_reports
+  for select to authenticated using ((select app.is_admin()));
+
+create or replace function app.receipt_overdue_candidates()
+returns jsonb
+language sql stable security definer
+set search_path = ''
+as $$
+  with purchases as (
+    select app.receipt_purchase_market(i.marketplace) as site, i.marketplace_item_id as item_id,
+           min(i.purchased_at) as purchased_at,
+           array_agg(distinct i.status::text order by i.status::text) as statuses,
+           string_agg(distinct i.lot_seq::text, '・') as lots,
+           bool_or(i.inspected_at is not null) as inspected,
+           bool_or(exists (select 1 from app.receipt_evaluation_tasks t where t.item_id = i.id and t.completed_at is null)) as open_task
+      from app.items i
+     where i.marketplace::text in ('メルカリ', 'ヤフオク', 'ヤフフリ', 'PayPayフリマ', 'ラクマ')
+       and i.purchased_at >= (now() at time zone 'Asia/Tokyo')::date - 60
+       and i.purchased_at <= (now() at time zone 'Asia/Tokyo')::date
+       and i.marketplace_item_id is not null
+       and i.status::text not in ('受取前', '返品処理')
+     group by 1, 2
+  ), pending as (
+    select p.* from purchases p
+     -- 評価済みかは既存の判定（拡張機能の評価成功・完了／サイト確認済みのやること・予備の完了）と同じ。
+     where not app.purchase_receipt_evaluated(p.site, p.item_id)
+       and not exists (select 1 from workload_private.yahoo_auction_seller_types s
+                        where p.site = 'ヤフオク' and s.auction_id = lower(p.item_id) and s.is_store)
+  ), numbered as (
+    select row_number() over (order by p.purchased_at, p.site, p.item_id) as no, p.*,
+           (now() at time zone 'Asia/Tokyo')::date - p.purchased_at as days
+      from pending p
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'no', n.no, 'site', n.site, 'item_id', n.item_id, 'lots', n.lots, 'days', n.days,
+           'statuses', to_jsonb(n.statuses), 'inspected', n.inspected, 'open_task', n.open_task) order by n.no), '[]'::jsonb)
+    from numbered n;
+$$;
+revoke all on function app.receipt_overdue_candidates() from public, anon, authenticated;
+grant execute on function app.receipt_overdue_candidates() to service_role;
+
+create or replace function app.save_receipt_overdue_report(
+  p_date date, p_candidates jsonb, p_judgments jsonb, p_message text, p_source text
+) returns boolean
+language plpgsql security definer
+set search_path = ''
+as $$
+declare saved integer;
+begin
+  insert into app.receipt_overdue_reports(report_date, candidates, judgments, message, source)
+  values (p_date, p_candidates, p_judgments, p_message, p_source)
+  on conflict (report_date) do nothing;
+  get diagnostics saved = row_count;
+  if saved = 0 then
+    return false;
+  end if;
+  perform app.record_sale_notice(jsonb_build_array('receipt-overdue-report', p_date::text)::text, null, p_message);
+  return true;
+end
+$$;
+revoke all on function app.save_receipt_overdue_report(date, jsonb, jsonb, text, text) from public, anon, authenticated;
+grant execute on function app.save_receipt_overdue_report(date, jsonb, jsonb, text, text) to service_role;
+
+-- 毎朝9時（日本時間）＝ 0時（UTC）
+select cron.unschedule(jobid) from cron.job where jobname = 'receipt-overdue-report';
+select cron.schedule('receipt-overdue-report', '0 0 * * *', $cmd$
+  with config as (
+    select (select decrypted_secret from vault.decrypted_secrets where name='delivery_push_project_url') project_url,
+           (select decrypted_secret from vault.decrypted_secrets where name='amazon_daily_sync_token') token
+  )
+  select net.http_post(
+    url := rtrim(project_url,'/') || '/functions/v1/receipt-overdue-report',
+    headers := jsonb_build_object('Content-Type','application/json','x-amazon-cron-token',token),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000
+  ) from config where project_url is not null and token is not null;
+$cmd$);
+
+notify pgrst, 'reload schema';
+
+
+-- ▼▼▼ 20261204240000_receipt_overdue_screen.sql ▼▼▼
+
+-- 2026-12-04 ユーザー指示：「通知が来るだけじゃ確認できない。どこで確認したらいい？」
+--   受取評価の遅れの報告を、管理アプリの「やること」に一覧で出す。
+-- ・候補に商品ページのURLを加える。
+-- ・app.receipt_overdue_report_items()：最新の報告の「遅れ」「注意」のうち、今もまだ評価の記録がないものを返す（管理者だけ）。
+
+create or replace function app.receipt_overdue_candidates()
+returns jsonb
+language sql stable security definer
+set search_path = ''
+as $$
+  with purchases as (
+    select app.receipt_purchase_market(i.marketplace) as site, i.marketplace_item_id as item_id,
+           min(i.purchased_at) as purchased_at,
+           array_agg(distinct i.status::text order by i.status::text) as statuses,
+           string_agg(distinct i.lot_seq::text, '・') as lots,
+           max(i.marketplace_url) as url,
+           bool_or(i.inspected_at is not null) as inspected,
+           bool_or(exists (select 1 from app.receipt_evaluation_tasks t where t.item_id = i.id and t.completed_at is null)) as open_task
+      from app.items i
+     where i.marketplace::text in ('メルカリ', 'ヤフオク', 'ヤフフリ', 'PayPayフリマ', 'ラクマ')
+       and i.purchased_at >= (now() at time zone 'Asia/Tokyo')::date - 60
+       and i.purchased_at <= (now() at time zone 'Asia/Tokyo')::date
+       and i.marketplace_item_id is not null
+       and i.status::text not in ('受取前', '返品処理')
+     group by 1, 2
+  ), pending as (
+    select p.* from purchases p
+     where not app.purchase_receipt_evaluated(p.site, p.item_id)
+       and not exists (select 1 from workload_private.yahoo_auction_seller_types s
+                        where p.site = 'ヤフオク' and s.auction_id = lower(p.item_id) and s.is_store)
+  ), numbered as (
+    select row_number() over (order by p.purchased_at, p.site, p.item_id) as no, p.*,
+           (now() at time zone 'Asia/Tokyo')::date - p.purchased_at as days
+      from pending p
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'no', n.no, 'site', n.site, 'item_id', n.item_id, 'lots', n.lots, 'days', n.days, 'url', n.url,
+           'statuses', to_jsonb(n.statuses), 'inspected', n.inspected, 'open_task', n.open_task) order by n.no), '[]'::jsonb)
+    from numbered n;
+$$;
+revoke all on function app.receipt_overdue_candidates() from public, anon, authenticated;
+grant execute on function app.receipt_overdue_candidates() to service_role;
+
+create or replace function app.receipt_overdue_report_items()
+returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+as $$
+declare result jsonb;
+begin
+  if auth.uid() is null or not app.is_admin() then
+    raise exception '管理者だけが見られます' using errcode = '42501';
+  end if;
+  with report as (
+    select r.report_date, r.candidates, r.judgments from app.receipt_overdue_reports r order by r.report_date desc limit 1
+  ), cands as (
+    select report.report_date, c from report, jsonb_array_elements(report.candidates) c
+  ), judged as (
+    select j from report, jsonb_array_elements(report.judgments) j
+  ), rows as (
+    select cands.report_date, cands.c, judged.j,
+           coalesce(nullif(cands.c->>'url', ''),
+                    (select max(i.marketplace_url) from app.items i
+                      where i.marketplace_item_id = cands.c->>'item_id'
+                        and app.receipt_purchase_market(i.marketplace) = cands.c->>'site')) as url
+      from cands join judged on (cands.c->>'no') = (judged.j->>'no')
+     where judged.j->>'level' in ('遅れ', '注意')
+       and not app.purchase_receipt_evaluated(cands.c->>'site', cands.c->>'item_id')
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'report_date', report_date, 'level', j->>'level', 'reason', j->>'reason',
+           'site', c->>'site', 'item_id', c->>'item_id', 'lots', c->>'lots', 'days', (c->>'days')::int, 'url', url)
+           order by case j->>'level' when '遅れ' then 0 else 1 end, (c->>'days')::int desc, c->>'lots'), '[]'::jsonb)
+    into result from rows;
+  return result;
+end
+$$;
+revoke all on function app.receipt_overdue_report_items() from public, anon;
+grant execute on function app.receipt_overdue_report_items() to authenticated;
+
+notify pgrst, 'reload schema';
+
+
+-- ▼▼▼ 20261205000000_receipt_duplicate_guard.sql ▼▼▼
+
+-- 2026-12-04 ユーザー指示：同じ領収書を別の請求月にも登録できないようにする。
+-- 土井さんが 11/2 に、10月の配送費3件を請求月「11月」で登録し、6分後に「10月」でも登録して二重請求になった。
+-- 同じ人・同じ日付・同じ金額・同じ区分の領収書が、別の請求月に請求対象として（include_in_invoice）すでにあれば保存させない。
+-- 名前に通番号（4桁で、その人の品物に実在する番号）が両方にあって、1つも重ならないときは別の品物の送料なので止めない。
+-- 同じ人の登録は1つずつ順に調べる（別の月へ同時に登録しても、すり抜けない）。
+-- 同じ月の中の同じ日・同じ金額（クリックポストを2通出した等）は止めない。
+-- 登録・日付や金額などを変えたときだけ見る（名前だけの変更や、既にある組を直す更新は止めない）。
+create or replace function app.receipt_serials(p_text text) returns integer[]
+language sql immutable set search_path='' as $$
+ select coalesce(array_agg(distinct m[1]::integer order by m[1]::integer),'{}')
+   from regexp_matches(upper(normalize(coalesce(p_text,''),NFKC)),'(?:^|[^0-9A-Z¥￥円\-.,])([0-9]{4})(?=[^0-9A-Z円\-.,]|$)','g') m
+$$;
+
+-- 名前の4桁のうち、その人が納品担当の品物の通番号として実在するものだけ（関係ない4桁の数字は数えない）
+create or replace function app.staff_receipt_serials(p_staff uuid, p_text text) returns integer[]
+language sql stable security definer set search_path='' as $$
+ select coalesce(array_agg(distinct i.lot_seq order by i.lot_seq),'{}')
+   from app.items i where i.deliverer_id=p_staff and i.lot_seq=any(app.receipt_serials(p_text))
+$$;
+revoke all on function app.staff_receipt_serials(uuid,text) from public,anon,authenticated;
+
+create or replace function app.block_duplicate_receipt() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare other app.invoice_receipts; mine integer[]; theirs integer[];
+begin
+ if not new.include_in_invoice or new.document_type='invoice' or new.spent_on is null or new.amount is null then return new; end if;
+ if tg_op='UPDATE' and (new.spent_on,new.amount,new.category,new.billing_month,new.include_in_invoice,new.staff_id)
+    is not distinct from (old.spent_on,old.amount,old.category,old.billing_month,old.include_in_invoice,old.staff_id) then
+  return new;
+ end if;
+ perform pg_advisory_xact_lock(hashtextextended('receipt-duplicate:'||new.staff_id::text,0));
+ mine:=app.staff_receipt_serials(new.staff_id,new.description);
+ for other in select * from app.invoice_receipts r
+   where r.staff_id=new.staff_id and r.id is distinct from new.id and r.include_in_invoice and r.document_type<>'invoice'
+     and r.billing_month<>new.billing_month and r.spent_on=new.spent_on and r.amount=new.amount
+     and r.category is not distinct from new.category
+   order by r.billing_month loop
+  theirs:=app.staff_receipt_serials(new.staff_id,other.description);
+  if cardinality(mine)>0 and cardinality(theirs)>0 and not (mine && theirs) then continue; end if;
+  raise exception '同じ領収書（%・%円）が%年%月分の請求にすでにあります。二重請求になるので保存できません。',
+   to_char(new.spent_on,'FMMM/FMDD'), to_char(new.amount,'FM999,999,999'),
+   extract(year from other.billing_month)::int, extract(month from other.billing_month)::int
+   using errcode='23505';
+ end loop;
+ return new;
+end $$;
+revoke all on function app.block_duplicate_receipt() from public,anon,authenticated;
+
+drop trigger if exists block_duplicate_receipt on app.invoice_receipts;
+create trigger block_duplicate_receipt before insert or update on app.invoice_receipts
+ for each row execute function app.block_duplicate_receipt();
 
 

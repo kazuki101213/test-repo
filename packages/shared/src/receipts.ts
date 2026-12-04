@@ -117,7 +117,11 @@ export async function uploadInvoiceReceipt(staffId: string, month: string, file:
   const { error } = await sb.storage.from(bucket).upload(path, blob, { contentType: mimeType, upsert: false, cacheControl: '0' });
   if (error) throw error;
   const { error: insertError } = await sb.from('invoice_receipts').insert({ staff_id: staffId, billing_month: month + '-01', storage_path: path, original_name: file.name.slice(0, 255) || (isPdf ? 'document.pdf' : 'receipt.jpg'), document_type: documentType, mime_type: mimeType, ...(details ?? {}) });
-  if (insertError) throw insertError;
+  if (insertError) {
+    // 保存を断られた（同じ領収書が別の月にある等）ときは、先に上げた写真を残さない
+    await sb.storage.from(bucket).remove([path]).catch(() => undefined);
+    throw insertError;
+  }
 }
 
 export async function removeInvoiceReceipt(id: string): Promise<void> {
