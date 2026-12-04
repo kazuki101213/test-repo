@@ -173,7 +173,9 @@ export function mountCatalogView(root) {
     if (input.value === '') delete input.dataset.edited; else input.dataset.edited = '1';
   });
   function fillBottomRates() {
-    const rate = insightRate.value;
+    // 金額がまだ無く上が空のときも、商品に登録済みの利益率があればそれを使う。
+    const saved = catalogItem?.target_profit_rate;
+    const rate = insightRate.value !== '' ? insightRate.value : saved === null || saved === undefined ? '' : String(saved);
     for (const input of bottomRates()) {
       if (input.dataset.edited === '1') continue;
       if (rate !== '') input.value = rate;
