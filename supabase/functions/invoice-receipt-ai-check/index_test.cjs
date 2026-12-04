@@ -1,13 +1,13 @@
 // 2026-12-03 領収書の自動照合（Gemini）の決まりと、管理者だけ・同じ写真は読み直さない・失敗は開放することを確かめる。
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test}=require('node:test'),assert=require('node:assert/strict'),{webcrypto}=require('node:crypto');
 const staffId='00000000-0000-0000-0000-000000000009';
-const receipt={id:'r1',storage_path:'s/2026-11/a.jpg',mime_type:'image/jpeg',spent_on:'2026-11-16',description:'2484 BDZ-ZW1500',amount:1960,category:'配送費'};
-const goodReading={readable:true,amount:1960,date:'2026-11-16',click_post:false,cod:'explicit',carrier:'japan_post',summary:'着払いゆうパック100サイズ'};
-function load({role='admin',key=true,claim={claim:'token'},reading=goodReading,status=200,rows=[receipt],stored=true}={}){
+const receipt={id:'r1',billing_month:'2026-11-01',storage_path:'s/2026-11/a.jpg',mime_type:'image/jpeg',spent_on:'2026-11-16',description:'配送費（2484、BDZ-ZW1500）',amount:1960,category:'配送費'};
+const goodReading={readable:true,amount:1960,date:'2026-11-16',click_post:false,cod:'explicit',carrier:'japan_post',summary:'着払いゆうパック100サイズ',numbers:[]};
+function load({role='admin',key=true,claim={claim:'token'},reading=goodReading,status=200,rows=[receipt],stored=true,applied=[],applyError=null}={}){
  const state={calls:[],rpc:[],updates:[]};
  const tables={profiles:[{staff_id:'me'}],staff:[{role,is_active:true}]};
  const client={auth:{getUser:async()=>({data:{user:{id:'user'}},error:null})},
-  rpc:async(name,args)=>{state.rpc.push({name,args});return{data:typeof claim==='function'?claim(args):claim,error:null};},
+  rpc:async(name,args)=>{state.rpc.push({name,args});if(name==='apply_shipping_receipt_labels')return{data:applyError?null:applied,error:applyError};return{data:typeof claim==='function'?claim(args):claim,error:null};},
   storage:{from:()=>({download:async()=>({data:new Blob([new Uint8Array([1,2,3])]),error:null})})},
   from(table){const q={select(){return q;},eq(){return q;},order(){return q;},update(value){state.updates.push({table,value});return q;},limit:async()=>({data:rows,error:null}),maybeSingle:async()=>({data:tables[table]?.[0]??null,error:null}),then:(a,b)=>Promise.resolve({data:stored?[{receipt_id:'r1'}]:[],error:null}).then(a,b)};return q;}};
  const source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
@@ -24,7 +24,9 @@ test('着払いの送料・クリックポスト・金額違い・着払いで�
  assert.equal(judgeReceipt(receipt,goodReading).status,'ok');
  assert.equal(judgeReceipt(receipt,{...goodReading,cod:'likely',carrier:'yamato'}).status,'ok');
  const clickPost={readable:true,amount:240,date:'',click_post:true,cod:'no',carrier:'japan_post',summary:'クリックポスト利用控'};
- assert.equal(judgeReceipt({...receipt,amount:240,description:'クリックポスト'},clickPost).status,'ok','クリックポストは文字と金額が合えば一致');
+ assert.equal(judgeReceipt({...receipt,amount:240,description:'配送費（2510、リモコン）'},clickPost).status,'ok','クリックポストは文字と金額が合えば一致');
+ const unnamed=judgeReceipt({...receipt,amount:240,description:'クリックポスト'},clickPost);
+ assert.equal(unnamed.status,'warn');assert.deepEqual([...unnamed.reasons],['名前が「配送費（通番号、型番）」になっていません（通番号・型番が分かりません）']);
  const wrong=judgeReceipt({...receipt,amount:240},clickPost.amount===240?{...clickPost,amount:250}:clickPost);
  assert.equal(wrong.status,'warn');assert.match(wrong.reasons[0],/金額が違います/);
  const prepaid=judgeReceipt({...receipt,amount:440},{...goodReading,amount:440,cod:'no',carrier:'yamato'});
@@ -34,10 +36,50 @@ test('着払いの送料・クリックポスト・金額違い・着払いで�
  const late=judgeReceipt(receipt,{...goodReading,date:'2026-10-01'});assert.equal(late.status,'ok');assert.match(late.notes.join(),/日付が違います/);
 });
 
+test('2026-12-04 配送費の名前は「配送費（通番号、型番）」。そろっていないものと二重請求は要確認',()=>{
+ const {exports:{shippingSerial,duplicateShipping}}=load();
+ assert.equal(shippingSerial('配送費（2483、BDZ-ZW1500）'),'2483');
+ assert.equal(shippingSerial('配送費（999、BD-HDW80）'),'999','古い品物の3桁の通番号も形どおり');
+ for(const bad of ['2483','配送費（2B-C10BW1）','配送費(2483、BDZ-ZW1500)','配送費（BDZ-ZW1500、2483）','着払い',null])assert.equal(shippingSerial(bad),null,String(bad));
+ for(const text of ['2483','配送費（DMR-2W201）','着払い'])assert.match(judgeReceipt({...receipt,description:text},goodReading).reasons.join(),/通番号、型番/);
+ assert.equal(judgeReceipt({...receipt,category:'梱包資材費',description:'テープ'},goodReading).status,'ok','配送費以外は名前を見ない');
+ const row={id:'n',category:'配送費',description:'配送費（2411、BD-UT2200）'};
+ assert.equal(duplicateShipping(row,[{id:'n',billing_month:'2026-11-01',description:row.description}]),null,'自分自身は数えない');
+ assert.equal(duplicateShipping(row,[{id:'o',billing_month:'2026-10-01',description:'配送費（2411、BD-UT2200）'},{id:'p',billing_month:'2026-11-01',description:'配送費（2412、X）'}]),'同じ通番号（2411）の配送費が別の領収書（2026年10月分）にもあります');
+ assert.equal(duplicateShipping({...row,category:'消耗品費'},[{id:'o',billing_month:'2026-10-01',description:row.description}]),null);
+ assert.match(duplicateShipping(row,[],true),/全部は確かめられません/,'上限を超えたら見落とさず要確認');
+});
+
+test('同じ通番号の配送費がほかにもあれば、写真が合っていても要確認',async()=>{
+ const twice=load({claim:{cached:true,reading:goodReading},rows:[receipt,{...receipt,id:'old',billing_month:'2026-10-01',storage_path:'s/2026-10/b.jpg'}]});
+ const body=await (await twice.request()).json();
+ assert.equal(body.results[0].status,'warn');assert.match(body.results[0].reasons.join(),/同じ通番号（2484）の配送費が別の領収書（2026年10月分・2026年11月分）にもあります|同じ通番号（2484）/);
+});
+
+test('2026-12-04 名前が決まっていない配送費は、写真の番号も渡して直し、直した名前で判定する',async()=>{
+ const raw={...receipt,id:'u1',description:'着払い'};
+ const reading={...goodReading,numbers:['7777-8888-9999']};
+ const fixed=load({rows:[raw],claim:{cached:true,reading},applied:[{id:'u1',old:'着払い',new:'配送費（2513、BDZ-ZW1500）'}]});
+ const body=await (await fixed.request()).json();
+ const call=fixed.state.rpc.find(c=>c.name==='apply_shipping_receipt_labels');
+ assert.equal(call.args.p_month,'2026-11-01');assert.equal(JSON.stringify(call.args.p_items),JSON.stringify([{id:'u1',numbers:['777788889999']}]));
+ assert.equal(body.renamed,1);assert.equal(body.results[0].status,'ok');assert.equal(body.results[0].entry.description,'配送費（2513、BDZ-ZW1500）');
+ assert.match(body.results[0].notes.join(),/名前を自動で直しました（元：着払い）/);
+ const unknown=load({rows:[raw],claim:{cached:true,reading:goodReading},applied:[]});
+ const left=await (await unknown.request()).json();
+ assert.equal(left.renamed,0);assert.equal(left.results[0].status,'warn');assert.match(left.results[0].reasons.join(),/通番号、型番/);
+ const named=load({claim:{cached:true,reading:goodReading}});await named.request();
+ assert.ok(!named.state.rpc.some(c=>c.name==='apply_shipping_receipt_labels'),'名前がそろっていれば直さない');
+ const failed=load({rows:[raw],claim:{cached:true,reading:goodReading},applyError:{message:'x'}});
+ assert.equal((await failed.request()).status,502);
+});
+
 test('読み取り結果の形を確かめる',()=>{
  assert.deepEqual(JSON.parse(JSON.stringify(parseReading(goodReading))),goodReading);
  for(const bad of [null,{...goodReading,amount:-1},{...goodReading,amount:1.5},{...goodReading,cod:'maybe'},{...goodReading,carrier:'x'},{...goodReading,readable:'yes'}])assert.equal(parseReading(bad),null);
  assert.equal(parseReading({...goodReading,date:'11/16'}).date,'');
+ assert.deepEqual([...parseReading({...goodReading,numbers:['1234-5678-9012','03-1234','1234-5678-9012',5,'abcd efgh 12']}).numbers],['123456789012','ABCDEFGH12'],'番号は英数字だけ・8文字以上・重複なし');
+ assert.deepEqual([...parseReading({...goodReading,numbers:undefined}).numbers],[]);
  assert.ok(!/[\n<>]/.test(parseReading({...goodReading,summary:'a\n<b>'}).summary));
 });
 
@@ -53,7 +95,7 @@ test('管理者だけが使える・入力の確認',async()=>{
 test('写真をGeminiに送って読み、結果を保存して判定を返す',async()=>{
  const {request,state}=load();
  const res=await request();assert.equal(res.status,200);
- const body=await res.json();assert.equal(body.results[0].status,'ok');assert.equal(body.results[0].entry.description,'2484 BDZ-ZW1500');
+ const body=await res.json();assert.equal(body.results[0].status,'ok');assert.equal(body.results[0].entry.description,'配送費（2484、BDZ-ZW1500）');
  assert.equal(state.calls.length,1);const payload=JSON.parse(state.calls[0].init.body);
  assert.equal(payload.contents[0].parts[0].inline_data.mime_type,'image/jpeg');assert.equal(payload.contents[0].parts[0].inline_data.data,'AQID');
  assert.ok(!JSON.stringify(payload).includes('2484'),'入力した内容・SKUはGeminiに送らない');
