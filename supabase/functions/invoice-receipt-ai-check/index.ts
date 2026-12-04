@@ -82,6 +82,12 @@ export function shiftDate(date:string,days:number):string {
  const time=Date.parse(date+'T00:00:00Z');
  return Number.isFinite(time)?new Date(time+days*86400000).toISOString().slice(0,10):'';
 }
+// 実在する日付（YYYY-MM-DD）だけを使う。2月31日などは空文字にする。
+export function realDate(value:unknown):string {
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return '';
+ const time=Date.parse(value+'T00:00:00Z');
+ return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===value?value:'';
+}
 export function parseReading(value:unknown):Reading|null {
  if(!value||typeof value!=='object')return null;
  const v=value as Record<string,unknown>;
@@ -93,7 +99,7 @@ export function parseReading(value:unknown):Reading|null {
  const summary=typeof v.summary==='string'?v.summary.replace(/[\r\n<>]/g,' ').trim().slice(0,80):'';
  const numbers=Array.isArray(v.numbers)?[...new Set(v.numbers.filter((n):n is string=>typeof n==='string')
   .map(n=>n.normalize('NFKC').toUpperCase().replace(/[^0-9A-Z]/g,'')).filter(n=>n.length>=8&&n.length<=30))].slice(0,5):[];
- const label_expiry=typeof v.label_expiry==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.label_expiry)&&Number.isFinite(Date.parse(v.label_expiry+'T00:00:00Z'))?v.label_expiry:'';
+ const label_expiry=realDate(v.label_expiry);
  return {readable:v.readable,amount,date,click_post:v.click_post,cod:v.cod as Reading['cod'],carrier:v.carrier as Reading['carrier'],summary,numbers,label_expiry};
 }
 

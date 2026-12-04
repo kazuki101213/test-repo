@@ -95,6 +95,8 @@ test('読み取り結果の形を確かめる',()=>{
  assert.deepEqual(JSON.parse(JSON.stringify(parseReading(goodReading))),goodReading);
  for(const bad of [null,{...goodReading,amount:-1},{...goodReading,amount:1.5},{...goodReading,cod:'maybe'},{...goodReading,carrier:'x'},{...goodReading,readable:'yes'}])assert.equal(parseReading(bad),null);
  assert.equal(parseReading({...goodReading,date:'11/16'}).date,'');
+ assert.equal(parseReading({...goodReading,label_expiry:'2026-02-31'}).label_expiry,'','実在しない日付は使わない');
+ assert.equal(parseReading({...goodReading,label_expiry:'2026-11-26'}).label_expiry,'2026-11-26');
  assert.deepEqual([...parseReading({...goodReading,numbers:['1234-5678-9012','03-1234','1234-5678-9012',5,'abcd efgh 12']}).numbers],['123456789012','ABCDEFGH12'],'番号は英数字だけ・8文字以上・重複なし');
  assert.deepEqual([...parseReading({...goodReading,numbers:undefined}).numbers],[]);
  assert.ok(!/[\n<>]/.test(parseReading({...goodReading,summary:'a\n<b>'}).summary));
