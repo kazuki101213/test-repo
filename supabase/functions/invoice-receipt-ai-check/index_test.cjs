@@ -3,11 +3,11 @@ const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test
 const staffId='00000000-0000-0000-0000-000000000009';
 const receipt={id:'r1',billing_month:'2026-11-01',storage_path:'s/2026-11/a.jpg',mime_type:'image/jpeg',spent_on:'2026-11-16',description:'配送費（BDZ-ZW1500、2484）',amount:1960,category:'配送費'};
 const goodReading={readable:true,amount:1960,date:'2026-11-16',click_post:false,cod:'explicit',carrier:'japan_post',summary:'着払いゆうパック100サイズ',numbers:[],label_expiry:'',items:[],tax_mode:'unknown'};
-function load({role='admin',key=true,claim={claim:'token'},reading=goodReading,status=200,rows=[receipt],stored=true,applied=[],applyError=null,codItems=[],auctionItems=[],auctionHtml='',auctionStatus=200}={}){
+function load({role='admin',key=true,claim={claim:'token'},reading=goodReading,status=200,rows=[receipt],stored=true,applied=[],applyError=null,codItems=[],auctionItems=[],auctionHtml='',auctionStatus=200,delivery=null}={}){
  const state={calls:[],rpc:[],updates:[]};
  const tables={profiles:[{staff_id:'me'}],staff:[{role,is_active:true}]};
  const client={auth:{getUser:async()=>({data:{user:{id:'user'}},error:null})},
-  rpc:async(name,args)=>{state.rpc.push({name,args});if(name==='apply_shipping_receipt_labels')return{data:applyError?null:applied,error:applyError};return{data:typeof claim==='function'?claim(args):claim,error:null};},
+  rpc:async(name,args)=>{state.rpc.push({name,args});if(name==='apply_shipping_receipt_labels')return{data:applyError?null:applied,error:applyError};if(name==='invoice_delivery_check')return{data:delivery,error:null};return{data:typeof claim==='function'?claim(args):claim,error:null};},
   storage:{from:()=>({download:async()=>({data:new Blob([new Uint8Array([1,2,3])]),error:null})})},
   from(table){let memo=false;const q={select(){return q;},eq(column,value){if(table==='items')state.itemEq=(state.itemEq??[]).concat([[column,value]]);return q;},in(column,value){state.inQueries=(state.inQueries??[]).concat({table,column,value});return q;},ilike(){memo=true;return q;},order(){return q;},update(value){state.updates.push({table,value});return q;},limit:async()=>({data:rows,error:null}),maybeSingle:async()=>({data:tables[table]?.[0]??null,error:null}),then:(a,b)=>Promise.resolve(table==='items'?{data:memo?codItems:auctionItems,error:null}:{data:stored?[{receipt_id:'r1'}]:[],error:null}).then(a,b)};return q;}};
  const source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
@@ -128,6 +128,12 @@ test('2026-12-04 納品の個数と着払いの送料の請求漏れを文にす
  assert.equal(deliveryCheck({invoice:true,review_edited:true,invoice_count:19,now_count:22,missing:[],extra:[],cod_without_shipping:[]},false).count,3,'編集済みは数量の差で数える');
  const edited=deliveryCheck({invoice:true,review_edited:true,invoice_count:22,now_count:22,missing:[],extra:[],cod_without_shipping:[]},false);assert.equal(edited.status,'ok');assert.match(edited.notes.join(),/数量の合計で比べています/);assert.match(cod.reasons.join(),/送料（配送費）がどの月にも請求されていません：BD-WW1200、2447/);
  assert.equal(deliveryCheck(null,true).status,'warn','確かめられなければ要確認');
+ assert.match(deliveryCheck({invoice:true,invoice_count:1,now_count:1,missing:[],extra:[],cod_without_shipping:[{lot_seq:2447,model:'BD-WW1200'}]},false,new Map([['2447',true]])).reasons.join(),/BD-WW1200、2447（ヤフオクでも送料は着払い）/);
+ assert.match(deliveryCheck({invoice:true,invoice_count:1,now_count:1,missing:[],extra:[],cod_without_shipping:[{lot_seq:2447,model:'X'}]},false,new Map([['2447',false]])).reasons.join(),/着払いではない。メモを確認/);
+ const gap=load({claim:{cached:true,reading:goodReading},delivery:{invoice:true,invoice_count:1,now_count:1,missing:[],extra:[],cod_without_shipping:[{lot_seq:2447,model:'BD-WW1200'}]},
+  auctionItems:[{lot_seq:2447,marketplace_item_id:'d1249694432'}],auctionHtml:'{"auctionId":"d1249694432","shippingUlt":{"shippingInputCode":"arrival"}}'});
+ const gapBody=await (await gap.request()).json();
+ assert.match(gapBody.invoice.reasons.join(),/2447（ヤフオクでも送料は着払い）/);assert.deepEqual(gap.state.pages,['https://auctions.yahoo.co.jp/jp/auction/d1249694432']);
  const call=load({claim:{cached:true,reading:goodReading}});const body=await (await call.request()).json();
  assert.ok(call.state.rpc.some(c=>c.name==='invoice_delivery_check'&&c.args.p_month==='2026-11-01'));
  assert.ok('invoice' in body);
