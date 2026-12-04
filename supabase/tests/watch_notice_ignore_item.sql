@@ -3,6 +3,13 @@ begin;
 do $test$
 declare secret bytea:=decode(repeat('ab',32),'hex'); sig text; failed boolean;
 begin
+ -- 検査用のDBには署名に使う extensions（pgcrypto）が無いので、そのときは入力の形と権限だけ確かめる（本番では署名まで確認済み）。
+ failed:=false;
+ begin perform public.watch_notice_ignore_item('m1; drop',repeat('a',64)); exception when others then failed:=sqlerrm like '%内容%'; end;
+ if not failed then raise exception 'bad item id accepted'; end if;
+ if has_table_privilege('anon','app.watch_ignored_items','select') or has_table_privilege('anon','app.watch_ignored_items','insert') then raise exception 'anon can touch list'; end if;
+ if not has_function_privilege('anon','public.watch_notice_ignore_item(text,text)','execute') then raise exception 'button cannot call'; end if;
+ if to_regnamespace('extensions') is null then return; end if;
  delete from app.watch_notice_keys;
  insert into app.watch_notice_keys(id,secret) values(1,secret);
  sig:=encode(extensions.hmac(convert_to('watch-ignore:v1:m12345678901','UTF8'),secret,'sha256'),'hex');
