@@ -48,6 +48,10 @@ test('2026-12-04 配送費の名前は「配送費（通番号、型番）」。
  assert.equal(duplicateShipping(row,[{id:'o',billing_month:'2026-10-01',description:'配送費（2411、BD-UT2200）'},{id:'p',billing_month:'2026-11-01',description:'配送費（2412、X）'}]),'同じ通番号（2411）の配送費が別の領収書（2026年10月分）にもあります');
  assert.equal(duplicateShipping({...row,category:'消耗品費'},[{id:'o',billing_month:'2026-10-01',description:row.description}]),null);
  assert.match(duplicateShipping(row,[],true),/全部は確かめられません/,'上限を超えたら見落とさず要確認');
+ for(const legacy of ['配送費（BD-NT220、2411）','配送料(BD-UT2200 、2411)','2411 BD-UT2200','2411'])
+  assert.match(duplicateShipping(row,[{id:'o',billing_month:'2026-10-01',description:legacy}])??'',/2026年10月分/,'古い形の名前でも二重請求を見つける: '+legacy);
+ for(const other of ['配送費（2412、BD-UT2411X）','送料2411円','BDZ-ZW2411','配送費（〒123-2411）'])
+  assert.equal(duplicateShipping(row,[{id:'o',billing_month:'2026-10-01',description:other}]),null,'通番号でない数字は数えない: '+other);
 });
 
 test('同じ通番号の配送費がほかにもあれば、写真が合っていても要確認',async()=>{

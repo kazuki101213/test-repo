@@ -51,11 +51,19 @@ export function judgeReceipt(entry:Entry, reading:Reading, codByMemo=false):Judg
 }
 
 export const MAX_SHIPPING_HISTORY=5000;
+// 二重請求の確認では、ほかの明細の名前が古い形（「配送費（BD-NT220、2411）」のように型番が先・半角かっこなど）でも通番号を拾う。
+// 4桁の数字のうち、型番の一部（英字の直後）・金額（円・¥）・ハイフンなどでつながった数字は除く（app.shipping_receipt_label と同じ決まり）。
+export function receiptSerials(description:string|null):string[] {
+ const canonical=shippingSerial(description);
+ if(canonical)return [canonical];
+ const text=(description??'').normalize('NFKC').toUpperCase();
+ return [...new Set([...text.matchAll(/(?:^|[^0-9A-Z¥円\-.,])([0-9]{4})(?=[^0-9A-Z円\-.,]|$)/g)].map(m=>m[1]))];
+}
 export function duplicateShipping(row:{id:string;category:string|null;description:string|null}, others:{id:string;billing_month:string;description:string|null}[]|null, truncated=false):string|null {
  const serial=row.category==='配送費'?shippingSerial(row.description):null;
  if(!serial)return null;
  if(truncated)return `配送費の明細が多すぎて、同じ通番号（${serial}）の二重請求を全部は確かめられません`;
- const months=[...new Set((others??[]).filter(other=>other.id!==row.id&&shippingSerial(other.description)===serial)
+ const months=[...new Set((others??[]).filter(other=>other.id!==row.id&&receiptSerials(other.description).includes(serial))
   .map(other=>{const month=/^(\d{4})-(\d{2})/.exec(String(other.billing_month??''));return month?`${Number(month[1])}年${Number(month[2])}月分`:'月不明';}))];
  return months.length?`同じ通番号（${serial}）の配送費が別の領収書（${months.join('・')}）にもあります`:null;
 }
