@@ -187,12 +187,12 @@ export async function handler(req:Request):Promise<Response>{
    if(applyError)throw new RequestError(502,'配送費の名前を直せませんでした。');
    for(const item of Array.isArray(applied)?applied:[])if(typeof item?.id==='string'&&typeof item?.new==='string')renamed.set(item.id,item.new);
   }
-  // 名前の通番号の品物で、コメントに着払いとあるもの（この担当者が納品担当の品物だけ）
+  // 名前の通番号の本体で、コメントに着払いとあるもの（この担当者が納品担当の本体だけ。付属品のメモは見ない）
   const serials=[...new Set(list.filter(row=>row.category==='配送費').map(row=>shippingSerial(renamed.get(row.id)??row.description))
    .filter((serial):serial is string=>!!serial).map(Number).filter(Number.isSafeInteger))];
   const codSerials=new Set<string>();
   if(serials.length){
-   const {data:codItems,error:codError}=await service.from('items').select('lot_seq').eq('deliverer_id',staffId).in('lot_seq',serials).ilike('memo','%着払%');
+   const {data:codItems,error:codError}=await service.from('items').select('lot_seq').eq('deliverer_id',staffId).eq('is_accessory',false).in('lot_seq',serials).ilike('memo','%着払%');
    if(codError)throw new RequestError(502,'商品のコメントを読み込めません。');
    for(const item of codItems??[])codSerials.add(String(item.lot_seq));
   }
