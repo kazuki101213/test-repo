@@ -470,6 +470,14 @@ export async function handler(req: Request): Promise<Response> {
         expenses = data;
       }
     }
+    // 2026-12-04 ユーザー指示：Amazon2の残高不足分の精算は、週1回の取り込みで自動処理する（元の手数料をアメックスカード払いにして精算済みに）。
+    if (serviceFees && accountId === 'amazon-2') {
+      const writer = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { db: { schema: 'app' }, auth: { persistSession: false, autoRefreshToken: false } });
+      const { error: settleError } = await writer.rpc('auto_confirm_amazon_debt_settlements', {
+        p_account: accountKey, p_marketplace: marketplace, p_account_label: 'Amazon2', p_actor: actorId,
+      });
+      if (settleError) throw new SafeError(503, 'Amazonの残高不足分の精算を処理できませんでした。同じページで再試行できます。');
+    }
     if (serviceFees) return respond(200, {
       expenses: expenses ?? { created: 0, matched: 0, linked: 0, zero: 0, review: 0 },
       nextToken: nextToken || undefined,
