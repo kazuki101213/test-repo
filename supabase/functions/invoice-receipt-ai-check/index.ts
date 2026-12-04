@@ -83,7 +83,27 @@ export function duplicateShipping(row:{id:string;category:string|null;descriptio
  return months.length?`同じ通番号（${serial}）の配送費が別の領収書（${months.join('・')}）にもあります`:null;
 }
 // ヤフオクの商品ページのデータで、送料が着払い（"shippingInputCode":"arrival"）か。
-export function auctionIsCashOnDelivery(html:string):boolean { return /"shippingInputCode"\s*:\s*"arrival"/.test(html); }
+// その商品のページ（"auctionId" が同じ）で、送料の設定（"shippingUlt" の中）の shippingInputCode が arrival のときだけ着払いとみなす。
+export function auctionIsCashOnDelivery(html:string,id:string):boolean {
+ if(!html.includes(`"auctionId":"${id}"`))return false;
+ return /"shippingUlt"\s*:\s*\{[^{}]*"shippingInputCode"\s*:\s*"arrival"/.test(html);
+}
+const MAX_AUCTION_PAGE=2*1024*1024;
+async function readLimited(response:Response,limit:number):Promise<string|null>{
+ const reader=response.body?.getReader();if(!reader)return null;
+ const chunks:Uint8Array[]=[];let size=0;
+ while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();return null;}chunks.push(value);}
+ const all=new Uint8Array(size);let offset=0;for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.length;}
+ return new TextDecoder().decode(all);
+}
+export async function auctionPageCod(fetcher:typeof fetch,id:string):Promise<boolean>{
+ try{
+  const response=await fetcher(`https://auctions.yahoo.co.jp/jp/auction/${id}`,{headers:{'User-Agent':'Mozilla/5.0','Accept-Language':'ja'},signal:AbortSignal.timeout(8000),redirect:'manual'});
+  if(response.status!==200)return false;  // 別の場所へ飛ばされるときは開かない
+  const html=await readLimited(response,MAX_AUCTION_PAGE);
+  return !!html&&auctionIsCashOnDelivery(html,id);
+ }catch{return false;}
+}
 export const AUCTION_ID=/^[a-z]\d{9,11}$/;
 export function shiftDate(date:string,days:number):string {
  const time=Date.parse(date+'T00:00:00Z');
@@ -235,7 +255,8 @@ export async function handler(req:Request):Promise<Response>{
    for(const item of codItems??[])codSerials.add(String(item.lot_seq));
   }
   // メモに着払いがない本体は、ヤフオクの商品ページの送料が着払いかを見る（写真で着払いと分かったもの・クリックポストは見ない）。
-  // 開くのは決まった場所（auctions.yahoo.co.jp）の商品IDのページだけ。1回の照合で10ページまで。開けなければ今までどおり要確認。
+  // 開くのは決まった場所（auctions.yahoo.co.jp）の形の正しい商品IDのページだけ（転送は追わない）。1回の照合で10ページまで、同時に開いて各8秒・2MBまで。
+  // 開けない・読めない・品物を読み込めないときは、照合を止めずにその明細だけ要確認のまま。
   const pageCod=new Set<string>();
   const needPage=[...new Set(list.filter(row=>{
    const reading=readings.get(row.id);const serial=shippingSerial(renamed.get(row.id)??row.description);
@@ -244,15 +265,9 @@ export async function handler(req:Request):Promise<Response>{
   }).map(row=>Number(shippingSerial(renamed.get(row.id)??row.description))).filter(Number.isSafeInteger))];
   if(needPage.length){
    const {data:auctionItems,error:auctionError}=await service.from('items').select('lot_seq,marketplace_item_id').eq('deliverer_id',staffId).eq('is_accessory',false).eq('marketplace','ヤフオク').in('lot_seq',needPage);
-   if(auctionError)throw new RequestError(502,'商品の仕入れ先を読み込めません。');
-   for(const item of (auctionItems??[]).slice(0,10)){
-    const id=String(item.marketplace_item_id??'').trim();
-    if(!AUCTION_ID.test(id))continue;
-    try{
-     const response=await fetch(`https://auctions.yahoo.co.jp/jp/auction/${id}`,{headers:{'User-Agent':'Mozilla/5.0','Accept-Language':'ja'},signal:AbortSignal.timeout(10000),redirect:'follow'});
-     if(response.ok&&auctionIsCashOnDelivery(await response.text()))pageCod.add(String(item.lot_seq));
-    }catch{/* 開けなければ要確認のまま */}
-   }
+   const targets=auctionError?[]:(auctionItems??[]).map(item=>({lot:String(item.lot_seq),id:String(item.marketplace_item_id??'').trim()})).filter(item=>AUCTION_ID.test(item.id)).slice(0,10);
+   const found=await Promise.all(targets.map(item=>auctionPageCod(fetch,item.id)));
+   targets.forEach((item,index)=>{if(found[index])pageCod.add(item.lot);});
   }
   const history=(others??[]).map(other=>renamed.has(other.id)?{...other,description:renamed.get(other.id)!}:other);
   list.forEach((row,index)=>{
