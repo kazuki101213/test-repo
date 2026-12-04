@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getSupabase, yen } from '@bussan/shared';
 
 // 2026-12-03 ユーザー指示：請求書の領収書写真をGeminiで読み、金額と送料（着払い・クリックポスト）を自動で照合して承認画面に出す。
@@ -8,7 +8,9 @@ const label={ok:'✅ 一致',warn:'⚠️ 要確認',checking:'読み取り中�
 const messageOf=(e:unknown)=>e instanceof Error?e.message:(e as {message?:string})?.message??'照合できませんでした。';
 
 // 照合の呼び出しは、承認画面とやることの行で同じものを使う（同じ写真は関数側で1回だけ読む）。
-export function useReceiptAi(staffId:string,month:string,revision:string|number=0){
+// 2026-12-04 配送費の名前を照合が直したら（renamed>0）、onRenamed で呼び出し元に知らせて、請求書を読み直してもらう。
+export function useReceiptAi(staffId:string,month:string,revision:string|number=0,onRenamed?:()=>void){
+ const renamedRef=useRef(onRenamed);renamedRef.current=onRenamed;
  const [results,setResults]=useState<ReceiptAiResult[]|null>(null);const [truncated,setTruncated]=useState(false);const [error,setError]=useState('');const [round,setRound]=useState(0);
  useEffect(()=>{
   let active=true;let timer:number|undefined;
@@ -19,6 +21,7 @@ export function useReceiptAi(staffId:string,month:string,revision:string|number=
     const rows=Array.isArray(data?.results)?data.results as ReceiptAiResult[]:[];
     if(!active)return;
     setResults(rows);setTruncated(data?.truncated===true);setError('');
+    if(Number(data?.renamed)>0)renamedRef.current?.();
     // 別の画面で読み取り中のものは、少し待ってから読み直す（最大6回）。
     if(rows.some(row=>row.status==='checking')&&round<6)timer=window.setTimeout(()=>{if(active)setRound(n=>n+1);},5000);
    }catch(e){if(active)setError(messageOf(e));}
@@ -40,15 +43,15 @@ export function receiptAiSummary(results:ReceiptAiResult[]|null,truncated:boolea
 }
 
 // 2026-12-03 ユーザー指示：やることの請求書の行にも、開かなくても照合の結果を出す。
-export function ReceiptAiBadge({staffId,month,revision=0}:{staffId:string;month:string;revision?:string|number}){
- const {results,truncated,error}=useReceiptAi(staffId,month,revision);
+export function ReceiptAiBadge({staffId,month,revision=0,onRenamed}:{staffId:string;month:string;revision?:string|number;onRenamed?:()=>void}){
+ const {results,truncated,error}=useReceiptAi(staffId,month,revision,onRenamed);
  const text=receiptAiSummary(results,truncated,error);
  const tone=text==='すべて一致'?'ok':text==='読み取り中…'||text==='領収書なし'?'wait':'warn';
  return <small className={`receipt-ai-badge receipt-ai-badge-${tone}`}>{tone==='ok'?'✅ ':tone==='warn'?'⚠️ ':''}自動照合：{text}</small>;
 }
 
-export default function ReceiptAiCheck({staffId,month,revision=0}:{staffId:string;month:string;revision?:string|number}){
- const {results,truncated,error,retry}=useReceiptAi(staffId,month,revision);
+export default function ReceiptAiCheck({staffId,month,revision=0,onRenamed}:{staffId:string;month:string;revision?:string|number;onRenamed?:()=>void}){
+ const {results,truncated,error,retry}=useReceiptAi(staffId,month,revision,onRenamed);
  if(!error&&results&&!results.length)return null;
  return <section className="receipt-ai-check no-print" aria-label="領収書の自動照合">
   <h3>領収書の自動照合 <small>{error?'':receiptAiSummary(results,truncated,error)}</small></h3>

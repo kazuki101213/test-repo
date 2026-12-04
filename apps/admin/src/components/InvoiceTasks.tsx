@@ -46,13 +46,17 @@ async function fetchTasks():Promise<Task[]> {
 }
 
 const ignoreInvoiceNavigation = () => {};
-function InvoiceReview({task,staff,onClose,onApproved,onSaved}:{task:Task;staff:Staff;onClose:()=>void;onApproved:(lineNotice:string)=>void;onSaved?:()=>void}) {
+function InvoiceReview({task,staff,onClose,onApproved,onSaved,onRenamed}:{task:Task;staff:Staff;onClose:()=>void;onApproved:(lineNotice:string)=>void;onSaved?:()=>void;onRenamed?:()=>void}) {
  const dialog=useRef<HTMLDialogElement>(null);
  const [busy,setBusy]=useState(false);
  const {ask,pending,confirmation}=useTaskConfirmation();
  const [documents,setDocuments]=useState<InvoiceReviewState>({invoice:null,receiptVersion:task.receipts?.version??null,busy:false,dirty:false,ready:false});
  const updateDocuments=useCallback((state:InvoiceReviewState)=>setDocuments(state),[]);
  const invoice=documents.invoice;const approved=approval(task.invoice)||invoice?.approved_at;
+ // 2026-12-04 照合が配送費の名前を直したとき、編集中なら開き直さない（未保存の内容を消さないため）。
+ const [renamedWhileEditing,setRenamedWhileEditing]=useState(false);
+ const dirtyRef=useRef(false);dirtyRef.current=documents.dirty||documents.busy||busy;
+ const renamed=()=>{if(dirtyRef.current)setRenamedWhileEditing(true);else onRenamed?.();};
  const close=()=>{if(busy||documents.busy)return;if(documents.dirty&&!window.confirm('保存していない変更を破棄しますか？'))return;onClose();};
  useEffect(()=>{const el=dialog.current;el?.showModal();return()=>el?.close();},[]);
  async function approve(){
@@ -72,7 +76,8 @@ function InvoiceReview({task,staff,onClose,onApproved,onSaved}:{task:Task;staff:
  return <><dialog ref={dialog} className="monthly-detail invoice-review" aria-labelledby="invoice-review-title" onCancel={e=>{e.preventDefault();close();}}>
   <div className="toolbar"><h2 id="invoice-review-title">{staffDisplayName(task.name)} · {task.month.slice(0,7)}</h2></div>
   {/* 2026-12-03 ユーザー指示：領収書の写真をGeminiで読み、金額と送料（着払い・クリックポスト）を自動で照合して出す。承認は今までどおり手で。 */}
-  <ReceiptAiCheck staffId={task.staff_id} month={task.month.slice(0,7)} revision={documents.receiptVersion??0}/>
+  {renamedWhileEditing&&<p className="error" role="status">配送費の名前を自動で直しました。編集中の内容を保存してから開き直すと、新しい名前が出ます。</p>}
+  <ReceiptAiCheck staffId={task.staff_id} month={task.month.slice(0,7)} revision={documents.receiptVersion??0} onRenamed={renamed}/>
   {!approved&&<StalledItemsPreview staffId={task.staff_id}/>}
   <fieldset className="invoice-review-content" disabled={busy}><DeliveryInvoices staff={staff} onNavigationChange={ignoreInvoiceNavigation} review={{staffId:task.staff_id,month:task.month.slice(0,7),receiptVersion:task.receipts?.version??null,onStateChange:updateDocuments,onSaved,toolbarActions:<>{!approved&&<button type="button" className="btn primary" disabled={pending||busy||documents.busy||documents.dirty||!documents.ready||!invoice||invoice.total<=0} onClick={()=>ask('請求書の承認',approve,'承認すると経費の外注費に追加し、この請求書の担当者に公式LINEで通知します。作業が止まっている品物の一覧（0件の区分も含む）も一緒に送ります。')}>{busy?'承認中…':'承認'}</button>}<button type="button" className="btn" disabled={busy||documents.busy} onClick={close}>閉じる</button></>}}/></fieldset>
  </dialog>{confirmation}</>;
@@ -83,6 +88,8 @@ export default function InvoiceTasks({onApproved,staff}:{onApproved:()=>void;sta
  const [rows,setRows]=useState<Task[]>([]);const [selected,setSelected]=useState<Task|null>(null);
  const [error,setError]=useState('');const [message,setMessage]=useState('');const [loading,setLoading]=useState(true);const [revision,setRevision]=useState(0);
  const [photoRevision,setPhotoRevision]=useState(0);
+ // 2026-12-04 照合が配送費の名前を直したら、開いている請求書を開き直す（明細の版が変わるため）。
+ const [reviewKey,setReviewKey]=useState(0);
  useEffect(()=>{
   let active=true;let fetching=false;
   const refresh=async()=>{if(fetching)return;fetching=true;try{const data=await fetchTasks();if(active){setRows(data);setError('');}}catch(e){if(active)setError(messageOf(e));}finally{fetching=false;if(active)setLoading(false);}};
@@ -99,8 +106,8 @@ export default function InvoiceTasks({onApproved,staff}:{onApproved:()=>void;sta
  const filtered=rows.filter(row=>!approval(row.invoice));
  return <section className="card invoice-tasks" aria-label="やること">
  {error&&<div className="error" role="alert">{error}<button className="btn" onClick={()=>setRevision(n=>n+1)}>再読み込み</button></div>}{message&&<p className="ok" role="status">{message}</p>}
- {loading?<p>読み込み中…</p>:<ul className="invoice-task-rows">{filtered.map(row=><li key={row.id} className="admin-task-card admin-simple-task admin-invoice-task"><div className="task-action-details"><strong>{row.invoice?'請求書':'領収書'}</strong><span>【{staffDisplayName(row.name)}】</span><span>【{row.month.slice(0,7)}】</span><small>{row.invoice?yen(row.invoice.total):'領収書のみ'}</small>{staff.role==='admin'&&<ReceiptAiBadge staffId={row.staff_id} month={row.month.slice(0,7)} revision={row.updated}/>}</div><button type="button" className="btn" onClick={()=>setSelected(row)}>確認</button></li>)}<PhotoReviewTasks mode="photos" onReviewed={()=>setPhotoRevision(value=>value+1)}/>{staff.role==='admin'&&<PackingPhotoTasks/>}<MalfunctionTasks staff={staff} /><ShippingReminderTasks kind="inspection"/><PhotoReviewTasks mode="listing" refreshRevision={photoRevision}/><ShippingReminderTasks /><SpareShippingTasks staff={staff} management />{staff.role==='admin'&&<ReceiptEvaluationTasks spareOnly/>}</ul>}
- {selected&&<InvoiceReview key={selected.id} task={selected} staff={staff} onClose={()=>setSelected(null)} onSaved={()=>setRevision(n=>n+1)} onApproved={lineNotice=>{setSelected(null);setRevision(n=>n+1);setMessage('承認し、経費の外注費に追加しました。'+lineNotice);onApproved();}}/>}
+ {loading?<p>読み込み中…</p>:<ul className="invoice-task-rows">{filtered.map(row=><li key={row.id} className="admin-task-card admin-simple-task admin-invoice-task"><div className="task-action-details"><strong>{row.invoice?'請求書':'領収書'}</strong><span>【{staffDisplayName(row.name)}】</span><span>【{row.month.slice(0,7)}】</span><small>{row.invoice?yen(row.invoice.total):'領収書のみ'}</small>{staff.role==='admin'&&<ReceiptAiBadge staffId={row.staff_id} month={row.month.slice(0,7)} revision={row.updated} onRenamed={()=>setRevision(n=>n+1)}/>}</div><button type="button" className="btn" onClick={()=>setSelected(row)}>確認</button></li>)}<PhotoReviewTasks mode="photos" onReviewed={()=>setPhotoRevision(value=>value+1)}/>{staff.role==='admin'&&<PackingPhotoTasks/>}<MalfunctionTasks staff={staff} /><ShippingReminderTasks kind="inspection"/><PhotoReviewTasks mode="listing" refreshRevision={photoRevision}/><ShippingReminderTasks /><SpareShippingTasks staff={staff} management />{staff.role==='admin'&&<ReceiptEvaluationTasks spareOnly/>}</ul>}
+ {selected&&<InvoiceReview key={selected.id+'|'+reviewKey} task={selected} staff={staff} onClose={()=>setSelected(null)} onSaved={()=>setRevision(n=>n+1)} onRenamed={()=>{setReviewKey(n=>n+1);setRevision(n=>n+1);}} onApproved={lineNotice=>{setSelected(null);setRevision(n=>n+1);setMessage('承認し、経費の外注費に追加しました。'+lineNotice);onApproved();}}/>}
  </section>;
 }
 
