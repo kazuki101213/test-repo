@@ -5,14 +5,14 @@ import { catalogShippingSize, missingCatalogFields, shippingCategory } from './s
 
 // 2026-12-02 型番からメルカリの検索結果のURLを作る。Amazonの型番に混じる見えない文字（向きの印など）は除く。
 // 2026-12-04 ユーザー指示：相場価格が入っていたら、自作フリマウォッチと同じ設定にする。
-// 価格は仕入目標価格の0.5倍〜1.2倍（円未満は切り上げ）、販売中だけ、新しい順。
+// 価格は仕入目標価格の0.5倍〜1.2倍（円未満は切り上げ）、新しい順。
+// 2026-12-04 ユーザー指示「販売中だけにはしないで」：販売状況では絞らない（売り切れも出す）。
 export function mercariSearchUrl(model, targetCost = null) {
   const keyword = String(model ?? '').replace(/[​-‏‪-‮⁠-⁤﻿]/g, '').trim();
   const params = new URLSearchParams({ keyword });
   if (Number.isSafeInteger(targetCost) && targetCost > 0) {
     params.set('price_min', String(Math.floor((targetCost * 5 + 9) / 10)));
     params.set('price_max', String(Math.floor((targetCost * 12 + 9) / 10)));
-    params.set('status', 'on_sale');
     params.set('sort', 'created_time');
     params.set('order', 'desc');
   }
