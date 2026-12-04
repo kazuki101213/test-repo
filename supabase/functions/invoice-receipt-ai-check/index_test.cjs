@@ -129,6 +129,11 @@ test('2026-12-04 納品の個数と着払いの送料の請求漏れを文にす
  const edited=deliveryCheck({invoice:true,review_edited:true,invoice_count:22,now_count:22,missing:[],extra:[],cod_without_shipping:[]},false);assert.equal(edited.status,'ok');assert.match(edited.notes.join(),/数量の合計で比べています/);assert.match(cod.reasons.join(),/送料（配送費）がどの月にも請求されていません：BD-WW1200、2447/);
  assert.equal(deliveryCheck(null,true).status,'warn','確かめられなければ要確認');
  assert.match(deliveryCheck({invoice:true,invoice_count:1,now_count:1,missing:[],extra:[],cod_without_shipping:[{lot_seq:2447,model:'BD-WW1200'}]},false,new Map([['2447',true]])).reasons.join(),/BD-WW1200、2447（ヤフオクでも送料は着払い）/);
+ const {exports:{auctionShippingCode}}=load();
+ assert.equal(auctionShippingCode('{"auctionId":"d1249694432","x":1,"shippingUlt":{"a":1,"shippingInputCode":"arrival"}}','d1249694432'),'arrival');
+ assert.equal(auctionShippingCode('{"auctionId":"d1249694432","x":1},{"auctionId":"z1111111111","shippingUlt":{"shippingInputCode":"arrival"}}','d1249694432'),null,'別の商品の区切りの値は読まない');
+ assert.equal(auctionShippingCode('{"auctionId":"d1249694432","shippingUlt":{"shippingInputCode":"weird"}}','d1249694432'),null,'意味の分からない値は読まない');
+ assert.equal(auctionShippingCode('{"auctionId":"d1249694432","shippingUlt":{"shippingInputCode":"now"}}','d1249694432'),'now');
  assert.match(deliveryCheck({invoice:true,invoice_count:1,now_count:1,missing:[],extra:[],cod_without_shipping:[{lot_seq:2447,model:'X'}]},false,new Map([['2447',false]])).reasons.join(),/着払いではない。メモを確認/);
  const gap=load({claim:{cached:true,reading:goodReading},delivery:{invoice:true,invoice_count:1,now_count:1,missing:[],extra:[],cod_without_shipping:[{lot_seq:2447,model:'BD-WW1200'}]},
   auctionItems:[{lot_seq:2447,marketplace_item_id:'d1249694432'}],auctionHtml:'{"auctionId":"d1249694432","shippingUlt":{"shippingInputCode":"arrival"}}'});

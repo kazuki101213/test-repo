@@ -46,6 +46,7 @@ const carrierLabel:Record<string,string>={japan_post:'日本郵便',yamato:'ヤ�
 //  F1 請求書を出したときの納品の行（通番号）と、今の納品の記録を比べる。違えば要確認。管理者が行を編集した請求書は数量の合計で比べる。
 //  F2 その月に納品した本体で、メモに「着払い」があるのに、配送費の明細がどの月にもないものは要確認（請求漏れ）。
 //  F3 F2 の品物は、ヤフオクの商品ページの送料も確かめて添える（「ヤフオクでも着払い」「ヤフオクでは着払いではない」）。
+//     1回の照合で10品まで（それを超えた品物には何も添えない）。ページを開けない・送料が読めないときも何も添えない。
 // 【日付（参考）】
 //  G1 写真の日付と入力が8日以上ずれたときは、参考として添える（判定は変えない）。
 // 【要確認の数】 やることの行の「要確認 n件」は、要確認の明細の数＋請求書全体で問題のある品物の数。
@@ -150,10 +151,23 @@ export function duplicateShipping(row:{id:string;category:string|null;descriptio
 }
 // ヤフオクの商品ページのデータで、送料が着払い（"shippingInputCode":"arrival"）か。
 // その商品のページ（"auctionId" が同じ）で、送料の設定（"shippingUlt" の中）の shippingInputCode が arrival のときだけ着払いとみなす。
-export function auctionIsCashOnDelivery(html:string,id:string):boolean {
- if(!html.includes(`"auctionId":"${id}"`))return false;
- return /"shippingUlt"\s*:\s*\{[^{}]*"shippingInputCode"\s*:\s*"arrival"/.test(html);
+// ページのデータでは、商品ごとに "auctionId":"商品ID" のあとに送料の設定 "shippingUlt":{…"shippingInputCode":"…"} が続く。
+// その商品IDから次の商品IDまでの区切りの中の送料の設定だけを読む。値が全部同じで、意味の分かる値（arrival＝着払い、now・later＝着払いではない）のときだけ返す。
+const KNOWN_SHIPPING=new Set(['arrival','now','later']);
+export function auctionShippingCode(html:string,id:string):string|null {
+ const marks=[...html.matchAll(/"auctionId"\s*:\s*"([a-z]\d{9,11})"/g)];
+ const codes=new Set<string>();
+ marks.forEach((mark,index)=>{
+  if(mark[1]!==id)return;
+  const segment=html.slice(mark.index!,marks[index+1]?.index??mark.index!+30000);
+  const code=/"shippingUlt"\s*:\s*\{[^{}]*"shippingInputCode"\s*:\s*"([a-z_]+)"/.exec(segment)?.[1];
+  if(code)codes.add(code);
+ });
+ if(codes.size!==1)return null;
+ const code=[...codes][0];
+ return KNOWN_SHIPPING.has(code)?code:null;
 }
+export function auctionIsCashOnDelivery(html:string,id:string):boolean { return auctionShippingCode(html,id)==='arrival'; }
 const MAX_AUCTION_PAGE=2*1024*1024;
 async function readLimited(response:Response,limit:number):Promise<string|null>{
  const reader=response.body?.getReader();if(!reader)return null;
@@ -168,9 +182,8 @@ export async function auctionPageResult(fetcher:typeof fetch,id:string):Promise<
   const response=await fetcher(`https://auctions.yahoo.co.jp/jp/auction/${id}`,{headers:{'User-Agent':'Mozilla/5.0','Accept-Language':'ja'},signal:AbortSignal.timeout(8000),redirect:'manual'});
   if(response.status!==200)return null;
   const html=await readLimited(response,MAX_AUCTION_PAGE);
-  if(!html||!html.includes(`"auctionId":"${id}"`))return null;
-  const code=/"shippingUlt"\s*:\s*\{[^{}]*"shippingInputCode"\s*:\s*"([a-z_]+)"/.exec(html)?.[1];
-  return code?code==='arrival':null;
+  const code=html?auctionShippingCode(html,id):null;
+  return code===null?null:code==='arrival';
  }catch{return null;}
 }
 export async function auctionPageCod(fetcher:typeof fetch,id:string):Promise<boolean>{
