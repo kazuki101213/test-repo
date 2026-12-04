@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test}=require('node:test'),assert=require('node:assert/strict'),{webcrypto}=require('node:crypto');
 const staffId='00000000-0000-0000-0000-000000000009';
 const receipt={id:'r1',billing_month:'2026-11-01',storage_path:'s/2026-11/a.jpg',mime_type:'image/jpeg',spent_on:'2026-11-16',description:'配送費（BDZ-ZW1500、2484）',amount:1960,category:'配送費'};
-const goodReading={readable:true,amount:1960,date:'2026-11-16',click_post:false,cod:'explicit',carrier:'japan_post',summary:'着払いゆうパック100サイズ',numbers:[]};
+const goodReading={readable:true,amount:1960,date:'2026-11-16',click_post:false,cod:'explicit',carrier:'japan_post',summary:'着払いゆうパック100サイズ',numbers:[],label_expiry:''};
 function load({role='admin',key=true,claim={claim:'token'},reading=goodReading,status=200,rows=[receipt],stored=true,applied=[],applyError=null,codItems=[]}={}){
  const state={calls:[],rpc:[],updates:[]};
  const tables={profiles:[{staff_id:'me'}],staff:[{role,is_active:true}]};
@@ -30,6 +30,11 @@ test('着払いの送料・クリックポスト・金額違い・着払いで�
  assert.equal(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'リモコン　クリックポスト'},dated).status,'ok','名前は見ない');
  assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-18',description:'クリックポスト'},dated).reasons.join(),/日付が違います/);
  assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},clickPost).reasons.join(),/日付を読めません/);
+ // 取引日が空欄（-）の利用控えは、ラベル有効期限の7日前を決済日とみなす
+ const expiry={...clickPost,label_expiry:'2026-11-26'};
+ const byExpiry=judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},expiry);
+ assert.equal(byExpiry.status,'ok');assert.match(byExpiry.notes.join(),/ラベル有効期限（2026-11-26）の7日前/);
+ assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-20',description:'クリックポスト'},expiry).reasons.join(),/日付が違います（写真 2026-11-19（ラベル有効期限の7日前）/);
  assert.match(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},{...dated,amount:250}).reasons.join(),/金額が違います/);
  assert.equal(judgeReceipt({...receipt,amount:240,spent_on:'2026-11-19',description:'クリックポスト'},{...dated,carrier:'none',cod:'unknown'}).status,'warn','クリックポストの文字が載っているだけの書類は一致にしない');
  const wrong=judgeReceipt({...receipt,amount:240},clickPost.amount===240?{...clickPost,amount:250}:clickPost);
@@ -90,6 +95,8 @@ test('読み取り結果の形を確かめる',()=>{
  assert.deepEqual(JSON.parse(JSON.stringify(parseReading(goodReading))),goodReading);
  for(const bad of [null,{...goodReading,amount:-1},{...goodReading,amount:1.5},{...goodReading,cod:'maybe'},{...goodReading,carrier:'x'},{...goodReading,readable:'yes'}])assert.equal(parseReading(bad),null);
  assert.equal(parseReading({...goodReading,date:'11/16'}).date,'');
+ assert.equal(parseReading({...goodReading,label_expiry:'2026-02-31'}).label_expiry,'','実在しない日付は使わない');
+ assert.equal(parseReading({...goodReading,label_expiry:'2026-11-26'}).label_expiry,'2026-11-26');
  assert.deepEqual([...parseReading({...goodReading,numbers:['1234-5678-9012','03-1234','1234-5678-9012',5,'abcd efgh 12']}).numbers],['123456789012','ABCDEFGH12'],'番号は英数字だけ・8文字以上・重複なし');
  assert.deepEqual([...parseReading({...goodReading,numbers:undefined}).numbers],[]);
  assert.ok(!/[\n<>]/.test(parseReading({...goodReading,summary:'a\n<b>'}).summary));
