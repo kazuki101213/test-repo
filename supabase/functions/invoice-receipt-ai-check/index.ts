@@ -46,7 +46,7 @@ const carrierLabel:Record<string,string>={japan_post:'日本郵便',yamato:'ヤ�
 //  F1 請求書を出したときの納品の行（通番号）と、今の納品の記録を比べる。違えば要確認。管理者が行を編集した請求書は数量の合計で比べる。
 //  F2 その月に納品した本体で、メモに「着払い」があるのに、配送費の明細がどの月にもないものは要確認（請求漏れ）。
 //  F3 F2 の品物は、ヤフオクの商品ページの送料も確かめて添える（「ヤフオクでも着払い」「ヤフオクでは着払いではない」）。
-//     1回の照合で10品まで（それを超えた品物には何も添えない）。ページを開けない・送料が読めないときも何も添えない。
+//     商品ページは C3 と合わせて1回の照合で10ページまで（それを超えた品物には何も添えない）。ページを開けない・送料が読めないときも何も添えない。
 // 【日付（参考）】
 //  G1 写真の日付と入力が8日以上ずれたときは、参考として添える（判定は変えない）。
 // 【要確認の数】 やることの行の「要確認 n件」は、要確認の明細の数＋請求書全体で問題のある品物の数。
@@ -358,6 +358,7 @@ export async function handler(req:Request):Promise<Response>{
   // 開くのは決まった場所（auctions.yahoo.co.jp）の形の正しい商品IDのページだけ（転送は追わない）。1回の照合で10ページまで、同時に開いて各8秒・2MBまで。
   // 開けない・読めない・品物を読み込めないときは、照合を止めずにその明細だけ要確認のまま。
   const pageCod=new Set<string>();
+  let pageBudget=10;  // 1回の照合で開く商品ページは、C3 と F3 を合わせて10ページまで
   const needPage=[...new Set(list.filter(row=>{
    const reading=readings.get(row.id);const serial=shippingSerial(renamed.get(row.id)??row.description);
    return row.category==='配送費'&&reading&&serial&&!codSerials.has(serial)&&reading.cod!=='explicit'&&reading.cod!=='likely'
@@ -365,7 +366,8 @@ export async function handler(req:Request):Promise<Response>{
   }).map(row=>Number(shippingSerial(renamed.get(row.id)??row.description))).filter(Number.isSafeInteger))];
   if(needPage.length){
    const {data:auctionItems,error:auctionError}=await service.from('items').select('lot_seq,marketplace_item_id').eq('deliverer_id',staffId).eq('is_accessory',false).eq('marketplace','ヤフオク').in('lot_seq',needPage);
-   const targets=auctionError?[]:(auctionItems??[]).map(item=>({lot:String(item.lot_seq),id:String(item.marketplace_item_id??'').trim()})).filter(item=>AUCTION_ID.test(item.id)).slice(0,10);
+   const targets=auctionError?[]:(auctionItems??[]).map(item=>({lot:String(item.lot_seq),id:String(item.marketplace_item_id??'').trim()})).filter(item=>AUCTION_ID.test(item.id)).slice(0,pageBudget);
+   pageBudget-=targets.length;
    const found=await Promise.all(targets.map(item=>auctionPageCod(fetch,item.id)));
    targets.forEach((item,index)=>{if(found[index])pageCod.add(item.lot);});
   }
@@ -387,10 +389,10 @@ export async function handler(req:Request):Promise<Response>{
   const {data:delivery,error:deliveryError}=await service.rpc('invoice_delivery_check',{p_staff:staffId,p_month:month+'-01'});
   // F3：請求漏れの品物は、ヤフオクの商品ページの送料も確かめる（決まった場所の形の正しい商品IDだけ、10ページまで）
   const gapPage=new Map<string,boolean>();
-  const gaps=(!deliveryError&&Array.isArray(delivery?.cod_without_shipping)?delivery.cod_without_shipping:[]).map((item:{lot_seq?:number})=>Number(item?.lot_seq)).filter(Number.isSafeInteger).slice(0,10);
-  if(gaps.length){
+  const gaps=(!deliveryError&&Array.isArray(delivery?.cod_without_shipping)?delivery.cod_without_shipping:[]).map((item:{lot_seq?:number})=>Number(item?.lot_seq)).filter(Number.isSafeInteger);
+  if(gaps.length&&pageBudget>0){
    const {data:gapItems,error:gapError}=await service.from('items').select('lot_seq,marketplace_item_id').eq('deliverer_id',staffId).eq('is_accessory',false).eq('marketplace','ヤフオク').in('lot_seq',gaps);
-   const targets=gapError?[]:(gapItems??[]).map(item=>({lot:String(item.lot_seq),id:String(item.marketplace_item_id??'').trim()})).filter(item=>AUCTION_ID.test(item.id));
+   const targets=gapError?[]:(gapItems??[]).map(item=>({lot:String(item.lot_seq),id:String(item.marketplace_item_id??'').trim()})).filter(item=>AUCTION_ID.test(item.id)).slice(0,pageBudget);
    const pages=await Promise.all(targets.map(item=>auctionPageResult(fetch,item.id)));
    targets.forEach((item,index)=>{if(pages[index]!==null)gapPage.set(item.lot,pages[index]!);});
   }
