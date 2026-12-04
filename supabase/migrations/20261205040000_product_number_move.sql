@@ -4,6 +4,8 @@
 -- 同じ品番の通り（variant_no 違い）も一緒に動かす。仕入れリストの品番の控えも直す。
 -- 画面・拡張機能など、どこから品番を変えても同じ動きにするため、DBのトリガーで行う。
 -- 内部の付け直し（shift_product_numbers・メーカー変更の並べ直し）はトリガーの中の更新なので対象外（pg_trigger_depth()=1 のときだけ）。
+-- 一時的によける番号（10億台・20億）は既存の移動の仕組みと同じ。品番は数千までなので重ならない。
+-- 1つの更新文で複数の商品の品番を、ほかの商品とぶつかる番号へ同時に変えることは想定しない（画面・拡張機能は1件ずつ）。
 create or replace function app.move_product_number_on_edit()
 returns trigger
 language plpgsql
@@ -19,8 +21,11 @@ begin
     return new;
   end if;
   perform pg_advisory_xact_lock(hashtextextended('app.products.product_no', 0));
+  -- 本当にぶつかる（同じ品番・同じ通り番号の別の行がある）ときだけ動かす。
+  -- 品番をまとめてずらす更新（既存の移動の仕組みなど）では、同じ通り番号どうしはぶつからないので、ここは通らない。
   if not exists (select 1 from app.products p
-                  where p.owner_staff_id = new.owner_staff_id and p.product_no = v_to and p.id <> new.id) then
+                  where p.owner_staff_id = new.owner_staff_id and p.product_no = v_to
+                    and p.variant_no = new.variant_no and p.id <> new.id) then
     return new;  -- 空いている番号へはそのまま
   end if;
   -- 1) 同じ品番の通り（この行以外）を一時的によける

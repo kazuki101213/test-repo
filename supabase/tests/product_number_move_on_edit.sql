@@ -30,6 +30,11 @@ begin
  -- 空いている番号へは今までどおりそのまま
  update app.products set product_no=910010 where id=a;
  if (select product_no from app.products where id=a)<>910010 then raise exception 'Free number move wrong'; end if;
+ -- 仕入れリストの品番の控えも新しい番号になる（控えがある場合）
+ if exists (select 1 from app.marketplace_purchase_drafts dr join app.products p on p.id=dr.product_id
+             where p.asin like 'BMVTEST%' and dr.product_no is distinct from p.product_no) then
+  raise exception 'Purchase draft numbers not synced';
+ end if;
  -- 既にある移動の仕組み（拡張機能の品番変更）も今までどおり
  perform app.move_product_catalog_number(a, 910001);
  select string_agg(asin||'='||product_no||'-'||variant_no, ',' order by product_no, variant_no) into got from app.products where asin like 'BMVTEST%';
