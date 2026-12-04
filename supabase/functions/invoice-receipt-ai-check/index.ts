@@ -32,7 +32,8 @@ export const SHIPPING_LABEL=/^配送費（([^（）、]+)、(\d+)）$/;  // 2026
 export function shippingSerial(description:string|null):string|null { return SHIPPING_LABEL.exec((description??'').trim())?.[2]??null; }
 // - 2026-12-04 ユーザー指示：写真で着払いと分からなくても、その通番号の品物のコメント（メモ）に「着払い」
 //   （仕入れ登録の定型文「着払いです。」）があれば、着払いの送料として一致にする。金額は今までどおり写真と同じであること。
-export function judgeReceipt(entry:Entry, reading:Reading, codByMemo=false):Judgement {
+// - 2026-12-04 ユーザー指示：メモに着払いがなければ、ヤフオクの商品ページの送料が「着払い」かも見る（codBy='page'）。
+export function judgeReceipt(entry:Entry, reading:Reading, codByMemo:boolean|'memo'|'page'=false):Judgement {
  const reasons:string[]=[], notes:string[]=[];
  if(!reading.readable||reading.amount===null)reasons.push('写真から金額を読めません');
  else if(entry.amount===null)reasons.push(`金額が入力されていません（写真 ${yen(reading.amount)}）`);
@@ -52,6 +53,7 @@ export function judgeReceipt(entry:Entry, reading:Reading, codByMemo=false):Judg
   }
   if(reading.cod==='explicit')notes.push('着払い');
   else if(reading.cod==='likely')notes.push('着払い（配達員の領収書。着払いの文字はなし）');
+  else if(codByMemo==='page')notes.push(`着払い（${shippingSerial(entry.description)}のヤフオクの商品ページで送料が着払い）`);
   else if(codByMemo)notes.push(`着払い（${shippingSerial(entry.description)}の商品のコメントに着払い）`);
   else reasons.push(`着払いの送料ではありません（${carrierLabel[reading.carrier]??'不明'}）`);
   if(!shippingSerial(entry.description))reasons.push('名前が「配送費（型番、通番号）」になっていません（通番号・型番が分かりません）');
@@ -80,6 +82,9 @@ export function duplicateShipping(row:{id:string;category:string|null;descriptio
   .map(other=>{const month=/^(\d{4})-(\d{2})/.exec(String(other.billing_month??''));return month?`${Number(month[1])}年${Number(month[2])}月分`:'月不明';}))];
  return months.length?`同じ通番号（${serial}）の配送費が別の領収書（${months.join('・')}）にもあります`:null;
 }
+// ヤフオクの商品ページのデータで、送料が着払い（"shippingInputCode":"arrival"）か。
+export function auctionIsCashOnDelivery(html:string):boolean { return /"shippingInputCode"\s*:\s*"arrival"/.test(html); }
+export const AUCTION_ID=/^[a-z]\d{9,11}$/;
 export function shiftDate(date:string,days:number):string {
  const time=Date.parse(date+'T00:00:00Z');
  return Number.isFinite(time)?new Date(time+days*86400000).toISOString().slice(0,10):'';
@@ -229,6 +234,26 @@ export async function handler(req:Request):Promise<Response>{
    if(codError)throw new RequestError(502,'商品のコメントを読み込めません。');
    for(const item of codItems??[])codSerials.add(String(item.lot_seq));
   }
+  // メモに着払いがない本体は、ヤフオクの商品ページの送料が着払いかを見る（写真で着払いと分かったもの・クリックポストは見ない）。
+  // 開くのは決まった場所（auctions.yahoo.co.jp）の商品IDのページだけ。1回の照合で10ページまで。開けなければ今までどおり要確認。
+  const pageCod=new Set<string>();
+  const needPage=[...new Set(list.filter(row=>{
+   const reading=readings.get(row.id);const serial=shippingSerial(renamed.get(row.id)??row.description);
+   return row.category==='配送費'&&reading&&serial&&!codSerials.has(serial)&&reading.cod!=='explicit'&&reading.cod!=='likely'
+    &&!(reading.click_post&&reading.carrier==='japan_post'&&reading.cod==='no');
+  }).map(row=>Number(shippingSerial(renamed.get(row.id)??row.description))).filter(Number.isSafeInteger))];
+  if(needPage.length){
+   const {data:auctionItems,error:auctionError}=await service.from('items').select('lot_seq,marketplace_item_id').eq('deliverer_id',staffId).eq('is_accessory',false).eq('marketplace','ヤフオク').in('lot_seq',needPage);
+   if(auctionError)throw new RequestError(502,'商品の仕入れ先を読み込めません。');
+   for(const item of (auctionItems??[]).slice(0,10)){
+    const id=String(item.marketplace_item_id??'').trim();
+    if(!AUCTION_ID.test(id))continue;
+    try{
+     const response=await fetch(`https://auctions.yahoo.co.jp/jp/auction/${id}`,{headers:{'User-Agent':'Mozilla/5.0','Accept-Language':'ja'},signal:AbortSignal.timeout(10000),redirect:'follow'});
+     if(response.ok&&auctionIsCashOnDelivery(await response.text()))pageCod.add(String(item.lot_seq));
+    }catch{/* 開けなければ要確認のまま */}
+   }
+  }
   const history=(others??[]).map(other=>renamed.has(other.id)?{...other,description:renamed.get(other.id)!}:other);
   list.forEach((row,index)=>{
    const reading=readings.get(row.id);
@@ -238,7 +263,7 @@ export async function handler(req:Request):Promise<Response>{
    result.entry={...result.entry,description:current.description??''};
    if(!reading)return;
    const serial=shippingSerial(current.description);
-   const judged=judgeReceipt(current,reading,!!serial&&codSerials.has(serial));
+   const judged=judgeReceipt(current,reading,serial&&codSerials.has(serial)?'memo':serial&&pageCod.has(serial)?'page':false);
    if(renamed.has(row.id))judged.notes.unshift(`名前を自動で直しました（元：${before||'空欄'}）`);
    const twice=duplicateShipping(current,history,(others?.length??0)>MAX_SHIPPING_HISTORY);
    if(twice){judged.reasons.push(twice);judged.status='warn';}
