@@ -115,6 +115,24 @@ test('2026-12-04 一部の品物だけの立替は、品物の行（税抜きな
  assert.equal(judgeReceipt({...receipt,amount:1848,description:'配送費（巻きダンボール、2484）'},{...musashi,cod:'explicit'}).status,'warn','配送費は行の金額を使わない');
 });
 
+test('2026-12-04 納品の個数と着払いの送料の請求漏れを文にする',async()=>{
+ const {exports:{deliveryCheck}}=load();
+ assert.equal(deliveryCheck({invoice:false},false),null,'請求書がなければ出さない');
+ const ok=deliveryCheck({invoice:true,invoice_count:22,now_count:22,missing:[],extra:[],cod_without_shipping:[]},false);
+ assert.equal(ok.status,'ok');assert.match(ok.notes.join(),/22件は今の記録と同じ/);
+ const diff=deliveryCheck({invoice:true,invoice_count:21,now_count:22,missing:['2550'],extra:[],cod_without_shipping:[]},false);
+ assert.equal(diff.status,'warn');assert.equal(diff.count,1);assert.match(diff.reasons.join(),/請求書 21件・今の記録 22件。請求書にない通番号：2550/);
+ const cod=deliveryCheck({invoice:true,invoice_count:22,now_count:22,missing:[],extra:[],cod_without_shipping:[{serial:'2447',lot_seq:2447,model:'BD-WW1200'}]},false);
+ assert.equal(cod.status,'warn');assert.equal(cod.count,1);
+ const two=deliveryCheck({invoice:true,invoice_count:20,now_count:22,missing:['2550','2551'],extra:[],cod_without_shipping:[{lot_seq:1,model:'A'},{lot_seq:2,model:'B'}]},false);assert.equal(two.count,4,'品物の数で数える');
+ assert.equal(deliveryCheck({invoice:true,review_edited:true,invoice_count:19,now_count:22,missing:[],extra:[],cod_without_shipping:[]},false).count,3,'編集済みは数量の差で数える');
+ const edited=deliveryCheck({invoice:true,review_edited:true,invoice_count:22,now_count:22,missing:[],extra:[],cod_without_shipping:[]},false);assert.equal(edited.status,'ok');assert.match(edited.notes.join(),/数量の合計で比べています/);assert.match(cod.reasons.join(),/送料（配送費）がどの月にも請求されていません：BD-WW1200、2447/);
+ assert.equal(deliveryCheck(null,true).status,'warn','確かめられなければ要確認');
+ const call=load({claim:{cached:true,reading:goodReading}});const body=await (await call.request()).json();
+ assert.ok(call.state.rpc.some(c=>c.name==='invoice_delivery_check'&&c.args.p_month==='2026-11-01'));
+ assert.ok('invoice' in body);
+});
+
 test('読み取り結果の形を確かめる',()=>{
  assert.deepEqual(JSON.parse(JSON.stringify(parseReading(goodReading))),goodReading);
  for(const bad of [null,{...goodReading,amount:-1},{...goodReading,amount:1.5},{...goodReading,cod:'maybe'},{...goodReading,carrier:'x'},{...goodReading,readable:'yes'}])assert.equal(parseReading(bad),null);

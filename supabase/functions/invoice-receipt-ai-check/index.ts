@@ -93,6 +93,24 @@ export function matchLineItem(reading:Reading,amount:number,description:string|n
  }
  return null;
 }
+// 2026-12-04 ユーザー指示：請求書の納品の個数と、着払いの品物の送料の請求漏れも確かめる（app.invoice_delivery_check の結果を文にする）。
+export interface InvoiceCheck { status:'ok'|'warn'; reasons:string[]; notes:string[]; count:number }
+export function deliveryCheck(data:unknown,failed:boolean):InvoiceCheck|null {
+ if(failed)return {status:'warn',reasons:['納品の個数・着払いの送料を確かめられませんでした'],notes:[],count:1};
+ const d=data as {invoice?:boolean;invoice_count?:number;now_count?:number;missing?:string[];extra?:string[];review_edited?:boolean;cod_without_shipping?:{serial?:string;lot_seq?:number;model?:string}[]}|null;
+ if(!d||d.invoice!==true)return null;
+ const reasons:string[]=[],notes:string[]=[];let count=0;
+ if(d.review_edited)notes.push('管理者が請求書の行を編集しているので、通番号ではなく数量の合計で比べています');
+ const missing=Array.isArray(d.missing)?d.missing:[],extra=Array.isArray(d.extra)?d.extra:[];
+ if(missing.length||extra.length||d.invoice_count!==d.now_count){
+  reasons.push(`納品の個数が違います（請求書 ${d.invoice_count??0}件・今の記録 ${d.now_count??0}件`
+   +(missing.length?`。請求書にない通番号：${missing.join('・')}`:'')+(extra.length?`。今の記録にない通番号：${extra.join('・')}`:'')+'）');
+  count+=Math.max(missing.length+extra.length,Math.abs((d.invoice_count??0)-(d.now_count??0)),1);  // 足りない・余分な品物の数（編集済みなら数量の差）
+ } else notes.push(`納品の個数 ${d.now_count??0}件は今の記録と同じ`);
+ const cod=Array.isArray(d.cod_without_shipping)?d.cod_without_shipping:[];
+ if(cod.length){reasons.push(`着払いの品物の送料（配送費）がどの月にも請求されていません：${cod.map(item=>`${item.model??''}、${item.lot_seq??item.serial??''}`).join('／')}`);count+=cod.length;}
+ return {status:reasons.length?'warn':'ok',reasons,notes,count};
+}
 export const MAX_SHIPPING_HISTORY=5000;
 // 二重請求の確認では、ほかの明細の名前が古い形（「配送費（BD-NT220、2411）」のように型番が先・半角かっこなど）でも通番号を拾う。
 // 4桁の数字のうち、型番の一部（英字の直後）・金額（円・¥）・ハイフンなどでつながった数字は除く（app.shipping_receipt_label と同じ決まり）。
@@ -100,7 +118,7 @@ export function receiptSerials(description:string|null):string[] {
  const canonical=shippingSerial(description);
  if(canonical)return [canonical];
  const text=(description??'').normalize('NFKC').toUpperCase();
- return [...new Set([...text.matchAll(/(?:^|[^0-9A-Z¥円\-.,])([0-9]{4})(?=[^0-9A-Z円\-.,]|$)/g)].map(m=>m[1]))];
+ return [...new Set([...text.matchAll(/(?:^|[^0-9A-Z¥円\-.,])([0-9]{4})(?=[^0-9A-Z¥円\-.,]|$)/g)].map(m=>m[1]))];
 }
 export function duplicateShipping(row:{id:string;category:string|null;description:string|null}, others:{id:string;billing_month:string;description:string|null}[]|null, truncated=false):string|null {
  const serial=row.category==='配送費'?shippingSerial(row.description):null;
@@ -322,7 +340,9 @@ export async function handler(req:Request):Promise<Response>{
    if(twice){judged.reasons.push(twice);judged.status='warn';}
    results[index]={...result,...judged,summary:reading.summary,amount:reading.amount,date:reading.date};
   });
-  return json(200,{results,truncated,renamed:renamed.size});
+  const {data:delivery,error:deliveryError}=await service.rpc('invoice_delivery_check',{p_staff:staffId,p_month:month+'-01'});
+  const invoice=deliveryCheck(delivery,!!deliveryError);
+  return json(200,{results,truncated,renamed:renamed.size,invoice});
  }catch(error){
   return json(error instanceof RequestError?error.status:502,{error:error instanceof RequestError?error.message:'照合に接続できませんでした。'});
  }
