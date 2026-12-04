@@ -13,7 +13,7 @@ const CARRIERS=['japan_post','yamato','sagawa','other','none'] as const;
 const COD=['explicit','likely','no','unknown'] as const;
 const TAX_MODES=['excluded','included','unknown'] as const;
 
-export interface Reading { readable:boolean; amount:number|null; date:string; click_post:boolean; cod:typeof COD[number]; carrier:typeof CARRIERS[number]; summary:string; numbers:string[]; label_expiry:string; items:{name:string;amount:number}[]; tax_mode:typeof TAX_MODES[number] }
+export interface Reading { readable:boolean; amount:number|null; date:string; click_post:boolean; cod:typeof COD[number]; carrier:typeof CARRIERS[number]; summary:string; numbers:string[]; label_expiry:string; items:{name:string;amount:number;reduced:boolean}[]; tax_mode:typeof TAX_MODES[number] }
 export interface Entry { amount:number|null; spent_on:string|null; category:string|null; description:string|null }
 export interface Judgement { status:'ok'|'warn'; reasons:string[]; notes:string[] }
 const yen=(value:number)=>value.toLocaleString('ja-JP')+'円';
@@ -40,8 +40,9 @@ export function judgeReceipt(entry:Entry, reading:Reading, codByMemo:boolean|'me
  else if(entry.amount===null)reasons.push(`金額が入力されていません（写真 ${yen(reading.amount)}）`);
  else if(reading.amount!==entry.amount){
   // 2026-12-04 ユーザー指示：1枚の領収書の一部の品物だけを立替にしたときは、合計ではなく品物の行の金額で照合する。
-  // 税抜き表示（外税）なら行の金額に消費税（10%・8%、切り捨てか四捨五入）を足した額も見る。
-  const line=matchLineItem(reading,entry.amount);
+  // 品名が入力の名前と合う行だけを見る。税抜き表示（外税）なら行の金額に消費税（軽減税率の品物は8%、ほかは10%。切り捨てか四捨五入）を足した額も見る。
+  // 配送費は今までどおり合計で照合する（行の金額は使わない）。
+  const line=entry.category==='配送費'?null:matchLineItem(reading,entry.amount,entry.description);
   if(line)notes.push(line);
   else reasons.push(`金額が違います（写真 ${yen(reading.amount)}・入力 ${yen(entry.amount)}）`);
  }
@@ -72,14 +73,19 @@ export function judgeReceipt(entry:Entry, reading:Reading, codByMemo:boolean|'me
  return {status:reasons.length?'warn':'ok',reasons,notes};
 }
 
-export function matchLineItem(reading:Reading,amount:number):string|null {
+const compactName=(value:string|null)=>(value??'').normalize('NFKC').toUpperCase().replace(/[\s・,，、.()（）\[\]「」【】/-]/g,'');
+export function lineNameMatches(itemName:string,description:string|null):boolean {
+ const a=compactName(itemName),b=compactName(description);
+ return a.length>=2&&b.length>=2&&(a.includes(b)||b.includes(a));
+}
+export function matchLineItem(reading:Reading,amount:number,description:string|null):string|null {
  for(const item of reading.items??[]){
+  if(!lineNameMatches(item.name,description))continue;
   if(item.amount===amount)return `品物の行と一致（${item.name} ${yen(item.amount)}）`;
   if(reading.tax_mode!=='excluded')continue;
-  for(const rate of [10,8]){
-   const taxed=item.amount*(100+rate)/100;
-   if(Math.floor(taxed)===amount||Math.round(taxed)===amount)return `品物の行と一致（${item.name} ${yen(item.amount)}＋税${rate}%＝${yen(amount)}）`;
-  }
+  const rate=item.reduced?8:10;
+  const taxed=item.amount*(100+rate)/100;
+  if(Math.floor(taxed)===amount||Math.round(taxed)===amount)return `品物の行と一致（${item.name} ${yen(item.amount)}＋税${rate}%＝${yen(amount)}）`;
  }
  return null;
 }
@@ -150,7 +156,7 @@ export function parseReading(value:unknown):Reading|null {
   const i=item as Record<string,unknown>;const value=Number(i.amount);
   if(!Number.isInteger(value)||value<=0||value>10000000)return [];
   const name=typeof i.name==='string'?i.name.replace(/[\r\n<>]/g,' ').trim().slice(0,40):'';
-  return [{name:name||'品物',amount:value}];
+  return name?[{name,amount:value,reduced:i.reduced===true}]:[];
  }).slice(0,30):[];
  const tax_mode=TAX_MODES.includes(v.tax_mode as typeof TAX_MODES[number])?v.tax_mode as Reading['tax_mode']:'unknown';
  return {readable:v.readable,amount,date,click_post:v.click_post,cod:v.cod as Reading['cod'],carrier:v.carrier as Reading['carrier'],summary,numbers,label_expiry,items,tax_mode};
@@ -166,10 +172,10 @@ const PROMPT=`あなたは日本の領収書・送り状の控え・利用控え
 - summary: 何の領収書かを30字以内で（例：着払いゆうパック100サイズ）。住所・氏名・電話番号・番号類は書かない。
 - numbers: 写真にある伝票番号・お問い合わせ番号・追跡番号・注文番号・取引番号を、書いてあるとおり最大5つ。電話番号・郵便番号・金額・日付・登録番号（T＋13桁）は入れない。なければ空の配列。
 - label_expiry: クリックポストの「ラベル有効期限」（YYYY-MM-DD）。なければ空文字。
-- items: 品物の行ごとに、品名（name）と、その行に印字された金額（amount：数量をかけた後の金額・円・整数）。最大30行。小計・合計・税・お預り・お釣りの行は入れない。
+- items: 品物の行ごとに、品名（name）と、その行に印字された金額（amount：数量をかけた後の金額・円・整数）と、軽減税率（8%）の印（＊など）があるか（reduced）。最大30行。小計・合計・税・お預り・お釣り・値引き・割引・ポイントの行は入れない。
 - tax_mode: 品物の金額が税抜きで、あとで消費税を足す（「外税」「外10%」など）なら"excluded"、税込み（「内税」など）なら"included"、分からなければ"unknown"。`;
 
-const responseSchema={type:'OBJECT',properties:{readable:{type:'BOOLEAN'},amount:{type:'INTEGER',nullable:true},date:{type:'STRING'},click_post:{type:'BOOLEAN'},cod:{type:'STRING',enum:[...COD]},carrier:{type:'STRING',enum:[...CARRIERS]},summary:{type:'STRING'},numbers:{type:'ARRAY',items:{type:'STRING'}},label_expiry:{type:'STRING'},items:{type:'ARRAY',items:{type:'OBJECT',properties:{name:{type:'STRING'},amount:{type:'INTEGER'}},required:['name','amount']}},tax_mode:{type:'STRING',enum:[...TAX_MODES]}},required:['readable','amount','date','click_post','cod','carrier','summary','numbers','label_expiry','items','tax_mode']};
+const responseSchema={type:'OBJECT',properties:{readable:{type:'BOOLEAN'},amount:{type:'INTEGER',nullable:true},date:{type:'STRING'},click_post:{type:'BOOLEAN'},cod:{type:'STRING',enum:[...COD]},carrier:{type:'STRING',enum:[...CARRIERS]},summary:{type:'STRING'},numbers:{type:'ARRAY',items:{type:'STRING'}},label_expiry:{type:'STRING'},items:{type:'ARRAY',items:{type:'OBJECT',properties:{name:{type:'STRING'},amount:{type:'INTEGER'},reduced:{type:'BOOLEAN'}},required:['name','amount','reduced']}},tax_mode:{type:'STRING',enum:[...TAX_MODES]}},required:['readable','amount','date','click_post','cod','carrier','summary','numbers','label_expiry','items','tax_mode']};
 
 function base64(bytes:Uint8Array){let out='';for(let i=0;i<bytes.length;i+=0x8000)out+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(out);}
 

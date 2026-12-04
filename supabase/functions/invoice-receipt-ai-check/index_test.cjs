@@ -98,13 +98,18 @@ test('2026-12-04 名前が決まっていない配送費は、写真の番号も
 
 test('2026-12-04 一部の品物だけの立替は、品物の行（税抜きなら税込み）で金額を照合する',()=>{
  const musashi={...goodReading,amount:3753,cod:'unknown',carrier:'none',summary:'ホームセンタームサシ 領収証',tax_mode:'excluded',
-  items:[{name:'布テープ50幅5巻',amount:1456},{name:'巻きダンボール',amount:1680},{name:'クラフトテープ1巻',amount:276}]};
+  items:[{name:'布テープ50幅5巻',amount:1456,reduced:false},{name:'巻きﾀﾞﾝﾎﾞｰﾙ',amount:1680,reduced:false},{name:'クラフトテープ1巻',amount:276,reduced:false}]};
  const box={...receipt,category:'梱包資材費',description:'巻きダンボール',amount:1848,spent_on:'2026-11-16'};
- const ok=judgeReceipt(box,musashi);assert.equal(ok.status,'ok');assert.match(ok.notes.join(),/巻きダンボール 1,680円＋税10%＝1,848円/);
+ const ok=judgeReceipt(box,musashi);assert.equal(ok.status,'ok');assert.match(ok.notes.join(),/1,680円＋税10%＝1,848円/);
  assert.equal(judgeReceipt({...box,amount:1680},musashi).status,'ok','行の金額そのままでも一致');
  assert.equal(judgeReceipt({...box,amount:1849},musashi).status,'warn','どの行とも合わなければ要確認');
  assert.equal(judgeReceipt(box,{...musashi,tax_mode:'included'}).status,'warn','税込み表示なら税を足さない');
  assert.equal(judgeReceipt({...box,amount:3753},musashi).status,'ok','合計と同じなら今までどおり一致');
+ assert.equal(judgeReceipt({...box,description:'布テープ',amount:1601},musashi).status,'ok','品名が合う行（布テープ 1,456円＋税）');
+ assert.equal(judgeReceipt({...box,description:'梱包資材',amount:1848},musashi).status,'warn','品名が合わなければ金額が合っても一致にしない');
+ assert.equal(judgeReceipt({...box,amount:1814},{...musashi,items:[{name:'巻きダンボール',amount:1680,reduced:true}]}).status,'ok','軽減税率の品物は8%');
+ assert.equal(judgeReceipt({...box,amount:1848},{...musashi,items:[{name:'巻きダンボール',amount:1680,reduced:true}]}).status,'warn','軽減税率の品物に10%は足さない');
+ assert.equal(judgeReceipt({...receipt,amount:1848,description:'配送費（巻きダンボール、2484）'},{...musashi,cod:'explicit'}).status,'warn','配送費は行の金額を使わない');
 });
 
 test('読み取り結果の形を確かめる',()=>{
@@ -115,8 +120,8 @@ test('読み取り結果の形を確かめる',()=>{
  assert.equal(parseReading({...goodReading,label_expiry:'2026-11-26'}).label_expiry,'2026-11-26');
  assert.deepEqual([...parseReading({...goodReading,numbers:['1234-5678-9012','03-1234','1234-5678-9012',5,'abcd efgh 12']}).numbers],['123456789012','ABCDEFGH12'],'番号は英数字だけ・8文字以上・重複なし');
  assert.deepEqual([...parseReading({...goodReading,numbers:undefined}).numbers],[]);
- const parsed=parseReading({...goodReading,items:[{name:'a\n<b>',amount:100},{name:'x',amount:-5},{name:'y',amount:1.5},'bad'],tax_mode:'maybe'});
- assert.equal(JSON.stringify(parsed.items),JSON.stringify([{name:'a  b',amount:100}]));assert.equal(parsed.tax_mode,'unknown');
+ const parsed=parseReading({...goodReading,items:[{name:'a\n<b>',amount:100,reduced:true},{name:'x',amount:-5},{name:'y',amount:1.5},{name:'',amount:10},'bad'],tax_mode:'maybe'});
+ assert.equal(JSON.stringify(parsed.items),JSON.stringify([{name:'a  b',amount:100,reduced:true}]));assert.equal(parsed.tax_mode,'unknown');
  assert.ok(!/[\n<>]/.test(parseReading({...goodReading,summary:'a\n<b>'}).summary));
 });
 
