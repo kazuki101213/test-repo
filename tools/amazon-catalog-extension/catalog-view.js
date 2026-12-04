@@ -116,7 +116,8 @@ export function mountCatalogView(root) {
   });
   async function loadInsight() {
     if (!product || insightAsin === product.asin) return;
-    insightAsin = product.asin;
+    const asin = product.asin;
+    insightAsin = asin;
     rateTouched = false;
     // 前の商品の相場価格でメルカリを検索しないよう、読み直すまで範囲なしに戻す。
     if (mercariBase !== null) { mercariBase = null; mercariRange = null; showModel(); }
@@ -131,11 +132,14 @@ export function mountCatalogView(root) {
     showEligibility('eligible-2', 'right');
     $('#insight-status').textContent = '';
     try {
-      const result = await send('catalog-insight', { asin: product.asin });
+      const result = await send('catalog-insight', { asin });
+      // 2026-12-04（Codex指摘）：待っているあいだに商品が変わっていたら、この結果は捨てる。
+      if (insightAsin !== asin) return;
       showEligibility('eligible-1', 'left', result.eligibility?.['amazon-1'] ?? null);
       showEligibility('eligible-2', 'right', result.eligibility?.['amazon-2'] ?? null);
       if (!marketInput.value && result.market) marketInput.value = result.market;
-      insightPayout = Number.isSafeInteger(result.payout) ? result.payout : null;
+      // 振込想定は、欄の相場価格が取ってきた相場価格と同じときだけ使う（待っているあいだに手で入れた相場とは混ぜない）。
+      insightPayout = Number.isSafeInteger(result.payout) && Number(marketInput.value) === Number(result.market) ? result.payout : null;
       // 取れなかった（Amazonの呼び出し制限など）と、出品が無いを分けて出す。
       // 2026-11-30 価格巡回と同じ決まり：実績ありはAmazon（FBA・非常に良いの最安値）、実績無しはKeepa（直近5件の中央値）。
       const keepa = result.marketSource === 'keepa';
@@ -146,8 +150,10 @@ export function mountCatalogView(root) {
           ? (keepa ? '相場価格をKeepaから取れませんでした。' : '相場価格をAmazonから取れませんでした。') + '少し待ってページを開き直すか、相場価格を入れてください。'
           : keepa ? 'Keepaに条件に合う出品なし' : 'FBA・非常に良いの出品なし';
       if (marketInput.value && insightPayout === null) await refreshPayout();
+      if (insightAsin !== asin) return;
       fillBottomDefaults();
     } catch (error) {
+      if (insightAsin !== asin) return;
       showEligibility('eligible-1', 'left', null);
       showEligibility('eligible-2', 'right', null);
       $('#insight-status').textContent = error.message;
