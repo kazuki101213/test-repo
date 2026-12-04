@@ -73,7 +73,7 @@ export function judgeReceipt(entry:Entry, reading:Reading, codByMemo:boolean|'me
  return {status:reasons.length?'warn':'ok',reasons,notes};
 }
 
-const compactName=(value:string|null)=>(value??'').normalize('NFKC').toUpperCase().replace(/[\s・,，、.()（）\[\]「」【】/-]/g,'');
+const compactName=(value:string|null)=>(value??'').normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{N}]/gu,'');  // 文字と数字だけ残す（空白・記号はすべて除く）
 export function lineNameMatches(itemName:string,description:string|null):boolean {
  const a=compactName(itemName),b=compactName(description);
  return a.length>=2&&b.length>=2&&(a.includes(b)||b.includes(a));
