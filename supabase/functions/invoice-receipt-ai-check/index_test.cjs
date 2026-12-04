@@ -3,13 +3,13 @@ const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test
 const staffId='00000000-0000-0000-0000-000000000009';
 const receipt={id:'r1',billing_month:'2026-11-01',storage_path:'s/2026-11/a.jpg',mime_type:'image/jpeg',spent_on:'2026-11-16',description:'配送費（2484、BDZ-ZW1500）',amount:1960,category:'配送費'};
 const goodReading={readable:true,amount:1960,date:'2026-11-16',click_post:false,cod:'explicit',carrier:'japan_post',summary:'着払いゆうパック100サイズ',numbers:[]};
-function load({role='admin',key=true,claim={claim:'token'},reading=goodReading,status=200,rows=[receipt],stored=true,applied=[],applyError=null}={}){
+function load({role='admin',key=true,claim={claim:'token'},reading=goodReading,status=200,rows=[receipt],stored=true,applied=[],applyError=null,codItems=[]}={}){
  const state={calls:[],rpc:[],updates:[]};
  const tables={profiles:[{staff_id:'me'}],staff:[{role,is_active:true}]};
  const client={auth:{getUser:async()=>({data:{user:{id:'user'}},error:null})},
   rpc:async(name,args)=>{state.rpc.push({name,args});if(name==='apply_shipping_receipt_labels')return{data:applyError?null:applied,error:applyError};return{data:typeof claim==='function'?claim(args):claim,error:null};},
   storage:{from:()=>({download:async()=>({data:new Blob([new Uint8Array([1,2,3])]),error:null})})},
-  from(table){const q={select(){return q;},eq(){return q;},order(){return q;},update(value){state.updates.push({table,value});return q;},limit:async()=>({data:rows,error:null}),maybeSingle:async()=>({data:tables[table]?.[0]??null,error:null}),then:(a,b)=>Promise.resolve({data:stored?[{receipt_id:'r1'}]:[],error:null}).then(a,b)};return q;}};
+  from(table){const q={select(){return q;},eq(){return q;},in(column,value){state.inQueries=(state.inQueries??[]).concat({table,column,value});return q;},ilike(){return q;},order(){return q;},update(value){state.updates.push({table,value});return q;},limit:async()=>({data:rows,error:null}),maybeSingle:async()=>({data:tables[table]?.[0]??null,error:null}),then:(a,b)=>Promise.resolve(table==='items'?{data:codItems,error:null}:{data:stored?[{receipt_id:'r1'}]:[],error:null}).then(a,b)};return q;}};
  const source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
  const context={exports:{},createClient:()=>client,crypto:webcrypto,TextEncoder,Uint8Array,AbortSignal,Response,Request,Blob,btoa,setTimeout:(fn)=>setTimeout(fn,0),
   fetch:async(url,init)=>{state.calls.push({url,init});return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(reading)}]}}]},{status});},
@@ -132,4 +132,17 @@ test('Geminiが一時的に5xxを返したら1回だけ読み直す',async()=>{
  const {request,state}=load({status:503});const body=await (await request()).json();
  assert.equal(state.calls.length,2);assert.equal(body.results[0].status,'error');assert.match(body.results[0].reasons[0],/503/);
  const quota=load({status:429});await quota.request();assert.equal(quota.state.calls.length,1,'429は読み直さない');
+});
+
+// 2026-12-04 ユーザー指示：写真で着払いと分からなくても、その通番号の品物のコメントが着払いなら一致
+test('通番号の品物のコメントが着払いなら、写真に着払いの文字がなくても一致',async()=>{
+ const yamatoNo={...goodReading,cod:'no',carrier:'yamato',summary:'ヤマト運輸の領収書'};
+ const ok=judgeReceipt(receipt,yamatoNo,true);assert.equal(ok.status,'ok');assert.match(ok.notes.join(),/2484の商品のコメントに着払い/);
+ assert.equal(judgeReceipt(receipt,yamatoNo,false).status,'warn','コメントに着払いがなければ要確認のまま');
+ assert.equal(judgeReceipt({...receipt,amount:1500},yamatoNo,true).status,'warn','金額が違えば要確認');
+ const hit=load({claim:{cached:true,reading:yamatoNo},codItems:[{lot_seq:2484}]});
+ const body=await (await hit.request()).json();assert.equal(body.results[0].status,'ok');
+ assert.deepEqual(JSON.parse(JSON.stringify(hit.state.inQueries)),[{table:'items',column:'lot_seq',value:[2484]}]);
+ const miss=load({claim:{cached:true,reading:yamatoNo},codItems:[]});assert.equal((await (await miss.request()).json()).results[0].status,'warn');
+ const none=load({rows:[{...receipt,category:'梱包資材費'}],claim:{cached:true,reading:goodReading}});await none.request();assert.equal(none.state.inQueries,undefined,'配送費がなければ品物は読まない');
 });

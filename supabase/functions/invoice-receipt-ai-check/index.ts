@@ -28,7 +28,9 @@ const carrierLabel:Record<string,string>={japan_post:'日本郵便',yamato:'ヤ�
 //   通番号・型番が分からず、直せなかったものは要確認（NG）。
 export const SHIPPING_LABEL=/^配送費（(\d+)、[^（）]+）$/;  // 通番号は古い品物だと4桁未満もある
 export function shippingSerial(description:string|null):string|null { return SHIPPING_LABEL.exec((description??'').trim())?.[1]??null; }
-export function judgeReceipt(entry:Entry, reading:Reading):Judgement {
+// - 2026-12-04 ユーザー指示：写真で着払いと分からなくても、その通番号の品物のコメント（メモ）に「着払い」
+//   （仕入れ登録の定型文「着払いです。」）があれば、着払いの送料として一致にする。金額は今までどおり写真と同じであること。
+export function judgeReceipt(entry:Entry, reading:Reading, codByMemo=false):Judgement {
  const reasons:string[]=[], notes:string[]=[];
  if(!reading.readable||reading.amount===null)reasons.push('写真から金額を読めません');
  else if(entry.amount===null)reasons.push(`金額が入力されていません（写真 ${yen(reading.amount)}）`);
@@ -37,6 +39,7 @@ export function judgeReceipt(entry:Entry, reading:Reading):Judgement {
   if(reading.click_post)notes.push('クリックポスト');
   else if(reading.cod==='explicit')notes.push('着払い');
   else if(reading.cod==='likely')notes.push('着払い（配達員の領収書。着払いの文字はなし）');
+  else if(codByMemo)notes.push(`着払い（${shippingSerial(entry.description)}の商品のコメントに着払い）`);
   else reasons.push(`着払いの送料ではありません（${carrierLabel[reading.carrier]??'不明'}）`);
   if(!shippingSerial(entry.description))reasons.push('名前が「配送費（通番号、型番）」になっていません（通番号・型番が分かりません）');
  }
@@ -184,6 +187,15 @@ export async function handler(req:Request):Promise<Response>{
    if(applyError)throw new RequestError(502,'配送費の名前を直せませんでした。');
    for(const item of Array.isArray(applied)?applied:[])if(typeof item?.id==='string'&&typeof item?.new==='string')renamed.set(item.id,item.new);
   }
+  // 名前の通番号の品物で、コメントに着払いとあるもの（この担当者が納品担当の品物だけ）
+  const serials=[...new Set(list.filter(row=>row.category==='配送費').map(row=>shippingSerial(renamed.get(row.id)??row.description))
+   .filter((serial):serial is string=>!!serial).map(Number).filter(Number.isSafeInteger))];
+  const codSerials=new Set<string>();
+  if(serials.length){
+   const {data:codItems,error:codError}=await service.from('items').select('lot_seq').eq('deliverer_id',staffId).in('lot_seq',serials).ilike('memo','%着払%');
+   if(codError)throw new RequestError(502,'商品のコメントを読み込めません。');
+   for(const item of codItems??[])codSerials.add(String(item.lot_seq));
+  }
   const history=(others??[]).map(other=>renamed.has(other.id)?{...other,description:renamed.get(other.id)!}:other);
   list.forEach((row,index)=>{
    const reading=readings.get(row.id);
@@ -192,7 +204,8 @@ export async function handler(req:Request):Promise<Response>{
    const result=results[index];
    result.entry={...result.entry,description:current.description??''};
    if(!reading)return;
-   const judged=judgeReceipt(current,reading);
+   const serial=shippingSerial(current.description);
+   const judged=judgeReceipt(current,reading,!!serial&&codSerials.has(serial));
    if(renamed.has(row.id))judged.notes.unshift(`名前を自動で直しました（元：${before||'空欄'}）`);
    const twice=duplicateShipping(current,history,(others?.length??0)>MAX_SHIPPING_HISTORY);
    if(twice){judged.reasons.push(twice);judged.status='warn';}
