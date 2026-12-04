@@ -17,21 +17,7 @@ function inspectionReminderDays(trackingRecordedAt:string|undefined,checkedAt:nu
 export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping'|'inspection'}={}){
  const [{rows,checkedAt},setSnapshot]=useState<{rows:ShippingReminder[];checkedAt:number}>({rows:[],checkedAt:0});
  const [error,setError]=useState('');
- // 2026-12-04 ユーザー指示：受取評価の遅れは別の一覧にせず、同じ商品の「動作確認」のカードに書き添える（動作確認できていない＝受取評価していない）。
  const [overdue,setOverdue]=useState<Map<string,{level:string;reason:string}>>(new Map());
- useEffect(()=>{
-  if(kind!=='inspection')return;
-  let active=true;
-  async function read(){
-   try{const {data,error}=await getSupabase().rpc('receipt_overdue_report_items');if(error)throw error;
-    const map=new Map<string,{level:string;reason:string}>();
-    for(const item of (Array.isArray(data)?data:[]) as {item_id?:string;level?:string;reason?:string}[])if(item.item_id&&item.level)map.set(item.item_id,{level:item.level,reason:item.reason??''});
-    if(active)setOverdue(map);}
-   catch{/* 受取評価の報告が読めなくても動作確認のカードは出す */}
-  }
-  void read();const timer=window.setInterval(()=>void read(),300000);
-  return()=>{active=false;window.clearInterval(timer);};
- },[kind]);
  useEffect(()=>{
   let active=true,reading=false,lastRead=-Infinity;
   async function refresh(){
@@ -44,6 +30,20 @@ export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping
   void refresh();const timer=window.setInterval(visible,300000);
   window.addEventListener('focus',visible);document.addEventListener('visibilitychange',visible);
   return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);};
+ },[kind]);
+ // 2026-12-04 ユーザー指示：受取評価の遅れは別の一覧にせず、同じ商品の「動作確認」のカードに書き添える（動作確認できていない＝受取評価していない）。
+ useEffect(()=>{
+  if(kind!=='inspection')return;
+  let active=true;
+  async function read(){
+   try{const {data,error}=await getSupabase().rpc('receipt_overdue_report_items');if(error)throw error;
+    const map=new Map<string,{level:string;reason:string}>();
+    for(const item of (Array.isArray(data)?data:[]) as {item_id?:string;level?:string;reason?:string}[])if(item.item_id&&item.level)map.set(item.item_id,{level:item.level,reason:item.reason??''});
+    if(active)setOverdue(map);}
+   catch{/* 受取評価の報告が読めなくても動作確認のカードは出す */}
+  }
+  void read();const timer=window.setInterval(()=>void read(),300000);
+  return()=>{active=false;window.clearInterval(timer);};
  },[kind]);
  return <>{error&&<li className="error" role="alert">{error}</li>}{rows.map(row=>{
   const inspection=kind==='inspection';
