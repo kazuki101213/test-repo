@@ -105,6 +105,23 @@ async function expenseId(order: string, line: string) {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
+// 2026-11-12 ユーザー指示：アスクルの商品名は長すぎるので短くする。
+//   OPPテープ（10巻入）→「OPPテープ10巻」、ウェットティッシュ→「ウェットティッシュ（出荷数量個）」、
+//   プチプチ 幅600mm×42m巻→「プチプチ 600mm×42m」。同じ形の巻きダンボールも「巻きダンボール 1000mm×25m」。
+//   2026-12-04：自動取り込みでも同じ名前にする（元の商品名は askul_item に残す）。
+export function shortAskulName(name: string, quantity: number | null): string {
+  const text = name.normalize('NFKC');
+  const times = quantity !== null && quantity > 1 ? '×' + quantity : '';
+  if (/ウェットティッシュ|ウエットティッシュ/.test(text)) return quantity !== null && quantity > 0 ? 'ウェットティッシュ（' + quantity + '個）' : 'ウェットティッシュ';
+  const tape = /OPPテープ/.exec(text) && /(\d+)巻入/.exec(text);
+  if (tape) return 'OPPテープ' + tape[1] + '巻' + times;
+  const wrap = /プチプチ/.test(text) && /幅\s*(\d+)\s*mm\s*×\s*(\d+)\s*m/.exec(text);
+  if (wrap) return 'プチプチ ' + wrap[1] + 'mm×' + wrap[2] + 'm' + times;
+  const board = /巻きダンボール|巻きダンボ-ル|巻段ボール|巻きダンボ/.test(text) && /幅\s*(\d+)\s*mm\s*×\s*長さ\s*(\d+)\s*m/.exec(text);
+  if (board) return '巻きダンボール ' + board[1] + 'mm×' + board[2] + 'm' + times;
+  return name;
+}
+
 export async function parseAskulExpenseReport(bytes: ArrayBuffer) {
   if (bytes.byteLength === 0 || bytes.byteLength > askulCsvMaxBytes) throw new Error('12 MB以内のCSVを選択してください。');
   const [headers, ...body] = parseCsv(decodeCsv(bytes));
@@ -157,7 +174,7 @@ export async function parseAskulExpenseReport(bytes: ArrayBuffer) {
     id: await expenseId(row.order, row.line),
     incurred_on: row.date,
     category: '変動費',
-    name: row.name,
+    name: shortAskulName(row.name, row.quantity),
     amount: row.amount,
     card_id: null,
     staff_id: null,
