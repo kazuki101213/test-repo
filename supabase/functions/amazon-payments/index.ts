@@ -167,6 +167,18 @@ export async function handler(req: Request): Promise<Response> {
       const [row] = matches;
       const account = accounts.get(row.account_key);
       const reflection = paymentReflection(row, account);
+      if (decision === 'reflect' && reflection === 'settlement' && account) {
+        // 2026-12-04 ユーザー指示：Amazon2の精算（登録カードからの引き落とし）を反映したら、元の手数料の支払い方法をアメックスカードにする。
+        // 精算済みの記録と支払い方法の変更は、DBの1つの処理で行う。
+        const { data: changed, error: settleError } = await reader.rpc('confirm_amazon_debt_settlement', {
+          p_account: row.account_key, p_marketplace: marketplace, p_transaction: transactionId,
+          p_account_label: account.label, p_actor: actorId,
+        });
+        if (settleError) throw new SafeError(503, '明細を更新できませんでした。');
+        return Number(changed ?? 0)
+          ? respond(200, { message: 'Amazon残高の精算として確認し、元の手数料の支払い方法をアメックスカードにしました。', removed: true, expenseChanged: true })
+          : respond(200, { message: 'Amazon残高の精算として確認しました。', removed: true });
+      }
       if (decision === 'delete' || reflection === 'settlement') {
         const { error: saveError } = await reader.from('amazon_payment_review_resolutions').upsert({
           account_key: row.account_key, marketplace_id: marketplace, transaction_id: transactionId,

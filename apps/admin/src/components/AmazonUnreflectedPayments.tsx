@@ -12,7 +12,7 @@ const kindLabels: Record<string, string> = { Transfer: '口座への振込', Adj
 const label = (labels: Record<string, string>, value: string) => Object.hasOwn(labels, value) ? labels[value] : value;
 function reasonFor(row: AmazonUnreflectedPayment) {
   if (row.description === 'LabmanLabelPurchase') return '配送ラベル代です。反映すると配送費として経費に入ります。';
-  if (row.description === '残高不足分の精算') return 'Amazonの残高がマイナスになったため、登録カードから引き落とされて残高が0に戻った分です。元の手数料は経費に入っているので、反映しても経費は増えず「精算済み」として消えます。';
+  if (row.description === '残高不足分の精算') return 'Amazonの残高がマイナスになったため、登録カードから引き落とされて残高が0に戻った分です。元の手数料は経費に入っているので、反映しても経費は増えず「精算済み」として消えます。Amazon2では、元の手数料の支払い方法をアメックスカードに直します。';
   if (!row.canReflect) return 'この区分は反映先が決まっていません。';
   return '';
 }
