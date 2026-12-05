@@ -277,15 +277,14 @@ try {
     }
     assert.match(await panelMarkup(selector), pattern);
   }
+  // 2026-12-05：登録先はログインしている人（owner-one）だけ。ポップアップは表示だけで選べない。
   const first = await popup();
-  await first.locator('#catalog-owner option').nth(1).waitFor({ state: 'attached' });
+  await first.locator('#catalog-owner option').first().waitFor({ state: 'attached' });
+  assert.equal(await first.locator('#catalog-owner option').count(), 1);
   assert.equal(await first.locator('#catalog-owner').inputValue(), 'owner-one');
+  assert.equal(await first.locator('#catalog-owner').isDisabled(), true);
   assert.equal(await first.locator('#registration, #keepa, #catalog-status').count(), 0);
-  await first.locator('#catalog-owner').selectOption('owner-two');
-  await first.getByText('登録先を変更しました。').waitFor();
-  const again = await popup();
-  await again.locator('#catalog-owner option').nth(1).waitFor({ state: 'attached' });
-  assert.equal(await again.locator('#catalog-owner').inputValue(), 'owner-two');
+  await waitPanel('#catalog-destination', /AA 管理者A/);
 
   await clickPanel('#keepa');
   await waitPanel('#keepa-metrics', /41回 \/ 145回/);
@@ -328,7 +327,7 @@ try {
   assert.equal(actual.keepa, 2);
   assert.equal(actual.saves, 1);
   assert.equal(actual.request.asin, other);
-  assert.equal(actual.request.owner_staff_id, 'owner-two');
+  assert.equal(actual.request.owner_staff_id, undefined); // 登録先はDBがログインしている人で入れる
   assert.equal(actual.request.shipping_category, '小');
   assert.equal(actual.request.shipping_size, '80');
   assert.equal(actual.feeRequests, 1);
@@ -375,9 +374,8 @@ try {
   await waitPanel('#catalog-status', /登録済み/);
   assert.equal(await panelValue(registeredPrice), '18900');
 
-  await again.locator('#catalog-owner').selectOption('owner-one');
-  await again.getByText('登録先を変更しました。').waitFor();
-  await waitPanel('#catalog-message', /管理者Bの商品リストに登録されています/);
+  // 登録済みの商品でも、名前はログインしている人。
+  await waitPanel('#catalog-destination', /AA 管理者A/);
   await waitPanel('#catalog-number', /品番 999/);
   assert.match(await panelMarkup('#registration'), /^<form[^>]*hidden/);
   assert.equal(await worker.evaluate(() => testLog.saves), 1);
@@ -427,7 +425,7 @@ try {
   assert.equal(await updatedSettings.evaluate(() => chrome.runtime.getManifest().version), nextVersion);
   await updatedSettings.getByText('Keepa APIキーは設定済みです。').waitFor();
   console.log('Local version update applied automatically, existing Amazon tab reinjected, and settings retained.');
-  console.log('Chrome extension: old-version update, model input, panel position and visibility, owner selection, registration, duplicate protection and Keepa cache verified.');
+  console.log('Chrome extension: old-version update, model input, panel position and visibility, owner fixed to the signed-in administrator, registration, duplicate protection and Keepa cache verified.');
 } finally {
   await context?.close();
   await rm(fixtureDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 });
