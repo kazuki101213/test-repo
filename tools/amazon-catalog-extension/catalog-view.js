@@ -390,8 +390,8 @@ export function mountCatalogView(root) {
     status.dataset.registration = item ? 'registered' : (canRegister ? 'unregistered' : '');
     status.textContent = item ? (item.product_no == null ? '登録済み' : '品番 ' + item.product_no) : (canRegister ? '未登録' : '');
     $('#catalog-number').textContent = '';
-    // 登録先は、登録済みならその商品の管理者、未登録なら選んでいる管理者。
-    const shownOwner = owners.find(owner => owner.id === (item?.owner_staff_id ?? ownerId));
+    // 2026-12-05 ユーザー指示：名前は、登録済みでも未登録でも、操作している人（管理アプリにログインしている人）。
+    const shownOwner = owners.find(owner => owner.id === ownerId);
     $('#catalog-destination').textContent = shownOwner ? [shownOwner.code, shownOwner.name].filter(Boolean).join(' ') : '';
     // 2026-11-30 ユーザー指示：登録済みは、ページの型番ではなく登録した型番を出す（管理アプリで直したらそれを出す）。
     if (item?.model_no) {
@@ -399,7 +399,7 @@ export function mountCatalogView(root) {
       showModel();
     }
     if (!item && !canRegister) {
-      $('#catalog-message').textContent = '拡張機能のボタンから登録先の管理者を選んでください。';
+      $('#catalog-message').textContent = '管理アプリに管理者でログインしてから、商品ページを再読み込みしてください。';
     }
     form.hidden = Boolean(item) || !canRegister;
     showGroup(item);

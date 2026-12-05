@@ -150,16 +150,16 @@ async function catalogOwners(session) {
   ]);
   const current = owners.find(owner => owner.id === profile[0]?.staff_id);
   const original = owners.find(owner => owner.code === 'AA');
-  const scope = { owners, defaultOwner: current ?? original, canChooseOwner: Boolean(current) };
+  // 2026-12-05 ユーザー指示：登録先と名前の表示は、同じChromeで管理アプリにログインしている人（操作している人）で決める。
+  // ほかの管理者は選べない（登録はDBがログインしている管理者を自動で入れる）。管理者以外のログインは今までどおり長部一輝（AA）。
+  const scope = { owners, defaultOwner: current ?? original, canChooseOwner: false };
   ownersCache = { userId: session.userId, at: Date.now(), scope };
   return scope;
 }
 
-function selectedOwner(scope, session, preference) {
-  const saved = preference?.userId === session.userId
-    ? scope.owners.find(owner => owner.id === preference.ownerId)
-    : null;
-  return saved && (scope.canChooseOwner || saved.id === scope.defaultOwner?.id) ? saved : scope.defaultOwner;
+// 以前ポップアップで選んだ管理者（preference）は使わず、いつもログインしている人にする。
+function selectedOwner(scope) {
+  return scope.defaultOwner;
 }
 
 export async function catalogOwnerPreference(preference, requestedId) {
@@ -171,7 +171,7 @@ export async function catalogOwnerPreference(preference, requestedId) {
   }
   return {
     owners: scope.canChooseOwner ? scope.owners : scope.owners.filter(owner => owner.id === scope.defaultOwner?.id),
-    ownerId: requestedId ?? selectedOwner(scope, session, preference)?.id ?? '',
+    ownerId: requestedId ?? selectedOwner(scope)?.id ?? '',
     userId: session.userId,
   };
 }
@@ -257,7 +257,7 @@ export async function catalogLookup(asin, preference, maker, model) {
   validateAsin(asin);
   const session = await getSession();
   const [product, scope] = await Promise.all([find(asin, session), catalogOwners(session)]);
-  const selected = selectedOwner(scope, session, preference);
+  const selected = selectedOwner(scope);
   const group = await catalogGroup(product, selected?.id, model, session).catch(() => null);
   return {
     product,
@@ -362,7 +362,7 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
   const session = await getSession();
   if (session.userId !== userId) throw new Error('ログイン先が変わりました。商品ページを再読み込みしてください。');
   const scope = await catalogOwners(session);
-  if (selectedOwner(scope, session, preference)?.id !== ownerId) {
+  if (selectedOwner(scope)?.id !== ownerId) {
     throw new Error('登録先が変わりました。登録状況を確認してから追加してください。');
   }
   if (!scope.owners.some(owner => owner.id === ownerId)) throw new Error('登録先の管理者を選び直してください。');

@@ -27,7 +27,8 @@ if (chrome.runtime.getManifest().version !== buildVersion) {
       status.textContent = error.message;
     } finally {
       select.value = confirmed;
-      select.disabled = !select.options.length;
+      // 登録先はログインしている人で決まるので、ここでは選べない（表示だけ）。
+      select.disabled = true;
     }
   }
   select.addEventListener('change', () => void selectOwner('set-owner', select.value));
