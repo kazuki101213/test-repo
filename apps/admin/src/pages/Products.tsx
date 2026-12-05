@@ -265,7 +265,7 @@ export default function Products({ me }: { me: Staff }) {
               <tr>
                 <td className="num"><button type="button" className="inventory-cell-edit" title="クリックして商品情報全体を編集" onClick={() => startFullEdit(p)}>{productNumberLabel(p.product_no)}</button></td>
                 <td><span className="reference-value">{cell(p, 'asin', p.asin)}<a className="inline-reference-link" href={p.amazon_url} target="_blank" rel="noreferrer" aria-label={`${p.asin}をAmazonで開く`}><span className="external-link-arrow" aria-hidden="true" /></a></span></td>
-                <td>{p.model_no?.trim() ? <span className="reference-value">{cell(p, 'model_no', p.model_no)}<a className="inline-reference-link" href={mercariSearchUrl(p.model_no)} target="_blank" rel="noreferrer" aria-label={`${p.model_no}をメルカリで検索`}><span className="external-link-arrow" aria-hidden="true" /></a></span> : cell(p, 'model_no', '—')}</td>
+                <td>{p.model_no?.trim() ? <span className="reference-value">{cell(p, 'model_no', p.model_no)}<a className="inline-reference-link" href={mercariSearchUrl(p.model_no, { market: p.list_price, target: p.target_cost })} target="_blank" rel="noreferrer" aria-label={`${p.model_no}をメルカリで検索`}><span className="external-link-arrow" aria-hidden="true" /></a></span> : cell(p, 'model_no', '—')}</td>
                 <td>{cell(p, 'maker', p.maker ?? '—')}</td>
                 <td>{cell(p, 'color', p.color?.trim() || '—')}</td>
                 <td>{cell(p, 'variant_label', p.variant_label?.trim() || '—')}</td>
