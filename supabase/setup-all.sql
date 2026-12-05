@@ -36447,6 +36447,20 @@ update app.product_options o
 -- 2026-12-05 拡張機能に頼んだ作業が30分以上始まらない・拡張機能の稼働報告が7時間以上ないときに管理者へ知らせる（Codexと相談して決めた順の1・2番目）。
 -- 既存の15分ごとの見張り（check_scheduled_job_health、record_sale_notice で1回だけ）に足す。
 
+-- 拡張機能の稼働報告の表。本番には tools/fleamarket-extension/runtime-status.sql で作られていて、マイグレーションに無かった
+-- （テスト用のDBに無い）。本番と同じ形で、無いときだけ作る（本番では何も変わらない）。
+create table if not exists app.marketplace_extension_runtime_status (
+  profile_id uuid primary key, version text not null, build uuid not null, mode text not null,
+  tracking_policy text not null, tracking_hour integer not null, accounts jsonb not null, reported_at timestamptz not null default now());
+alter table app.marketplace_extension_runtime_status enable row level security;
+revoke all on app.marketplace_extension_runtime_status from public, anon;
+grant select, insert, update on app.marketplace_extension_runtime_status to authenticated;
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname='app' and tablename='marketplace_extension_runtime_status' and policyname='marketplace_extension_runtime_admin') then
+    create policy marketplace_extension_runtime_admin on app.marketplace_extension_runtime_status to authenticated using (app.is_admin()) with check (app.is_admin());
+  end if;
+end $$;
+
 -- アカウントの並びから「ブラウザ3（メルカリ2）」のような呼び名を作る（ユーザー指定の番号：1=ヤフオク1/Yahoo!フリマ1/ラクマ1、2=メルカリ1/ヤフオク2/Yahoo!フリマ2、3=メルカリ2）。
 create or replace function app.extension_browser_label(p_accounts jsonb)
 returns text language sql immutable set search_path='' as $$
