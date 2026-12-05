@@ -29,7 +29,8 @@ revoke all on function app.my_catalog_owner() from public, anon;
 grant execute on function app.my_catalog_owner() to authenticated;
 revoke all on function app.catalog_owner_for_staff(uuid) from public, anon;
 revoke all on function app.catalog_product_for_item(uuid, text) from public, anon;
-grant execute on function app.catalog_owner_for_staff(uuid) to authenticated, service_role;
+-- 内部だけで使う（ほかの関数の中から、関数の持ち主の権限で呼ぶ）。
+revoke all on function app.catalog_owner_for_staff(uuid) from authenticated;
 grant execute on function app.catalog_product_for_item(uuid, text) to authenticated, service_role;
 
 -- ASINの変更で在庫の商品を決め直すとき、仕入担当者の管理者の商品を選ぶ。
@@ -100,6 +101,31 @@ begin
   end loop;
 end
 $rewrite$;
+
+-- 同じASINの商品をほかの管理者が後から登録したとき、その管理者の仕入れの在庫を新しい商品に付け替える
+-- （在庫は仕入担当者の管理者の商品につなぐ、のユーザー決定に合わせる）。商品が付いていない在庫は今までどおり変えない。
+create or replace function app.relink_items_to_owner_product()
+returns trigger language plpgsql security definer set search_path to '' as $function$
+begin
+  if new.asin is null or not new.is_active then
+    return new;
+  end if;
+  update app.items i
+     set product_id = new.id
+   where i.asin = new.asin
+     and i.product_id is not null
+     and i.product_id <> new.id
+     and app.catalog_owner_for_staff(i.purchaser_id) = new.owner_staff_id
+     and exists (select 1 from app.products other
+                  where other.id = i.product_id and other.asin = new.asin and other.owner_staff_id <> new.owner_staff_id);
+  return new;
+end;
+$function$;
+revoke all on function app.relink_items_to_owner_product() from public, anon, authenticated;
+drop trigger if exists products_relink_owner_items on app.products;
+create trigger products_relink_owner_items
+after insert on app.products
+for each row execute function app.relink_items_to_owner_product();
 
 -- 決まりを「管理者ごとにASINは1件」に変える。
 alter table app.products drop constraint if exists products_asin_key;

@@ -31,6 +31,18 @@ begin
   if (select count(*) from app.v_inventory_display where id in (i_qw, i_ee, i_only)) <> 3 then raise exception 'v_inventory_display rows duplicated'; end if;
   if (select model_no from app.v_items where id = i_qw) is distinct from 'OWN-Q' then raise exception 'v_items should show the owner product'; end if;
   if (select model_no from app.v_items where id = i_ee) is distinct from 'OWN-A' then raise exception 'v_items should show the AA product'; end if;
+  -- 後から登録した管理者の商品へ、その管理者の仕入れの在庫を付け替える
+  declare p_aa3 uuid; p_qw3 uuid; i_qw3 uuid; i_ee3 uuid;
+  begin
+    insert into app.products(asin, model_no, owner_staff_id) values ('B0OWNERX03', 'LATE-A', aa) returning id into p_aa3;
+    insert into app.items(sku, lot_seq, title, purchaser_id, deliverer_id, purchased_at, cost_amount, marketplace, sales_channel, status, asin, product_id)
+      values ('998804-QWDD-20890101-10', 998804, 'q3', qw, dd, '2089-01-01', 1000, 'ヤフオク', 'ヤフオク', '受取前', 'B0OWNERX03', p_aa3) returning id into i_qw3;
+    insert into app.items(sku, lot_seq, title, purchaser_id, deliverer_id, purchased_at, cost_amount, marketplace, sales_channel, status, asin, product_id)
+      values ('998805-EEDD-20890101-10', 998805, 'e3', ee, dd, '2089-01-01', 1000, 'ヤフオク', 'ヤフオク', '受取前', 'B0OWNERX03', p_aa3) returning id into i_ee3;
+    insert into app.products(asin, model_no, owner_staff_id) values ('B0OWNERX03', 'LATE-Q', qw) returning id into p_qw3;
+    if (select product_id from app.items where id = i_qw3) <> p_qw3 then raise exception 'admin purchase should move to own product'; end if;
+    if (select product_id from app.items where id = i_ee3) <> p_aa3 then raise exception 'other purchase should stay on AA product'; end if;
+  end;
 end
 $test$;
 rollback;
