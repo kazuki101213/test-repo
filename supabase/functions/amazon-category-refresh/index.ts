@@ -7,6 +7,7 @@ import { amazonCredentials } from '../_shared/amazonAccounts.ts';
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
 const BATCH = 40;
+const DEADLINE_MS = 90_000;  // cron の待ち（120秒）より前に必ず終える。残りは次の回（10分後）へ
 const respond = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
 type Node = { displayName?: string; classificationId?: string; parent?: Node };
@@ -38,26 +39,36 @@ export async function handler(req: Request): Promise<Response> {
   if (error || !Array.isArray(targets)) return respond(503, { error: '対象の商品を読み込めません' });
   if (!targets.length) return respond(200, { checked: 0 });
   const credentials = amazonCredentials('amazon-2');
+  const started = Date.now();
   const lwa = await fetch('https://api.amazon.com/auth/o2/token', {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'POST', signal: AbortSignal.timeout(15_000), headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'refresh_token', client_id: credentials.clientId, client_secret: credentials.clientSecret, refresh_token: credentials.refreshToken }),
-  });
-  if (!lwa.ok) return respond(502, { error: 'Amazonの認可を確認してください' });
+  }).catch(() => null);
+  if (!lwa || !lwa.ok) return respond(502, { error: 'Amazonの認可を確認してください' });
   const accessToken = (await lwa.json()).access_token;
-  let saved = 0, missing = 0, failed = 0;
+  let saved = 0, missing = 0, failed = 0, deferred = 0;
   for (const target of targets as { id: string; asin: string }[]) {
+    if (Date.now() - started > DEADLINE_MS) { deferred++; continue; }
     const params = new URLSearchParams({ marketplaceIds: marketplace, includedData: 'classifications,summaries' });
     let response: Response | null = null;
     for (let attempt = 0; attempt < 3; attempt++) {
-      response = await fetch(endpoint + '/catalog/2022-04-01/items/' + encodeURIComponent(target.asin) + '?' + params, {
-        headers: { 'x-amz-access-token': accessToken, 'x-amz-date': new Date().toISOString().replace(/[:-]|\.\d{3}/g, ''), 'User-Agent': 'BussanDelivery/1.0 (Language=TypeScript; Platform=Supabase)' },
-      });
+      if (Date.now() - started > DEADLINE_MS) break;
+      try {
+        response = await fetch(endpoint + '/catalog/2022-04-01/items/' + encodeURIComponent(target.asin) + '?' + params, {
+          signal: AbortSignal.timeout(15_000),
+          headers: { 'x-amz-access-token': accessToken, 'x-amz-date': new Date().toISOString().replace(/[:-]|\.\d{3}/g, ''), 'User-Agent': 'BussanDelivery/1.0 (Language=TypeScript; Platform=Supabase)' },
+        });
+      } catch {
+        response = null;  // 時間切れ・通信の失敗は、この商品を次の回へ回す
+        break;
+      }
       if (response.status !== 429) break;
       await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
     }
     // カタログの読み取りは1秒に2回まで（SP-API）。余裕を見て0.6秒あける。
     await new Promise(r => setTimeout(r, 600));
-    if (!response || !response.ok) {
+    if (!response) { deferred++; continue; }
+    if (!response.ok) {
       failed++;
       // 見つからない（404）商品も取り直し済みにして、毎回同じ商品で止まらないようにする（カテゴリは前のまま）。
       if (response?.status === 404) await service.rpc('save_amazon_category', { p_product: target.id, p_category_id: null, p_category_name: null, p_category_path: null });
@@ -70,7 +81,7 @@ export async function handler(req: Request): Promise<Response> {
     });
     if (!saveError) saved++;
   }
-  return respond(200, { checked: targets.length, saved, missing, failed });
+  return respond(200, { checked: targets.length, saved, missing, failed, deferred });
 }
 
 if (import.meta.main) Deno.serve(handler);

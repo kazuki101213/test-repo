@@ -36889,28 +36889,43 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare before_count integer; added integer; removed integer; total integer; missing integer[];
 begin
   if auth.uid() is null or not app.is_admin() then raise exception '管理者だけが使えます' using errcode = '42501'; end if;
-  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) < 1000 then
-    raise exception 'メルカリのカテゴリの数が少なすぎます（取り込みを中止）' using errcode = '22023';
-  end if;
+  if jsonb_typeof(p_rows) <> 'array' then raise exception 'メルカリのカテゴリの形が違います' using errcode = '22023'; end if;
   select count(*) into before_count from app.mercari_categories;
-  create temporary table incoming(id integer primary key, name text not null, parent_id integer) on commit drop;
-  insert into incoming(id, name, parent_id)
+  drop table if exists pg_temp.mercari_incoming;
+  create temporary table mercari_incoming(id integer primary key, name text not null, parent_id integer, path text) on commit drop;
+  insert into mercari_incoming(id, name, parent_id)
   select (r->>'id')::integer, btrim(r->>'name'), nullif((r->>'parent_id')::integer, 0)
     from jsonb_array_elements(p_rows) r
-   where (r->>'id') ~ '^[0-9]+$' and length(btrim(coalesce(r->>'name',''))) > 0
+   where jsonb_typeof(r) = 'object' and (r->>'id') ~ '^[0-9]{1,9}$' and coalesce(r->>'parent_id', '0') ~ '^[0-9]{1,9}$'
+     and length(btrim(coalesce(r->>'name',''))) between 1 and 200
   on conflict (id) do nothing;
-  select count(*) into added from incoming i where not exists (select 1 from app.mercari_categories c where c.id = i.id);
-  select count(*) into removed from app.mercari_categories c where not exists (select 1 from incoming i where i.id = c.id);
-  delete from app.mercari_categories c where not exists (select 1 from incoming i where i.id = c.id);
+  -- 全消し防止：正しく読めた行が1000件以上・今ある件数の8割以上・元の行の95%以上でなければ、何も変えずに中止
+  select count(*) into total from mercari_incoming;
+  if total < 1000 or total < before_count * 0.8 or total < jsonb_array_length(p_rows) * 0.95 then
+    raise exception 'メルカリのカテゴリの取り込みを中止しました（読めた % 件・元 % 行・今 % 件）', total, jsonb_array_length(p_rows), before_count using errcode = '22023';
+  end if;
+  -- 親が一覧に無い行は一番上の扱い。親子が輪になっている・深すぎる（20段超）なら中止。
+  update mercari_incoming i set parent_id = null where parent_id is not null and not exists (select 1 from mercari_incoming p where p.id = i.parent_id);
+  with recursive up(id, cur, names, depth) as (
+    select i.id, i.parent_id, array[i.name], 0 from mercari_incoming i
+    union all
+    select up.id, p.parent_id, p.name || up.names, up.depth + 1 from up join mercari_incoming p on p.id = up.cur where up.depth < 21
+  )
+  update mercari_incoming i set path = array_to_string(u.names, ' > ')
+    from (select distinct on (id) id, names, cur, depth from up order by id, depth desc) u
+   where u.id = i.id;
+  if exists (select 1 from mercari_incoming where path is null)
+     or exists (with recursive up(id, cur, depth) as (
+                  select i.id, i.parent_id, 0 from mercari_incoming i
+                  union all select up.id, p.parent_id, up.depth + 1 from up join mercari_incoming p on p.id = up.cur where up.depth < 21)
+                select 1 from up where up.depth >= 21 and up.cur is not null) then
+    raise exception 'メルカリのカテゴリの親子が輪になっているか深すぎます（取り込みを中止）' using errcode = '22023';
+  end if;
+  select count(*) into added from mercari_incoming i where not exists (select 1 from app.mercari_categories c where c.id = i.id);
+  select count(*) into removed from app.mercari_categories c where not exists (select 1 from mercari_incoming i where i.id = c.id);
+  delete from app.mercari_categories c where not exists (select 1 from mercari_incoming i where i.id = c.id);
   insert into app.mercari_categories(id, name, parent_id, path, refreshed_at)
-  select i.id, i.name, i.parent_id,
-         (with recursive up(id, name, parent_id, depth) as (
-            select i.id, i.name, i.parent_id, 0
-            union all
-            select p.id, p.name, p.parent_id, up.depth + 1 from up join incoming p on p.id = up.parent_id where up.depth < 10)
-          select string_agg(name, ' > ' order by depth desc) from up),
-         now()
-    from incoming i
+  select i.id, i.name, i.parent_id, i.path, now() from mercari_incoming i
   on conflict (id) do update set name = excluded.name, parent_id = excluded.parent_id, path = excluded.path, refreshed_at = now();
   select count(*) into total from app.mercari_categories;
   -- 対応表が指しているのに、メルカリから無くなったカテゴリ
@@ -36982,10 +36997,10 @@ begin
 end $$;
 revoke all on function app.check_category_health() from public, anon, authenticated;
 
-select cron.unschedule('category-health') where exists (select 1 from cron.job where jobname = 'category-health');
+do $$ begin perform cron.unschedule(jobid) from cron.job where jobname = 'category-health'; end $$;
 select cron.schedule('category-health', '30 0 * * *', $cmd$ select app.check_category_health(); $cmd$);
 
-select cron.unschedule('amazon-category-refresh') where exists (select 1 from cron.job where jobname = 'amazon-category-refresh');
+do $$ begin perform cron.unschedule(jobid) from cron.job where jobname = 'amazon-category-refresh'; end $$;
 select cron.schedule('amazon-category-refresh', '*/10 * * * *', $cmd$
   with config as (
     select (select decrypted_secret from vault.decrypted_secrets where name='delivery_push_project_url') project_url,
