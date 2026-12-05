@@ -140,6 +140,9 @@ export default function App() {
         </nav>
         <div className="app-session-actions">
           {canOpenManagement(session.staff) && <button type="button" className="btn ghost" disabled={invoiceNavigation === 'busy'} onClick={() => { if (canLeave()) switchApplication('management'); }}>管理アプリへ</button>}
+          {/* 2026-12-05 ユーザー指示：管理アプリと同じく、ログアウトの上に「更新」。押すとアプリを読み直して新しい情報（と新しい版）を出す。
+              保存していない請求書の変更があるときは確認してから。 */}
+          <button type="button" className="btn ghost" disabled={invoiceNavigation === 'busy'} onClick={() => { if (canLeave()) window.location.reload(); }}>更新</button>
           <button type="button" className="btn ghost" disabled={invoiceNavigation === 'busy'} onClick={() => void logout()}>ログアウト</button>
           <span className="who">{staffDisplayName(session.staff)}</span>
         </div>
