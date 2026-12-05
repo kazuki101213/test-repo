@@ -35,7 +35,7 @@ begin
   if has_function_privilege('authenticated','app.save_amazon_category(uuid,text,text,text)','EXECUTE')
      or has_function_privilege('authenticated','app.amazon_category_refresh_targets(integer)','EXECUTE') then raise exception 'service-only functions exposed'; end if;
   -- 点検：対応表に無いカテゴリを1回知らせる
-  update app.products set amazon_category_id='777', amazon_category_path='家電＆カメラ > 何か' where id=p;
+  update app.products set amazon_category_id='777', amazon_category_path='ペット用品 > 何か' where id=p;
   n := app.check_category_health();
   if not exists (select 1 from app.sale_notices where source_key like '["category-health", "unmapped", "777"%') then raise exception 'unmapped not notified'; end if;
 end $$;
