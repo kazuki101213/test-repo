@@ -1,0 +1,76 @@
+// 2026-12-06 ユーザー指示：商品ごとのAmazonのカテゴリを月に1回取り直す（メルカリのカテゴリとの紐付けに使う）。
+// pg_cron（10分ごと）から呼ばれ、30日以上取り直していない商品を最大40件だけ、Amazonのカタログ（SP-API）で読む。
+// 読むのはカタログの公開情報（カテゴリ）だけ。出品・価格は変えない。Amazon2（大口・稼働中）の認証を使う。
+import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { amazonCredentials } from '../_shared/amazonAccounts.ts';
+
+const marketplace = 'A1VC38T7YXB528';
+const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
+const BATCH = 40;
+const respond = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+
+type Node = { displayName?: string; classificationId?: string; parent?: Node };
+// カタログの classifications の一番細かいカテゴリと、そこから上の道筋（例：家電＆カメラ > テレビ・レコーダー > ブルーレイレコーダー）
+export function categoryOf(item: Record<string, unknown>): { id: string; name: string; path: string } | null {
+  const groups = (item.classifications as { marketplaceId?: string; classifications?: Node[] }[] | undefined) ?? [];
+  const node = groups.find(g => g.marketplaceId === marketplace)?.classifications?.[0];
+  if (node?.classificationId && node.displayName) {
+    const names: string[] = [];
+    for (let n: Node | undefined = node, i = 0; n && i < 12; n = n.parent, i++) if (n.displayName) names.unshift(n.displayName);
+    return { id: String(node.classificationId), name: node.displayName, path: names.join(' > ') };
+  }
+  const summary = ((item.summaries as { marketplaceId?: string; browseClassification?: Node }[] | undefined) ?? [])
+    .find(s => s.marketplaceId === marketplace)?.browseClassification;
+  if (summary?.classificationId && summary.displayName) return { id: String(summary.classificationId), name: summary.displayName, path: summary.displayName };
+  return null;
+}
+
+export async function handler(req: Request): Promise<Response> {
+  if (req.method !== 'POST') return respond(405, { error: 'POSTのみ' });
+  const token = req.headers.get('x-amazon-cron-token') ?? '';
+  if (!/^[0-9a-f]{64}$/.test(token)) return respond(401, { error: '定期実行の認証が必要です' });
+  const service = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    auth: { persistSession: false, autoRefreshToken: false }, db: { schema: 'app' },
+  });
+  const { data: verified, error: authError } = await service.rpc('verify_amazon_cron_token', { p_token: token });
+  if (authError || verified !== true) return respond(401, { error: '定期実行の認証に失敗しました' });
+  const { data: targets, error } = await service.rpc('amazon_category_refresh_targets', { p_limit: BATCH });
+  if (error || !Array.isArray(targets)) return respond(503, { error: '対象の商品を読み込めません' });
+  if (!targets.length) return respond(200, { checked: 0 });
+  const credentials = amazonCredentials('amazon-2');
+  const lwa = await fetch('https://api.amazon.com/auth/o2/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: credentials.clientId, client_secret: credentials.clientSecret, refresh_token: credentials.refreshToken }),
+  });
+  if (!lwa.ok) return respond(502, { error: 'Amazonの認可を確認してください' });
+  const accessToken = (await lwa.json()).access_token;
+  let saved = 0, missing = 0, failed = 0;
+  for (const target of targets as { id: string; asin: string }[]) {
+    const params = new URLSearchParams({ marketplaceIds: marketplace, includedData: 'classifications,summaries' });
+    let response: Response | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      response = await fetch(endpoint + '/catalog/2022-04-01/items/' + encodeURIComponent(target.asin) + '?' + params, {
+        headers: { 'x-amz-access-token': accessToken, 'x-amz-date': new Date().toISOString().replace(/[:-]|\.\d{3}/g, ''), 'User-Agent': 'BussanDelivery/1.0 (Language=TypeScript; Platform=Supabase)' },
+      });
+      if (response.status !== 429) break;
+      await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
+    }
+    // カタログの読み取りは1秒に2回まで（SP-API）。余裕を見て0.6秒あける。
+    await new Promise(r => setTimeout(r, 600));
+    if (!response || !response.ok) {
+      failed++;
+      // 見つからない（404）商品も取り直し済みにして、毎回同じ商品で止まらないようにする（カテゴリは前のまま）。
+      if (response?.status === 404) await service.rpc('save_amazon_category', { p_product: target.id, p_category_id: null, p_category_name: null, p_category_path: null });
+      continue;
+    }
+    const category = categoryOf(await response.json());
+    if (!category) missing++;
+    const { error: saveError } = await service.rpc('save_amazon_category', {
+      p_product: target.id, p_category_id: category?.id ?? null, p_category_name: category?.name ?? null, p_category_path: category?.path ?? null,
+    });
+    if (!saveError) saved++;
+  }
+  return respond(200, { checked: targets.length, saved, missing, failed });
+}
+
+if (import.meta.main) Deno.serve(handler);
