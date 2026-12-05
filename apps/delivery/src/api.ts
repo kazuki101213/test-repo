@@ -224,9 +224,12 @@ export async function preparePhotoForUpload(file: File): Promise<File> {
 
 export async function fetchProductMaker(asin: string | null): Promise<string> {
   if (!asin) return '';
-  const { data, error } = await getSupabase().from('products').select('maker').eq('asin', asin).maybeSingle();
+  // 2026-12-05 同じASINの商品が管理者ごとにあることがある。有効な商品を先に、メーカーが入っている1件を使う。
+  const { data, error } = await getSupabase().from('products').select('maker').eq('asin', asin)
+    .not('maker', 'is', null).order('is_active', { ascending: false }).order('created_at').limit(1);
   if (error) throw error;
-  return typeof data?.maker === 'string' ? data.maker.trim() : '';
+  const maker = data?.[0]?.maker;
+  return typeof maker === 'string' ? maker.trim() : '';
 }
 
 export interface MarketplaceMessage {

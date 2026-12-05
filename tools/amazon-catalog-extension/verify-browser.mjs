@@ -145,7 +145,8 @@ try {
           Object.assign(row, testLog.pricePatch);
           return Response.json([row]);
         }
-        if (testLog.row && url.searchParams.get('asin') === 'eq.' + testLog.row.asin) return Response.json([testLog.row]);
+        if (testLog.row && url.searchParams.get('asin') === 'eq.' + testLog.row.asin
+          && [null, 'eq.' + testLog.row.owner_staff_id].includes(url.searchParams.get('owner_staff_id'))) return Response.json([testLog.row]);
         return Response.json([]);
       }
       return realFetch(input, options);
