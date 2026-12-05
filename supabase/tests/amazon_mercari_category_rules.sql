@@ -40,7 +40,14 @@ begin
   -- 決まりが全部当てはまらなくなったら自動の行は消える（絞らない）。手の行は残る
   delete from app.amazon_mercari_category_rules where path_like in ('%ブルーレイレコーダー', '%テレビ・レコーダー%', '%ブルーレイ%', 'スポーツ＆アウトドア%');
   perform app.apply_amazon_mercari_category_rules();
-  if exists (select 1 from app.amazon_mercari_category_map where amazon_category_id='r-bd') then raise exception 'orphan auto row kept'; end if;
+  if (select note from app.amazon_mercari_category_map where amazon_category_id='r-bd') <> '自動（決まり：家電＆カメラ%）' then raise exception 'bd not moved to next rule'; end if;
+  -- 当てはまる決まりが無くなった自動の行は消える（絞らない側）
+  insert into app.amazon_mercari_category_rules(priority, path_like, mercari_category_ids) values (500, 'ペット用品%', '{3888,69}');
+  perform app.apply_amazon_mercari_category_rules();
+  if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-pet') <> '{3888,69}' then raise exception 'pet rule not applied'; end if;
+  delete from app.amazon_mercari_category_rules where path_like = 'ペット用品%';
+  perform app.apply_amazon_mercari_category_rules();
+  if exists (select 1 from app.amazon_mercari_category_map where amazon_category_id='r-pet') then raise exception 'orphan auto row kept'; end if;
   if not exists (select 1 from app.amazon_mercari_category_map where amazon_category_id='r-bell') then raise exception 'manual row removed'; end if;
   if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-man') <> '{3888,69}' then raise exception 'manual auto-like row touched'; end if;
   if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-bdp') <> '{3888,79,841}'
