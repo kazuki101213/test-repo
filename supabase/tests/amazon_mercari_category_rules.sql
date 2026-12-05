@@ -14,12 +14,17 @@ begin
   n := app.apply_amazon_mercari_category_rules();
   if n < 1 then raise exception 'nothing applied %', n; end if;
   select mercari_category_ids into ids from app.amazon_mercari_category_map where amazon_category_id='r-bd';
-  if ids <> '{3888}' then raise exception 'bd mapped %', ids; end if;
+  if ids <> '{878,3888,9879}' then raise exception 'bd mapped %', ids; end if;
   if (select note from app.amazon_mercari_category_map where amazon_category_id='r-bd') not like '自動%' then raise exception 'note'; end if;
   if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-bell') <> '{3888,1139}' then raise exception 'manual overwritten'; end if;
   if exists (select 1 from app.amazon_mercari_category_map where amazon_category_id='r-pet') then raise exception 'unmatched mapped'; end if;
   -- もう一度でも増えない
   if app.apply_amazon_mercari_category_rules() <> 0 then raise exception 'not idempotent'; end if;
+  -- 決まりを変えると、自動で結んだ対応も追いかける（手の対応は変えない）
+  update app.amazon_mercari_category_rules set mercari_category_ids='{3888,7}' where path_like='%テレビ・レコーダー%';
+  if app.apply_amazon_mercari_category_rules() < 1 then raise exception 'rule change not applied'; end if;
+  if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-bd') <> '{3888,7}' then raise exception 'auto row not updated'; end if;
+  if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-bell') <> '{3888,1139}' then raise exception 'manual changed'; end if;
   -- 点検：決まりに当てはまらない物だけ知らせる
   perform app.check_category_health();
   if not exists (select 1 from app.sale_notices where source_key like '["category-health", "unmapped", "r-pet"%') then raise exception 'unmatched not notified'; end if;
