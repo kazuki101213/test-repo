@@ -36636,7 +36636,8 @@ begin
 end;
 $function$;
 
--- ASINで商品を探していた所を、上の決め方に置き換える（同じASINの商品が2件あっても、行が増えたりエラーになったりしない）。
+-- ASINで商品を探していた所に「同じASINの商品が2件以上あるときは、上の決め方で選んだ1件だけ」を足す
+-- （同じASINの商品が2件あっても、行が増えたりエラーになったりしない。1件だけのASINは今までどおりの速さ）。
 do $rewrite$
 declare
   r record;
@@ -36645,24 +36646,24 @@ declare
   opts text;
 begin
   for r in select * from (values
-    ('v','app.v_items','(p.asin = i.asin)','(p.id = app.catalog_product_for_item(i.id, (i.asin)::text))'),
-    ('v','app.v_delivery_catalog','(asin_product.asin = i_1.asin)','(asin_product.id = app.catalog_product_for_item(i_1.id, (i_1.asin)::text))'),
-    ('v','app.v_delivery_catalog','(p.asin = i_1.asin)','(p.id = app.catalog_product_for_item(i_1.id, (i_1.asin)::text))'),
-    ('v','app.v_delivery_tasks','(asin_product.asin = i_1_1_1.asin)','(asin_product.id = app.catalog_product_for_item(i_1_1_1.id, (i_1_1_1.asin)::text))'),
-    ('v','app.v_delivery_tasks','(p.asin = i_1_1_1.asin)','(p.id = app.catalog_product_for_item(i_1_1_1.id, (i_1_1_1.asin)::text))'),
-    ('v','app.v_inventory_display','(asin_product.asin = raw.asin)','(asin_product.id = app.catalog_product_for_item(raw.id, (raw.asin)::text))'),
-    ('v','app.v_deliverer_stock_workload_items','(catalog.asin = i.asin)','(catalog.id = app.catalog_product_for_item(i.id, (i.asin)::text))'),
-    ('f','app.dashboard_expected_payout(app.items)','p.asin = item.asin','p.id = app.catalog_product_for_item(item.id, item.asin::text)'),
-    ('f','app.dashboard_notice_payout(app.items,bigint)','p.asin = item.asin','p.id = app.catalog_product_for_item(item.id, item.asin::text)'),
-    ('f','app.fill_spare_body_manufacturer()','ap.asin=i.asin','ap.id=app.catalog_product_for_item(i.id,i.asin::text)'),
-    ('f','app.line_fixed_shipping_size(uuid)','p.asin=i.asin','p.id=app.catalog_product_for_item(i.id,i.asin::text)'),
-    ('f','app.product_sale_summaries(uuid[])','i.asin=p.asin','p.id=app.catalog_product_for_item(i.id,i.asin::text)'),
-    ('f','app.read_inventory_page(text,jsonb,integer,jsonb)','p.asin=i.asin','p.id=app.catalog_product_for_item(i.id,i.asin::text)'),
-    ('f','app.read_resource_snapshot(text,jsonb,jsonb)','a.asin=i.asin','a.id=app.catalog_product_for_item(i.id,i.asin::text)'),
-    ('f','app.read_resource_snapshot(text,jsonb,jsonb)','p.asin=i.asin','p.id=app.catalog_product_for_item(i.id,i.asin::text)'),
-    ('f','app.yahoo_listing_shipping(uuid,text)','nullif(item.asin,'''')=p.asin','p.id=app.catalog_product_for_item(item.id,item.asin::text)'),
-    ('f','app.import_amazon_fba_customer_returns(text,uuid,text,jsonb)','nullif(source_item.asin,'''')=p.asin','p.id=app.catalog_product_for_item(source_item.id,source_item.asin::text)')
-  ) as t(kind, obj, old_text, new_text)
+    ('v','app.v_items','(p.asin = i.asin)','p','i'),
+    ('v','app.v_delivery_catalog','(asin_product.asin = i_1.asin)','asin_product','i_1'),
+    ('v','app.v_delivery_catalog','(p.asin = i_1.asin)','p','i_1'),
+    ('v','app.v_delivery_tasks','(asin_product.asin = i_1_1_1.asin)','asin_product','i_1_1_1'),
+    ('v','app.v_delivery_tasks','(p.asin = i_1_1_1.asin)','p','i_1_1_1'),
+    ('v','app.v_inventory_display','(asin_product.asin = raw.asin)','asin_product','raw'),
+    ('v','app.v_deliverer_stock_workload_items','(catalog.asin = i.asin)','catalog','i'),
+    ('f','app.dashboard_expected_payout(app.items)','p.asin = item.asin','p','item'),
+    ('f','app.dashboard_notice_payout(app.items,bigint)','p.asin = item.asin','p','item'),
+    ('f','app.fill_spare_body_manufacturer()','ap.asin=i.asin','ap','i'),
+    ('f','app.line_fixed_shipping_size(uuid)','p.asin=i.asin','p','i'),
+    ('f','app.product_sale_summaries(uuid[])','i.asin=p.asin','p','i'),
+    ('f','app.read_inventory_page(text,jsonb,integer,jsonb)','p.asin=i.asin','p','i'),
+    ('f','app.read_resource_snapshot(text,jsonb,jsonb)','a.asin=i.asin','a','i'),
+    ('f','app.read_resource_snapshot(text,jsonb,jsonb)','p.asin=i.asin','p','i'),
+    ('f','app.yahoo_listing_shipping(uuid,text)','nullif(item.asin,'''')=p.asin','p','item'),
+    ('f','app.import_amazon_fba_customer_returns(text,uuid,text,jsonb)','nullif(source_item.asin,'''')=p.asin','p','source_item')
+  ) as t(kind, obj, old_text, pa, ia)
   loop
     if r.kind = 'v' then
       src := pg_get_viewdef(r.obj::regclass);
@@ -36672,7 +36673,9 @@ begin
     if strpos(src, r.old_text) = 0 then
       raise exception 'ASINの置き換え先が見つかりません: % / %', r.obj, r.old_text;
     end if;
-    next_src := replace(src, r.old_text, r.new_text);
+    next_src := replace(src, r.old_text, format(
+      '(%1$s AND ((NOT (EXISTS ( SELECT 1 FROM app.products dup WHERE ((dup.asin = %2$s.asin) AND (dup.id <> %2$s.id))))) OR (%2$s.id = app.catalog_product_for_item(%3$s.id, (%3$s.asin)::text))))',
+      r.old_text, r.pa, r.ia));
     if r.kind = 'v' then
       select coalesce(' with (' || array_to_string(reloptions, ', ') || ')', '') into opts from pg_class where oid = r.obj::regclass;
       execute format('create or replace view %s%s as %s', r.obj::regclass, opts, next_src);
@@ -36687,6 +36690,8 @@ $rewrite$;
 alter table app.products drop constraint if exists products_asin_key;
 drop index if exists app.products_asin_key;
 create unique index if not exists products_owner_asin_key on app.products (owner_staff_id, asin);
+-- ASINだけで探す所（上の dup の確認など）のための索引。
+create index if not exists products_asin_idx on app.products (asin);
 
 notify pgrst, 'reload schema';
 
