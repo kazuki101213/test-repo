@@ -17,7 +17,7 @@ export function categoryOf(item: Record<string, unknown>): { id: string; name: s
   const node = groups.find(g => g.marketplaceId === marketplace)?.classifications?.[0];
   if (node?.classificationId && node.displayName) {
     const names: string[] = [];
-    for (let n: Node | undefined = node, i = 0; n && i < 12; n = n.parent, i++) if (n.displayName) names.unshift(n.displayName);
+    for (let n: Node | undefined = node, i = 0; n && i < 50; n = n.parent, i++) if (n.displayName) names.unshift(n.displayName);
     return { id: String(node.classificationId), name: node.displayName, path: names.join(' > ') };
   }
   const summary = ((item.summaries as { marketplaceId?: string; browseClassification?: Node }[] | undefined) ?? [])
