@@ -854,8 +854,10 @@ export async function updateInventoryField(item: InventoryItem, field: Inventory
   }
   if (field === 'model_no') {
     if (!item.product_id && !item.asin) throw new Error('商品リストに紐付いていないため型番を編集できません。');
-    let query = getSupabase().from('products').update({ model_no: text || null });
-    query = item.product_id ? query.eq('id', item.product_id) : query.eq('asin', item.asin!);
+    // 2026-12-05 同じASINを管理者ごとに持てるので、商品が未設定ならDBの決め方（仕入担当者の管理者）で1件に決める。
+    const productId = item.product_id ?? await catalogProductForItem(item.id, item.asin!);
+    if (!productId) throw new Error('商品リストに紐付いていないため型番を編集できません。');
+    let query = getSupabase().from('products').update({ model_no: text || null }).eq('id', productId);
     query = item.model_no === null ? query.is('model_no', null) : query.eq('model_no', item.model_no);
     const { data, error } = await query.select('id').maybeSingle();
     if (error) throw error;
@@ -1105,8 +1107,10 @@ export async function createProduct(input: ProductRegistrationInput): Promise<vo
   const label = (input.variant_label ?? '').trim();
 
   // 登録済みのASIN：付属品・状態が違えば、その商品の通りとして追加する。
+  // 2026-12-05 同じASINは管理者ごとに1件。自分（ログインしている人）の商品リストの中だけで探す。
+  const owner = await myCatalogOwner();
   const { data: existing, error: findError } = await getSupabase().from('products')
-    .select('id,asin,product_no,variant_no,variant_label,is_active,turnover').eq('asin', asin).maybeSingle();
+    .select('id,asin,product_no,variant_no,variant_label,is_active,turnover').eq('asin', asin).eq('owner_staff_id', owner).maybeSingle();
   if (findError) throw findError;
   if (existing?.is_active) {
     if (!label || label.toLowerCase() === (existing.variant_label ?? '').trim().toLowerCase()) throw new Error(await duplicateProductMessage(asin));
@@ -1125,12 +1129,27 @@ export async function createProduct(input: ProductRegistrationInput): Promise<vo
   if (error) throw error;
 }
 
-/** 同じASINはデータベースで1件だけ。登録済みの番号を添えて、何をすればよいかを返す。 */
+/** 同じASINは管理者ごとに1件だけ。登録済みの番号を添えて、何をすればよいかを返す。 */
 async function duplicateProductMessage(asin: string): Promise<string> {
-  const { data } = await getSupabase().from('products').select('product_no,variant_no,is_active').eq('asin', asin).maybeSingle();
+  const { data } = await getSupabase().from('products').select('product_no,variant_no,is_active').eq('asin', asin).eq('owner_staff_id', await myCatalogOwner()).maybeSingle();
   const no = data?.product_no != null ? `（番号${data.product_no}）` : '';
   if (data && data.is_active === false) return `ASIN ${asin} は以前に登録して削除済みの商品${no}です。同じASINは新しく登録できません。`;
   return `ASIN ${asin} は商品リストに登録済み${no}です。付属品・状態が違うときは「付属品・状態」を入れて登録してください。`;
+}
+
+/** ログインしている人が登録するときの商品リストの管理者（DBと同じ決め方）。 */
+async function myCatalogOwner(): Promise<string> {
+  const { data, error } = await getSupabase().rpc('my_catalog_owner');
+  if (error) throw error;
+  if (typeof data !== 'string') throw new Error('商品リストの管理者を確認できません。');
+  return data;
+}
+
+/** 在庫の品物から、つなぐ商品を1件に決める（仕入担当者の管理者の商品を優先）。 */
+async function catalogProductForItem(itemId: string, asin: string): Promise<string | null> {
+  const { data, error } = await getSupabase().rpc('catalog_product_for_item', { p_item: itemId, p_asin: asin });
+  if (error) throw error;
+  return typeof data === 'string' ? data : null;
 }
 
 /** A draft already identifies its product; do not download the catalog to display it. */

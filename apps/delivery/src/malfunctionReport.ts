@@ -15,8 +15,9 @@ export const RECORDER_MALFUNCTION_NOTE = [
 
 export async function initialMalfunctionNote(task:Pick<DeliveryTask,'asin'|'is_accessory'>):Promise<string>{
  if(task.is_accessory||!task.asin)return '';
+ // 2026-12-05 同じASINの商品が管理者ごとにあることがある（サイズ区分は同じ商品なので、どれか1件で判断）。
  const {data,error}=await getSupabase().from('products').select('shipping_category')
-  .eq('asin',task.asin).eq('is_active',true).maybeSingle();
+  .eq('asin',task.asin).eq('is_active',true).order('created_at').limit(1);
  if(error)throw error;
- return data?.shipping_category==='ブ'?RECORDER_MALFUNCTION_NOTE:'';
+ return data?.[0]?.shipping_category==='ブ'?RECORDER_MALFUNCTION_NOTE:'';
 }

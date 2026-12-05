@@ -53,9 +53,24 @@ Deno.serve(async (req: Request) => {
 
     stage = "products";
     const products = await readAll((start, end) =>
-      db.from("products").select("id,product_no,asin,model_no,maker,genre,list_price,turnover,target_cost")
+      db.from("products").select("id,product_no,asin,model_no,maker,genre,list_price,turnover,target_cost,owner_staff_id")
         .eq("is_active", true).order("product_no").order("id").range(start, end)
     );
+    // 2026-12-05 同じASINを管理者ごとに持てるようになった。入札計算ツール（ヤフオク案件リスト）は長部一輝（AA）の商品を使い、
+    // 同じASINのほかの管理者の行は重ねて出さない（AAに無いASINはそのまま出す）。
+    const { data: originalOwner, error: ownerError } = await db.from("staff").select("id").eq("code", "AA").maybeSingle();
+    if (ownerError || !originalOwner?.id) throw new Error("catalog owner missing");
+    const preferred = new Map<string, Record<string, unknown>>();
+    for (const product of products) {
+      const asin = String(product.asin ?? "").trim();
+      if (!asin) continue;
+      const current = preferred.get(asin);
+      if (!current || (current.owner_staff_id !== originalOwner.id && product.owner_staff_id === originalOwner.id)) preferred.set(asin, product);
+    }
+    const catalogProducts = products.filter((product) => {
+      const asin = String(product.asin ?? "").trim();
+      return !asin || preferred.get(asin) === product;
+    });
     stage = "inventory";
     const inventory = await readAll((start, end) =>
       db.from("v_bid_catalog_stock").select("id,asin,sku,lot_seq,status,sale_row_count")
@@ -77,14 +92,14 @@ Deno.serve(async (req: Request) => {
     }
 
     const asinCounts = new Map<string, number>();
-    for (const product of products) {
+    for (const product of catalogProducts) {
       const asin = String(product.asin ?? "").trim();
       if (asin) asinCounts.set(asin, (asinCounts.get(asin) ?? 0) + 1);
     }
 
     const catalog: { bd: Record<string, unknown>[]; monitor: Record<string, unknown>[]; issues: string[]; fetchedAt: string } =
       { bd: [], monitor: [], issues: [], fetchedAt: new Date().toISOString() };
-    for (const product of products) {
+    for (const product of catalogProducts) {
       const maker = String(product.maker ?? "").trim();
       const model = String(product.model_no ?? "").trim();
       const asin = String(product.asin ?? "").trim();

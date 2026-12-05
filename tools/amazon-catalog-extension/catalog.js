@@ -130,8 +130,10 @@ async function request(path, session, options = {}) {
   return data;
 }
 
-async function find(asin, session) {
-  const params = new URLSearchParams({ asin: 'eq.' + asin, select: columns, limit: '1' });
+// 2026-12-05 同じASINは管理者ごとに1件。ログインしている人（登録先）の商品リストの中だけで探す。
+async function find(asin, session, ownerId) {
+  if (!ownerId) throw new Error('登録先の管理者を確認できません。管理アプリにログインし直してください。');
+  const params = new URLSearchParams({ asin: 'eq.' + asin, owner_staff_id: 'eq.' + ownerId, select: columns, limit: '1' });
   const rows = await request('/rest/v1/products?' + params, session);
   return rows[0] ?? null;
 }
@@ -256,8 +258,9 @@ async function catalogGroup(product, ownerId, model, session) {
 export async function catalogLookup(asin, preference, maker, model) {
   validateAsin(asin);
   const session = await getSession();
-  const [product, scope] = await Promise.all([find(asin, session), catalogOwners(session)]);
+  const scope = await catalogOwners(session);
   const selected = selectedOwner(scope);
+  const product = await find(asin, session, selected?.id);
   const group = await catalogGroup(product, selected?.id, model, session).catch(() => null);
   return {
     product,
@@ -370,7 +373,7 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
     if (!scope.canChooseOwner) throw new Error('別の管理者を選ぶには管理者アカウントでログインしてください。');
     row.owner_staff_id = ownerId;
   }
-  const existing = await find(asin, session);
+  const existing = await find(asin, session, ownerId);
   if (existing) {
     // 登録済みのASIN：付属品・状態か色が違えば、その商品の通りとして追加する（色・回転も持つ。2026-11-30）。同じなら登録済み。
     const label = row.variant_label ?? '';
