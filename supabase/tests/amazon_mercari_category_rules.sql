@@ -33,7 +33,7 @@ begin
   perform app.apply_amazon_mercari_category_rules();
   if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-bd') <> '{3888,849}'
      or (select note from app.amazon_mercari_category_map where amazon_category_id='r-bd') <> '自動（決まり：%ブルーレイレコーダー）' then raise exception 'higher rule not followed'; end if;
-  if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-bdp') <> '{878,3888,9879}' then raise exception 'player changed by unrelated rule'; end if;
+  if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-bdp') <> '{3888,7}' then raise exception 'player should follow its rule'; end if;
   if (select note from app.amazon_mercari_category_map where amazon_category_id='r-bell') <> '手で' then raise exception 'manual note changed'; end if;
   -- 「自動」で始まる note でも、手で入れた行（auto=false）は触らない
   insert into app.amazon_mercari_category_map(amazon_category_id, mercari_category_ids, note) values ('r-man', '{3888,69}', '自動っぽい手の行');
