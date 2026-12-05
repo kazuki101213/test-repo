@@ -3,7 +3,8 @@
 -- ヤフオクの支払期限は落札から数日あるため、8時間では待っているだけなのに「止まりました」と通知され、
 -- そのあと落札者が支払っても発送コードが自動で出なかった。
 -- 変更：最初の待ちから7日間は待ち続ける（はじめの24回は20分おき、そのあとは2時間おき）。
--- 通知は7日たっても発行欄が出ないときだけ（待っているあいだは通知しない）。
+-- 通知は7日たっても発行欄が出ないときだけ（待っているあいだは通知しない）。7日を過ぎたら最後に1回だけやり直し、
+-- その結果（まだ発行欄が無ければ失敗）で通知が出る。そのあとはやり直さない。
 do $rewrite$
 declare
   r record;
@@ -14,7 +15,7 @@ begin
     ('app.queue_packed_shipping_code(uuid)',
      $a$select i.sales_channel='ヤフオク' and count(*) between 1 and 23$a$,
      $b$select i.sales_channel='ヤフオク' and count(*) >= 1
-    and min(p.finished_at) > clock_timestamp()-interval '7 days'$b$),
+    and (min(p.finished_at) > clock_timestamp()-interval '7 days' or max(p.finished_at) < min(p.finished_at)+interval '7 days')$b$),
     ('app.queue_packed_shipping_code(uuid)',
      $a$and coalesce(max(p.finished_at),'-infinity'::timestamptz) < clock_timestamp()-interval '20 minutes'$a$,
      $b$and coalesce(max(p.finished_at),'-infinity'::timestamptz) < clock_timestamp()-case when count(*) < 24 then interval '20 minutes' else interval '2 hours' end$b$),
