@@ -33,11 +33,22 @@ begin
   perform app.apply_amazon_mercari_category_rules();
   if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-bd') <> '{3888,849}'
      or (select note from app.amazon_mercari_category_map where amazon_category_id='r-bd') <> '自動（決まり：%ブルーレイレコーダー）' then raise exception 'higher rule not followed'; end if;
+  if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-bdp') <> '{878,3888,9879}' then raise exception 'player changed by unrelated rule'; end if;
+  if (select note from app.amazon_mercari_category_map where amazon_category_id='r-bell') <> '手で' then raise exception 'manual note changed'; end if;
+  -- 「自動」で始まる note でも、手で入れた行（auto=false）は触らない
+  insert into app.amazon_mercari_category_map(amazon_category_id, mercari_category_ids, note) values ('r-man', '{3888,69}', '自動っぽい手の行');
   -- 決まりが全部当てはまらなくなったら自動の行は消える（絞らない）。手の行は残る
   delete from app.amazon_mercari_category_rules where path_like in ('%ブルーレイレコーダー', '%テレビ・レコーダー%', '%ブルーレイ%', 'スポーツ＆アウトドア%');
   perform app.apply_amazon_mercari_category_rules();
   if exists (select 1 from app.amazon_mercari_category_map where amazon_category_id='r-bd') then raise exception 'orphan auto row kept'; end if;
   if not exists (select 1 from app.amazon_mercari_category_map where amazon_category_id='r-bell') then raise exception 'manual row removed'; end if;
+  if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-man') <> '{3888,69}' then raise exception 'manual auto-like row touched'; end if;
+  if (select mercari_category_ids from app.amazon_mercari_category_map where amazon_category_id='r-bdp') <> '{3888,79,841}'
+     or (select note from app.amazon_mercari_category_map where amazon_category_id='r-bdp') <> '自動（決まり：家電＆カメラ%）' then raise exception 'player not moved to next rule'; end if;
+  -- 商品が無効になったカテゴリの自動の行は消える
+  update app.products set is_active = false where id = p4;
+  perform app.apply_amazon_mercari_category_rules();
+  if exists (select 1 from app.amazon_mercari_category_map where amazon_category_id='r-bdp') then raise exception 'inactive category kept'; end if;
   if app.apply_amazon_mercari_category_rules() <> 0 then raise exception 'not idempotent after changes'; end if;
   -- 点検：決まりに当てはまらない物だけ知らせる
   perform app.check_category_health();
