@@ -36746,7 +36746,11 @@ declare
     or (rel.parent_item_id is null and a.d->>'lot_seq' in (select lot from hit_bodies)))),
 $new$;
 begin
-  if strpos(definition, old_head)=0 or strpos(definition, groups_anchor)=0 or strpos(definition,'filtered as materialized')>0 then
+  -- 置き換える文字がちょうど1か所ずつあり、まだ置き換えていないときだけ進める（違う形なら中止）。
+  if (length(definition)-length(replace(definition, old_head, '')))/length(old_head)<>1
+     or (length(definition)-length(replace(definition, groups_anchor, '')))/length(groups_anchor)<>1
+     or strpos(definition, $chk$app.inventory_account_filter_matches(d,$2->'states')$chk$)=0
+     or strpos(definition,'filtered as materialized')>0 then
     raise exception 'Unexpected inventory search definition';
   end if;
   definition := replace(definition, old_head, new_head);
