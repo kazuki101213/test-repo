@@ -93,7 +93,7 @@ export default function Products({ me }: { me: Staff }) {
     const id = setTimeout(() => {
       fetchProducts(searchText, ownerFilter || undefined)
         .then(products => { if (!cancelled) setHitState({ key: hitKey, ids: new Set(products.map(product => product.id)) }); })
-        .catch(e => { if (!cancelled) setError(errorMessage(e)); });
+        .catch(e => { if (!cancelled) { setError(errorMessage(e)); setHitState({ key: hitKey, ids: new Set() }); } });
     }, 250);
     return () => { cancelled = true; clearTimeout(id); };
   }, [searchText, ownerFilter, revision, hitKey]);
