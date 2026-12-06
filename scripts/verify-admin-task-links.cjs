@@ -60,7 +60,7 @@ function inventoryLink(nodes,label,item){
  const inspectionNodes=await render('apps/admin/src/components/ShippingReminderTasks.tsx',{admin_inspection_tasks:inspectionRows},[],{kind:'inspection'});
  inventoryLink(inspectionNodes,'動作確認する商品の在庫を開く','inspect4');
  assert.deepEqual(inspectionNodes.filter(n=>n.type==='strong').map(text),[
-  '動作確認ヤフオク1(4日経過)※','動作確認ヤフオク1(3日経過)※','動作確認ヤフオク1(2日経過)','動作確認ヤフオク1(2日経過)',
+  '動作確認ヤフオク1(4日経過)※','動作確認ヤフオク1(3日経過)※','動作確認ヤフオク1(2日経過)',
  ]);
  assert(inspectionNodes.some(n=>n.type==='small'&&text(n)==='BDZ-ZW1700、2500-INSPECTION'));
  // 2026-12-06 同じ番号（2500）の動作確認は1枚のカードにまとめ、見出しを仕入れ先ごとに並べる。

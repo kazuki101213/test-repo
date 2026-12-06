@@ -50,7 +50,7 @@ export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping
  const rank=(row:ShippingReminder)=>{const level=receiptOf(row)?.level;return level==='遅れ'?0:level==='注意'?1:2;};
  const ordered=kind==='inspection'?rows.map((row,index)=>({row,index})).sort((a,b)=>rank(a.row)-rank(b.row)||a.index-b.index).map(entry=>entry.row):rows;
  // 2026-12-06 ユーザー指示：同じ番号（例：2564）の本体と付属品を別々のサイトで買ったときは、動作確認を1枚のカードにまとめ、
- // 見出しを「動作確認ヤフオク1…／動作確認メルカリ2…」のように仕入れ先ごとに並べる。並びは一番上の行の位置。
+ // 見出しを「動作確認ヤフオク1…／動作確認メルカリ2…」のように仕入れ先ごとに並べる（同じ見出しは1行）。並びは一番上の行の位置。
  const groups:ShippingReminder[][]=[];
  if(kind==='inspection'){
   const bySerial=new Map<string,ShippingReminder[]>();
@@ -63,11 +63,12 @@ export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping
   const receipts=inspection?[...new Map(group.map(receiptOf).filter((value):value is {level:string;reason:string}=>Boolean(value)).map(value=>[value.level+value.reason,value])).values()]:[];
   return <li key={row.id} className="admin-task-card admin-simple-task admin-shipping-reminder admin-task-overdue">
   <div className="task-action-details listing-task-details">
-   {group.map(part=>{
+   {[...new Map(group.map(part=>{
     const supplier=part.purchase_account_label || siteDisplayName(part.marketplace) || '仕入先未登録';
-    const pendingParts=inspection&&part.waiting_for_parts;
-    return <strong key={part.id} title={pendingParts?'本体・付属品の追跡番号または到着確認がそろっていません。':undefined}>{inspection?`動作確認${supplier}(${inspectionReminderDays(part.created_at,checkedAt)}日経過)${pendingParts?'※':''}`:part.sales_channel+'発送(24時間経過)'}</strong>;
-   })}
+    const pendingParts=Boolean(inspection&&part.waiting_for_parts);
+    const heading=inspection?`動作確認${supplier}(${inspectionReminderDays(part.created_at,checkedAt)}日経過)${pendingParts?'※':''}`:part.sales_channel+'発送(24時間経過)';
+    return [heading,{heading,pendingParts}] as const;
+   })).values()].map(({heading,pendingParts})=><strong key={heading} title={pendingParts?'本体・付属品の追跡番号または到着確認がそろっていません。':undefined}>{heading}</strong>)}
    <span className="task-id-line"><a href={inventory} target="_blank" rel="noopener noreferrer" aria-label={inspection?'動作確認する商品の在庫を開く':'発送する商品の在庫を開く'}>【{productSerial(row.sku,row.lot_seq)}】</a><TaskProductLinks products={row.purchase_products} fallback={row}/></span>
    {group.map(part=>{
     const model=inspection?productModelText({model_no:part.model_no??null,title:part.title??'',marketplace:part.marketplace??''}):'';
