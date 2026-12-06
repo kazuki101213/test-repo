@@ -134,7 +134,7 @@ export function duplicateLines<T extends {id:string;status:string;reasons:string
  for(const item of (Array.isArray(data)?data:[]) as (DuplicateReceipt&{id?:string})[]){
   if(typeof item?.id!=='string')continue;
   const index=out.findIndex(row=>row?.id===item.id);
-  if(index>=0){const row=out[index];out[index]={...row,status:'warn',reasons:[...row.reasons,duplicateReason(item)]};  // 二重はDBで分かるので、読み取り中でも要確認}
+  if(index>=0){const row=out[index];out[index]={...row,status:'warn',reasons:[...row.reasons,duplicateReason(item)]};} // 二重はDBで分かるので、読み取り中でも要確認
   else out.push(make(item as DuplicateReceipt&{id:string}));
  }
  return out;
