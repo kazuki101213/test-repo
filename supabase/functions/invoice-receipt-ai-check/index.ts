@@ -413,6 +413,13 @@ export async function handler(req:Request):Promise<Response>{
   }
   const {data:duplicates,error:duplicateError}=await service.rpc('invoice_duplicate_receipts',{p_staff:staffId,p_month:month+'-01'});
   const invoice=duplicateCheck(deliveryCheck(delivery,!!deliveryError,gapPage),duplicates,!!duplicateError);
+  // 2026-12-06 二重の領収書は、その明細の行も要確認にする（品物の行や金額で一致していても）。
+  for(const item of (Array.isArray(duplicates)?duplicates:[]) as (DuplicateReceipt&{id?:string})[]){
+   const index=results.findIndex(row=>row?.id===item.id);
+   if(index<0)continue;
+   const row=results[index];
+   results[index]={...row,status:row.status==='checking'?'checking':'warn',reasons:[...row.reasons,`${monthLabel(item.other_month)}の請求にも入っている領収書です（二重請求${item.other_approved?'・清算済み':''}）`]};
+  }
   return json(200,{results,truncated,renamed:renamed.size,invoice});
  }catch(error){
   return json(error instanceof RequestError?error.status:502,{error:error instanceof RequestError?error.message:'照合に接続できませんでした。'});
