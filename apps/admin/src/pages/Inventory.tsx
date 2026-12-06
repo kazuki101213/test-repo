@@ -87,7 +87,12 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
   const jump=useSearchJump(stopIds,searching?stopSet:null,`${queryField}|${query.trim()}`,'data-item-id',searching?markSet:null);
   const jumpRank=jump.currentId?rankOf.get(jump.currentId):undefined;
   // 今の当たりが読んだ窓の外なら、窓を広げるか移す。
-  useEffect(()=>{if(searching&&jumpRank!==undefined&&inventory.hasPage)inventory.jumpTo(jumpRank);},[searching,jumpRank,inventory.hasPage,inventory.offset]);
+  // ▲▼を続けて押したときに読み込みを重ねない（2026-12-06 本番確認で、連打すると読み込みが重なり時間切れになった）。押し終えてから0.6秒後に1回だけ読む。
+  useEffect(()=>{
+    if(!searching||jumpRank===undefined||!inventory.hasPage)return;
+    const timer=setTimeout(()=>inventory.jumpTo(jumpRank),600);
+    return()=>clearTimeout(timer);
+  },[searching,jumpRank,inventory.hasPage,inventory.offset]);
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   // スマホ：検索・期間・フィルター・全て解除は右端のボタンから下に出す画面にまとめる（2026-12-02）
   const [filtersOpen, setFiltersOpen] = useState(false);

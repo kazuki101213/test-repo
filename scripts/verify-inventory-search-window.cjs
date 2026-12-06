@@ -38,7 +38,10 @@ const hits=[{id:'g2000',rank:2000},{id:'g2000a',rank:2000},{id:'g2500',rank:2500
  before=calls.length;view.loadEarlier();await flush();assert.equal(calls.length,before);
  // 前の当たりが窓の少し上なら、上へ広げる。
  filters={queryField:'model',query:'Y',jump:true};dirty=true;response=page(1000,50,[{id:'g950',rank:950},{id:'g1010',rank:1010}]);await flush();
- response=page(940,110,[]);view.jumpTo(950);await flush();args=calls.at(-1).args;assert.equal(args.p_filters.offset,940);assert.equal(args.p_limit,110);
+ response=page(970,80,[]);view.jumpTo(975);await flush();args=calls.at(-1).args;assert.equal(args.p_filters.offset,965);assert.equal(args.p_limit,85);
+ // 少し離れた当たり（窓の先頭から40グループより上）は、窓を広げずに窓ごと移す（重くしない）。
+ filters={queryField:'model',query:'Z',jump:true};dirty=true;response=page(1000,50,[]);await flush();
+ response=page(940,50,[]);view.jumpTo(950);await flush();args=calls.at(-1).args;assert.equal(args.p_filters.offset,940);assert.equal(args.p_limit,50);
  // 検索していないとき（jump なし）は今までどおり：offset を送らず、窓の値も返さない。
  filters={queryField:'serial',query:''};dirty=true;response={data:{ids:['a'],rows:[{id:'a'}],fingerprints:{},total:2869},error:null};await flush();
  args=calls.at(-1).args;assert.equal('offset' in args.p_filters,false);assert.equal('jump' in args.p_filters,false);assert.equal(view.offset,0);assert.equal(view.earlier,false);assert.equal(view.hits,null);
@@ -54,6 +57,7 @@ const hits=[{id:'g2000',rank:2000},{id:'g2000a',rank:2000},{id:'g2500',rank:2500
  assert.match(screen,/markSet:serverHits\?new Set\(serverHits\.map\(hit=>hit\.id\)\)/);
  assert.match(screen,/rowClass=\{searching\?jump\.hitClass:undefined\}/);
  assert.match(screen,/前の商品を表示/);
+ assert.match(screen,/setTimeout\(\(\)=>inventory\.jumpTo\(jumpRank\),600\)/);
  const css=fs.readFileSync('apps/admin/src/styles.css','utf8');
  assert.match(css,/\.approved-inventory-row\.search-hit \{ background-color:#fff8db !important; \}/);
  const sql=fs.readFileSync('supabase/migrations/20261206120000_inventory_search_jump_window.sql','utf8');
