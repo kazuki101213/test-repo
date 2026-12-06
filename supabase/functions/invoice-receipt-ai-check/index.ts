@@ -43,7 +43,8 @@ const carrierLabel:Record<string,string>={japan_post:'日本郵便',yamato:'ヤ�
 // 【二重請求】
 //  E1 同じ通番号の配送費が、その人の別の明細（どの月でも）にもあれば要確認（古い形の名前からも通番号を拾う）。
 //  E2 この月に登録された領収書（請求に入れる・入れないどちらも）が、別の月の請求に入っている領収書と同じ（同じ日付・金額・区分。
-//     通番号が両方にあって違えば別の品物）なら要確認（2026-12-06 ユーザー指示「ダブっている領収書がある場合はエラー」）。app.invoice_duplicate_receipts
+//     通番号が両方にあって違えば別の品物）なら、その明細を要確認にする（2026-12-06 ユーザー指示「ダブっている領収書がある場合はエラー」
+//     「明細ごとに要確認に落とすルール」）。請求対象外の明細も明細の行として出す。app.invoice_duplicate_receipts
 // 【請求書全体（納品の個数・着払いの送料の請求漏れ）】 app.invoice_delivery_check
 //  F1 請求書を出したときの納品の行（通番号）と、今の納品の記録を比べる。違えば要確認。管理者が行を編集した請求書は数量の合計で比べる。
 //  F2 その月に納品した本体で、メモに「着払い」があるのに、配送費の明細がどの月にもないものは要確認（請求漏れ）。
@@ -118,15 +119,25 @@ export interface InvoiceCheck { status:'ok'|'warn'; reasons:string[]; notes:stri
 export interface DuplicateReceipt { spent_on?:string; amount?:number; category?:string|null; description?:string|null; included?:boolean; other_month?:string; other_approved?:boolean }
 const monthLabel=(value:unknown)=>{const m=/^(\d{4})-(\d{2})/.exec(String(value??''));return m?`${Number(m[1])}年${Number(m[2])}月分`:'別の月';};
 const dayLabel=(value:unknown)=>{const m=/^\d{4}-(\d{2})-(\d{2})/.exec(String(value??''));return m?`${Number(m[1])}/${Number(m[2])}`:'日付不明';};
-// E2：別の月の請求に入っている領収書が、この月にも登録されている（二重の領収書）。読み込めなければ要確認。
+// E2：二重の領収書は明細ごとに要確認にする（duplicateLines）。請求書全体の行には、確かめられなかったときだけ出す。
 export function duplicateCheck(check:InvoiceCheck|null,data:unknown,failed:boolean):InvoiceCheck|null {
- if(failed){const base=check??{status:'ok',reasons:[],notes:[],count:0};return {...base,status:'warn',reasons:[...base.reasons,'二重の領収書を確かめられませんでした'],count:base.count+1};}
- const list=(Array.isArray(data)?data:[]) as DuplicateReceipt[];
- if(!list.length)return check;
+ if(!failed)return check;
  const base=check??{status:'ok',reasons:[],notes:[],count:0};
- const text=list.map(item=>`${dayLabel(item.spent_on)}・${yen(Number(item.amount??0))}${item.category?`・${item.category}`:''}`
-  +`（${monthLabel(item.other_month)}${item.other_approved?'で清算済み':'で請求済み'}${item.included===false?'。この月は請求対象外':'。この月も請求に入っている'}）`).join('／');
- return {...base,status:'warn',reasons:[...base.reasons,`ほかの月で請求した領収書がこの月にも登録されています（二重の領収書）：${text}`],count:base.count+list.length};
+ return {...base,status:'warn',reasons:[...base.reasons,'二重の領収書を確かめられませんでした'],count:base.count+1};
+}
+export function duplicateReason(item:DuplicateReceipt):string {
+ return `${monthLabel(item.other_month)}の請求にも入っている領収書です（二重請求${item.other_approved?'・清算済み':''}${item.included===false?'・この月は請求対象外':''}）`;
+}
+// 照合した明細（請求に入れたもの）は要確認に変え、請求対象外の明細は要確認の行として足す。
+export function duplicateLines<T extends {id:string;status:string;reasons:string[]}>(results:T[],data:unknown,make:(item:DuplicateReceipt&{id:string})=>T):T[] {
+ const out=[...results];
+ for(const item of (Array.isArray(data)?data:[]) as (DuplicateReceipt&{id?:string})[]){
+  if(typeof item?.id!=='string')continue;
+  const index=out.findIndex(row=>row?.id===item.id);
+  if(index>=0){const row=out[index];out[index]={...row,status:'warn',reasons:[...row.reasons,duplicateReason(item)]};  // 二重はDBで分かるので、読み取り中でも要確認}
+  else out.push(make(item as DuplicateReceipt&{id:string}));
+ }
+ return out;
 }
 export function deliveryCheck(data:unknown,failed:boolean,pageCod:Map<string,boolean>=new Map()):InvoiceCheck|null {
  if(failed)return {status:'warn',reasons:['納品の個数・着払いの送料を確かめられませんでした'],notes:[],count:1};
@@ -413,14 +424,10 @@ export async function handler(req:Request):Promise<Response>{
   }
   const {data:duplicates,error:duplicateError}=await service.rpc('invoice_duplicate_receipts',{p_staff:staffId,p_month:month+'-01'});
   const invoice=duplicateCheck(deliveryCheck(delivery,!!deliveryError,gapPage),duplicates,!!duplicateError);
-  // 2026-12-06 二重の領収書は、その明細の行も要確認にする（品物の行や金額で一致していても）。
-  for(const item of (Array.isArray(duplicates)?duplicates:[]) as (DuplicateReceipt&{id?:string})[]){
-   const index=results.findIndex(row=>row?.id===item.id);
-   if(index<0)continue;
-   const row=results[index];
-   results[index]={...row,status:row.status==='checking'?'checking':'warn',reasons:[...row.reasons,`${monthLabel(item.other_month)}の請求にも入っている領収書です（二重請求${item.other_approved?'・清算済み':''}）`]};
-  }
-  return json(200,{results,truncated,renamed:renamed.size,invoice});
+  // 2026-12-06 二重の領収書は明細ごとに要確認（品物の行や金額で一致していても。請求対象外の明細も行として出す）。
+  const lines=duplicateLines(results,duplicates,item=>({id:item.id,status:'warn',reasons:[duplicateReason(item)],notes:[],summary:'',amount:null,date:'',
+   entry:{spent_on:item.spent_on??null,description:item.description??'',amount:typeof item.amount==='number'?item.amount:null}}));
+  return json(200,{results:lines,truncated,renamed:renamed.size,invoice});
  }catch(error){
   return json(error instanceof RequestError?error.status:502,{error:error instanceof RequestError?error.message:'照合に接続できませんでした。'});
  }
