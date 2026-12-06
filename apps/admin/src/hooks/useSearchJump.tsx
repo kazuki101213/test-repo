@@ -6,24 +6,32 @@ import { useEffect, useRef, useState } from 'react';
  * 当たりが複数あるときは ▲▼ で前後の当たりへ移る。
  */
 /** 行が入っている一番近いスクロールの枠だけを動かす（ページ全体は動かさない）。枠が無ければページを動かす。 */
-function scrollToTop(row: HTMLElement) {
-  const margin = parseFloat(getComputedStyle(row).scrollMarginTop) || 0;
+/** 行が入っている一番近いスクロールの枠。無ければ null（ページ全体が動く）。 */
+export function findScrollBox(row: HTMLElement): HTMLElement | null {
   for (let box = row.parentElement; box; box = box.parentElement) {
     const overflow = getComputedStyle(box).overflowY;
-    if ((overflow === 'auto' || overflow === 'scroll') && box.scrollHeight > box.clientHeight) {
-      // 画面を縮めて表示しているとき（--app-fit）は、測った位置を CSS の px に直す（在庫画面と同じ扱い）。
-      const scale = Number(document.documentElement.style.getPropertyValue('--app-fit')) || 1;
-      box.scrollTop += (row.getBoundingClientRect().top - box.getBoundingClientRect().top) / scale - margin;
-      return;
-    }
+    if ((overflow === 'auto' || overflow === 'scroll') && box.scrollHeight > box.clientHeight) return box;
   }
+  return null;
+}
+/** 画面を縮めて表示しているとき（--app-fit）は、測った位置を CSS の px に直す（在庫画面と同じ扱い）。 */
+export const appFit = () => Number(document.documentElement.style.getPropertyValue('--app-fit')) || 1;
+function scrollToTop(row: HTMLElement) {
+  const margin = parseFloat(getComputedStyle(row).scrollMarginTop) || 0;
+  const box = findScrollBox(row);
+  if (box) { box.scrollTop += (row.getBoundingClientRect().top - box.getBoundingClientRect().top) / appFit() - margin; return; }
   row.scrollIntoView({ block: 'start' });
 }
 
-export function useSearchJump(orderedIds: readonly string[], hitIds: ReadonlySet<string> | null, searchKey: string, attribute = 'data-search-id') {
+/**
+ * markIds：色を付ける行（省略時は hitIds）。在庫では ▲▼ で移るのはグループごとの最初の当たり、色は本体・付属品どちらの当たりにも付ける。
+ */
+export function useSearchJump(orderedIds: readonly string[], hitIds: ReadonlySet<string> | null, searchKey: string, attribute = 'data-search-id', markIds?: ReadonlySet<string> | null) {
   const hits = hitIds ? orderedIds.filter(id => hitIds.has(id)) : [];
   const [pos, setPos] = useState(0);
   const scrolled = useRef('');
+  // 今の当たりへ動かし終えたか（在庫で、動かし終えるまで上へ読み足さないために使う）。
+  const [settled, setSettled] = useState('');
   useEffect(() => { setPos(0); scrolled.current = ''; }, [searchKey]);
   const index = hits.length ? Math.min(pos, hits.length - 1) : -1;
   const currentId = index >= 0 ? hits[index]! : null;
@@ -39,6 +47,7 @@ export function useSearchJump(orderedIds: readonly string[], hitIds: ReadonlySet
       if (!found) return;
       scrollToTop(found);
       scrolled.current = mark;
+      setSettled(mark);
     });
     return () => cancelAnimationFrame(frame);
   });
@@ -47,11 +56,13 @@ export function useSearchJump(orderedIds: readonly string[], hitIds: ReadonlySet
     setPos((index + step + hits.length) % hits.length);
     scrolled.current = '';
   };
+  const marks = markIds ?? hitIds;
   return {
     hits, index, currentId,
+    settled: !!currentId && settled === `${searchKey}\u0000${currentId}`,
     /** 並びの中での今の当たりの位置（少しずつ描く一覧で、そこまで描くのに使う）。無ければ -1。 */
     currentPosition: currentId ? orderedIds.indexOf(currentId) : -1,
-    hitClass: (id: string) => id === currentId ? ' search-hit search-current' : hitIds?.has(id) ? ' search-hit' : '',
+    hitClass: (id: string) => id === currentId ? ' search-hit search-current' : marks?.has(id) ? ' search-hit' : '',
     next: () => move(1), prev: () => move(-1),
   };
 }
