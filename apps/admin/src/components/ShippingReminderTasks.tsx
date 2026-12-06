@@ -49,19 +49,31 @@ export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping
  // 2026-12-04 ユーザー指示：動作確認は、受取評価の遅れ→注意→それ以外の順。その中は今までどおり経過日数の多い順。
  const rank=(row:ShippingReminder)=>{const level=receiptOf(row)?.level;return level==='遅れ'?0:level==='注意'?1:2;};
  const ordered=kind==='inspection'?rows.map((row,index)=>({row,index})).sort((a,b)=>rank(a.row)-rank(b.row)||a.index-b.index).map(entry=>entry.row):rows;
- return <>{error&&<li className="error" role="alert">{error}</li>}{ordered.map(row=>{
+ // 2026-12-06 ユーザー指示：同じ番号（例：2564）の本体と付属品を別々のサイトで買ったときは、動作確認を1枚のカードにまとめ、
+ // 見出しを「動作確認ヤフオク1…／動作確認メルカリ2…」のように仕入れ先ごとに並べる。並びは一番上の行の位置。
+ const groups:ShippingReminder[][]=[];
+ if(kind==='inspection'){
+  const bySerial=new Map<string,ShippingReminder[]>();
+  for(const row of ordered){const key=productSerial(row.sku,row.lot_seq);const group=bySerial.get(key);if(group)group.push(row);else{const next=[row];bySerial.set(key,next);groups.push(next);}}
+ }else for(const row of ordered)groups.push([row]);
+ return <>{error&&<li className="error" role="alert">{error}</li>}{groups.map(group=>{
+  const row=group[0]!;
   const inspection=kind==='inspection';
   const inventory=deliveryAppUrl+'?itemId='+encodeURIComponent(row.item_id);
-  const supplier=row.purchase_account_label || siteDisplayName(row.marketplace) || '仕入先未登録';
-  const model=inspection?productModelText({model_no:row.model_no??null,title:row.title??'',marketplace:row.marketplace??''}):'';
-  const pendingParts=inspection&&row.waiting_for_parts;
-  const receipt=inspection?receiptOf(row):undefined;
+  const receipts=inspection?[...new Map(group.map(receiptOf).filter((value):value is {level:string;reason:string}=>Boolean(value)).map(value=>[value.level+value.reason,value])).values()]:[];
   return <li key={row.id} className="admin-task-card admin-simple-task admin-shipping-reminder admin-task-overdue">
   <div className="task-action-details listing-task-details">
-   <strong title={pendingParts?'本体・付属品の追跡番号または到着確認がそろっていません。':undefined}>{inspection?`動作確認${supplier}(${inspectionReminderDays(row.created_at,checkedAt)}日経過)${pendingParts?'※':''}`:row.sales_channel+'発送(24時間経過)'}</strong>
+   {group.map(part=>{
+    const supplier=part.purchase_account_label || siteDisplayName(part.marketplace) || '仕入先未登録';
+    const pendingParts=inspection&&part.waiting_for_parts;
+    return <strong key={part.id} title={pendingParts?'本体・付属品の追跡番号または到着確認がそろっていません。':undefined}>{inspection?`動作確認${supplier}(${inspectionReminderDays(part.created_at,checkedAt)}日経過)${pendingParts?'※':''}`:part.sales_channel+'発送(24時間経過)'}</strong>;
+   })}
    <span className="task-id-line"><a href={inventory} target="_blank" rel="noopener noreferrer" aria-label={inspection?'動作確認する商品の在庫を開く':'発送する商品の在庫を開く'}>【{productSerial(row.sku,row.lot_seq)}】</a><TaskProductLinks products={row.purchase_products} fallback={row}/></span>
-   <small>{inspection?`${model==='—'?'型番未登録':model}、${row.sku}`:row.sku}</small>
-   {receipt&&<small className="receipt-overdue-note">受取評価：{receipt.level}（{receipt.reason}）</small>}
+   {group.map(part=>{
+    const model=inspection?productModelText({model_no:part.model_no??null,title:part.title??'',marketplace:part.marketplace??''}):'';
+    return <small key={part.id}>{inspection?`${model==='—'?'型番未登録':model}、${part.sku}`:part.sku}</small>;
+   })}
+   {receipts.map(receipt=><small key={receipt.level+receipt.reason} className="receipt-overdue-note">受取評価：{receipt.level}（{receipt.reason}）</small>)}
   </div>
   <a className="btn" href={deliveryAppUrl+'?itemId='+encodeURIComponent(row.action_item_id ?? row.item_id)} target="_blank" rel="noopener noreferrer">確認</a>
  </li>;})}</>;

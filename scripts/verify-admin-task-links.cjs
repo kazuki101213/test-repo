@@ -63,7 +63,9 @@ function inventoryLink(nodes,label,item){
   '動作確認ヤフオク1(4日経過)※','動作確認ヤフオク1(3日経過)※','動作確認ヤフオク1(2日経過)','動作確認ヤフオク1(2日経過)',
  ]);
  assert(inspectionNodes.some(n=>n.type==='small'&&text(n)==='BDZ-ZW1700、2500-INSPECTION'));
- assert.equal(inspectionNodes.filter(n=>n.type==='a'&&n.props.children==='確認').length,inspectionRows.length);
+ // 2026-12-06 同じ番号（2500）の動作確認は1枚のカードにまとめ、見出しを仕入れ先ごとに並べる。
+ assert.equal(inspectionNodes.filter(n=>n.type==='a'&&n.props.children==='確認').length,1);
+ assert.equal(inspectionNodes.filter(n=>n.type==='li').length,1);
  const accessoryNodes=await render('apps/admin/src/components/ShippingReminderTasks.tsx',{admin_inspection_tasks:[{id:'accessory',item_id:'accessory',action_item_id:'body',sku:'2500-ACCESSORY',lot_seq:2500,marketplace:'メルカリ',title:'リモコン',waiting_for_parts:true}]},[],{kind:'inspection'});
  inventoryLink(accessoryNodes,'動作確認する商品の在庫を開く','accessory');
  assert(accessoryNodes.some(n=>n.type==='strong'&&text(n)==='動作確認メルカリ(2日経過)※'));
