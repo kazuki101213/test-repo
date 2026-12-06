@@ -64,7 +64,7 @@ export default function ReceiptAiCheck({staffId,month,revision=0,onRenamed}:{sta
   {truncated&&<p className="error">領収書が100件を超えています。101件目からは自動で照合していません。</p>}
   {!error&&<ul>{invoice&&<li className={`receipt-ai-${invoice.status}`}>
    <strong>{invoice.status==='ok'?'✅ 一致':'⚠️ 要確認'}</strong>
-   <span>納品</span><span>納品の個数・着払いの送料</span><span></span>
+   <span>納品</span><span>納品の個数・着払いの送料・二重の領収書</span><span></span>
    <small>{[...invoice.reasons,...invoice.notes].join('／')}</small>
   </li>}{(results??[]).map(row=>{const line=row.entry;return <li key={row.id} className={`receipt-ai-${row.status}`}>
    <strong>{label[row.status]}</strong>
