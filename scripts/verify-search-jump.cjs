@@ -46,11 +46,7 @@ view=render(ids,null,'');assert.equal(view.currentId,null);assert.equal(view.cur
 view=render(ids,new Set(),'k3');assert.equal(view.index,-1);
 
 // 3画面とも、検索の文字で一覧を絞り込まず、当たりへスクロールする作りになっていること。
-const inventory=fs.readFileSync('apps/admin/src/pages/Inventory.tsx','utf8');
-assert.match(inventory,/const listFilters=\{from:purchasedFrom,to:purchasedTo,states:inventoryFilters,purchaserIds,delivererIds:assigneeFilterIds\};/);
-assert.match(inventory,/useInventoryPage<InventoryItem>\('management',`\$\{me\.id\}\|\$\{me\.role\}`,listFilters,/);
-assert.match(inventory,/\{queryField,query,\.\.\.listFilters\},true,searching\)/);
-assert.match(inventory,/rowClass=\{jump\.hitClass\}/);
+// 在庫は全件を読むとデータベースの時間切れになるため、2026-12-06 は今までどおりの絞り込みに戻した。
 const spares=fs.readFileSync('apps/admin/src/pages/Spares.tsx','utf8');
 assert.match(spares,/queryField !== 'owner' \|\| matchesSpareSearch/);
 assert.match(spares,/data-search-id=\{row\.id\}/);
@@ -58,4 +54,4 @@ const products=fs.readFileSync('apps/admin/src/pages/Products.tsx','utf8');
 assert.match(products,/fetchProducts\(undefined, ownerFilter \|\| undefined\)/);
 assert.match(products,/fetchProducts\(searchText, ownerFilter \|\| undefined\)/);
 assert.match(products,/data-search-id=\{p\.id\}/);
-console.log('PASS search jump: list order, highlight, scroll once per hit, next/prev wrap, reset on new search; inventory/spares/products keep all rows');
+console.log('PASS search jump: list order, highlight, scroll once per hit, next/prev wrap, reset on new search; spares/products keep all rows');
