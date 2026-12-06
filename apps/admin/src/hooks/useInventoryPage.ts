@@ -1,7 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {cachedInventoryPage,fetchInventoryPage,mergeInventoryPage,rememberInventoryPage,type InventoryScope,type InventoryPage} from '@bussan/shared';
 // 2026-12-06：在庫の検索で絞り込まずに当たりへ動かすとき、窓をこれ以上離れた当たりへは読み足さずに窓ごと移す（たくさん読むと遅いため）。
-const jumpReach=150;
+// 2026-12-06 本番確認：窓を広げすぎると1回の読み込みが重くなるので、すぐ近く（40グループ以内）だけ広げる。
+const jumpReach=40;
 const filterDebounceMs=450;
 const requestDeadlineMs=15_000;
 const isStatementTimeout=(cause:unknown)=>typeof cause==='object'&&cause!==null&&'code' in cause&&cause.code==='57014';
