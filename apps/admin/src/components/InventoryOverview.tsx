@@ -7,7 +7,7 @@ import AmazonListingPrice from './AmazonListingPrice';
 import InventoryPhotos from './InventoryPhotos';
 import './inventoryOverview.css';
 
-type Props={items:InventoryItem[];canPrice:boolean;openPhotosFor:string|null;heading:(field:string)=>ReactNode;onEdit:(item:InventoryItem,field:InventoryField)=>void;onFullEdit:(item:InventoryItem)=>void;onComment:(item:InventoryItem)=>void;onTogglePhotos:(itemId:string)=>void;rowClass?:(itemId:string)=>string};
+type Props={items:InventoryItem[];canPrice:boolean;openPhotosFor:string|null;heading:(field:string)=>ReactNode;onEdit:(item:InventoryItem,field:InventoryField)=>void;onFullEdit:(item:InventoryItem)=>void;onComment:(item:InventoryItem)=>void;onTogglePhotos:(itemId:string)=>void};
 // 追跡番号なし郵便：氏名と住所が分かれば「定形外郵便（氏名、住所）」、分からない・匿名なら「定形外郵便（アカウント名）」。
 export function untrackedPostageLabel(i:{untracked_shipping_method?:string|null;untracked_sender_name?:string|null;untracked_sender_prefecture_city?:string|null;untracked_sender_account?:string|null}){
   const method=i.untracked_shipping_method||'';
@@ -16,7 +16,7 @@ export function untrackedPostageLabel(i:{untracked_shipping_method?:string|null;
   return `${method}（${account||name||'未取得'}）`;
 }
 
-export default function InventoryOverview({items,canPrice,openPhotosFor,heading,onEdit,onFullEdit,onComment,onTogglePhotos,rowClass}:Props){
+export default function InventoryOverview({items,canPrice,openPhotosFor,heading,onEdit,onFullEdit,onComment,onTogglePhotos}:Props){
  const serialOf=(i:InventoryItem)=>i.is_accessory&&!isSeparateAccessory(i)&&i.inventory_parent_serial?i.inventory_parent_serial.toLowerCase():(i as InventoryItem&{inventory_group_serial?:string}).inventory_group_serial?.toLowerCase()||inventorySerial(i);
  const parents=new Map(items.filter(i=>!i.is_accessory).map(i=>[serialOf(i),i]));
  const counts=new Map<string,number>();for(const i of items)if(i.is_accessory&&!isSeparateAccessory(i))counts.set(serialOf(i),(counts.get(serialOf(i))??0)+1);
@@ -58,7 +58,7 @@ export default function InventoryOverview({items,canPrice,openPhotosFor,heading,
     : trackingDigits(i.tracking_no)
      ? <span className="reference-value">{button('tracking_no',i.tracking_no,'approved-tracking')}<a className="inline-reference-link inventory-inline-link" href={`#tracking-${trackingDigits(i.tracking_no)}`} onClick={event=>{event.preventDefault();void openTracking(i.tracking_no,i.purchased_at);}} aria-label={`${i.sku}の配達状況を開く`} title="配達状況を開く（配送業者は自動で判断）"><span className="external-link-arrow" aria-hidden="true"/></a></span>
      : button('tracking_no',i.tracking_no||'—','approved-tracking');
-   return <div key={i.id} className={`approved-inventory-row approved-record${accessory?' approved-accessory':''}${separate?' approved-separate':''}${rowClass?.(i.id)??''}`} role="row" data-item-id={i.id} data-item-status={i.status} data-kind={accessory?(separate?'separate':'bundled'):'body'} style={{backgroundColor:bg}}>
+   return <div key={i.id} className={`approved-inventory-row approved-record${accessory?' approved-accessory':''}${separate?' approved-separate':''}`} role="row" data-item-id={i.id} data-item-status={i.status} data-kind={accessory?(separate?'separate':'bundled'):'body'} style={{backgroundColor:bg}}>
     <div className="approved-identity" role="cell">
      {!accessory&&<button type="button" className="inventory-photo approved-photo" onClick={()=>onFullEdit(saleItem)} title="商品情報編集" aria-label={`${i.sku}の商品情報編集`}>{i.amazon_image_url?<img src={i.amazon_image_url} alt={`${i.title}の商品画像`} loading="lazy"/>:<span>写真なし</span>}</button>}
      <div className="approved-identity-text">

@@ -20,7 +20,6 @@ import InventoryStateFilter from '../components/InventoryStateFilter';
 import InventoryColumnFilter from '../components/InventoryColumnFilter';
 import { fetchAccessoryUsage, reassignAccessoryUsage, type AccessoryUsageContext } from '@bussan/shared';
 import { inventorySearchFields, type InventorySearchField } from '../inventorySearch';
-import { SearchJumpNav, useSearchJump } from '../hooks/useSearchJump';
 // 画面を縮めて表示しているとき（@bussan/shared/appFit）の縮小率。測った位置を CSS の px に直すときに割る。
 const appFitScale = (): number => Number(globalThis.document?.documentElement?.style?.getPropertyValue?.('--app-fit')) || 1;
 
@@ -70,18 +69,9 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
   const [openColumn, setOpenColumn] = useState<{ field: string; anchor: HTMLElement } | null>(null);
   const closeColumn = useCallback(() => setOpenColumn(null), []);
   const activeColumnCount=Object.values(columnFilters).filter(isColumnFilterActive).length;
-  // 2026-12-06 ユーザー指示：検索しても一覧は絞り込まず、前後も全部並べたまま、当たった商品が一番上に来るところまでスクロールする。
-  // 一覧は検索の文字を使わずに読み、当たり（付属品も含む今までの検索の決まり）は別に読む。検索中は当たりの位置まで並べるため一覧を全部読む。
-  const searching=query.trim()!=='';
-  const listFilters={from:purchasedFrom,to:purchasedTo,states:inventoryFilters,purchaserIds,delivererIds:assigneeFilterIds};
-  const inventory=useInventoryPage<InventoryItem>('management',`${me.id}|${me.role}`,listFilters,!!openColumn||activeColumnCount>0||searching);
-  const searchHits=useInventoryPage<InventoryItem>('management',`${me.id}|${me.role}`,{queryField,query,...listFilters},true,searching);
+  const inventory=useInventoryPage<InventoryItem>('management',`${me.id}|${me.role}`,{queryField,query,from:purchasedFrom,to:purchasedTo,states:inventoryFilters,purchaserIds,delivererIds:assigneeFilterIds},!!openColumn||activeColumnCount>0);
   const items=inventory.rows,count=inventory.total,loading=inventory.loading;
   const viewItems=useMemo(()=>filterInventoryColumns(items.filter(item=>matchesInventoryFilters(item,inventoryFilters)),columnFilters),[items,columnFilters,inventoryFilters]);
-  const viewIds=useMemo(()=>viewItems.map(item=>item.id),[viewItems]);
-  const hitRows=searchHits.rows;
-  const hitIds=useMemo(()=>searching&&searchHits.hasPage&&!searchHits.loading?new Set(hitRows.map(item=>item.id)):null,[searching,searchHits.hasPage,searchHits.loading,hitRows]);
-  const jump=useSearchJump(viewIds,hitIds,`${queryField}|${query.trim()}`,'data-item-id');
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   // スマホ：検索・期間・フィルター・全て解除は右端のボタンから下に出す画面にまとめる（2026-12-02）
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -122,11 +112,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
 
   const load=async()=>{await inventory.refresh();};
   useEffect(() => { fetchStaff().then(setStaff).catch(() => undefined); }, []);
-  useEffect(() => { setVisibleCount(80); }, [purchasedFrom, purchasedTo, inventoryFilters, columnFilters, purchaserIds, assigneeFilterIds]);
-  // 当たった商品まで並べる（その下も少し並べて、当たりを一番上まで動かせるようにする）。
-  useEffect(() => {
-    if (jump.currentPosition >= 0) setVisibleCount(current => Math.max(current, jump.currentPosition + 80));
-  }, [jump.currentPosition]);
+  useEffect(() => { setVisibleCount(80); }, [queryField, query, purchasedFrom, purchasedTo, inventoryFilters, columnFilters, purchaserIds, assigneeFilterIds]);
   useEffect(() => {
     const el = loadMoreRef.current;
     if (!el || visibleCount >= viewItems.length) return;
@@ -189,7 +175,6 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
             {inventorySearchFields.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}
           </select>
           <input type="search" placeholder="検索" value={query} aria-label="在庫を検索" onChange={event => setQuery(event.target.value)} />
-          <SearchJumpNav active={searching} loading={searchHits.loading || loading} jump={jump} />
         </div>
         <InventoryStateFilter value={inventoryFilters} onChange={setInventoryFilters}
           purchaser={{ value: purchaserIds, options: inventoryPurchaserOptions(staff), onChange: setPurchaserIds }}
@@ -237,8 +222,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
       {loading && items.length === 0 && <div className="empty">読み込み中…</div>}
       {!loading && !inventory.error && items.length === 0 && <div className="empty">該当する商品はありません。</div>}
 
-      {searchHits.error&&<div className="error" role="alert">{searchHits.error} <button className="btn" type="button" onClick={()=>void searchHits.refresh()}>再読み込み</button></div>}
-      {items.length > 0 && <InventoryOverview items={viewItems.slice(0,visibleCount)} canPrice={me.role==='admin'} heading={filterHeading} rowClass={jump.hitClass}
+      {items.length > 0 && <InventoryOverview items={viewItems.slice(0,visibleCount)} canPrice={me.role==='admin'} heading={filterHeading}
         openPhotosFor={openPhotosFor} onTogglePhotos={id=>setOpenPhotosFor(open=>open===id?null:id)}
         onEdit={(item,field)=>setEditFor({item,field})}
         onFullEdit={item=>{setPurchaseOpen(false);setFullEditFor(item);}}
