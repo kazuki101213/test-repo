@@ -187,7 +187,8 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
  const yahooSizeLocked=yahooRule?.source==='sale'||draft?.category!=='小物';
  const yahooNeedsWeight=/^\d+$/.test(draft?.size??'');
  const yahooWeights=['2','5','10','15','20','25',...(['180','200'].includes(draft?.size??'')?['30']:[])];
- const yahooShippingError=!yahooListing?'':!yahooRule?.shippingMethod?'担当者のヤフオク配送設定を確認してください。':
+ // 2026-12-06 出品が終わった後（出品中・出品の記録あり）は配送設定が渡されないので、エラーを出さない。
+ const yahooShippingError=!yahooListing||!!context?.listing||task.status!=='商品登録前'?'':!yahooRule?.shippingMethod?'担当者のヤフオク配送設定を確認してください。':
   !draft||!yahooListingSizes(draft.shippingMethod).includes(draft.size)||yahooNeedsWeight&&!yahooWeights.includes(draft.weightKg??'')?'梱包後の配送サイズと重さを確認してください。':'';
  function updateDescription(value:Partial<SellerDraft>){
   setDraft(current=>{
