@@ -11,11 +11,11 @@ const react={
 const frames=[];const scrolled=[];const elements=new Map();
 const ctx={exports:{},require:id=>id==='react'?react:id==='react/jsx-runtime'?{jsx:(t,p)=>({t,p}),jsxs:(t,p)=>({t,p})}:{},
   requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},cancelAnimationFrame(){},
-  CSS:{escape:v=>v},
+  CSS:{escape:v=>v},getComputedStyle:element=>({scrollMarginTop:'8px',overflowY:element.box?'auto':'visible'}),
   document:{querySelectorAll:selector=>{const id=/="(.*)"\]$/.exec(selector)[1];return elements.has(id)?[elements.get(id)]:[];}}};
 vm.runInNewContext(compile('apps/admin/src/hooks/useSearchJump.tsx'),ctx);
 const {useSearchJump}=ctx.exports;
-const element=id=>({getClientRects:()=>[1],scrollIntoView:opts=>scrolled.push([id,opts.block])});
+const element=id=>({parentElement:null,getClientRects:()=>[1],scrollIntoView:opts=>scrolled.push([id,opts.block])});
 function render(ids,hits,key){cursor=0;effects=[];const view=useSearchJump(ids,hits,key);effects.forEach(fn=>fn());frames.splice(0).forEach(fn=>fn());return view;}
 
 const ids=['a','b','c','d','e'];
@@ -46,6 +46,13 @@ view=render(ids,null,'');assert.equal(view.currentId,null);assert.equal(view.cur
 view=render(ids,new Set(),'k3');assert.equal(view.index,-1);
 
 // 3画面とも、検索の文字で一覧を絞り込まず、当たりへスクロールする作りになっていること。
+// 表の枠の中だけを動かす（ページ全体は動かさない）。当たりの行の上端を枠の上端（＋余白8px）へ。
+{const box={box:true,scrollTop:100,scrollHeight:1000,clientHeight:300,parentElement:null,getBoundingClientRect:()=>({top:50})};
+ const row={parentElement:{parentElement:box},getClientRects:()=>[1],getBoundingClientRect:()=>({top:250}),scrollIntoView(){throw new Error('page must not scroll');}};
+ ctx.document.documentElement={style:{getPropertyValue:()=>''}};
+ ctx.getComputedStyle=element=>({scrollMarginTop:'8px',overflowY:element===box?'auto':'visible'});
+ elements.clear();elements.set('x',row);render(['x'],new Set(['x']),'box');
+ assert.equal(box.scrollTop,100+200-8);}
 // 在庫は全件を読むとデータベースの時間切れになるため、2026-12-06 は今までどおりの絞り込みに戻した。
 const spares=fs.readFileSync('apps/admin/src/pages/Spares.tsx','utf8');
 assert.match(spares,/queryField !== 'owner' \|\| matchesSpareSearch/);
