@@ -15,7 +15,7 @@ import type { InvoiceSnapshot } from '../../../delivery/src/invoices';
 import { useTaskConfirmation } from './TaskConfirmation';
 import './InvoiceReview.css';
 import ReceiptAiCheck, { ReceiptAiBadge } from './ReceiptAiCheck';
-import StalledItemsPreview from './StalledItemsPreview';
+import StalledItemsPreview, { type LineTextState } from './StalledItemsPreview';
 // 2026-11-30：予備の購入の受取評価は拡張機能が自動でしないので、管理者のやることに出す（本体の分は拡張機能が自動評価）。
 import ReceiptEvaluationTasks from './ReceiptEvaluationTasks';
 
@@ -55,14 +55,19 @@ function InvoiceReview({task,staff,onClose,onApproved,onSaved,onRenamed}:{task:T
  const invoice=documents.invoice;const approved=approval(task.invoice)||invoice?.approved_at;
  // 2026-12-04 照合が配送費の名前を直したとき、編集中なら開き直さない（未保存の内容を消さないため）。
  const [renamedWhileEditing,setRenamedWhileEditing]=useState(false);
+ const [lineText,setLineText]=useState<LineTextState>({edited:null,invalid:null});
  const dirtyRef=useRef(false);dirtyRef.current=documents.dirty||documents.busy||busy;
  const renamed=()=>{if(dirtyRef.current)setRenamedWhileEditing(true);else onRenamed?.();};
  const close=()=>{if(busy||documents.busy)return;if(documents.dirty&&!window.confirm('保存していない変更を破棄しますか？'))return;onClose();};
  useEffect(()=>{const el=dialog.current;el?.showModal();return()=>el?.close();},[]);
  async function approve(){
   if(!invoice||!documents.ready||documents.dirty||busy||documents.busy)return;
+  if(lineText.invalid)throw new Error(lineText.invalid);
   setBusy(true);
   try{
+   // 2026-12-06 公式LINEの文を変えたときはその文を、変えていなければ控えを消してから承認する（承認の時点で控えの文を送る）。
+   const saved=await getSupabase().rpc('save_invoice_approval_line_text',{p_invoice:invoice.id,p_version:invoice.version,p_text:lineText.edited});
+   if(saved.error)throw new Error(messageOf(saved.error));
    const {error}=await getSupabase().rpc('approve_invoice_documents',{p_invoice:invoice.id,p_version:invoice.version,p_receipt_version:documents.receiptVersion,p_incurred_on:nextMonthTenth(task.month)});
    if(error)throw new Error(messageOf(error));
    let lineState:unknown;
@@ -81,11 +86,11 @@ function InvoiceReview({task,staff,onClose,onApproved,onSaved,onRenamed}:{task:T
   /* 2026-12-06 ユーザー指示：公式LINEで送る一覧（カード）は、領収書の自動照合の下に出す。 */
  const afterNote=<>
   <ReceiptAiCheck staffId={task.staff_id} month={task.month.slice(0,7)} revision={documents.receiptVersion??0} onRenamed={renamed}/>
-  {!approved&&<StalledItemsPreview staffId={task.staff_id}/>}
+  {!approved&&<StalledItemsPreview staffId={task.staff_id} disabled={busy} onChange={setLineText}/>}
  </>;
  return <><dialog ref={dialog} className="monthly-detail invoice-review" aria-labelledby="invoice-review-title" onCancel={e=>{e.preventDefault();close();}}>
   <div className="toolbar"><h2 id="invoice-review-title">{staffDisplayName(task.name)} · {task.month.slice(0,7)}</h2></div>
-  <fieldset className="invoice-review-content" disabled={busy}><DeliveryInvoices staff={staff} onNavigationChange={ignoreInvoiceNavigation} review={{staffId:task.staff_id,month:task.month.slice(0,7),receiptVersion:task.receipts?.version??null,onStateChange:updateDocuments,onSaved,afterToolbar,afterNote,toolbarActions:<>{!approved&&<button type="button" className="btn primary" disabled={pending||busy||documents.busy||documents.dirty||!documents.ready||!invoice||invoice.total<=0} onClick={()=>ask('請求書の承認',approve,'承認すると経費の外注費に追加し、この請求書の担当者に公式LINEで通知します。作業が止まっている品物の一覧（0件の区分も含む）も一緒に送ります。')}>{busy?'承認中…':'承認'}</button>}<button type="button" className="btn" disabled={busy||documents.busy} onClick={close}>閉じる</button></>}}/></fieldset>
+  <fieldset className="invoice-review-content" disabled={busy}><DeliveryInvoices staff={staff} onNavigationChange={ignoreInvoiceNavigation} review={{staffId:task.staff_id,month:task.month.slice(0,7),receiptVersion:task.receipts?.version??null,onStateChange:updateDocuments,onSaved,afterToolbar,afterNote,toolbarActions:<>{!approved&&<button type="button" className="btn primary" disabled={pending||busy||documents.busy||documents.dirty||!documents.ready||!invoice||invoice.total<=0||!!lineText.invalid} onClick={()=>ask('請求書の承認',approve,'承認すると経費の外注費に追加し、この請求書の担当者に公式LINEで通知します。'+(lineText.edited!==null?'公式LINEのカードで変えた文も一緒に送ります。':'作業が止まっている品物の一覧（0件の区分も含む）も一緒に送ります。'))}>{busy?'承認中…':'承認'}</button>}<button type="button" className="btn" disabled={busy||documents.busy} onClick={close}>閉じる</button></>}}/></fieldset>
  </dialog>{confirmation}</>;
 }
 
