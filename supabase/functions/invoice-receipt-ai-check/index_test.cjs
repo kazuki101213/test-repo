@@ -260,3 +260,13 @@ test('二重の領収書は請求書全体の要確認に出す',async()=>{
  assert.equal(JSON.stringify(state.rpc.find(c=>c.name==='invoice_duplicate_receipts').args),JSON.stringify({p_staff:staffId,p_month:'2026-11-01'}));
  assert.equal(body.invoice.status,'warn');assert.equal(body.invoice.count,1);assert.match(body.invoice.reasons.join(),/10\/31・1,320円/);
 });
+
+// 2026-12-06 ユーザー指示：二重の領収書は、品物の行で一致していても、その明細の行を要確認にする（土井さんの巻きダンボール）。
+test('二重の領収書は明細の行も要確認',async()=>{
+ const {request}=load({rows:[{...receipt,id:'r1'}],delivery:{invoice:true,invoice_count:1,now_count:1,missing:[],extra:[],cod_without_shipping:[]},
+  duplicates:[{id:'r1',spent_on:receipt.spent_on,amount:1960,category:'配送費',included:true,other_month:'2026-10-01',other_approved:true}]});
+ const body=await (await request()).json();
+ assert.equal(body.results[0].status,'warn');
+ assert.match(body.results[0].reasons.join(),/2026年10月分の請求にも入っている領収書です（二重請求・清算済み）/);
+ assert.match(body.invoice.reasons.join(),/この月も請求に入っている/);
+});
