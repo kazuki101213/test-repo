@@ -73,13 +73,16 @@ function InvoiceReview({task,staff,onClose,onApproved,onSaved,onRenamed}:{task:T
    onApproved(approvalNotice(lineState));
   }finally{setBusy(false);}
  }
- return <><dialog ref={dialog} className="monthly-detail invoice-review" aria-labelledby="invoice-review-title" onCancel={e=>{e.preventDefault();close();}}>
-  <div className="toolbar"><h2 id="invoice-review-title">{staffDisplayName(task.name)} · {task.month.slice(0,7)}</h2></div>
-  {/* 2026-12-03 ユーザー指示：領収書の写真をGeminiで読み、金額と送料（着払い・クリックポスト）を自動で照合して出す。承認は今までどおり手で。 */}
+  /* 2026-12-03 ユーザー指示：領収書の写真をGeminiで読み、金額と送料（着払い・クリックポスト）を自動で照合して出す。承認は今までどおり手で。 */
+  /* 2026-12-06 ユーザー指示：作成日・保存・承認・閉じるの列は、領収書の自動照合より上に出す。 */
+ const afterToolbar=<>
   {renamedWhileEditing&&<p className="error" role="status">配送費の名前を自動で直しました。編集中の内容を保存してから開き直すと、新しい名前が出ます。</p>}
   <ReceiptAiCheck staffId={task.staff_id} month={task.month.slice(0,7)} revision={documents.receiptVersion??0} onRenamed={renamed}/>
   {!approved&&<StalledItemsPreview staffId={task.staff_id}/>}
-  <fieldset className="invoice-review-content" disabled={busy}><DeliveryInvoices staff={staff} onNavigationChange={ignoreInvoiceNavigation} review={{staffId:task.staff_id,month:task.month.slice(0,7),receiptVersion:task.receipts?.version??null,onStateChange:updateDocuments,onSaved,toolbarActions:<>{!approved&&<button type="button" className="btn primary" disabled={pending||busy||documents.busy||documents.dirty||!documents.ready||!invoice||invoice.total<=0} onClick={()=>ask('請求書の承認',approve,'承認すると経費の外注費に追加し、この請求書の担当者に公式LINEで通知します。作業が止まっている品物の一覧（0件の区分も含む）も一緒に送ります。')}>{busy?'承認中…':'承認'}</button>}<button type="button" className="btn" disabled={busy||documents.busy} onClick={close}>閉じる</button></>}}/></fieldset>
+ </>;
+ return <><dialog ref={dialog} className="monthly-detail invoice-review" aria-labelledby="invoice-review-title" onCancel={e=>{e.preventDefault();close();}}>
+  <div className="toolbar"><h2 id="invoice-review-title">{staffDisplayName(task.name)} · {task.month.slice(0,7)}</h2></div>
+  <fieldset className="invoice-review-content" disabled={busy}><DeliveryInvoices staff={staff} onNavigationChange={ignoreInvoiceNavigation} review={{staffId:task.staff_id,month:task.month.slice(0,7),receiptVersion:task.receipts?.version??null,onStateChange:updateDocuments,onSaved,afterToolbar,toolbarActions:<>{!approved&&<button type="button" className="btn primary" disabled={pending||busy||documents.busy||documents.dirty||!documents.ready||!invoice||invoice.total<=0} onClick={()=>ask('請求書の承認',approve,'承認すると経費の外注費に追加し、この請求書の担当者に公式LINEで通知します。作業が止まっている品物の一覧（0件の区分も含む）も一緒に送ります。')}>{busy?'承認中…':'承認'}</button>}<button type="button" className="btn" disabled={busy||documents.busy} onClick={close}>閉じる</button></>}}/></fieldset>
  </dialog>{confirmation}</>;
 }
 

@@ -64,6 +64,8 @@ export interface InvoiceReviewState {
 export interface InvoiceReviewContext {
   staffId: string; month: string; receiptVersion: number | null;
   onStateChange: (state: InvoiceReviewState) => void; onSaved?: () => void; pdfButtonRef?: RefObject<HTMLButtonElement>; toolbarActions?: ReactNode;
+  // 2026-12-06 ユーザー指示：確認画面では、作成日・保存・承認・閉じるの列の下に出す（領収書の自動照合など）。
+  afterToolbar?: ReactNode;
 }
 export default function Invoices({ staff, onNavigationChange, review, initialMonth }: { staff: Staff; onNavigationChange: (state: 'busy' | 'dirty' | null) => void; review?: InvoiceReviewContext; initialMonth?: string }) {
   const [profiles, setProfiles] = useState<InvoiceProfile[]>([]);
@@ -221,6 +223,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
       {pdfBusy && <p role="status">PDFを作成中…添付が多い場合は少し時間がかかります。</p>}
       {message && <p role="status">{message}</p>}
       {error && <div className="error" role="alert">{error}<button className="btn ghost" disabled={busy} onClick={() => { if (leave()) setReload(n => n + 1); }}>再読み込み</button></div>}
+      {review?.afterToolbar}
     </div>
     {settings && profile && <ProfileEditor key={staffId} profile={profile} onSave={p => { setProfiles(rows => rows.map(row => row.staff_id === p.staff_id ? p : row)); setSettings(false); }} />}
     {(loading || profileLoading) && <div className="empty no-print">読み込み中…</div>}
