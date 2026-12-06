@@ -53,7 +53,11 @@ view=render(ids,new Set(),'k3');assert.equal(view.index,-1);
  ctx.getComputedStyle=element=>({scrollMarginTop:'8px',overflowY:element===box?'auto':'visible'});
  elements.clear();elements.set('x',row);render(['x'],new Set(['x']),'box');
  assert.equal(box.scrollTop,100+200-8);}
-// 在庫は全件を読むとデータベースの時間切れになるため、2026-12-06 は今までどおりの絞り込みに戻した。
+// 色を付ける行（markIds）は、移る先（hits）と別に渡せる（在庫：付属品にも色、移るのはグループごと）。
+{elements.clear();cursor=0;effects=[];hooks.length=0;
+ const v=useSearchJump(['p'],new Set(['p']),'mark','data-item-id',new Set(['p','acc']));
+ assert.equal(v.hitClass('acc'),' search-hit');assert.equal(v.hitClass('p'),' search-hit search-current');assert.equal(v.hitClass('x'),'');assert.equal(v.settled,false);}
+// 在庫は窓（当たりの前後）で読む。詳しくは verify-inventory-search-window.cjs。
 const spares=fs.readFileSync('apps/admin/src/pages/Spares.tsx','utf8');
 assert.match(spares,/queryField !== 'owner' \|\| matchesSpareSearch/);
 assert.match(spares,/data-search-id=\{row\.id\}/);

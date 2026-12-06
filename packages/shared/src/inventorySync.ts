@@ -3,8 +3,10 @@ import {staffDisplayName} from './staffNames';
 import {inventoryFiltersForQuery,type InventoryFilters} from './stateSearch';
 import {isPlainObject,readDeviceCache,writeDeviceCache} from './deviceCache';
 export type InventoryScope='delivery'|'delivery-all'|'management';
-export interface InventorySnapshot<T>{rows:T[];ids:string[];fingerprints:Record<string,string>;total:number;unchanged?:boolean;revision?:string}
-export interface InventoryPage<T>{rows:T[];fingerprints:Record<string,string>;total:number;limit:number;checkedAt:number}
+// 2026-12-06：在庫の検索で絞り込まずに当たりへ動かすとき（filters.jump）、offset＝読んだ窓の先頭のグループの並び順、hits＝当たった行とそのグループの並び順。
+export type InventoryHit={id:string;rank:number};
+export interface InventorySnapshot<T>{rows:T[];ids:string[];fingerprints:Record<string,string>;total:number;unchanged?:boolean;revision?:string;offset?:number;hits?:InventoryHit[]|null}
+export interface InventoryPage<T>{rows:T[];fingerprints:Record<string,string>;total:number;limit:number;checkedAt:number;offset?:number;hits?:InventoryHit[]|null}
 export function mergeInventoryPage<T extends {id:string}>(previous:T[],snapshot:InventorySnapshot<T>):T[]{
  if(snapshot.unchanged)return previous;
  const rows=new Map(previous.map(row=>[row.id,row]));
