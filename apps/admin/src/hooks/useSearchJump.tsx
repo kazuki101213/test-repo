@@ -5,6 +5,21 @@ import { useEffect, useRef, useState } from 'react';
  * 当たった行が一番上に来るところまでスクロールする（在庫・予備・商品リスト）。
  * 当たりが複数あるときは ▲▼ で前後の当たりへ移る。
  */
+/** 行が入っている一番近いスクロールの枠だけを動かす（ページ全体は動かさない）。枠が無ければページを動かす。 */
+function scrollToTop(row: HTMLElement) {
+  const margin = parseFloat(getComputedStyle(row).scrollMarginTop) || 0;
+  for (let box = row.parentElement; box; box = box.parentElement) {
+    const overflow = getComputedStyle(box).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll') && box.scrollHeight > box.clientHeight) {
+      // 画面を縮めて表示しているとき（--app-fit）は、測った位置を CSS の px に直す（在庫画面と同じ扱い）。
+      const scale = Number(document.documentElement.style.getPropertyValue('--app-fit')) || 1;
+      box.scrollTop += (row.getBoundingClientRect().top - box.getBoundingClientRect().top) / scale - margin;
+      return;
+    }
+  }
+  row.scrollIntoView({ block: 'start' });
+}
+
 export function useSearchJump(orderedIds: readonly string[], hitIds: ReadonlySet<string> | null, searchKey: string, attribute = 'data-search-id') {
   const hits = hitIds ? orderedIds.filter(id => hitIds.has(id)) : [];
   const [pos, setPos] = useState(0);
@@ -22,7 +37,7 @@ export function useSearchJump(orderedIds: readonly string[], hitIds: ReadonlySet
       const found = Array.from(document.querySelectorAll<HTMLElement>(`[${attribute}="${CSS.escape(currentId)}"]`))
         .find(element => element.getClientRects().length > 0);
       if (!found) return;
-      found.scrollIntoView({ block: 'start' });
+      scrollToTop(found);
       scrolled.current = mark;
     });
     return () => cancelAnimationFrame(frame);
