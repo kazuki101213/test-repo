@@ -467,3 +467,14 @@ input[type='month'] { padding: 4px 5px; border-radius: 8px; border: 1px solid va
   .layout .registration-workspace > .registration-form.product-entry { max-height: calc(calc(100 * var(--app-vh,1dvh)) - 64px); overflow-y: auto; overscroll-behavior: contain; }
   .layout .product-entry > .registration-actions { position: sticky; bottom: -14px; z-index: 2; margin: 10px -16px -14px !important; padding: 10px 16px 14px; background: var(--surface); border-top: 1px solid var(--border); }
 }
+
+/* 2026-12-06 ユーザー指示：検索は絞り込まず、当たった行までスクロールする（在庫・予備・商品リスト）。 */
+.search-jump { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; font-size:12px; color:var(--muted); }
+.search-jump-button { min-width:28px; height:28px; padding:0 6px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:inherit; cursor:pointer; }
+.search-jump-button:disabled { opacity:.4; cursor:default; }
+.search-hit { scroll-margin-top:8px; box-shadow:inset 4px 0 0 #f5b301; }
+tr.search-hit { scroll-margin-top:48px; }
+tr.search-hit > td { background:#fff8db; }
+tr.search-hit > td:first-child { box-shadow:inset 4px 0 0 #f5b301; }
+.search-current { box-shadow:inset 0 0 0 3px #f5b301; }
+tr.search-current > td { background:#ffefad; }

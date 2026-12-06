@@ -8,6 +8,7 @@ import { mercariSearchUrl } from '../mercariSearch';
 import { furimaWatchCsvRows } from '../furimaWatchCsv';
 import { PRODUCT_GENRES, PRODUCT_SHIPPING_CATEGORIES, PRODUCT_SHIPPING_SIZES, PRODUCT_TURNOVER } from '../productEstimates';
 import ColoredLabel from '../components/ColoredLabel';
+import { SearchJumpNav, useSearchJump } from '../hooks/useSearchJump';
 import { useTaskConfirmation } from '../components/TaskConfirmation';
 import '../components/ExpenseSelection.css';
 import './ProductSelection.css';
@@ -66,7 +67,8 @@ export default function Products({ me }: { me: Staff }) {
     let cancelled = false;
     setLoading(true);
     const id = setTimeout(() => {
-      fetchProducts(query || undefined, ownerFilter || undefined)
+      // 2026-12-06 ユーザー指示：一覧は検索で絞り込まず全部出し、当たった商品までスクロールする（当たりは下で別に読む）。
+      fetchProducts(undefined, ownerFilter || undefined)
         .then(async products => {
           if (cancelled) return;
           setRows(products);
@@ -79,7 +81,25 @@ export default function Products({ me }: { me: Staff }) {
         .finally(() => { if (!cancelled) setLoading(false); });
     }, 250);
     return () => { cancelled = true; clearTimeout(id); };
-  }, [query, ownerFilter, revision]);
+  }, [ownerFilter, revision]);
+
+  // 検索に当たった商品（検索の決まりは今までと同じ fetchProducts のもの）。
+  const searchText = query.trim();
+  const [hitState, setHitState] = useState<{ key: string; ids: Set<string> } | null>(null);
+  const hitKey = `${ownerFilter}|${searchText}|${revision}`;
+  useEffect(() => {
+    if (!searchText) { setHitState(null); return; }
+    let cancelled = false;
+    const id = setTimeout(() => {
+      fetchProducts(searchText, ownerFilter || undefined)
+        .then(products => { if (!cancelled) setHitState({ key: hitKey, ids: new Set(products.map(product => product.id)) }); })
+        .catch(e => { if (!cancelled) { setError(errorMessage(e)); setHitState({ key: hitKey, ids: new Set() }); } });
+    }, 250);
+    return () => { cancelled = true; clearTimeout(id); };
+  }, [searchText, ownerFilter, revision, hitKey]);
+  const hitIds = searchText && hitState?.key === hitKey ? hitState.ids : null;
+  const rowIds = rows.map(row => row.id);
+  const jump = useSearchJump(rowIds, hitIds, `${ownerFilter}|${searchText}`);
 
   useEffect(()=>{
     if(!historyProduct)return;
@@ -240,6 +260,7 @@ export default function Products({ me }: { me: Staff }) {
           {owners.map(ownerOption)}
         </select>
         <input type="search" aria-label="商品リストを検索" placeholder="検索" value={query} disabled={deleting || confirmation.pending} onChange={event => { setSelected(new Set()); setQuery(event.target.value); }} />
+        <SearchJumpNav active={!!searchText} loading={loading || !hitIds} jump={jump} />
         <button type="button" className="btn" title="フリマウォッチ用CSV" disabled={loading || exporting || deleting || !rows.length} onClick={() => void exportFurimaWatchCsv()}>{exporting ? '出力中…' : 'CSV'}</button>
         <button type="button" className="btn" disabled={loading || busy || deleting || confirmation.pending || (!selectedRows.length && !selectedOptions.length)} onClick={askDelete}>削除</button>
         <span className="sub product-result-count">{rows.length} 件</span>
@@ -262,7 +283,7 @@ export default function Products({ me }: { me: Staff }) {
           </thead>
           <tbody>
             {rows.map((p) => (<Fragment key={p.id}>
-              <tr>
+              <tr className={jump.hitClass(p.id).trim() || undefined} data-search-id={p.id}>
                 <td className="num"><button type="button" className="inventory-cell-edit" title="クリックして商品情報全体を編集" onClick={() => startFullEdit(p)}>{productNumberLabel(p.product_no)}</button></td>
                 <td><span className="reference-value">{cell(p, 'asin', p.asin)}<a className="inline-reference-link" href={p.amazon_url} target="_blank" rel="noreferrer" aria-label={`${p.asin}をAmazonで開く`}><span className="external-link-arrow" aria-hidden="true" /></a></span></td>
                 <td>{p.model_no?.trim() ? <span className="reference-value">{cell(p, 'model_no', p.model_no)}<a className="inline-reference-link" href={mercariSearchUrl(p.model_no, { market: p.list_price, target: p.target_cost })} target="_blank" rel="noreferrer" aria-label={`${p.model_no}をメルカリで検索`}><span className="external-link-arrow" aria-hidden="true" /></a></span> : cell(p, 'model_no', '—')}</td>
