@@ -66,6 +66,8 @@ export interface InvoiceReviewContext {
   onStateChange: (state: InvoiceReviewState) => void; onSaved?: () => void; pdfButtonRef?: RefObject<HTMLButtonElement>; toolbarActions?: ReactNode;
   // 2026-12-06 ユーザー指示：確認画面では、作成日・保存・承認・閉じるの列の下に出す（領収書の自動照合など）。
   afterToolbar?: ReactNode;
+  // 2026-12-06 ユーザー指示：確認画面では、備考欄のすぐ下に出す（領収書の自動照合）。
+  afterNote?: ReactNode;
 }
 export default function Invoices({ staff, onNavigationChange, review, initialMonth }: { staff: Staff; onNavigationChange: (state: 'busy' | 'dirty' | null) => void; review?: InvoiceReviewContext; initialMonth?: string }) {
   const [profiles, setProfiles] = useState<InvoiceProfile[]>([]);
@@ -257,6 +259,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
       <InvoiceReceipts key={`${staffId}/${month}/${historyMonths[0]}`} staffId={staffId} month={month} historyMonths={review ? undefined : historyMonths} tableTarget={receiptTableTarget} approved={!!invoice?.approved_at} disabled={busy || pdfBusy} onBusyChange={setReceiptBusy} onSavingChange={setReceiptSaving} onRowsChange={setReceiptRows} onChanged={() => { setDirty(true); setMessage(''); }} />
       </div>
       {!invoice?.approved_at && <label className="invoice-note-input no-print"><span className="invoice-note-heading">備考欄</span><textarea form="invoice-submit-form" maxLength={2000} rows={2} value={note} disabled={busy} onChange={e => { setNote(e.target.value); setDirty(true); }} /></label>}
+      {review?.afterNote}
       {review && <div ref={setReceiptTableTarget} className="receipt-list-position no-print" />}
       </div>
       {review ? <div className="invoice-review-documents">
