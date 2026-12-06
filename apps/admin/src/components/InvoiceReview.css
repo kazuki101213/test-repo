@@ -53,4 +53,5 @@
 .stalled-items-preview { margin:0 0 12px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); font-size:13px; }
 .stalled-items-preview h3 { margin:0 0 6px; font-size:15px; }
 .stalled-items-preview p { margin:0; }
-.stalled-items-preview pre { white-space: pre-wrap; margin:0; font: inherit; }
+.stalled-items-preview textarea { width:100%; box-sizing:border-box; font:inherit; line-height:1.5; resize:vertical; }
+.stalled-items-preview-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:4px; }
