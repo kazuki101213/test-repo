@@ -3,11 +3,11 @@ const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test
 const staffId='00000000-0000-0000-0000-000000000009';
 const receipt={id:'r1',billing_month:'2026-11-01',storage_path:'s/2026-11/a.jpg',mime_type:'image/jpeg',spent_on:'2026-11-16',description:'配送費（BDZ-ZW1500、2484）',amount:1960,category:'配送費'};
 const goodReading={readable:true,amount:1960,date:'2026-11-16',click_post:false,cod:'explicit',carrier:'japan_post',summary:'着払いゆうパック100サイズ',numbers:[],label_expiry:'',items:[],tax_mode:'unknown'};
-function load({role='admin',key=true,claim={claim:'token'},reading=goodReading,status=200,rows=[receipt],stored=true,applied=[],applyError=null,codItems=[],auctionItems=[],auctionHtml='',auctionStatus=200,delivery=null}={}){
+function load({role='admin',key=true,claim={claim:'token'},reading=goodReading,status=200,rows=[receipt],stored=true,applied=[],applyError=null,codItems=[],auctionItems=[],auctionHtml='',auctionStatus=200,delivery=null,duplicates=[],duplicateError=null}={}){
  const state={calls:[],rpc:[],updates:[]};
  const tables={profiles:[{staff_id:'me'}],staff:[{role,is_active:true}]};
  const client={auth:{getUser:async()=>({data:{user:{id:'user'}},error:null})},
-  rpc:async(name,args)=>{state.rpc.push({name,args});if(name==='apply_shipping_receipt_labels')return{data:applyError?null:applied,error:applyError};if(name==='invoice_delivery_check')return{data:delivery,error:null};return{data:typeof claim==='function'?claim(args):claim,error:null};},
+  rpc:async(name,args)=>{state.rpc.push({name,args});if(name==='apply_shipping_receipt_labels')return{data:applyError?null:applied,error:applyError};if(name==='invoice_delivery_check')return{data:delivery,error:null};if(name==='invoice_duplicate_receipts')return{data:duplicateError?null:duplicates,error:duplicateError};return{data:typeof claim==='function'?claim(args):claim,error:null};},
   storage:{from:()=>({download:async()=>({data:new Blob([new Uint8Array([1,2,3])]),error:null})})},
   from(table){let memo=false;const q={select(){return q;},eq(column,value){if(table==='items')state.itemEq=(state.itemEq??[]).concat([[column,value]]);return q;},in(column,value){state.inQueries=(state.inQueries??[]).concat({table,column,value});return q;},ilike(){memo=true;return q;},order(){return q;},update(value){state.updates.push({table,value});return q;},limit:async()=>({data:rows,error:null}),maybeSingle:async()=>({data:tables[table]?.[0]??null,error:null}),then:(a,b)=>Promise.resolve(table==='items'?{data:memo?codItems:auctionItems,error:null}:{data:stored?[{receipt_id:'r1'}]:[],error:null}).then(a,b)};return q;}};
  const source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
@@ -240,4 +240,23 @@ test('メモに着払いがなくても、ヤフオクの商品ページの送�
  await bad.request();assert.equal(bad.state.pages,undefined,'形の違う商品IDのページは開かない');
  const photo=load({claim:{cached:true,reading:goodReading},auctionItems:[{lot_seq:2484,marketplace_item_id:'c1253170785'}]});
  await photo.request();assert.equal(photo.state.pages,undefined,'写真で着払いと分かれば商品ページは見ない');
+});
+
+// 2026-12-06 ユーザー指示：ほかの月で請求した領収書がこの月にも登録されていたら（請求対象外でも）エラー（要確認）。
+test('二重の領収書は請求書全体の要確認に出す',async()=>{
+ const {exports:{duplicateCheck}}=load();
+ const ok={status:'ok',reasons:[],notes:['納品の個数 13件は今の記録と同じ'],count:0};
+ assert.equal(duplicateCheck(ok,[],false),ok,'なければそのまま');
+ const two=duplicateCheck(ok,[{spent_on:'2026-10-17',amount:1020,category:'配送費',included:false,other_month:'2026-10-01',other_approved:true},
+  {spent_on:'2026-10-15',amount:1848,category:'梱包資材費',included:true,other_month:'2026-10-01',other_approved:false}],false);
+ assert.equal(two.status,'warn');assert.equal(two.count,2,'領収書の数で数える');
+ assert.match(two.reasons.join(),/二重の領収書）：10\/17・1,020円・配送費（2026年10月分で清算済み。この月は請求対象外）／10\/15・1,848円・梱包資材費（2026年10月分で請求済み。この月も請求に入っている）/);
+ assert.equal(duplicateCheck(null,[{spent_on:'2026-10-17',amount:1020,other_month:'2026-10-01'}],false).status,'warn','請求書全体の確認がなくても出す');
+ assert.equal(duplicateCheck(ok,null,true).status,'warn','確かめられなければ要確認');
+ // 照合の流れ：立替がすべて請求対象外（照合する明細なし）でも、二重の領収書があれば要確認になる
+ const {request,state}=load({rows:[],delivery:{invoice:true,invoice_count:13,now_count:13,missing:[],extra:[],cod_without_shipping:[]},
+  duplicates:[{spent_on:'2026-10-31',amount:1320,category:'配送費',included:false,other_month:'2026-10-01',other_approved:true}]});
+ const body=await (await request()).json();
+ assert.equal(JSON.stringify(state.rpc.find(c=>c.name==='invoice_duplicate_receipts').args),JSON.stringify({p_staff:staffId,p_month:'2026-11-01'}));
+ assert.equal(body.invoice.status,'warn');assert.equal(body.invoice.count,1);assert.match(body.invoice.reasons.join(),/10\/31・1,320円/);
 });
