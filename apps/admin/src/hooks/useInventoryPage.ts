@@ -11,7 +11,7 @@ const inventoryError=(cause:unknown)=>isSlow(cause)
  :cause instanceof Error?cause.message:typeof cause==='object'&&cause!==null&&'message' in cause?String(cause.message):String(cause);
 
 // Filters are serialized: callers can build objects during render without restarting requests.
-export function useInventoryPage<T extends {id:string}>(scope:InventoryScope,owner:string,filters:Record<string,unknown>,all=false){
+export function useInventoryPage<T extends {id:string}>(scope:InventoryScope,owner:string,filters:Record<string,unknown>,all=false,enabled=true){
  const serialized=JSON.stringify(filters),key=owner+':'+scope+':'+serialized;
  const [window,setWindow]=useState({key,limit:50});
  const limit=all?10000:window.key===key?window.limit:50;
@@ -22,6 +22,8 @@ export function useInventoryPage<T extends {id:string}>(scope:InventoryScope,own
  const openKey=useRef(key);
  const requestQueue=useRef<Promise<void>>(Promise.resolve());
  useEffect(()=>{
+  // 使わないとき（在庫の検索の当たりを読む必要がないとき）は読み込まない。
+  if(!enabled){setState({key,loading:false,error:null});refreshRef.current=async()=>{};return;}
   let active=true,busy=false;
   let page=cachedInventoryPage<T>(key);let lastCheck=0;
   setState({key,page,loading:!page,error:null});
@@ -67,7 +69,7 @@ export function useInventoryPage<T extends {id:string}>(scope:InventoryScope,own
   const timer=setInterval(visible,300000);
   windowGlobal().addEventListener('focus',visible);document.addEventListener('visibilitychange',visible);
   return()=>{active=false;clearTimeout(initial);clearInterval(timer);windowGlobal().removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);};
- },[key,limit,all]);
+ },[key,limit,all,enabled]);
  const page=state.key===key?state.page:cachedInventoryPage<T>(key);
  const updateRow=useCallback((row:T)=>{
   const current=cachedInventoryPage<T>(key);if(!current)return;

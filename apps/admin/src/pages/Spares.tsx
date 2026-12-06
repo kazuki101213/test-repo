@@ -11,6 +11,7 @@ import { PURCHASE_SOURCES, accountLabelFor, marketplaceAccountLabel, marketplace
 import type { SpareAccessory, Staff } from '@bussan/shared';
 import { createSpareAccessory, findInventoryAccessoriesForSpare, findInventoryForSpare, fetchStaff, moveInventoryAccessoryToSpares, updateSpareAccessory, updateSpareAccessoryOwner } from '../api';
 import type { SpareAccessoryField, SpareAccessoryInput, SpareInventoryAccessory } from '../api';
+import { SearchJumpNav, useSearchJump } from '../hooks/useSearchJump';
 
 type SpareReferenceMode = 'remote' | 'body';
 type SpareReferenceItem = NonNullable<Awaited<ReturnType<typeof findInventoryForSpare>>>;
@@ -76,7 +77,12 @@ export default function Spares({ me }: { me: Staff }) {
   }, [reload]);
 
   const selectedOwner = staff.find(owner => owner.id === ownerId);
-  const filtered = rows.filter(row => !row.used_for_item_id && matchesSpareSearch(row, queryField, query, ownerId, selectedOwner?.name));
+  // 2026-12-06 ユーザー指示：文字の検索は絞り込まず、当たった予備までスクロールする。保管担当者の選択は今までどおり絞り込み。
+  const filtered = rows.filter(row => !row.used_for_item_id && (queryField !== 'owner' || matchesSpareSearch(row, queryField, query, ownerId, selectedOwner?.name)));
+  const searching = queryField !== 'owner' && query.trim() !== '';
+  const filteredIds = filtered.map(row => row.id);
+  const hitIds = searching ? new Set(filtered.filter(row => matchesSpareSearch(row, queryField, query, ownerId, selectedOwner?.name)).map(row => row.id)) : null;
+  const jump = useSearchJump(filteredIds, hitIds, `${queryField}|${query.trim()}`);
 
   function changeOwner(id: string) {
     const owner = staff.find(row => row.id === id);
@@ -231,12 +237,13 @@ export default function Spares({ me }: { me: Staff }) {
       {queryField === 'owner'
         ? <select aria-label="保管担当者で検索" value={ownerId} onChange={event => { setSelected(new Set()); setOwnerId(event.target.value); }}><option value="">全員</option>{deliveryStaffOptions(staff).map(owner => <option key={owner.id} value={owner.id}>{staffDisplayName(owner)}</option>)}</select>
         : <input type="search" aria-label="予備を検索" value={query} onChange={event => { setSelected(new Set()); setQuery(event.target.value); }} placeholder="検索" />}
+      <SearchJumpNav active={searching} loading={loading} jump={jump} />
       {me.role === 'admin' && <button type="button" className="btn" disabled={loading || deleting || confirmation.pending || !selectedRows.length} onClick={askDelete}>削除</button>}
     </div>
 
 
     {message && <p role="status">{message}</p>}
-    {loading ? <p>読み込み中…</p> : <><div className="management-spare-mobile-list">{filtered.map(row => <div className="management-spare-card" key={row.id}>
+    {loading ? <p>読み込み中…</p> : <><div className="management-spare-mobile-list">{filtered.map(row => <div className={`management-spare-card${jump.hitClass(row.id)}`} key={row.id} data-search-id={row.id}>
       <div className="management-spare-heading"><strong><EditableSpare row={row} field="title" onEdit={setEditFor}>{row.title}</EditableSpare></strong> <span className="badge">{spareState(row)}</span></div>
       <div>保管担当者：<EditableSpare row={row} field="owner_name" onEdit={setEditFor}>{staffDisplayName(row.owner_name) || '未設定'}</EditableSpare></div>
       <div>メーカー：<EditableSpare row={row} field="manufacturer" onEdit={setEditFor}>{row.manufacturer || '未登録'}</EditableSpare></div>
@@ -250,7 +257,7 @@ export default function Spares({ me }: { me: Staff }) {
     </div>)}</div>
     <div className="scroll spare-table-scroll"><table aria-label="予備一覧"><thead><tr>
       <th>保管担当者</th><th>品名</th><th>メーカー</th><th>購入日</th><th>仕入金額</th><th>仕入先</th><th>商品ID</th><th>追跡番号</th><th>利用記録</th>{me.role === 'admin' && <th aria-label="選択" />}
-    </tr></thead><tbody>{filtered.map(row => <tr key={row.id}>
+    </tr></thead><tbody>{filtered.map(row => <tr key={row.id} className={jump.hitClass(row.id).trim() || undefined} data-search-id={row.id}>
       <td><EditableSpare row={row} field="owner_name" onEdit={setEditFor}>{staffDisplayName(row.owner_name) || '未設定'}</EditableSpare></td>
       <td><EditableSpare row={row} field="title" onEdit={setEditFor}>{row.title}</EditableSpare></td>
       <td><EditableSpare row={row} field="manufacturer" onEdit={setEditFor}>{row.manufacturer || '—'}</EditableSpare></td>
