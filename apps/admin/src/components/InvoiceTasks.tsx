@@ -77,9 +77,12 @@ function InvoiceReview({task,staff,onClose,onApproved,onSaved,onRenamed}:{task:T
   /* 2026-12-06 ユーザー指示：作成日・保存・承認・閉じるの列はいちばん上。領収書の自動照合は備考欄の下に出す。 */
  const afterToolbar=<>
   {renamedWhileEditing&&<p className="error" role="status">配送費の名前を自動で直しました。編集中の内容を保存してから開き直すと、新しい名前が出ます。</p>}
+ </>;
+  /* 2026-12-06 ユーザー指示：公式LINEで送る一覧（カード）は、領収書の自動照合の下に出す。 */
+ const afterNote=<>
+  <ReceiptAiCheck staffId={task.staff_id} month={task.month.slice(0,7)} revision={documents.receiptVersion??0} onRenamed={renamed}/>
   {!approved&&<StalledItemsPreview staffId={task.staff_id}/>}
  </>;
- const afterNote=<ReceiptAiCheck staffId={task.staff_id} month={task.month.slice(0,7)} revision={documents.receiptVersion??0} onRenamed={renamed}/>;
  return <><dialog ref={dialog} className="monthly-detail invoice-review" aria-labelledby="invoice-review-title" onCancel={e=>{e.preventDefault();close();}}>
   <div className="toolbar"><h2 id="invoice-review-title">{staffDisplayName(task.name)} · {task.month.slice(0,7)}</h2></div>
   <fieldset className="invoice-review-content" disabled={busy}><DeliveryInvoices staff={staff} onNavigationChange={ignoreInvoiceNavigation} review={{staffId:task.staff_id,month:task.month.slice(0,7),receiptVersion:task.receipts?.version??null,onStateChange:updateDocuments,onSaved,afterToolbar,afterNote,toolbarActions:<>{!approved&&<button type="button" className="btn primary" disabled={pending||busy||documents.busy||documents.dirty||!documents.ready||!invoice||invoice.total<=0} onClick={()=>ask('請求書の承認',approve,'承認すると経費の外注費に追加し、この請求書の担当者に公式LINEで通知します。作業が止まっている品物の一覧（0件の区分も含む）も一緒に送ります。')}>{busy?'承認中…':'承認'}</button>}<button type="button" className="btn" disabled={busy||documents.busy} onClick={close}>閉じる</button></>}}/></fieldset>

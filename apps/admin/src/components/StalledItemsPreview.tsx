@@ -16,12 +16,13 @@ export default function StalledItemsPreview({staffId}:{staffId:string}) {
   },()=>{if(live)setFailed(true);});
   return()=>{live=false;};
  },[staffId]);
- if(failed)return <p className="stalled-items-preview muted">作業が止まっている品物の一覧を読み込めませんでした（承認のLINEには、承認した時点の一覧が付きます）。</p>;
- if(text===undefined)return <p className="stalled-items-preview muted">作業が止まっている品物を調べています…</p>;
- if(text===null)return <p className="stalled-items-preview muted">作業が止まっている品物はありません。承認のLINEだけを送ります。</p>;
- const count=[...text.matchAll(/（(\d+)件）/g)].reduce((sum,m)=>sum+Number(m[1]),0);
- return <details className="stalled-items-preview">
-  <summary>承認すると、公式LINEで「作業が止まっている品物」{count}件の一覧も一緒に送ります（内容を見る）</summary>
-  <pre>{text}</pre>
- </details>;
+ // 2026-12-06 ユーザー指示：見出しを「公式LINE」にして、ほかの項目と同じカードで出す。「内容を見る」を押さなくても中身を出す。
+ const body=failed?<p className="muted">作業が止まっている品物の一覧を読み込めませんでした（承認のLINEには、承認した時点の一覧が付きます）。</p>
+  :text===undefined?<p className="muted">作業が止まっている品物を調べています…</p>
+  :text===null?<p className="muted">作業が止まっている品物はありません。承認のLINEだけを送ります。</p>
+  :<pre>{text}</pre>;
+ return <section className="stalled-items-preview no-print" aria-label="公式LINE">
+  <h3>公式LINE</h3>
+  {body}
+ </section>;
 }
