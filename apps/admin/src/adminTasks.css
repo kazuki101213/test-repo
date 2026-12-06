@@ -56,6 +56,9 @@
  .invoice-task-rows > .admin-simple-task .task-action-details > :nth-child(3) { grid-column:1 / -1; grid-row:3; }
  .invoice-task-rows > .admin-simple-task .task-action-details > small { grid-column:1 / -1; grid-row:4; }
  .invoice-task-rows > .admin-photo-task .admin-photo-count { grid-column:1 / -1; grid-row:5; }
+ /* 2026-12-06 ユーザー指摘「2561・2557の文字が被っている」：動作確認・発送のカードは型番の行と受取評価の行が両方4行目に置かれて重なった。行を決めずに上から順に並べる */
+ .invoice-task-rows > .admin-simple-task.admin-shipping-reminder .task-action-details { display:flex; grid-column:1; grid-row:1; }
+ .invoice-task-rows > .admin-simple-task.admin-shipping-reminder .task-action-details > * { grid-column:auto; grid-row:auto; }
  .invoice-task-rows > .admin-task-card.admin-fault-task,.invoice-task-rows > .admin-task-card.admin-damage-task { display:grid; grid-template-columns:minmax(0,1fr) var(--malfunction-actions-width,94px); align-items:start; }
  .invoice-task-rows > .admin-task-card .malfunction-report-details { display:flex; flex-direction:column; align-items:flex-start; gap:0; }
  .invoice-task-rows > .admin-fault-task .task-conversation-title,.invoice-task-rows > .admin-fault-task .task-conversation-history,.invoice-task-rows > .admin-fault-task .task-reply-editor { grid-column:1 / -1; }
