@@ -242,31 +242,25 @@ test('メモに着払いがなくても、ヤフオクの商品ページの送�
  await photo.request();assert.equal(photo.state.pages,undefined,'写真で着払いと分かれば商品ページは見ない');
 });
 
-// 2026-12-06 ユーザー指示：ほかの月で請求した領収書がこの月にも登録されていたら（請求対象外でも）エラー（要確認）。
-test('二重の領収書は請求書全体の要確認に出す',async()=>{
+// 2026-12-06 ユーザー指示：ダブっている領収書はエラー。明細ごとに要確認に落とす（請求対象外の明細も行として出す）。
+test('二重の領収書は明細ごとに要確認',async()=>{
  const {exports:{duplicateCheck}}=load();
  const ok={status:'ok',reasons:[],notes:['納品の個数 13件は今の記録と同じ'],count:0};
- assert.equal(duplicateCheck(ok,[],false),ok,'なければそのまま');
- const two=duplicateCheck(ok,[{spent_on:'2026-10-17',amount:1020,category:'配送費',included:false,other_month:'2026-10-01',other_approved:true},
-  {spent_on:'2026-10-15',amount:1848,category:'梱包資材費',included:true,other_month:'2026-10-01',other_approved:false}],false);
- assert.equal(two.status,'warn');assert.equal(two.count,2,'領収書の数で数える');
- assert.match(two.reasons.join(),/二重の領収書）：10\/17・1,020円・配送費（2026年10月分で清算済み。この月は請求対象外）／10\/15・1,848円・梱包資材費（2026年10月分で請求済み。この月も請求に入っている）/);
- assert.equal(duplicateCheck(null,[{spent_on:'2026-10-17',amount:1020,other_month:'2026-10-01'}],false).status,'warn','請求書全体の確認がなくても出す');
+ assert.equal(duplicateCheck(ok,[{id:'x',spent_on:'2026-10-17',amount:1020,other_month:'2026-10-01'}],false),ok,'請求書全体の行には出さない');
  assert.equal(duplicateCheck(ok,null,true).status,'warn','確かめられなければ要確認');
- // 照合の流れ：立替がすべて請求対象外（照合する明細なし）でも、二重の領収書があれば要確認になる
- const {request,state}=load({rows:[],delivery:{invoice:true,invoice_count:13,now_count:13,missing:[],extra:[],cod_without_shipping:[]},
-  duplicates:[{spent_on:'2026-10-31',amount:1320,category:'配送費',included:false,other_month:'2026-10-01',other_approved:true}]});
- const body=await (await request()).json();
- assert.equal(JSON.stringify(state.rpc.find(c=>c.name==='invoice_duplicate_receipts').args),JSON.stringify({p_staff:staffId,p_month:'2026-11-01'}));
- assert.equal(body.invoice.status,'warn');assert.equal(body.invoice.count,1);assert.match(body.invoice.reasons.join(),/10\/31・1,320円/);
-});
-
-// 2026-12-06 ユーザー指示：二重の領収書は、品物の行で一致していても、その明細の行を要確認にする（土井さんの巻きダンボール）。
-test('二重の領収書は明細の行も要確認',async()=>{
- const {request}=load({rows:[{...receipt,id:'r1'}],delivery:{invoice:true,invoice_count:1,now_count:1,missing:[],extra:[],cod_without_shipping:[]},
+ // 新川さん：立替がすべて請求対象外でも、二重の明細が要確認の行になる
+ const shinkawa=load({rows:[],delivery:{invoice:true,invoice_count:13,now_count:13,missing:[],extra:[],cod_without_shipping:[]},
+  duplicates:[{id:'d1',spent_on:'2026-10-17',amount:1020,category:'配送費',description:'着払い',included:false,other_month:'2026-10-01',other_approved:true},
+   {id:'d2',spent_on:'2026-10-31',amount:1320,category:'配送費',description:'着払い',included:false,other_month:'2026-10-01',other_approved:true}]});
+ const a=await (await shinkawa.request()).json();
+ assert.equal(JSON.stringify(shinkawa.state.rpc.find(c=>c.name==='invoice_duplicate_receipts').args),JSON.stringify({p_staff:staffId,p_month:'2026-11-01'}));
+ assert.equal(a.invoice.status,'ok');assert.equal(a.results.length,2);
+ assert.equal(a.results[0].status,'warn');assert.equal(a.results[0].entry.amount,1020);assert.equal(a.results[0].entry.spent_on,'2026-10-17');
+ assert.match(a.results[0].reasons.join(),/2026年10月分の請求にも入っている領収書です（二重請求・清算済み・この月は請求対象外）/);
+ // 土井さん：請求に入れた明細は、品物の行や金額で一致していても要確認に変わる
+ const doi=load({rows:[{...receipt,id:'r1'}],delivery:{invoice:true,invoice_count:1,now_count:1,missing:[],extra:[],cod_without_shipping:[]},
   duplicates:[{id:'r1',spent_on:receipt.spent_on,amount:1960,category:'配送費',included:true,other_month:'2026-10-01',other_approved:true}]});
- const body=await (await request()).json();
- assert.equal(body.results[0].status,'warn');
- assert.match(body.results[0].reasons.join(),/2026年10月分の請求にも入っている領収書です（二重請求・清算済み）/);
- assert.match(body.invoice.reasons.join(),/この月も請求に入っている/);
+ const b=await (await doi.request()).json();
+ assert.equal(b.results.length,1);assert.equal(b.results[0].status,'warn');
+ assert.match(b.results[0].reasons.join(),/2026年10月分の請求にも入っている領収書です（二重請求・清算済み）/);
 });
