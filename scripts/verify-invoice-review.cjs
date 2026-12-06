@@ -79,8 +79,11 @@ const clone=value=>JSON.parse(JSON.stringify(value));
  actionButtons()[0].props.onClick();await parent.settle();
  assert.equal(approvalRequest.label,'請求書の承認');assert.match(approvalRequest.notice,/外注費に追加/);assert.equal(approvalCalls.length,0,'Opening approval confirmation does not change the invoice');
  assert.match(approvalRequest.notice,/担当者に公式LINE/);
- await approvalRequest.action();await parent.settle();assert.equal(approved,1);assert.equal(approvalCalls.length,2);assert.equal(approvalCalls[0].name,'approve_invoice_documents');assert.deepEqual(clone(approvalCalls[0].args),{p_invoice:'invoice',p_version:10,p_receipt_version:10,p_incurred_on:'2026-11-10'});
- assert.deepEqual(clone(approvalCalls[1]),{name:'invoice_approval_line_status',args:{p_invoice:'invoice'}});
+ await approvalRequest.action();await parent.settle();assert.equal(approved,1);assert.equal(approvalCalls.length,3);
+ // 2026-12-06 公式LINEの文を変えていなければ、承認の前に控えを消す（p_text:null）。
+ assert.deepEqual(clone(approvalCalls[0]),{name:'save_invoice_approval_line_text',args:{p_invoice:'invoice',p_version:10,p_text:null}});
+ assert.equal(approvalCalls[1].name,'approve_invoice_documents');assert.deepEqual(clone(approvalCalls[1].args),{p_invoice:'invoice',p_version:10,p_receipt_version:10,p_incurred_on:'2026-11-10'});
+ assert.deepEqual(clone(approvalCalls[2]),{name:'invoice_approval_line_status',args:{p_invoice:'invoice'}});
  assert.match(approvalNotice,/連携待ち/);
  for(const [account,invoice,expected] of [[owner,{id:'invoice',approved_at:'now'},true],[admin,{id:'other',approved_at:'now'},false],[owner,{id:'invoice'},false]]) {
   const link=mount('apps/delivery/src/App.tsx',{target:{id:'invoice',month:'2026-10'},staff:account,onNavigationChange(){}},{'./invoices':{findInvoice:async(staffId,month)=>{assert.equal(staffId,account.id);assert.equal(month,'2026-10');return invoice;}}},'\nexports.default = ApprovedInvoiceLink;');
