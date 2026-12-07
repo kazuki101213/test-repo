@@ -44,6 +44,7 @@ assert.deepEqual([...o.emptyAccount().viewer_staff_ids],[]);
 assert(!/outsource-address \{ grid-column:span/.test(fs.readFileSync('apps/delivery/src/outsourced.css','utf8')),'住所も1マス（どの行も横6個）');
 {const m=page.match(/const HIDDEN_VIEWER_CODES = (\[[^\]]*\]);\nexport const viewerOptions = ([^\n]*);/);assert(m,'viewerOptions');
  const vo=new Function('return '+m[2].replace(/: StaffOption\[\]/,'').replace('HIDDEN_VIEWER_CODES',m[1]))();
- const people=[{code:'AA',name:'長部一輝'},{code:'EE',name:'石川秀樹'},{code:'KK',name:'株式会社コエル'},{code:'OO',name:'石嶋俊紀'},{code:'X1',name:'記号なし'}];
- assert.deepEqual(vo(people).map(r=>r.code),['AA','OO'],'長部は出す、石川・コエル・番号のない人は出さない');}
+ const people=[{code:'AA',name:'長部一輝'},{code:'EE',name:'石川秀樹'},{code:'KK',name:'株式会社コエル'},{code:'OO',name:'石嶋俊紀'},{code:'FF',name:'株式会社グレイス'},{code:'GG',name:'和田知佳'},{code:'HH',name:'新川水紀'},{code:'JJ',name:'神谷愛'},{code:'DD',name:'久保田ゆかり'},{code:'X1',name:'記号なし'}];
+ assert.deepEqual(vo(people).map(r=>r.code),['AA','OO','DD'],'長部は出す、石川・コエル・番号のない人は出さない');}
+assert(page.includes('閲覧者<ViewerFilter') && !page.includes('>見られる人<'),'見られる人→閲覧者');
 console.log('PASS: outsourced settlement UI');
