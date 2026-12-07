@@ -313,7 +313,7 @@ export default function Products({ me }: { me: Staff }) {
                 <td>{cell(p, 'has_sold_before', p.has_sold_before ? '有' : '無')}</td>
                 <td><button type="button" className="inventory-cell-edit" title="クリックしてサイズ区分・配送サイズを変更" onClick={() => startSizeEdit(p)}>{p.shipping_category ? `${p.shipping_category} ${p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}` : p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}</button></td>
                 {/* 2026-12-07 ユーザー指示：サイズの右にメモ。押すと変更できる。 */}
-                <td className="product-note"><button type="button" className={'inventory-cell-edit' + (p.note ? '' : ' sub')} title="クリックしてメモを変更" onClick={() => startEdit(p, 'note')}>{p.note || '未記入'}</button></td>
+                <td className="product-note"><button type="button" className={'inventory-cell-edit' + (p.note ? '' : ' note-empty')} title="クリックしてメモを変更" onClick={() => startEdit(p, 'note')}>{p.note || '未記入'}</button></td>
                 <td><label className="expense-selection" title="チェックを付けるとフリマウォッチで通知しません"><input type="checkbox" aria-label={`${p.model_no || p.asin}（${p.asin}）を通知しない`} checked={Boolean(p.notify_muted)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => void toggleNotifyMuted(p, event.target.checked)} /></label></td>
                 <td><label className="expense-selection"><input type="checkbox" aria-label={`${p.model_no || p.asin}（${p.asin}）を選択`} checked={selected.has(p.id)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => { const checked = event.target.checked; setSelected(current => { const next = new Set(current); if (checked) next.add(p.id); else next.delete(p.id); return next; }); }} /></label></td>
               </tr>
@@ -331,7 +331,7 @@ export default function Products({ me }: { me: Staff }) {
                   <td className="num">{option.payout_estimate != null && option.target_cost != null ? yen(option.payout_estimate - option.target_cost) : '—'}</td>
                   <td className="num" style={{ color: 'var(--accent)' }}>{yen(option.target_cost)}</td>
                   <td /><td />
-                  <td className="product-note"><button type="button" className={'inventory-cell-edit' + (option.note ? '' : ' sub')} title="クリックしてメモを変更" onClick={() => editOption('note')}>{option.note || '未記入'}</button></td>
+                  <td className="product-note"><button type="button" className={'inventory-cell-edit' + (option.note ? '' : ' note-empty')} title="クリックしてメモを変更" onClick={() => editOption('note')}>{option.note || '未記入'}</button></td>
                   <td />
                   <td><label className="expense-selection"><input type="checkbox" aria-label={`${p.model_no || p.asin} ${option.label}を選択`} checked={selected.has('opt:' + option.id)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => { const checked = event.target.checked; setSelected(current => { const next = new Set(current); if (checked) next.add('opt:' + option.id); else next.delete('opt:' + option.id); return next; }); }} /></label></td>
                 </tr>;
