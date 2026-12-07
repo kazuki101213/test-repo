@@ -36,8 +36,14 @@ const nd=o.newAccountDraft([{...o.emptyAccount(),id:'a',account_label:'Amazon2',
 assert.equal(nd.self_name,'長部');assert.equal(nd.bank_name,'銀行');assert.equal(nd.holder_name,'');assert.equal(nd.account_label,'');assert.equal(nd.monthly_fee,5000);
 assert.equal(o.newAccountDraft([]).self_name,'');
 assert(page.includes("'振込先の氏名'") && !page.includes("'自分の氏名'"),'自分→振込先');
-assert.match(page,/type="checkbox" checked=\{draft\.viewer_staff_ids\.includes/,'見られる人は複数選べる');
+assert.match(page,/<details ref=\{container\} className="inventory-multi-filter outsource-viewer-filter">/,'見られる人はフィルターと同じ開くチェックリスト');
+assert(page.includes("'アカウントの氏名'") && !page.includes("'アカウント主の氏名'"),'アカウント主→アカウント');
+assert.match(page,/viewer_staff_ids: staff\.filter\(row => row\.code === 'AA'\)/,'新しいアカウントは長部にチェック');
 assert.match(page,/kind === 'area' && !wide/,'パソコンの住所は1行');
 assert.deepEqual([...o.emptyAccount().viewer_staff_ids],[]);
 assert(!/outsource-address \{ grid-column:span/.test(fs.readFileSync('apps/delivery/src/outsourced.css','utf8')),'住所も1マス（どの行も横6個）');
+{const m=page.match(/const HIDDEN_VIEWER_CODES = (\[[^\]]*\]);\nexport const viewerOptions = ([^\n]*);/);assert(m,'viewerOptions');
+ const vo=new Function('return '+m[2].replace(/: StaffOption\[\]/,'').replace('HIDDEN_VIEWER_CODES',m[1]))();
+ const people=[{code:'AA',name:'長部一輝'},{code:'EE',name:'石川秀樹'},{code:'KK',name:'株式会社コエル'},{code:'OO',name:'石嶋俊紀'},{code:'X1',name:'記号なし'}];
+ assert.deepEqual(vo(people).map(r=>r.code),['AA','OO'],'長部は出す、石川・コエル・番号のない人は出さない');}
 console.log('PASS: outsourced settlement UI');
