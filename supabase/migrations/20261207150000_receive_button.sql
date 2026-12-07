@@ -8,6 +8,9 @@ comment on column app.items.received_at is '納品担当者が「受取」を押
 alter table app.supplier_operations add column if not exists purpose text;
 alter table app.supplier_operations drop constraint if exists supplier_operations_purpose_check;
 alter table app.supplier_operations add constraint supplier_operations_purpose_check check (purpose is null or purpose='receipt');
+-- 同じ取引への受取メッセージは1通だけ（同時に受取が押されても二重に予約しない。失敗したものは数えない）
+create unique index if not exists supplier_operations_one_receipt_per_trade
+  on app.supplier_operations(marketplace, external_id) where purpose='receipt' and status<>'failed';
 
 create table if not exists app.workflow_flags(key text primary key, enabled boolean not null, updated_at timestamptz not null default now());
 alter table app.workflow_flags enable row level security;
@@ -127,8 +130,9 @@ begin
     continue when exists(select 1 from app.supplier_operations q where q.purpose='receipt'
       and q.marketplace=r.marketplace::text and q.external_id=r.marketplace_item_id and q.status<>'failed');
     insert into app.supplier_operations(id,item_id,actor_id,account_id,marketplace,external_id,contact_requested_at,kind,body,purpose)
-    values(gen_random_uuid(),r.id,app.current_staff_id(),destination,r.marketplace::text,r.marketplace_item_id,clock_timestamp(),'send',body,'receipt');
-    queued:=queued+1;
+    values(gen_random_uuid(),r.id,app.current_staff_id(),destination,r.marketplace::text,r.marketplace_item_id,clock_timestamp(),'send',body,'receipt')
+    on conflict (marketplace, external_id) where purpose='receipt' and status<>'failed' do nothing;
+    if found then queued:=queued+1; end if;
   end loop;
   return queued;
 end $$;
