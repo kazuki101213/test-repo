@@ -9,7 +9,7 @@ import DocumentPreview from '../components/DocumentPreview';
 import OutsourcedDocuments from '../components/OutsourcedDocuments';
 import { japanToday } from '../invoices';
 import type { OutsourcedAccount, OutsourcedAccountDraft, Settlement, StaffOption } from '../outsourced';
-import { applyStoreProfile, newAccountDraft, isOutsourcedManager, loadStoreProfile, staffOptions, listOutsourcedAccounts, monthEnd, monthLabel, dayLabel, payoutAccountLabels, payoutDate, payoutPeriod, readSettlement, saveOutsourcedAccount, statusText, yenText } from '../outsourced';
+import { applyStoreProfile, needsStoreProfile, newAccountDraft, isOutsourcedManager, loadStoreProfile, staffOptions, listOutsourcedAccounts, monthEnd, monthLabel, dayLabel, payoutAccountLabels, payoutDate, payoutPeriod, readSettlement, saveOutsourcedAccount, statusText, yenText } from '../outsourced';
 import '../invoice.css';
 import '../outsourced.css';
 
@@ -48,19 +48,27 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const wide = useWideScreen();
-  const amazonConnected = ['Amazon1', 'Amazon2'].includes(draft.account_label.trim());
-  // 2026-12-07 ユーザー指示：ショップ名・アカウント主の名前・住所は Amazon の登録内容から入れる（読み込むだけ。保存は「保存」を押したとき）。
-  async function readAmazon() {
-    setBusy(true); setError(''); setNotice('');
-    try {
-      const profile = await loadStoreProfile(draft.account_label.trim());
-      setDraft(current => applyStoreProfile(current, profile));
+  const amazonLabel = draft.account_label.trim();
+  const amazonConnected = ['Amazon1', 'Amazon2'].includes(amazonLabel);
+  const [readLabel, setReadLabel] = useState('');
+  const [reading, setReading] = useState(false);
+  // 2026-12-07 ユーザー指示：ショップ名・アカウント主の名前・住所は Amazon の登録内容から入れる。
+  // ボタンは使わず、Amazon1・Amazon2 で空いている欄があるときに自動で1回読み込む（空いている欄だけ。保存は「保存」を押したとき）。
+  const wantsAmazon = amazonConnected && needsStoreProfile(draft) && readLabel !== amazonLabel;
+  useEffect(() => {
+    if (!wantsAmazon) return;
+    let active = true;
+    setReadLabel(amazonLabel); setReading(true); setError(''); setNotice('');
+    void loadStoreProfile(amazonLabel).then(profile => {
+      if (!active) return;
+      setDraft(current => current.account_label.trim() === amazonLabel ? applyStoreProfile(current, profile) : current);
       const missing = [!profile.storeName && 'ショップ名', !(profile.businessName || profile.contactName) && '名前', !(profile.businessAddress || profile.contactAddress) && '住所'].filter(Boolean);
       const failed = [profile.status.participations !== 200 && `ショップ情報（HTTP ${profile.status.participations}）`, profile.status.account !== 200 && `事業者情報（HTTP ${profile.status.account}）`].filter(Boolean);
       if (failed.length) setError(`Amazonの${failed.join('・')}は読めませんでした。読めた分だけ入れています。`);
-      setNotice(missing.length ? `Amazonから読み込みました。${missing.join('・')}はAmazonから取れなかったので、手で入れてください。` : 'Amazonから読み込みました。確かめてから「保存」を押してください。');
-    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
-  }
+      setNotice(missing.length ? `空いている欄をAmazonから入れました。${missing.join('・')}はAmazonから取れなかったので、手で入れてください。` : '空いている欄をAmazonから入れました。確かめてから「保存」を押してください。');
+    }).catch(e => { if (active) setError(errorText(e)); }).finally(() => { if (active) setReading(false); });
+    return () => { active = false; };
+  }, [wantsAmazon, amazonLabel]);
   return <form className="card outsource-editor no-print" onSubmit={e => {
     e.preventDefault(); setBusy(true); setError('');
     void saveOutsourcedAccount(draft).then(onSaved).catch(e => setError(errorText(e))).finally(() => setBusy(false));
@@ -78,11 +86,10 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
       </fieldset>
       <datalist id="outsource-account-labels">{labels.map(label => <option key={label} value={label} />)}</datalist>
     </div>
-    <div className="row"><button type="button" className="btn" disabled={busy || !amazonConnected} onClick={() => void readAmazon()}>Amazonから読み込む</button>
-      {!amazonConnected && <span className="sub">アプリにつないでいるAmazonアカウント（Amazon1・Amazon2）だけ読み込めます。</span>}</div>
+    {reading && <p role="status">Amazonから読み込み中…</p>}
     {notice && <p role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}
-    <div className="row"><button className="btn primary" disabled={busy}>保存</button><button type="button" className="btn ghost" disabled={busy} onClick={onCancel}>閉じる</button></div>
+    <div className="row"><button className="btn primary" disabled={busy || reading}>保存</button><button type="button" className="btn ghost" disabled={busy} onClick={onCancel}>閉じる</button></div>
   </form>;
 }
 

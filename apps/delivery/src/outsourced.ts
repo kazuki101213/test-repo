@@ -124,12 +124,17 @@ export async function loadStoreProfile(accountLabel: string): Promise<StoreProfi
   return data as StoreProfile;
 }
 /** 読み込んだ内容を、空欄だけでなく上書きで入れる（ショップ名・アカウント主の名前・住所）。 */
+/** 2026-12-07 ユーザー指示：自動で読み込むので、空いている欄だけ入れる（入力済み・保存済みの値は書き換えない）。 */
+const blank = (value: string | null | undefined) => !String(value ?? '').trim();
+export const storeProfileFields = ['shop_name', 'holder_name', 'holder_postal', 'holder_address'] as const;
+export const needsStoreProfile = (draft: OutsourcedAccountDraft) => storeProfileFields.some(key => blank(draft[key]));
 export function applyStoreProfile(draft: OutsourcedAccountDraft, p: StoreProfile): OutsourcedAccountDraft {
+  const fill = (current: string, value: string | null | undefined) => blank(current) && value ? value : current;
   return {
     ...draft,
-    shop_name: p.storeName ?? draft.shop_name,
-    holder_name: p.businessName ?? p.contactName ?? draft.holder_name,
-    holder_postal: p.businessPostal ?? p.contactPostal ?? draft.holder_postal,
-    holder_address: p.businessAddress ?? p.contactAddress ?? draft.holder_address,
+    shop_name: fill(draft.shop_name, p.storeName),
+    holder_name: fill(draft.holder_name, p.businessName ?? p.contactName),
+    holder_postal: fill(draft.holder_postal, p.businessPostal ?? p.contactPostal),
+    holder_address: fill(draft.holder_address, p.businessAddress ?? p.contactAddress),
   };
 }
