@@ -116,7 +116,7 @@ tbody tr:hover { background: var(--surface-2); }
 /* 2026-12-07 サイズの右のメモ（長いときは折り返す）。 */
 .products-table .product-note { min-width: 8em; max-width: 16em; }
 .products-table .product-note .inventory-cell-edit { white-space: pre-wrap; overflow-wrap: anywhere; }
-.products-table .product-note .inventory-cell-edit.sub { color: var(--muted, #999); }
+.products-table .product-note .inventory-cell-edit.note-empty { color: var(--muted); }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--surface-2); }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
