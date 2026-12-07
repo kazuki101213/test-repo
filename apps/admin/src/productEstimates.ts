@@ -8,6 +8,9 @@ const payoutRates = new Map<string, number>([
   ['ペット用品', 85],
   ['ベビー用品・マタニティ', 85],
   ['ビューティー', 90],
+  // 2026-12-07 ユーザー指示：電動歯ブラシなど（Amazonの一番上のカテゴリが「ドラッグストア」）。
+  // Amazonの販売手数料はビューティーと同じ（10%、1,500円以下は8%）なので同じ90%。
+  ['ドラッグストア', 90],
   ['ホビー', 90],
   ['おもちゃ', 90],
   ['楽器・音響機器', 90],
@@ -19,6 +22,23 @@ const payoutRates = new Map<string, number>([
 ]);
 
 export const PRODUCT_GENRES = [...payoutRates.keys()];
+
+// Amazonのカテゴリ名（一番上）とジャンル名で書き方が違うもの。全角・半角と空白の違いは比べる前にそろえる。
+const genreAliases = new Map<string, string>([
+  ['ベビー&マタニティ', 'ベビー用品・マタニティ'],
+]);
+const normalizeGenre = (value: string) => value.normalize('NFKC').replace(/\s/g, '');
+
+/**
+ * 2026-12-07 Amazonのカテゴリ（一番上の名前）からジャンルを決める。決まらなければ空文字。
+ * 例：「家電＆カメラ」→ 家電＆カメラ、「ドラッグストア」→ ドラッグストア、「ベビー＆マタニティ」→ ベビー用品・マタニティ。
+ */
+export function genreForCategory(category: string | null | undefined): string {
+  if (!category) return '';
+  const name = normalizeGenre(category);
+  const alias = [...genreAliases].find(([from]) => normalizeGenre(from) === name)?.[1];
+  return alias ?? PRODUCT_GENRES.find(genre => normalizeGenre(genre) === name) ?? '';
+}
 export const PRODUCT_TURNOVER = ['高', '中', '低'];
 export const PRODUCT_SHIPPING_CATEGORIES = [
   { value: 'モ', label: 'モニター（モ）', defaultSize: '140' },

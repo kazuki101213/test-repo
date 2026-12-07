@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
 import { amazonMarketPrice, keepaMarketPrice, type KeepaOffer } from '../price-patrol/logic.ts';
+import { categoryOf } from '../amazon-category-refresh/index.ts';
 
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
@@ -186,6 +187,26 @@ async function keepaMarketFor(service: Service, asin: string, trace: Trace) {
   return { price, count: prices.length };
 }
 
+/**
+ * 2026-12-07 ユーザー指示：拡張機能のジャンルをAmazonのAPIで決める。カタログ（SP-API）のカテゴリを読み、
+ * 一番上の名前（root、例：ドラッグストア）と道筋（path）を返す。月1回の取り直し（amazon-category-refresh）と同じ読み方。
+ */
+export function insightCategory(item: Record<string, unknown> | null) {
+  const category = item ? categoryOf(item) : null;
+  if (!category) return null;
+  // 2026-12-07（Codex指摘）：階層が取れず一番細かい名前だけ（summaries の browseClassification）のときは、
+  // 一番上の名前が分からないので root は null（ジャンルを決めない）。
+  const names = category.path.split(' > ');
+  return { id: category.id, name: category.name, path: category.path, root: names.length > 1 ? names[0] : null };
+}
+
+async function categoryFor(token: string, asin: string, trace: Trace) {
+  const query = new URLSearchParams({ marketplaceIds: marketplace, includedData: 'classifications,summaries' });
+  const response = await spGet(token, endpoint + '/catalog/2022-04-01/items/' + encodeURIComponent(asin) + '?' + query);
+  if (!response.ok) { await failure(trace, 'カテゴリ', response); return null; }
+  return insightCategory(await response.json().catch(() => null));
+}
+
 async function pageInsight(service: Service, asin: string) {
   const tokens: Tokens = new Map();
   const accounts = amazonAccounts().filter(account => account.configured);
@@ -196,6 +217,16 @@ async function pageInsight(service: Service, asin: string) {
   const trace: Trace = [];
   for (const account of amazonAccounts()) if (!account.configured) trace.push(account.label + ' 未設定');
   const eligibility: Record<string, Eligibility | null> = { 'amazon-1': null, 'amazon-2': null };
+  let category: ReturnType<typeof insightCategory> = null;
+  // カテゴリはAmazon2（無ければ設定済みの最初のアカウント）で1回だけ読む。取れなくても他は返す。
+  const categoryAccount = accounts.find(account => account.id === 'amazon-2') ?? accounts[0];
+  const categoryTask = (async () => {
+    if (!categoryAccount) return;
+    try {
+      const access = await tokenOf(categoryAccount.id);
+      if (access) category = await categoryFor(access, asin, trace);
+    } catch (error) { trace.push('カテゴリ ' + (error instanceof Error ? error.name : '失敗')); }
+  })();
   await Promise.all(accounts.map(async account => {
     try {
       const access = await tokenOf(account.id);
@@ -220,7 +251,8 @@ async function pageInsight(service: Service, asin: string) {
   if (market?.price) {
     try { payout = await estimateFor(service, asin, market.price, tokens); } catch { payout = null; }
   }
-  return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, marketSource, payout, trace };
+  await categoryTask;
+  return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, marketSource, payout, category, trace };
 }
 
 class LookupError extends Error {}
