@@ -47,12 +47,14 @@ begin
                                         'received', x.received)
                      order by x.purchased_at, x.id)
     from (
+      -- received は評価する対象の商品そのもので見る（同じ取引IDの別の行や別アカウントを根拠にしない）。
+      -- 拡張機能は対象の id で marketplace_receipt_context を確かめ直し、その商品の受取済みで評価する。
       select distinct on (i.marketplace_item_id) i.id, i.marketplace_item_id, i.purchase_account_id, i.purchased_at,
-        exists(select 1 from app.items r where r.marketplace = 'メルカリ' and r.marketplace_item_id = i.marketplace_item_id
-               and app.mercari_received_ready(r)) as received
+        app.mercari_received_ready(i) as received
       from app.items i
       where app.mercari_arrival_candidate(i)
-      order by i.marketplace_item_id, i.is_accessory, i.id
+      -- 受取済みの行を先に選ぶ（本体と付属品が同じ取引のとき）
+      order by i.marketplace_item_id, (i.received_at is null), i.is_accessory, i.id
     ) x
   ), '[]'::jsonb);
 end $function$;
