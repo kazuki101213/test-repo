@@ -84,11 +84,23 @@ export function withReportedDamage(value:string,hasDamage:boolean):string {
   return `${value}\nはそんがあります。`;
 }
 
-function yahooAuctionDescription(product: string, condition: string, skuText: string, hasPhysicalDamage = false) {
+/**
+ * 2026-12-07 ユーザー指示：ヤフオクの「リモコンが行方不明になりました。」を、リモコンのあり・なしで決める。
+ * ・付属品にリモコンがある → 「リモコンは付属しております。」（行方不明とは書かない）
+ * ・リモコンを使わない商品（モニター・小物）でリモコンがない → リモコンのことは書かない
+ * ・リモコンを使う商品（ブルーレイ・テレビ）でリモコンがない／付属品が未入力 → 今までどおり「行方不明」
+ */
+export function yahooRemoteLines(product: string, accessories: string): string[] {
+  if (/リモコン/.test(accessories)) return ['リモコンは付属しております。', '現状品になります。'];
+  if (product === 'ブルーレイレコーダー' || product === 'テレビ') return ['リモコンが行方不明になりました。', '今現在で確認できないので、現状品になります。'];
+  return ['現状品になります。'];
+}
+
+function yahooAuctionDescription(product: string, condition: string, skuText: string, hasPhysicalDamage = false, accessories = '') {
   const damaged = condition === '傷や汚れあり' || condition === '全体的に状態が悪い';
+  const remote = yahooRemoteLines(product, accessories);
   const recorder = [
-    'リモコンが行方不明になりました。',
-    '今現在で確認できないので、現状品になります。',
+    ...remote,
     '素人保管ですので、ご了承の程よろしくお願いいたします。',
     '素人のため、詳しいことは分かりません。',
     'ご覧いただきありがとうございます。',
@@ -98,8 +110,7 @@ function yahooAuctionDescription(product: string, condition: string, skuText: st
     'ブルーレイレコーダー　ブルーレイプレーヤー　ブルーレイ・ディスク　BD　SONY　ソニー Panasonic　パナソニック　DIGA　ディーガ　SHARP　シャープ　AQUOS　アクオス　TOSHIBA　東芝　とうしば　REGZA　レグザ　B-casカード　mini B-casカード　リモコン　同時録画　電源ケーブル　2ピンケーブル　3ピンケーブル　HDMIケーブル　同軸ケーブル　アンテナケーブル',
   ];
   const monitor = [
-    'リモコンが行方不明になりました。',
-    '今現在で確認できないので、現状品になります。',
+    ...remote,
     '素人保管ですので、ご了承の程よろしくお願いいたします。',
     '素人のため、詳しいことは分かりません。',
     'ご覧いただきありがとうございます。',
@@ -110,8 +121,7 @@ function yahooAuctionDescription(product: string, condition: string, skuText: st
     'PCモニター　ディスプレイ　液晶モニター　外部モニター　在宅ワーク　テレワーク　デュアルモニター　サブモニター　ゲーミングモニター　テレビ　TV　電源ケーブル　2ピンケーブル　3ピンケーブル　HDMIケーブル　同軸ケーブル　アンテナケーブル　21インチ　24インチ　27インチ　32インチ　フルHD　WQHD　4K　IPS　144Hz　165Hz　HDMI　DisplayPort　USB-C　高さ調整　縦回転　VESA対応　EIZO　アイ・オー・データ　JAPANNEXT　ソニー　SONY　シャープ　SHARP　デル　Dell　ベンキュー　BenQ　LG　ASUS　Acer　MSI　Samsung　HP　Lenovo　Philips　ViewSonic　AOC　GIGABYTE',
   ];
   const small = [
-    'リモコンが行方不明になりました。',
-    '今現在で確認できないので、現状品になります。',
+    ...remote,
     '素人保管ですので、ご了承の程よろしくお願いいたします。',
     '素人のため、詳しいことは分かりません。',
     'ご覧いただきありがとうございます。',
@@ -139,7 +149,7 @@ export function buildDescription(input: {
     const title = listingTitle({ target, product, itemNumber, modelNo: input.modelNo || '', manufacturer: input.manufacturer || '' });
     const listingSkus = Array.from(new Set((input.listingSkus?.length ? input.listingSkus : [input.sku || '']).map(value => value.trim()).filter(Boolean)));
     const skuText = listingSkus.map(value => `【${value}】`).join(' ');
-    const body = target === 'mercari' ? mercariDescription(product, skuText) : yahooAuctionDescription(product, condition, skuText, input.hasPhysicalDamage);
+    const body = target === 'mercari' ? mercariDescription(product, skuText) : yahooAuctionDescription(product, condition, skuText, input.hasPhysicalDamage, accessories);
     return `商品名（${target === 'mercari' ? 'メルカリ' : 'ヤフオク'}）\n${title}\n\n説明文\n${body}`;
   }
   if (!accessories.trim()) return '';

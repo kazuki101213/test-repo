@@ -21,6 +21,15 @@ for(const product of ['ブルーレイレコーダー','モニター','テレビ
  assert(!normal.includes('はそんがあります。'),'Rating alone never reports damage');
 }
 assert.equal(description.conditionForTarget('yahoo-auction','可'),'傷や汚れあり','Condition mapping is preserved');
+// 2026-12-07 リモコンのあり・なしで決める
+const yahoo=(product,accessories)=>description.buildDescription({product,condition:'やや傷や汚れあり',accessories,year:'',target:'yahoo-auction',inspected:false,cleaned:false,salesChannel:'ヤフオク'}).split('AI生成による検索用')[0];
+assert(!yahoo('モニター','').includes('リモコン'),'A monitor without a remote does not mention one');
+assert(yahoo('モニター','').includes('現状品になります。'));
+assert(!yahoo('小物','本体').includes('リモコン'));
+assert(yahoo('ブルーレイレコーダー','純正リモコン、B-CASカード').includes('リモコンは付属しております。'));
+assert(!yahoo('ブルーレイレコーダー','純正リモコン').includes('行方不明'));
+assert(yahoo('テレビ','B-CASカード').includes('リモコンが行方不明になりました。'));
+assert(yahoo('小物','本体、リモコン').includes('リモコンは付属しております。'));
 async function hooks(){
  let state=[],index=0,effects=[],timer,apiCalls=0,resolve,applied=[];
  const react={useRef(value){const i=index++;state[i]??={current:value};return state[i];},useState(value){const i=index++;if(!(i in state))state[i]=value;return[state[i],v=>{state[i]=typeof v==='function'?v(state[i]):v;}];},useEffect(fn,deps){const i=index++;if(!state[i]||deps.some((v,n)=>v!==state[i].deps[n])){state[i]?.cleanup?.();state[i]={deps};effects.push(()=>state[i].cleanup=fn());}}};
