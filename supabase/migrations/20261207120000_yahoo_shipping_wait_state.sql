@@ -25,6 +25,8 @@ as $function$
 $function$;
 revoke all on function app.yahoo_shipping_wait_state(uuid) from public, anon;
 grant execute on function app.yahoo_shipping_wait_state(uuid) to authenticated;
+-- seller_operation_context は呼び出した人の権限で動くので、行の中身だけを見る判定関数も許可する（データは読まない）。
+grant execute on function app.yahoo_shipping_code_waiting_failure(app.seller_operations) to authenticated;
 
 do $rewrite$
 declare
