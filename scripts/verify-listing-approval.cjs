@@ -35,12 +35,12 @@ for(const channel of ['FBA','自己発送','メルカリ','ヤフオク'])for(co
  assert.equal(all(tree).find(n=>n.props?.['data-action']==='photos').props.disabled,false);
 }
 async function panelCheck(approved,saved,uncertain=false,channel='メルカリ'){
- let cursor=0,hooks=[],pending=[],tree,dirty=true,queued,checks=0,finished=false,changed=[];const checkOperation=()=>({id:'uncertain-op',kind:'listing',status:finished?'succeeded':'uncertain',created_at:'2026-01-01T00:00:00Z',result:checks&&!finished?{read_check_state:'queued',read_check_requested_at:new Date().toISOString()}:{}});
+ let listingUrlReads=0,cursor=0,hooks=[],pending=[],tree,dirty=true,queued,checks=0,finished=false,changed=[];const checkOperation=()=>({id:'uncertain-op',kind:'listing',status:finished?'succeeded':'uncertain',created_at:'2026-01-01T00:00:00Z',result:checks&&!finished?{read_check_state:'queued',read_check_requested_at:new Date().toISOString()}:{}});
  const hookReact={useRef(v){return hooks[cursor++]??={current:v};},useState(v){const n=cursor++;hooks[n]??={value:v};return[hooks[n].value,next=>{hooks[n].value=typeof next==='function'?next(hooks[n].value):next;dirty=true;}];},useEffect(fn,deps){const n=cursor++;if(!hooks[n]||deps.some((v,i)=>v!==hooks[n].deps[i])){const previous=hooks[n];hooks[n]={deps};pending.push(()=>{previous?.cleanup?.();hooks[n].cleanup=fn();});}}};
  const Panel=load('apps/delivery/src/components/SellerPanel.tsx',{'react':hookReact,'react/jsx-runtime':{jsx,jsxs:jsx},'@bussan/shared':{...seller,...channels,...require('./marketplace-account-modules.cjs'),canViewDeliveryAssignee:()=>false},'./DescriptionEditor':{default:({embedded})=>jsx('div',{children:[jsx('input',{maxLength:128,value:embedded.value.title,disabled:embedded.disabled}),jsx('textarea',{maxLength:5000,value:embedded.value.description,disabled:embedded.disabled})]})},'../listingDraft':{listingDraft},'./OperationProgress':load('apps/delivery/src/components/OperationProgress.tsx',{'react/jsx-runtime':{jsx,jsxs:jsx}}),'../api':{
   fetchTask:async()=>{for(let i=0;i<4;i++)await Promise.resolve();return {...base,sales_channel:channel,description:saved,status:finished?'出品中':base.status};},fetchSellerContext:async()=>({revision:'one',operations:uncertain?[checkOperation()]:[],photo_review_approved:approved,
    yahoo_listing_shipping:channel==='ヤフオク'?{category:'ブルーレイレコーダー',shippingMethod:'おてがる配送（日本郵便）',origin:'千葉県',dropoff:'ローソン',size:'120',weightKg:'5',source:'fixed'}:null}),
-  archivedPhotoInfo:()=>null,fetchPhotoUrls:async()=>[1,2,3].map(n=>({id:String(n),url:'photo'+n})),fetchProductMaker:async()=>'東芝',requestListingResultCheck:async id=>{assert.equal(id,base.id);checks++;},fetchSellerOperation:async()=>{throw Error('Extra polling RPC');},queueSellerOperation:async(id,kind,payload)=>{queued={id,kind,payload};}
+  archivedPhotoInfo:()=>null,fetchPhotoUrls:async()=>[1,2,3].map(n=>({id:String(n),url:'photo'+n})),listingPhotoUrls:async(id,ids)=>{assert.equal(id,base.id);listingUrlReads++;return ids.map(photo=>'fresh-photo'+photo);},fetchProductMaker:async()=>'東芝',requestListingResultCheck:async id=>{assert.equal(id,base.id);checks++;},fetchSellerOperation:async()=>{throw Error('Extra polling RPC');},queueSellerOperation:async(id,kind,payload)=>{queued={id,kind,payload};}
  }}).default;
  const props={mode:'listing',task:{...base,sales_channel:channel,photo_review_approved:approved},staff:{id:'MM',name:'株式会社吉光'},listingSkus:[base.sku],onChanged(task){changed.push(task);},onClose(){}};
  async function settle(){for(let i=0;i<60;i++){if(dirty){cursor=0;dirty=false;tree=Panel(props);pending.splice(0).forEach(fn=>fn());}await Promise.resolve();}}
@@ -80,7 +80,7 @@ async function panelCheck(approved,saved,uncertain=false,channel='メルカリ')
   publish.props.onClick();await settle();assert.equal(queued,undefined);
   const modal=all(tree).find(n=>n.props?.title==='出品しますか。');
   await modal.props.onConfirm('2026-10-20');await settle();
-  assert.equal(queued.payload.yahoo_shipping_rule,1);
+  assert.equal(queued.payload.yahoo_shipping_rule,1);assert(queued.payload.photos.length>0&&queued.payload.photos.every(url=>url.startsWith('fresh-photo')),'Listing jobs get freshly signed photo URLs, never a reused display URL');assert(listingUrlReads>0);
   assert.equal(queued.payload.size,'120');assert.equal(queued.payload.weightKg,'5');
   assert.equal(queued.payload.dispatchDays,'3〜7日');
   return;
@@ -93,7 +93,7 @@ async function panelCheck(approved,saved,uncertain=false,channel='メルカリ')
   assert.deepEqual(order(),['photo3','photo2','photo1']);
   all(tree).find(n=>n.props?.['aria-label']==='この写真を出品に含める').props.onChange({target:{checked:true}});await settle();
   const publish=all(tree).find(n=>n.type==='button'&&n.props.children==='出品');assert.equal(publish.props.disabled,false);
-  publish.props.onClick();await settle();assert.equal(queued,undefined,'Opening confirmation must not publish');let modal=all(tree).find(n=>n.props?.title==='出品しますか。');assert(modal);modal.props.onCancel();await settle();assert.equal(queued,undefined);publish.props.onClick();await settle();modal=all(tree).find(n=>n.props?.title==='出品しますか。');modal.props.onConfirm('2026-10-20');modal.props.onConfirm('2026-10-20');await settle();assert.equal(queued.kind,'listing');assert.deepEqual(Array.from(queued.payload.photos),['photo3','photo2','photo1']);
+  publish.props.onClick();await settle();assert.equal(queued,undefined,'Opening confirmation must not publish');let modal=all(tree).find(n=>n.props?.title==='出品しますか。');assert(modal);modal.props.onCancel();await settle();assert.equal(queued,undefined);publish.props.onClick();await settle();modal=all(tree).find(n=>n.props?.title==='出品しますか。');modal.props.onConfirm('2026-10-20');modal.props.onConfirm('2026-10-20');await settle();assert.equal(queued.kind,'listing');assert.deepEqual(Array.from(queued.payload.photos),['fresh-photo3','fresh-photo2','fresh-photo1']);
  }
 }
 (async()=>{await panelCheck(true,null,false,'ヤフオク');await panelCheck(true,null,true);await panelCheck(false,null);await panelCheck(true,null);await panelCheck(true,'商品名（メルカリ）\n保存済みタイトル\n\n説明文\n保存済み本文');console.log('PASS: four-channel approval gate, listing-panel generation, family SKUs and saved edits');})().catch(error=>{console.error(error);process.exitCode=1;});
