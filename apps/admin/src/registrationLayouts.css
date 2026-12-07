@@ -117,9 +117,10 @@ html:has(.kept-page:not([hidden]) .registration-workspace) { scrollbar-gutter:st
 @media screen and (min-width:1280px) {
  .layout .inventory-purchase-panel { box-sizing:border-box; max-height:calc(calc(100 * var(--app-vh,1dvh)) - var(--purchase-panel-top, 146px) - 16px); }
 }
-/* 予備の一覧（PCの表）は1行を低く、隙間をなるべく少なくする（2026-12-07 ユーザー指定）。
-   右端の選択欄が44px固定で、1行が61pxになっていた。今は約26px。 */
-.layout .spare-table-scroll th, .layout .spare-table-scroll td { padding:2px 8px; line-height:20px; vertical-align:middle; }
+/* 予備の一覧（PCの表）の1行の高さは、納品アプリの予備と同じ39pxにそろえる（2026-12-07 ユーザー指定）。
+   もとは右端の選択欄が44px固定で1行61pxだった。いったん26pxに詰めたあと、納品アプリ（文字15px・上下8px＝約39px）に合わせた。 */
+.layout .spare-table-scroll th { padding:8px; line-height:20px; vertical-align:middle; }
+.layout .spare-table-scroll td { padding:0 8px; height:39px; line-height:20px; vertical-align:middle; }
 .layout .spare-table-scroll td .expense-edit { padding:0; line-height:20px; }
 .layout .spare-table-scroll .expense-selection { width:28px; height:20px; }
 .layout .spare-table-scroll .inventory-label { padding:0 6px; line-height:18px; }
