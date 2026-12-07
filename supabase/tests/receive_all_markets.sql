@@ -22,6 +22,7 @@ do $$declare n int;begin
  end loop;
 end $$;
 reset role;
+set local request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
 do $$begin
  if not exists(select 1 from app.supplier_operations where purpose='receipt' and marketplace='ヤフフリ' and account_id='flea-2' and external_id='z1300000101' and body like '%受取評価が少し遅れて%') then raise exception 'Yahoo flea receipt message missing';end if;
  if not exists(select 1 from app.supplier_operations where purpose='receipt' and marketplace='ラクマ' and account_id='rakuma-1' and external_id='r1300000102') then raise exception 'Rakuma receipt message missing';end if;
