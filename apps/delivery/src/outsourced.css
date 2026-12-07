@@ -1,0 +1,55 @@
+/* 2026-12-07 ユーザー指示：請求書・領収書 → 委託業務報酬（アカウント外注の精算書類①〜④） */
+.invoice-subtabs { margin-bottom:8px; }
+.outsource-settlement { display:grid; gap:12px; }
+.outsource-settlement label { display:grid; gap:5px; font-size:13px; }
+.outsource-settlement input,.outsource-settlement select,.outsource-settlement textarea { width:100%; min-width:0; padding:4.5px; border:1px solid var(--border); border-radius:6px; background:var(--bg); color:var(--text); }
+.outsource-toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
+.outsource-toolbar > label { min-width:150px; }
+.outsource-toolbar .invoice-toolbar-actions { display:flex; flex-wrap:wrap; gap:6px; margin-left:auto; }
+.outsource-summary h2 { font-size:17px; margin:0 0 10px; }
+.outsource-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.outsource-kpis > div { display:grid; gap:2px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; }
+.outsource-kpis span { font-size:12px; color:var(--muted); }
+.outsource-kpis strong { font-size:17px; font-variant-numeric:tabular-nums; }
+.outsource-summary td.num { text-align:right; font-variant-numeric:tabular-nums; }
+.outsource-excluded { color:var(--muted); }
+.outsource-summary .spare-desktop-table table { min-width:0; }
+@media (max-width:1023px) { .outsource-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .outsource-toolbar .invoice-toolbar-actions { margin-left:0; } }
+@media screen and (min-width:1024px) { .outsource-previews .outsource-documents { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:start; } }
+
+/* 書類（A4） */
+.outsource-sheet { box-sizing:border-box; width:190mm; min-height:270mm; background:#fff; color:#222; margin:0 auto; padding:10mm; font:12px/1.5 var(--app-font-family); display:flex; flex-direction:column; gap:3mm; }
+.outsource-sheet p { margin:0; }
+.outsource-heading { text-align:center; }
+.outsource-heading h1 { margin:0; padding:0 0 3mm; border-bottom:2px solid #222; background:none; color:#222; font-size:24px; font-weight:600; letter-spacing:.2em; }
+.outsource-issued { text-align:right; font-size:11px; }
+.outsource-parties { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10mm; margin:2mm 0 3mm; }
+.outsource-party { font-size:11px; overflow-wrap:anywhere; }
+.outsource-party-title { font-weight:600; margin-bottom:1mm; }
+.outsource-party-name { font-size:15px; margin-top:1mm; padding-bottom:1mm; border-bottom:1px solid #666; }
+.outsource-total { display:flex; justify-content:space-between; align-items:baseline; width:62%; border-bottom:1px solid #222; padding:1.5mm 1mm; font-size:16px; }
+.outsource-total strong { font-size:21px; font-weight:500; font-variant-numeric:tabular-nums; }
+.outsource-sheet .outsource-table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:11px; color:#222; }
+.outsource-sheet .outsource-table :is(th,td) { border:0; border-bottom:1px solid #ddd; padding:1mm 1.5mm; color:#222; text-align:left; overflow-wrap:anywhere; background:none; }
+.outsource-sheet .outsource-table th { font-weight:600; border-bottom:1px solid #555; }
+.outsource-sheet .outsource-table .num { text-align:right; font-variant-numeric:tabular-nums; }
+.outsource-sheet .outsource-table tfoot td { font-weight:600; border-top:1px solid #555; border-bottom:1px solid #555; }
+.outsource-sheet .outsource-settle th { width:70%; font-weight:400; border-bottom:1px solid #ddd; }
+.outsource-sheet .outsource-settle .outsource-settle-total :is(th,td) { font-weight:600; border-top:1px solid #555; border-bottom:1px solid #555; }
+.outsource-sheet .outsource-bank { width:70%; }
+.outsource-sheet .outsource-bank td:first-child { width:25%; }
+.outsource-note { margin-top:auto; font-size:11px; }
+.outsource-note > div { border-bottom:1px solid #555; font-weight:600; }
+.outsource-note > p { padding-top:1mm; }
+
+@media print {
+ @page { size:A4; margin:10mm; }
+ body:has(.outsource-settlement) { background:white; color:black; }
+ body:has(.outsource-settlement) .app { max-width:none; padding:0; }
+ body:has(.outsource-settlement) :is(.topbar,.delivery-navigation,.invoice-subtabs,.no-print) { display:none!important; }
+ .outsource-previews .outsource-documents { display:block!important; }
+ .outsource-previews .document-preview { height:auto!important; margin:0; }
+ .outsource-previews .document-preview-content { transform:none!important; margin-left:0!important; }
+ .outsource-sheet { width:190mm; margin:0; break-after:page; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+ .outsource-sheet:last-child { break-after:auto; }
+}

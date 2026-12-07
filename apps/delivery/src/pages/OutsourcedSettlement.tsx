@@ -1,0 +1,144 @@
+// 2026-12-07 ユーザー指示：請求書・領収書の中のサブタブ「委託業務報酬」。アカウント外注の月の精算と書類①〜④の印刷。
+// パソコンは表、スマホはカード（在庫・予備と同じ出し方）。
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { downloadInvoicePdf } from '@bussan/shared';
+import MonthInput from '../components/MonthInput';
+import DateInput from '../components/DateInput';
+import DocumentPreview from '../components/DocumentPreview';
+import OutsourcedDocuments from '../components/OutsourcedDocuments';
+import { japanToday } from '../invoices';
+import type { OutsourcedAccount, OutsourcedAccountDraft, Settlement } from '../outsourced';
+import { emptyAccount, listOutsourcedAccounts, monthEnd, monthLabel, dayLabel, payoutAccountLabels, payoutDate, payoutPeriod, readSettlement, saveOutsourcedAccount, statusText, yenText } from '../outsourced';
+import '../invoice.css';
+import '../outsourced.css';
+
+const errorText = (e: unknown) => e instanceof Error ? e.message : '読み込みに失敗しました。';
+const previousMonth = () => {
+  const [y, m] = japanToday().slice(0, 7).split('-').map(Number);
+  const date = new Date(Date.UTC(y!, m! - 2, 1));
+  return date.toISOString().slice(0, 7);
+};
+
+const fields: [keyof OutsourcedAccountDraft, string, 'text' | 'area' | 'number'][] = [
+  ['account_label', 'Amazonアカウント', 'text'], ['shop_name', 'ショップ名', 'text'], ['monthly_fee', '月の利用料（円）', 'number'],
+  ['holder_name', 'アカウント主の氏名', 'text'], ['holder_postal', 'アカウント主の郵便番号', 'text'], ['holder_address', 'アカウント主の住所', 'area'],
+  ['self_name', '自分の氏名', 'text'], ['self_postal', '自分の郵便番号', 'text'], ['self_address', '自分の住所', 'area'],
+  ['bank_name', '振込先の銀行名', 'text'], ['bank_branch', '支店名', 'text'], ['bank_account_type', '口座種別', 'text'],
+  ['bank_account_number', '口座番号', 'text'], ['bank_holder', '口座名義', 'text'],
+];
+
+function AccountEditor({ initial, labels, onSaved, onCancel }: { initial: OutsourcedAccountDraft; labels: string[]; onSaved: (a: OutsourcedAccount) => void; onCancel: () => void }) {
+  const [draft, setDraft] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return <form className="card outsource-editor no-print" onSubmit={e => {
+    e.preventDefault(); setBusy(true); setError('');
+    void saveOutsourcedAccount(draft).then(onSaved).catch(e => setError(errorText(e))).finally(() => setBusy(false));
+  }}>
+    <h2>{initial.id ? 'アカウント情報の変更' : '外注アカウントの登録'}</h2>
+    <div className="invoice-fields">
+      {fields.map(([key, label, kind]) => <label key={key}>{label}{kind === 'area'
+        ? <textarea rows={2} maxLength={500} value={String(draft[key] ?? '')} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />
+        : kind === 'number'
+          ? <input type="number" min="0" max="1000000" step="1" required value={Number.isFinite(draft.monthly_fee) ? draft.monthly_fee : ''} onChange={e => setDraft({ ...draft, monthly_fee: e.target.valueAsNumber })} />
+          : <input type="text" maxLength={key === 'account_label' ? 100 : 200} required={key === 'account_label'} list={key === 'account_label' ? 'outsource-account-labels' : undefined} value={String(draft[key] ?? '')} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />}</label>)}
+      <datalist id="outsource-account-labels">{labels.map(label => <option key={label} value={label} />)}</datalist>
+    </div>
+    <p className="sub">Amazonアカウントは、アプリのAmazonの振込に出てくる名前（例：Amazon3）と同じにします。</p>
+    {error && <p className="error" role="alert">{error}</p>}
+    <div className="row"><button className="btn primary" disabled={busy}>保存</button><button type="button" className="btn ghost" disabled={busy} onClick={onCancel}>閉じる</button></div>
+  </form>;
+}
+
+export default function OutsourcedSettlement() {
+  const [accounts, setAccounts] = useState<OutsourcedAccount[] | null>(null);
+  const [labels, setLabels] = useState<string[]>([]);
+  const [accountId, setAccountId] = useState('');
+  const [month, setMonth] = useState(previousMonth);
+  const [issued, setIssued] = useState(() => monthEnd(previousMonth()));
+  const [settlement, setSettlement] = useState<Settlement | null>(null);
+  const [editing, setEditing] = useState<OutsourcedAccountDraft | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([listOutsourcedAccounts(), payoutAccountLabels()]).then(([rows, names]) => {
+      if (!active) return;
+      setAccounts(rows); setLabels(names);
+      setAccountId(current => current || rows.find(row => row.active)?.id || rows[0]?.id || '');
+    }).catch(e => active && setError(errorText(e)));
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!accountId || !month) { setSettlement(null); return; }
+    let active = true;
+    setLoading(true); setError('');
+    void readSettlement(accountId, month).then(s => { if (active) setSettlement(s); })
+      .catch(e => { if (active) { setSettlement(null); setError(errorText(e)); } })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [accountId, month, accounts]);
+
+  async function savePdf() {
+    if (!settlement || pdfBusy) return;
+    setPdfBusy(true); setError('');
+    try {
+      await new Promise<void>(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())));
+      const sheets = Array.from(document.querySelectorAll<HTMLElement>('.outsource-documents .outsource-sheet'));
+      await downloadInvoicePdf(sheets, [], `委託業務報酬_${settlement.account.account_label}_${month}.pdf`);
+    } catch (e) { setError(errorText(e)); } finally { setPdfBusy(false); }
+  }
+
+  const account = accounts?.find(row => row.id === accountId);
+  const renderPage = (page: ReactNode, index: number) => <DocumentPreview key={index}>{page}</DocumentPreview>;
+  return <section className="outsource-settlement">
+    <div className="card no-print">
+      <div className="invoice-toolbar outsource-toolbar">
+        <label>アカウント<select value={accountId} disabled={!accounts?.length} onChange={e => setAccountId(e.target.value)}>
+          {!accounts?.length && <option value="">未登録</option>}
+          {accounts?.map(row => <option key={row.id} value={row.id}>{row.account_label}{row.holder_name ? `（${row.holder_name}）` : ''}</option>)}
+        </select></label>
+        <label>対象月<MonthInput aria-label="精算の対象月" required value={month} onChange={e => { if (e.target.value) { setMonth(e.target.value); setIssued(monthEnd(e.target.value)); } }} /></label>
+        <label>発行日<DateInput required value={issued} onChange={e => setIssued(e.target.value)} /></label>
+        <div className="invoice-toolbar-actions">
+          <button type="button" className="btn" disabled={!account} onClick={() => account && setEditing(account)}>アカウント情報</button>
+          <button type="button" className="btn" onClick={() => setEditing(emptyAccount())}>アカウントを追加</button>
+          <button type="button" className="btn" disabled={!settlement} onClick={() => window.print()}>印刷</button>
+          <button type="button" className="btn primary" disabled={!settlement || pdfBusy} onClick={() => void savePdf()}>{pdfBusy ? 'PDFを作成中…' : 'PDF保存'}</button>
+        </div>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {accounts && !accounts.length && !editing && <p>外注アカウントはまだ登録されていません。「アカウントを追加」から登録してください。</p>}
+    </div>
+    {editing && <AccountEditor key={editing.id ?? 'new'} initial={editing} labels={labels} onCancel={() => setEditing(null)}
+      onSaved={saved => { setAccounts(rows => { const rest = (rows ?? []).filter(row => row.id !== saved.id); return [...rest, saved].sort((a, b) => a.account_label.localeCompare(b.account_label)); }); setAccountId(saved.id); setEditing(null); }} />}
+    {loading && <p className="no-print">読み込み中…</p>}
+    {settlement && !loading && <>
+      <div className="card no-print outsource-summary">
+        <h2>{monthLabel(month)}の精算（{settlement.account.account_label}）</h2>
+        <div className="outsource-kpis">
+          <div><span>入金合計</span><strong>{yenText(settlement.total)}</strong></div>
+          <div><span>利用料</span><strong>−{yenText(settlement.fee)}</strong></div>
+          <div><span>振り込んでもらう額</span><strong>{yenText(settlement.amount)}</strong></div>
+          <div><span>支払期限</span><strong>{dayLabel(settlement.due_date)}</strong></div>
+        </div>
+        {settlement.payouts.some(p => p.counted && p.fund_transfer_status !== 'Succeeded') && <p className="error" role="alert">まだ入金が確かめられていない回（振込中など）が入っています。アカウント主の口座に入金されたのを確かめてから印刷してください。振込に失敗した場合は、この月から自動で外れます。</p>}
+        <p className="sub">{dayLabel(month + '-01')}〜{dayLabel(settlement.closing_date)}にAmazonが振り込んだ回の合計です。振込に失敗した回は、足し戻して実際に振り込んだ月に入ります。</p>
+        <div className="spare-desktop-table"><table aria-label="入金の一覧"><thead><tr><th>振込日</th><th>決済期間</th><th>追跡ID</th><th>状態</th><th>支払金額</th></tr></thead>
+          <tbody>{settlement.payouts.length ? settlement.payouts.map(p => <tr key={p.group_id} className={p.counted ? '' : 'outsource-excluded'}>
+            <td>{payoutDate(p)}</td><td>{payoutPeriod(p)}</td><td>{p.trace_id || '—'}</td><td>{statusText(p)}</td><td className="num">{yenText(p.total)}</td></tr>)
+            : <tr><td colSpan={5}>この月の入金はありません。</td></tr>}</tbody></table></div>
+        <div className="spare-list spare-mobile-list">{settlement.payouts.length ? settlement.payouts.map(p => <div className={`spare-row${p.counted ? '' : ' outsource-excluded'}`} key={p.group_id}>
+          <div className="spare-row-heading"><strong>{yenText(p.total)}</strong> <span className="badge">{statusText(p)}</span></div>
+          <div>振込日：{payoutDate(p)}</div>
+          <div>決済期間：{payoutPeriod(p)}</div>
+          <div>追跡ID：{p.trace_id || '—'}</div>
+        </div>) : <p>この月の入金はありません。</p>}</div>
+      </div>
+      <div className="outsource-previews"><OutsourcedDocuments s={settlement} issued={issued} renderPage={renderPage} /></div>
+    </>}
+  </section>;
+}
