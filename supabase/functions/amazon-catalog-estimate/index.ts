@@ -202,28 +202,65 @@ export function insightCategory(item: Record<string, unknown> | null) {
 
 /**
  * 2026-12-07 ユーザー指示（石嶋さんのメモ）：Amazonのカタログ（SP-API）の付属品を読む。
- * 「付属コンポーネント」（included_components）、特徴（bullet_point）のうち付属品・同梱物・内容物・セット内容を書いた行、
- * 商品説明（product_description）の「付属品」などの後ろの部分。重なりは1つにして、1行ずつ・500文字まで。無ければ null。
+ * 「付属コンポーネント」（included_components）と、特徴（bullet_point）・商品説明（product_description）の
+ * 「付属品」「同梱物」などの見出しの後ろの中身。見出しは付けず付属品だけを書く（2026-12-07 ユーザー指示「付属品の文言はいらない」）。
+ * Amazonの登録の誤り（例：イヤホン B00HX9AJ5M の付属コンポーネントが「ヘッドバンド」）は、商品の種類と合わないものを外す。
+ * 重なりは1つにして、1行ずつ・500文字まで。無ければ null。
  */
-const ACCESSORY_WORDS = /付属品|付属物|同梱物|同梱品|内容物|セット内容|梱包内容|パッケージ内容|同梱内容/;
+const ACCESSORY_HEAD = '(?:付属品|付属物|同梱物|同梱品|内容物|セット内容|梱包内容|パッケージ内容|同梱内容|付属)';
+const ACCESSORY_HEADING = new RegExp('(?:^|[【■◆●\\s])' + ACCESSORY_HEAD + '(?:\\s*】\\s*[:：]?|\\s*[:：])\\s*');
+// 先頭の見出しは【付属品】か「付属品：」の形だけ取る（「付属のケーブル」の「付属」は取らない）。
+const LEADING_HEAD = new RegExp('^(?:【\\s*' + ACCESSORY_HEAD + '\\s*】\\s*[:：]?|' + ACCESSORY_HEAD + '\\s*[:：])\\s*');
+/** 「、」「,」で分ける（かっこの中は分けない）。 */
+function splitItems(value: string): string[] {
+  const parts: string[] = [];
+  let depth = 0, current = '';
+  for (const ch of value) {
+    if ('（(［[【'.includes(ch)) depth += 1;
+    if ('）)］]】'.includes(ch)) depth = Math.max(0, depth - 1);
+    if (depth === 0 && '、,，'.includes(ch)) { parts.push(current); current = ''; continue; }
+    current += ch;
+  }
+  parts.push(current);
+  return parts.map(part => part.trim()).filter(Boolean);
+}
 export function accessoriesOf(item: Record<string, unknown> | null): string | null {
   const attributes = (item?.attributes ?? {}) as Record<string, { value?: unknown; marketplace_id?: string }[] | undefined>;
   const values = (name: string) => (Array.isArray(attributes[name]) ? attributes[name]! : [])
     .filter(entry => !entry?.marketplace_id || entry.marketplace_id === marketplace)
     .map(entry => String(entry?.value ?? '').replace(/<[^>]*>/g, ' ').replace(/[ \t　]+/g, ' ').trim()).filter(Boolean);
+  const summaries = (item?.summaries ?? []) as { marketplaceId?: string; itemName?: string }[];
+  const title = [summaries.find(s => s.marketplaceId === marketplace)?.itemName ?? '', ...values('item_name')].join(' ');
+  // イヤホン（耳に入れる形）にヘッドバンドは付かない。
+  const inEar = /イヤホン|イヤフォン|インイヤー|カナル|in[_ -]?ear|earbud/i.test(
+    [title, ...values('headphones_ear_placement'), ...values('headphones_form_factor')].join(' '));
+  const wrong = (part: string) => inEar && /ヘッドバンド/.test(part);
+  const clean = (part: string) => {
+    let text = part.trim();
+    for (let i = 0; i < 5 && LEADING_HEAD.test(text); i += 1) text = text.replace(LEADING_HEAD, '');
+    // 「イヤホン付属」の末尾の「付属」も取る。
+    return text.trim().replace(/^(.+?)\s*(?:付属|同梱)$/, '$1');
+  };
   const lines: string[] = [];
-  const components = values('included_components');
-  if (components.length) lines.push('付属品：' + components.join('、'));
-  for (const bullet of values('bullet_point')) if (ACCESSORY_WORDS.test(bullet)) lines.push(bullet);
-  for (const description of values('product_description')) {
-    const at = description.search(ACCESSORY_WORDS);
-    if (at < 0) continue;
-    // 見出しの後ろから、次の【見出し】か300文字まで。
-    const rest = description.slice(at);
-    const end = rest.slice(1).search(/【|■|◆|●/);
-    lines.push(rest.slice(0, end < 0 ? 300 : Math.min(end + 1, 300)).trim());
+  const components = values('included_components').flatMap(splitItems).map(clean).filter(part => part && !wrong(part));
+  if (components.length) lines.push(components.join('、'));
+  for (const text of [...values('bullet_point'), ...values('product_description')]) {
+    const match = ACCESSORY_HEADING.exec(text);
+    if (!match) continue;
+    // 見出しの後ろから、次の見出し（【■◆●）か200文字まで。
+    const rest = text.slice(match.index + match[0].length);
+    const end = rest.search(/【|■|◆|●/);
+    const body = clean(rest.slice(0, end < 0 ? 200 : Math.min(end, 200)));
+    const kept = splitItems(body).filter(part => !wrong(part)).join('、');
+    if (kept) lines.push(kept);
   }
-  const unique = [...new Set(lines.map(line => line.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean))];
+  const seen = new Set<string>();
+  const unique = lines.map(line => line.replace(/\s*\n\s*/g, ' ').trim()).filter(line => {
+    const key = line.normalize('NFKC').replace(/\s+/g, '');
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   if (!unique.length) return null;
   const text = unique.join('\n');
   return text.length > 500 ? text.slice(0, 499) + '…' : text;

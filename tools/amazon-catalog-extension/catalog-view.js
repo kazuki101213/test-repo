@@ -23,10 +23,12 @@ export function mercariSearchUrl(model, range = null) {
 // 2026-12-07 ユーザー指示：付属品をメモに入れるのは石嶋さん（OO）だけ。
 const ACCESSORY_MEMO_OWNERS = new Set(['0c0570bb-ee4d-4f44-9cb8-b81728d96083']);
 
-// 付属品の文を整える：「付属品：付属:…」の重なりを1つにし、「付属品：」と「付属品:」だけが違う同じ行は1行にする。500文字まで。
+// 付属品の文を整える：「付属品：」などの見出しは付けず付属品だけにし（2026-12-07 ユーザー指示「付属品の文言はいらない」）、同じ内容の行は1行にする。500文字まで。
 export function tidyAccessories(value) {
   if (typeof value !== 'string') return null;
-  const head = /^(?:【)?(?:付属品|付属物|付属|同梱品|同梱物|内容物|セット内容)(?:】)?\s*[:：]?\s*/;
+  // 見出しは【付属品】か「付属品：」の形だけ（「付属のケーブル」の「付属」は取らない）。
+  const word = '(?:付属品|付属物|付属|同梱品|同梱物|内容物|セット内容)';
+  const head = new RegExp('^(?:【\s*' + word + '\s*】\s*[:：]?|' + word + '\s*[:：])\s*');
   const seen = new Set();
   const lines = [];
   for (const raw of value.split('\n')) {
@@ -35,7 +37,7 @@ export function tidyAccessories(value) {
     let body = line;
     for (let i = 0; i < 10 && head.test(body); i += 1) body = body.replace(head, '');
     if (!body) continue;
-    if (head.test(line)) line = '付属品：' + body;
+    line = body;
     const key = body.normalize('NFKC').replace(/\s+/g, '');
     if (seen.has(key)) continue;
     seen.add(key);
