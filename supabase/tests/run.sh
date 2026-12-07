@@ -22,6 +22,9 @@ for f in "$HERE"/../migrations/*.sql; do
     $PSQL --single-transaction -v ON_ERROR_STOP=1 -q -d "$DB" -f -
 done
 
+# 2026-12-07 受取ボタン：以前からのテストは「追跡番号で検品中」の決まりで書かれているので、切り替えを外して流す。
+# 受取ボタンの決まりは receive_button.sql（最後）で切り替えを入れて確かめる。
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -c "update app.workflow_flags set enabled=false where key='receive_button'"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/smoke.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receipt_overdue_report.sql"
 
@@ -196,3 +199,4 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receipt_price_follows_amazon.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/sale_notice_profit.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/purchase_draft_model_description.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/catalog_asin_per_owner.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receive_button.sql"

@@ -15,7 +15,7 @@ const compile=file=>ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOpt
  assert.equal(t.photoThumbPath('A123/reflected-x.jpg'),'A123/thumbs/reflected-x.jpg');
  assert.equal(t.photoThumbPath('nofolder.jpg'),null,'Same rule as the database check');
  // The database uses the same rule.
- assert(fs.readFileSync('supabase/migrations/20261207170000_item_photo_thumbnails.sql','utf8').includes("regexp_replace(p_storage_path, '/([^/]+)$', '/thumbs/\\1')"));
+ assert(fs.readFileSync('supabase/migrations/20261207190000_item_photo_thumbnails.sql','utf8').includes("regexp_replace(p_storage_path, '/([^/]+)$', '/thumbs/\\1')"));
  const image={naturalWidth:1600,naturalHeight:1200};
  await t.addMissingPhotoThumb({id:'p1',thumbPath:'A/thumbs/1.jpg'},image);
  assert.deepEqual(drawn.at(-1),[400,300],'Long edge becomes 400px from the real image size');

@@ -1,11 +1,12 @@
 import type {DeliveryTask} from './types';
-export type InventoryAction='work_complete'|'return_request_complete'|'return_request_cancel'|'inspection_complete'|'inspection_cancel'|'report'|'report_cancel'|'send_back'|'supplier_check'|'supplier_return_complete'|'supplier_return_cancel'|'return_impossible'|'yahoo_instruction'|'yahoo_instruction_cancel'|'compensation_complete'|'compensation_denied'|'listing_complete'|'listing_cancel'|'trade_cancel'|'resell';
+export type InventoryAction='receive'|'work_complete'|'return_request_complete'|'return_request_cancel'|'inspection_complete'|'inspection_cancel'|'report'|'report_cancel'|'send_back'|'supplier_check'|'supplier_return_complete'|'supplier_return_cancel'|'return_impossible'|'yahoo_instruction'|'yahoo_instruction_cancel'|'compensation_complete'|'compensation_denied'|'listing_complete'|'listing_cancel'|'trade_cancel'|'resell';
 export type ProductPanel='photos'|'packingPhotos'|'description'|'messages'|'comments'|'listing'|'shipping'|'selfShipping';
 export interface WorkflowButton {key:InventoryAction|ProductPanel;label:string;note?:boolean;confirmation?:string;disabled?:boolean}
-const forwardActions=new Set<WorkflowButton['key']>(['work_complete','return_request_complete','inspection_complete','report','supplier_return_complete','return_impossible','listing','listing_complete','shipping','selfShipping','supplier_check','yahoo_instruction','compensation_complete','compensation_denied']);
+const forwardActions=new Set<WorkflowButton['key']>(['receive','work_complete','return_request_complete','inspection_complete','report','supplier_return_complete','return_impossible','listing','listing_complete','shipping','selfShipping','supplier_check','yahoo_instruction','compensation_complete','compensation_denied']);
 export function workflowButtonDirection(key:WorkflowButton['key']):'forward'|'back'|undefined {
  return key.endsWith('_cancel')||key==='resell'||key==='send_back'?'back':forwardActions.has(key)?'forward':undefined;
 }
+export const RECEIVE_CONFIRMATION='商品を受け取りましたか？ 検品中に進み、仕入れ先へ取引メッセージ（受取評価が少し遅れる旨のお詫び）を自動で送ります。';
 export const isAmazonReturn=(task:Pick<DeliveryTask,'marketplace'>)=>task.marketplace==='Amazon返品'||task.marketplace==='動作品Amazon返品';
 export const sendsSupplierReturnMessage=(marketplace:DeliveryTask['marketplace'])=>marketplace==='ヤフオク'||marketplace==='メルカリ';
 const selfShippingChannel=/^自己発送(?:[12１２])?$/;
@@ -15,6 +16,8 @@ export function deliveryWorkflowButtons(task:DeliveryTask):WorkflowButton[]{
  if(task.is_accessory&&!/^\d+[a-z]*c-/i.test(task.sku))return [];
  const amazon=isAmazonReturn(task);
  switch(task.status){
+ // 2026-12-07 ユーザー指示：受取前→検品中は追跡番号ではなく「受取」ボタン。押すと仕入れ先へ取引メッセージ（受取評価が少し遅れる旨）を送る
+ case '受取前':return amazon?[]:[{key:'receive',label:'受取',confirmation:RECEIVE_CONFIRMATION}];
  case 'Amazon返送依頼':return [{key:'return_request_complete',label:'発送依頼済'}];
  case '検品中':return [{key:'inspection_complete',label:'検品完了'},{key:'report',label:amazon?'破損報告':'動作不良',note:true},...(amazon?[{key:'return_request_cancel' as const,label:'返送依頼取消'}]:[])];
  // 2026-12-03 ユーザー指示：FBA商品の出品ボタンは「商品登録」と表示する（自己発送は「出品」のまま）。
