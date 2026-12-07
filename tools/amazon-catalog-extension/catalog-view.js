@@ -27,6 +27,7 @@ export function mountCatalogView(root) {
   const priceForm = $('#catalog-price-form');
   const priceInput = priceForm.elements.list_price;
   const rateInput = priceForm.elements.target_profit_rate;
+  const noteInput = priceForm.elements.note;
   const savePrice = $('#save-catalog-price');
   const loginLink = $('#catalog-login');
   const format = new Intl.NumberFormat('ja-JP');
@@ -250,7 +251,7 @@ export function mountCatalogView(root) {
   // 2026-12-04 回転を選び直したら、決まりの利益率（振込5万円超は低回転20%）を出し直す。
   fields.turnover.addEventListener('change', showInsightAmounts);
   // 登録済みの変更の行：手で触った欄に印を付ける（読み直しで戻さないため）。
-  for (const input of [priceForm.elements.product_no, priceForm.elements.list_price, priceForm.elements.target_profit_rate]) {
+  for (const input of [priceForm.elements.product_no, priceForm.elements.list_price, priceForm.elements.target_profit_rate, noteInput]) {
     input.addEventListener('input', () => { input.dataset.edited = '1'; });
   }
   function fillBottomDefaults() {
@@ -381,6 +382,7 @@ export function mountCatalogView(root) {
     };
     put(priceInput, item?.list_price ?? product.amazonPrice ?? '');
     put(priceForm.elements.product_no, item?.product_no ?? '');
+    put(noteInput, item?.note ?? '');
     priceForm.elements.product_no.hidden = !item;
     // 2026-12-04 ユーザー指示：変更の左の利益率は、今の値を表示する。個別の登録がない（空欄）ときは、
     // 仕入れ目標の計算に使っている決まりの利益率を表示し、触らずに「変更」したときは空欄（決まりに従う）のまま送る。
@@ -500,14 +502,15 @@ export function mountCatalogView(root) {
       // 同じ型番の別ASIN：保存の行の金額・利益率で、このASINを登録する。
       fields.list_price.value = priceInput.value;
       fields.target_profit_rate.value = rateInput.value;
+      fields.note.value = noteInput.value;
       form.requestSubmit();
       return;
     }
     if (!catalogItem?.is_active || checking || saving) return;
     saving = true;
     const numberField = priceForm.elements.product_no;
-    const controls = [numberField, priceInput, rateInput, savePrice];
-    const saved = () => { for (const input of [numberField, priceInput, rateInput]) delete input.dataset.edited; };
+    const controls = [numberField, priceInput, rateInput, noteInput, savePrice];
+    const saved = () => { for (const input of [numberField, priceInput, rateInput, noteInput]) delete input.dataset.edited; };
     for (const control of controls) control.disabled = true;
     const status = $('#catalog-price-status');
     status.textContent = '変更しています…';
@@ -516,7 +519,7 @@ export function mountCatalogView(root) {
         asin: product.asin, id: catalogItem.id, userId, previousPrice: catalogItem.list_price, price: priceInput.value,
         previousRate: catalogItem.target_profit_rate ?? null,
         rate: rateInput.dataset.rule && rateInput.dataset.edited !== '1' && rateInput.value === rateInput.dataset.rule ? '' : rateInput.value,
-        payout: catalogItem.payout_estimate ?? null, turnover: catalogItem.turnover ?? null,
+        payout: catalogItem.payout_estimate ?? null, turnover: catalogItem.turnover ?? null, note: noteInput.value,
       });
       // 2026-11-30 品番を変えたら、その番号へ移す（間の商品は1つずつずれる）。
       const wanted = Number(numberField.value);
@@ -527,7 +530,7 @@ export function mountCatalogView(root) {
       }
       saved();
       showCatalog(item);
-      status.textContent = moved ? '品番を' + item.product_no + 'に変え、販売想定金額・利益率も保存しました。' : '商品リストの販売想定金額・利益率を変更しました。';
+      status.textContent = moved ? '品番を' + item.product_no + 'に変え、販売想定金額・利益率も保存しました。' : '商品リストの販売想定金額・利益率・メモを変更しました。';
     } catch (error) {
       status.textContent = error.message;
     } finally {

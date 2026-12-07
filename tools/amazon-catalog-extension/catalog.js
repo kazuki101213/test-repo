@@ -13,8 +13,8 @@ const sessionKey = 'sb-' + new URL(API).hostname.split('.')[0] + '-auth-token';
 const loginRequired = () => Object.assign(
   new Error('管理アプリのログインが必要です。'), { code: 'login-required' });
 const adminPatterns = adminOrigins.map(origin => origin + '/*');
-const columns = 'id,asin,product_no,model_no,maker,genre,turnover,list_price,payout_estimate,target_profit_rate,is_active,owner_staff_id,color,variant_label,variant_no,shipping_category,shipping_size';
-const optionColumns = 'id,product_id,variant_no,label,color,turnover,list_price,payout_estimate,target_profit_rate,is_active';
+const columns = 'id,asin,product_no,model_no,maker,genre,turnover,list_price,payout_estimate,target_profit_rate,is_active,owner_staff_id,color,variant_label,variant_no,shipping_category,shipping_size,note';
+const optionColumns = 'id,product_id,variant_no,label,color,turnover,list_price,payout_estimate,target_profit_rate,is_active,note';
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 let sessionLookup;
 let retryInBackgroundAfter = 0;
@@ -319,7 +319,15 @@ export function productRow(asin, input) {
     variant_label: String(input.variant_label ?? '').trim().slice(0, 80) || null,
     shipping_category: optionalChoice(input.shipping_category, PRODUCT_SHIPPING_CATEGORIES.map(option => option.value), 'サイズ区分'),
     shipping_size: optionalChoice(input.shipping_size, PRODUCT_SHIPPING_SIZES, '配送サイズ'),
+    note: noteOf(input.note),
   };
+}
+
+// 2026-12-07 メモ：前後の空白を除き、空なら null。500文字まで（DBの決まりと同じ）。
+export function noteOf(value) {
+  const text = String(value ?? '').trim();
+  if (text.length > 500) throw new Error('メモは500文字までです。');
+  return text || null;
 }
 
 // Amazonの手数料見積もり（Amazon2）から振込想定金額・仕入れ目標金額を出す。登録時と価格変更時で共通。
@@ -383,7 +391,7 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
       return { product: existing, created: false };
     }
     const option = { product_id: existing.id, variant_no: 1, label, color: color || null, turnover: row.turnover ?? null,
-      list_price: row.list_price, target_profit_rate: row.target_profit_rate };
+      list_price: row.list_price, target_profit_rate: row.target_profit_rate, note: row.note };
     if (option.list_price !== null && option.list_price > 0) {
       Object.assign(option, await estimateAmounts(asin, option.list_price, session, option.target_profit_rate, option.turnover ?? existing.turnover ?? null));
     }
@@ -418,7 +426,7 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
 // 画面から来た回転は 高・中・低 のどれかだけ使う（それ以外は未設定と同じ）。
 const turnoverOf = value => ['高', '中', '低'].includes(value) ? value : null;
 
-export async function updateCatalogPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null, turnover = null }) {
+export async function updateCatalogPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null, turnover = null, note }) {
   validateAsin(asin);
   const listPrice = parseListPrice(price);
   const profitRate = parseProfitRate(rate);
@@ -440,6 +448,8 @@ export async function updateCatalogPrice(asin, { id, userId, previousPrice, pric
     body: JSON.stringify({
       list_price: listPrice,
       target_profit_rate: profitRate,
+      // 2026-12-07 メモも「変更」で一緒に保存する（古い画面から来てメモが無いときは触らない）。
+      ...(typeof note === 'string' ? { note: noteOf(note) } : {}),
       // 価格を変えた時だけAPIで計算し直す（同じ価格・空欄・0円なら振込はそのまま）。
       // 利益率だけ変えた時は、今の振込想定金額から仕入れ目標金額を計算し直す。
       ...(priceChanged ? await estimateAmounts(asin, listPrice, session, profitRate, turnoverOf(turnover))

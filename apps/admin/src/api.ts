@@ -879,7 +879,7 @@ export async function updateInventoryField(item: InventoryItem, field: Inventory
 }
 
 export type ProductField = 'asin' | 'model_no' | 'product_no' | 'maker' | 'genre' | 'turnover' |
-  'list_price' | 'payout_estimate' | 'target_profit_rate' | 'target_cost' | 'has_sold_before' | 'color' | 'variant_label';
+  'list_price' | 'payout_estimate' | 'target_profit_rate' | 'target_cost' | 'has_sold_before' | 'color' | 'variant_label' | 'note';
 
 /** 商品リストから本当に消す（2026-11-30 ユーザー指定）。在庫とつながっている商品は消さずに残す。 */
 export async function deleteProducts(ids: string[]): Promise<string[]> {
@@ -931,6 +931,7 @@ export async function updateProductField(product: Product, field: ProductField, 
   const next = field === 'asin' ? value.trim().toUpperCase() : value.trim();
   if (field === 'asin' && !/^[A-Z0-9]{10}$/.test(next)) throw new Error('ASINは英数字10文字で入力してください。');
   if (field === 'turnover' && next && !['高', '中', '低'].includes(next)) throw new Error('回転は高・中・低から選んでください。');
+  if (field === 'note' && next.length > 500) throw new Error('メモは500文字までです。');
   const numeric = ['product_no', 'list_price', 'payout_estimate', 'target_cost'].includes(field);
   if (numeric && next && (!Number.isSafeInteger(Number(next)) || Number(next) < (field === 'product_no' ? 1 : 0))) throw new Error('0以上の整数を入力してください（品番は1以上）。');
   const parsed = field === 'target_profit_rate' ? parseProfitRate(next)
@@ -953,17 +954,24 @@ export async function updateProductField(product: Product, field: ProductField, 
   if (!data) throw new Error('商品リストが変更されたか、編集権限がありません。再読み込みしてください。');
 }
 
-export type ProductOptionField = 'label' | 'list_price' | 'target_profit_rate';
+export type ProductOptionField = 'label' | 'list_price' | 'target_profit_rate' | 'note';
 
 /** 付属品・状態の通りを追加する（同じASIN）。金額は通りごとにAmazonの手数料と利益率で計算する。 */
-export async function addProductOption(product: Pick<Product, 'id' | 'asin' | 'product_no'> & { turnover?: string | null }, input: { label: string; list_price: string; target_profit_rate: string }): Promise<void> {
+/** メモ：前後の空白を除き、空なら null。500文字まで（2026-12-07）。 */
+function noteValue(raw: string | null | undefined): string | null {
+  const text = String(raw ?? '').trim();
+  if (text.length > 500) throw new Error('メモは500文字までです。');
+  return text || null;
+}
+
+export async function addProductOption(product: Pick<Product, 'id' | 'asin' | 'product_no'> & { turnover?: string | null }, input: { label: string; list_price: string; target_profit_rate: string; note?: string }): Promise<void> {
   const label = input.label.trim();
   if (!label) throw new Error('付属品・状態を入力してください。');
   const listPrice = input.list_price.trim() ? Number(input.list_price) : null;
   if (listPrice !== null && (!Number.isSafeInteger(listPrice) || listPrice < 0)) throw new Error('販売想定金額は0円以上の整数で入力してください。');
   const profitRate = parseProfitRate(input.target_profit_rate ?? '');
   const { error } = await getSupabase().from('product_options').insert({
-    product_id: product.id, variant_no: 1, label, list_price: listPrice, target_profit_rate: profitRate,
+    product_id: product.id, variant_no: 1, label, list_price: listPrice, target_profit_rate: profitRate, note: noteValue(input.note),
     ...(listPrice !== null && listPrice > 0 ? await amazonProductAmounts(product.asin, listPrice, profitRate, product.turnover ?? null) : { payout_estimate: null, target_cost: null }),
   });
   if (error?.code === '23505') throw new Error(error.message.includes('登録済み') ? error.message : `「${label}」は ${product.product_no} に登録済みです。`);
@@ -978,6 +986,8 @@ export async function updateProductOption(option: ProductOption, asin: string, f
   if (field === 'label') {
     if (!next) throw new Error('付属品・状態を入力してください。');
     update.label = next;
+  } else if (field === 'note') {
+    update.note = noteValue(next);
   } else if (field === 'target_profit_rate') {
     const rate = parseProfitRate(next);
     update.target_profit_rate = rate;
@@ -1017,6 +1027,8 @@ export type ProductRegistrationInput = Pick<ProductDetailsInput,
   color: string;
   /** 付属品・状態（任意） */
   variant_label: string;
+  /** メモ（任意、2026-12-07） */
+  note?: string;
 };
 
 export type ProductCatalogOwner = Pick<Staff, 'id' | 'code' | 'name' | 'display_name'>;
@@ -1114,7 +1126,7 @@ export async function createProduct(input: ProductRegistrationInput): Promise<vo
   if (findError) throw findError;
   if (existing?.is_active) {
     if (!label || label.toLowerCase() === (existing.variant_label ?? '').trim().toLowerCase()) throw new Error(await duplicateProductMessage(asin));
-    await addProductOption(existing, { label, list_price: input.list_price, target_profit_rate: input.target_profit_rate ?? '' });
+    await addProductOption(existing, { label, list_price: input.list_price, target_profit_rate: input.target_profit_rate ?? '', note: input.note });
     return;
   }
 
@@ -1122,7 +1134,7 @@ export async function createProduct(input: ProductRegistrationInput): Promise<vo
     asin, model_no: input.model_no.trim() || null, maker: input.maker.trim() || null,
     color: (input.color ?? '').trim() || null, variant_label: label || null,
     genre: input.genre || null, turnover: input.turnover || null, list_price: listPrice, target_profit_rate: profitRate,
-    shipping_category: input.shipping_category || null, shipping_size: input.shipping_size || null,
+    shipping_category: input.shipping_category || null, shipping_size: input.shipping_size || null, note: noteValue(input.note),
     ...(listPrice !== null && listPrice > 0 ? await amazonProductAmounts(asin, listPrice, profitRate, input.turnover || null) : { payout_estimate: null, target_cost: null }),
   });
   if (error?.code === '23505') throw new Error(await duplicateProductMessage(asin));

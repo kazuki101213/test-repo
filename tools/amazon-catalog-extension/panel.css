@@ -205,3 +205,7 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 /* 2026-11-30 登録済みの変更の行の品番（4桁が入る幅）。 */
 #catalog-price-form .money-cell > input.number { flex: 0 0 46px !important; width: 46px !important; padding: 2px 3px; text-align: right; }
 #catalog-price-form .money-cell > input.number[hidden] { display: none; }
+/* 2026-12-07 品番・金額・利益率・追加（変更）の下の1行のメモ。下の角で広げられる。 */
+.memo-row { display: flex; margin-top: 3px; }
+#catalog-price-form .memo-row { grid-column: 1 / -1; margin-top: 0; }
+.memo-row textarea { flex: 1 1 auto; min-width: 0; box-sizing: border-box; min-height: 26px; height: 26px; resize: vertical; padding: 3px 5px; font: inherit; font-size: 12px; line-height: 1.4; }

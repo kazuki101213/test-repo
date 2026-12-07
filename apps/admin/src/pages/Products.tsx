@@ -15,9 +15,11 @@ import './ProductSelection.css';
 
 const emptyProduct: ProductRegistrationInput = {
   asin: '', model_no: '', maker: '', genre: '', turnover: '', list_price: '', target_profit_rate: '',
-  shipping_category: '', shipping_size: '', color: '', variant_label: '',
+  shipping_category: '', shipping_size: '', color: '', variant_label: '', note: '',
 };
 /** 番号の表示。品番だけ（通りが複数あってもハイフンは付けない）。 */
+const optionFieldLabel = (field: ProductOptionField) =>
+  field === 'label' ? '付属品・状態' : field === 'list_price' ? '販売想定金額' : field === 'note' ? 'メモ' : '利益率（%）';
 const productNumberLabel = (productNo: number | null | undefined) =>
   productNo == null ? '—' : String(productNo); // 2026-11-30 ハイフン（95-2など）は付けない
 const activeOptions = (product: Product) => (product.product_options ?? []).filter(option => option.is_active).sort((a, b) => a.variant_no - b.variant_no);
@@ -240,7 +242,7 @@ export default function Products({ me }: { me: Staff }) {
   const fieldLabels: Record<ProductField, string> = {
     product_no: '品番', asin: 'ASIN', model_no: '型番', maker: 'メーカー', genre: 'ジャンル', color: '色', variant_label: '付属品・状態',
     turnover: '回転', list_price: '販売想定金額', payout_estimate: '振込想定金額', target_profit_rate: '利益率（%）', target_cost: '仕入れ目標金額',
-    has_sold_before: '実績',
+    has_sold_before: '実績', note: 'メモ',
   };
   const startEdit = (product: Product, field: ProductField) => setEditing({ product, field, value: String(product[field] ?? '') });
   const cell = (product: Product, field: ProductField, label: ReactNode) => <button className="inventory-cell-edit" onClick={() => startEdit(product, field)}>{label}</button>;
@@ -278,7 +280,7 @@ export default function Products({ me }: { me: Staff }) {
               <th className="num">品番</th><th>ASIN</th><th>型番</th><th>メーカー</th><th>色</th><th>付属品・状態</th>
               {!ownerFilter && <th>管理者</th>}<th>ジャンル</th><th>回転</th><th>Amazon販売価格</th>
               <th className="num">販売想定金額</th><th className="num">振込想定金額</th><th className="num">利益率</th><th className="num">利益想定金額</th>
-              <th className="num">仕入れ目標金額</th><th>実績</th><th>サイズ</th><th title="チェックを付けた商品はフリマウォッチで通知しません">通知しない</th><th aria-label="選択" />
+              <th className="num">仕入れ目標金額</th><th>実績</th><th>サイズ</th><th>メモ</th><th title="チェックを付けた商品はフリマウォッチで通知しません">通知しない</th><th aria-label="選択" />
             </tr>
           </thead>
           <tbody>
@@ -310,6 +312,8 @@ export default function Products({ me }: { me: Staff }) {
                 <td className="num" style={{ color: 'var(--accent)' }}>{cell(p, 'target_cost', yen(p.target_cost))}</td>
                 <td>{cell(p, 'has_sold_before', p.has_sold_before ? '有' : '無')}</td>
                 <td><button type="button" className="inventory-cell-edit" title="クリックしてサイズ区分・配送サイズを変更" onClick={() => startSizeEdit(p)}>{p.shipping_category ? `${p.shipping_category} ${p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}` : p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}</button></td>
+                {/* 2026-12-07 ユーザー指示：サイズの右にメモ。押すと変更できる。 */}
+                <td className="product-note"><button type="button" className={'inventory-cell-edit' + (p.note ? '' : ' sub')} title="クリックしてメモを変更" onClick={() => startEdit(p, 'note')}>{p.note || '未記入'}</button></td>
                 <td><label className="expense-selection" title="チェックを付けるとフリマウォッチで通知しません"><input type="checkbox" aria-label={`${p.model_no || p.asin}（${p.asin}）を通知しない`} checked={Boolean(p.notify_muted)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => void toggleNotifyMuted(p, event.target.checked)} /></label></td>
                 <td><label className="expense-selection"><input type="checkbox" aria-label={`${p.model_no || p.asin}（${p.asin}）を選択`} checked={selected.has(p.id)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => { const checked = event.target.checked; setSelected(current => { const next = new Set(current); if (checked) next.add(p.id); else next.delete(p.id); return next; }); }} /></label></td>
               </tr>
@@ -326,7 +330,9 @@ export default function Products({ me }: { me: Staff }) {
                   <td className="num"><button className="inventory-cell-edit" onClick={() => editOption('target_profit_rate')}>{option.target_profit_rate != null ? option.target_profit_rate + '%' : option.payout_estimate != null ? ruleProfitRate(option.payout_estimate, option.turnover ?? p.turnover ?? null) + '%' : '—'}</button></td>
                   <td className="num">{option.payout_estimate != null && option.target_cost != null ? yen(option.payout_estimate - option.target_cost) : '—'}</td>
                   <td className="num" style={{ color: 'var(--accent)' }}>{yen(option.target_cost)}</td>
-                  <td /><td /><td />
+                  <td /><td />
+                  <td className="product-note"><button type="button" className={'inventory-cell-edit' + (option.note ? '' : ' sub')} title="クリックしてメモを変更" onClick={() => editOption('note')}>{option.note || '未記入'}</button></td>
+                  <td />
                   <td><label className="expense-selection"><input type="checkbox" aria-label={`${p.model_no || p.asin} ${option.label}を選択`} checked={selected.has('opt:' + option.id)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => { const checked = event.target.checked; setSelected(current => { const next = new Set(current); if (checked) next.add('opt:' + option.id); else next.delete('opt:' + option.id); return next; }); }} /></label></td>
                 </tr>;
               })}
@@ -357,6 +363,7 @@ export default function Products({ me }: { me: Staff }) {
           <label className="field"><span>配送サイズ</span><select value={newProduct.shipping_size} onChange={e => setNewProduct(current => ({ ...current, shipping_size: e.target.value }))}>
             <option value="">未設定</option>{PRODUCT_SHIPPING_SIZES.map(size => <option value={size} key={size}>{shippingSizeLabel(size)}</option>)}
           </select></label>
+          <label className="field"><span>メモ（任意）</span><textarea rows={2} maxLength={500} value={newProduct.note ?? ''} onChange={e => setNewProduct(current => ({ ...current, note: e.target.value }))} /></label>
           <div className="field"><span>振込想定金額</span><output aria-label="振込想定金額">登録時にAmazonの手数料で計算</output></div>
           <div className="field"><span>仕入れ目標金額</span><output aria-label="仕入れ目標金額">登録時に計算</output></div>
         </fieldset>
@@ -387,15 +394,16 @@ export default function Products({ me }: { me: Staff }) {
         <h3>{fieldLabels[editing.field]}を編集</h3>
         <label className="field"><span>{fieldLabels[editing.field]}</span>
           {editing.field === 'turnover' || editing.field === 'has_sold_before' ? <select value={editing.value} onChange={e => setEditing(current => current && { ...current, value: e.target.value })}>{(editing.field === 'turnover' ? [['', '未設定'], ['高', '高'], ['中', '中'], ['低', '低']] : [['false', '無'], ['true', '有']]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+            : editing.field === 'note' ? <textarea autoFocus rows={4} maxLength={500} value={editing.value} onChange={e => setEditing(current => current && { ...current, value: e.target.value })} />
             : <input autoFocus type={['product_no', 'list_price', 'payout_estimate', 'target_profit_rate', 'target_cost'].includes(editing.field) ? 'number' : 'text'} min={editing.field === 'product_no' ? 1 : 0} max={editing.field === 'target_profit_rate' ? 99 : undefined} value={editing.value} onChange={e => setEditing(current => current && { ...current, value: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') void saveEdit(); }} />}
         </label>
         {error && <div className="error" role="alert">{error}</div>}
         <div className="toolbar save-close-actions"><button className="btn primary" disabled={busy} onClick={() => void saveEdit()}>保存</button><button className="btn" disabled={busy} onClick={() => setEditing(null)}>閉じる</button></div>
       </div></div>}
       {optionEditing && <div className="inventory-edit-overlay" role="dialog" aria-modal="true" aria-label="通りの項目を編集"><div className="card inventory-comment-panel">
-        <h3>{optionEditing.field === 'label' ? '付属品・状態' : optionEditing.field === 'list_price' ? '販売想定金額' : '利益率（%）'}を編集</h3>
-        <label className="field"><span>{optionEditing.field === 'label' ? '付属品・状態' : optionEditing.field === 'list_price' ? '販売想定金額' : '利益率（%）'}</span>
-          <input autoFocus type={optionEditing.field === 'label' ? 'text' : 'number'} min={0} max={optionEditing.field === 'target_profit_rate' ? 99 : undefined} placeholder={optionEditing.field === 'target_profit_rate' ? '空欄＝ルール' : undefined} value={optionEditing.value} onChange={e => setOptionEditing(current => current && { ...current, value: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') void saveOptionEdit(); }} />
+        <h3>{optionFieldLabel(optionEditing.field)}を編集</h3>
+        <label className="field"><span>{optionFieldLabel(optionEditing.field)}</span>
+          {optionEditing.field === 'note' ? <textarea autoFocus rows={4} maxLength={500} value={optionEditing.value} onChange={e => setOptionEditing(current => current && { ...current, value: e.target.value })} /> : <input autoFocus type={optionEditing.field === 'label' ? 'text' : 'number'} min={0} max={optionEditing.field === 'target_profit_rate' ? 99 : undefined} placeholder={optionEditing.field === 'target_profit_rate' ? '空欄＝ルール' : undefined} value={optionEditing.value} onChange={e => setOptionEditing(current => current && { ...current, value: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') void saveOptionEdit(); }} />}
         </label>
         {error && <div className="error" role="alert">{error}</div>}
         <div className="toolbar save-close-actions"><button className="btn primary" disabled={busy} onClick={() => void saveOptionEdit()}>保存</button><button className="btn" disabled={busy} onClick={() => setOptionEditing(null)}>閉じる</button></div>

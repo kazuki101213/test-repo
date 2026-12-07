@@ -58,6 +58,8 @@ export interface Product {
   keepa_url: string | null;
   amazon_url: string;
   memo: string | null;
+  /** 商品リストのメモ（サイズの右の欄。2026-12-07）。memo は昔の取り込みの日付が入っているので別。 */
+  note?: string | null;
   is_active: boolean;
   /** 色（任意） */
   color?: string | null;
@@ -82,6 +84,8 @@ export interface ProductOption {
   payout_estimate: number | null;
   target_cost: number | null;
   target_profit_rate: number | null;
+  /** メモ（2026-12-07） */
+  note?: string | null;
   is_active: boolean;
 }
 
