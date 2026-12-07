@@ -7,16 +7,34 @@ const restrictedStorage = storage.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXT
 const updateAlarm = 'local-build-update';
 const amazonPages = ['https://www.amazon.co.jp/*', 'https://amazon.co.jp/*'];
 let keepaQueue = Promise.resolve();
-let pendingRequests = 0;
+// 処理中の依頼（開始時刻）。通信が終わらずに残っても、新しい版への切り替えを止め続けないようにする（2026-12-07 Macで0.1.63のまま止まった件）。
+const pending = new Map();
+let nextRequestId = 0;
+const STUCK_MS = 3 * 60 * 1000;
+
+function busy(now = Date.now()) {
+  for (const started of pending.values()) {
+    if (now - started < STUCK_MS) return true;
+  }
+  return false;
+}
 
 async function checkLocalUpdate() {
-  const response = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' });
-  if (!response.ok) return;
-  const { version } = await response.json();
   const current = chrome.runtime.getManifest().version;
-  if (pendingRequests === 0 && typeof version === 'string' && version !== current && /^\d+(\.\d+){0,3}$/.test(version)) {
-    chrome.runtime.reload();
+  let found = null;
+  let result = 'same';
+  try {
+    const response = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' });
+    if (!response.ok) throw new Error('manifest.json を読めません（' + response.status + '）');
+    found = (await response.json()).version;
+    if (typeof found !== 'string' || !/^\d+(\.\d+){0,3}$/.test(found)) throw new Error('版の数字を読めません');
+    if (found !== current) result = busy() ? 'waiting' : 'reloading';
+  } catch (error) {
+    result = 'error: ' + (error?.message || error);
   }
+  // 最後に確かめた時刻と結果を残す（ボタンの画面に出す）
+  await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result, pending: pending.size } }).catch(() => {});
+  if (result === 'reloading') chrome.runtime.reload();
 }
 
 async function scheduleLocalUpdate() {
@@ -146,11 +164,12 @@ async function handle(message, sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  pendingRequests++;
+  const id = ++nextRequestId;
+  pending.set(id, Date.now());
   handle(message, sender).then(
     data => reply({ ok: true, data }),
     error => reply({ ok: false, code: error.code, message: error.message || '処理できませんでした。' }),
-  ).finally(() => { pendingRequests--; });
+  ).finally(() => { pending.delete(id); });
   return true;
 });
 
