@@ -8,6 +8,8 @@ export interface OutsourcedAccount {
   self_name: string; self_postal: string; self_address: string;
   bank_name: string; bank_branch: string; bank_account_type: string; bank_account_number: string; bank_holder: string;
   active: boolean;
+  // 2026-12-07：このアカウントの精算を見られる人（アカウント主の担当者）。長部はすべて見られる。
+  owner_staff_id: string | null;
 }
 export type OutsourcedAccountDraft = Omit<OutsourcedAccount, 'id'> & { id?: string };
 export interface SettlementPayout {
@@ -22,7 +24,7 @@ export interface Settlement {
 export const emptyAccount = (): OutsourcedAccountDraft => ({
   account_label: '', shop_name: '', holder_name: '', holder_postal: '', holder_address: '', monthly_fee: 5000,
   self_name: '', self_postal: '', self_address: '', bank_name: '', bank_branch: '', bank_account_type: '普通',
-  bank_account_number: '', bank_holder: '', active: true,
+  bank_account_number: '', bank_holder: '', active: true, owner_staff_id: null,
 });
 
 const fail = (error: { message?: string } | null) => { if (error) throw new Error(error.message || '読み込みに失敗しました。'); };
@@ -77,3 +79,47 @@ export const monthEnd = (month: string) => {
 };
 /** 税込金額から、含まれる消費税（10%）と税抜金額（シートと同じ：113,225 → 10,293 と 102,932）。 */
 export const taxSplit = (total: number) => { const tax = Math.floor(total * 10 / 110); return { tax, net: total - tax }; };
+
+/** 長部（AA）か。登録・変更・Amazonからの読み込みは長部だけ。 */
+export async function isOutsourcedManager(): Promise<boolean> {
+  const { data, error } = await getSupabase().rpc('is_outsourced_manager');
+  fail(error);
+  return data === true;
+}
+/** 見られる外注アカウントがあるか（サブタブを出すかどうか）。 */
+export async function hasVisibleOutsourcedAccount(): Promise<boolean> {
+  const { data, error } = await getSupabase().from('outsourced_amazon_accounts').select('id').limit(1);
+  if (error) return false;
+  return (data ?? []).length > 0;
+}
+export interface StaffOption { id: string; code: string; name: string; display_name: string | null }
+export async function staffOptions(): Promise<StaffOption[]> {
+  const { data, error } = await getSupabase().from('staff').select('id,code,name,display_name').eq('is_active', true).order('code');
+  fail(error);
+  return (data ?? []) as StaffOption[];
+}
+export interface StoreProfile {
+  storeName: string | null; businessName: string | null; businessPostal: string | null; businessAddress: string | null;
+  contactName: string | null; contactPostal: string | null; contactAddress: string | null;
+  status: { participations: number; account: number };
+}
+/** Amazon に登録しているショップ名・事業者名・住所を読む（保存はしない）。Amazon1・Amazon2 だけ。 */
+export async function loadStoreProfile(accountLabel: string): Promise<StoreProfile> {
+  const { data, error } = await getSupabase().functions.invoke('amazon-payouts', { body: { action: 'store-profile', accountLabel } });
+  if (error) {
+    const context = (error as { context?: Response }).context;
+    const detail = context ? await context.json().catch(() => null) as { error?: string } | null : null;
+    throw new Error(detail?.error || error.message || 'Amazonから読み込めませんでした。');
+  }
+  return data as StoreProfile;
+}
+/** 読み込んだ内容を、空欄だけでなく上書きで入れる（ショップ名・アカウント主の名前・住所）。 */
+export function applyStoreProfile(draft: OutsourcedAccountDraft, p: StoreProfile): OutsourcedAccountDraft {
+  return {
+    ...draft,
+    shop_name: p.storeName ?? draft.shop_name,
+    holder_name: p.businessName ?? p.contactName ?? draft.holder_name,
+    holder_postal: p.businessPostal ?? p.contactPostal ?? draft.holder_postal,
+    holder_address: p.businessAddress ?? p.contactAddress ?? draft.holder_address,
+  };
+}

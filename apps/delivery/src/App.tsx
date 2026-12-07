@@ -6,6 +6,7 @@ import Login from './components/Login';
 import TaskList from './pages/TaskList';
 import Invoices from './pages/Invoices';
 import { findInvoice } from './invoices';
+import { hasVisibleOutsourcedAccount } from './outsourced';
 import Spares from './pages/Spares';
 import PushSettings from './components/PushSettings';
 import LineSettings from './components/LineSettings';
@@ -58,6 +59,8 @@ export default function App() {
   const [invoiceNavigation, setInvoiceNavigation] = useState<'busy' | 'dirty' | null>(null);
   // 2026-12-07 ユーザー指示：請求書・領収書の中にサブタブ（今までの請求書・領収書／委託業務報酬）。委託業務報酬は管理者だけ。
   const [invoiceSub, setInvoiceSub] = useState<'documents' | 'outsourced'>('documents');
+  // 2026-12-07 ユーザー指示：長部（AA）はすべて、ほかの人は自分が「見られる人」になっている外注アカウントがあるときだけ出す。
+  const [outsourcedVisible, setOutsourcedVisible] = useState(false);
   // スマホ：右上の人のマークのメニューと、在庫の「検索・絞り込み」（2026-12-02）
   const [accountOpen, setAccountOpen] = useState(false);
   const [stockFiltersOpen, setStockFiltersOpen] = useState(false);
@@ -119,6 +122,14 @@ export default function App() {
 
   useEffect(() => { void refresh(); }, []);
   useEffect(() => {setFbaSelectedIds([]);}, [session?.user.id]);
+  useEffect(() => {
+    let active = true;
+    setOutsourcedVisible(false); setInvoiceSub('documents');
+    if (!session) return;
+    if (session.staff.code === 'AA') { setOutsourcedVisible(true); return; }
+    void hasVisibleOutsourcedAccount().then(visible => { if (active) setOutsourcedVisible(visible); });
+    return () => { active = false; };
+  }, [session?.user.id]);
 
   if (!checked) return <div className="empty">読み込み中…</div>;
 
@@ -162,7 +173,7 @@ export default function App() {
         {tab==='tasks'&&stockCount&&<span className="stock-count mobile-only" aria-hidden="true">{stockCount}</span>}
         {tab==='tasks'&&<button type="button" className="stock-filter-toggle mobile-only" aria-label="検索・絞り込み" aria-expanded={stockFiltersOpen} data-active={stockFiltersActive} onClick={()=>setStockFiltersOpen(open=>!open)}><AppTabIcon name="sliders" className="" /></button>}
       </nav>}
-      {tab==='invoices'&&session.staff.role==='admin'&&!invoiceTarget&&<nav className="row delivery-stock-navigation invoice-subtabs no-print" aria-label="請求書・領収書の切り替え">
+      {tab==='invoices'&&outsourcedVisible&&!invoiceTarget&&<nav className="row delivery-stock-navigation invoice-subtabs no-print" aria-label="請求書・領収書の切り替え">
         <button type="button" className="btn" aria-current={invoiceSub==='documents'?'page':undefined} onClick={()=>setInvoiceSub('documents')}>請求書・領収書</button>
         <button type="button" className="btn" aria-current={invoiceSub==='outsourced'?'page':undefined} onClick={()=>{if(invoiceSub!=='outsourced'&&canLeave()){setInvoiceNavigation(null);setInvoiceSub('outsourced');}}}>委託業務報酬</button>
       </nav>}
@@ -172,7 +183,7 @@ export default function App() {
         tasks: () => <TaskList staff={session.staff} selectedIds={fbaSelectedIds} onSelectionChange={setFbaSelectedIds} onFbaDelivery={()=>navigate('fba',true)} filtersOpen={stockFiltersOpen} onFiltersClose={()=>setStockFiltersOpen(false)} onFiltersActiveChange={setStockFiltersActive} onCountChange={setStockCount} />,
         fba: () => <Suspense fallback={<p>納品する商品を読み込み中…</p>}><FbaDelivery key={session.user.id} staff={session.staff} itemIds={fbaSelectedIds} createSelectedDrafts={createFbaDrafts} onSelectionChange={setFbaSelectedIds} /></Suspense>,
         spares: () => <Spares staff={session.staff} />,
-        invoices: () => invoiceSub==='outsourced'&&session.staff.role==='admin'&&!invoiceTarget ? <Suspense fallback={<p>委託業務報酬を読み込み中…</p>}><OutsourcedSettlement /></Suspense> : invoiceTarget ? <ApprovedInvoiceLink key={session.user.id} staff={session.staff} target={invoiceTarget} onNavigationChange={setInvoiceNavigation} /> : <Invoices key={session.user.id} staff={session.staff} onNavigationChange={setInvoiceNavigation} />,
+        invoices: () => invoiceSub==='outsourced'&&outsourcedVisible&&!invoiceTarget ? <Suspense fallback={<p>委託業務報酬を読み込み中…</p>}><OutsourcedSettlement /></Suspense> : invoiceTarget ? <ApprovedInvoiceLink key={session.user.id} staff={session.staff} target={invoiceTarget} onNavigationChange={setInvoiceNavigation} /> : <Invoices key={session.user.id} staff={session.staff} onNavigationChange={setInvoiceNavigation} />,
         'bid-calculator': () => ['admin','purchaser'].includes(session.staff.role) ? <Suspense fallback={<p>計算ツールを読み込み中…</p>}><BidCalculator /></Suspense> : <p className="error" role="alert">入札計算ツールは管理者・仕入担当者向けです。全在庫を確認できる権限が必要です。</p>,
         notifications: () => <div id="notification-settings">
           <PushSettings key={session.user.id} userId={session.user.id} />

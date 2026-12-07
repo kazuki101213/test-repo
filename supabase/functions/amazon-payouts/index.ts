@@ -3,8 +3,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials } from '../_shared/amazonAccounts.ts';
 import { fetchPayoutGroups, type PayoutGroup } from './payouts.ts';
+import { fetchStoreProfile } from './storeProfile.ts';
 
 const respond = (status: number, body: unknown) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+// 画面から呼ぶ「Amazonから読み込む」だけはブラウザーから届くので、CORS を付ける。
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const respondCors = (status: number, body: unknown) => Response.json(body, { status, headers: { ...cors, 'Cache-Control': 'no-store' } });
 
 function database() {
   return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -65,8 +69,35 @@ async function refreshLatestPayoutHistory(db: ReturnType<typeof database>, token
   return { saved };
 }
 
+// 2026-12-07 ユーザー指示：委託業務報酬のアカウント情報（ショップ名・事業者名・住所）を Amazon の登録内容から読む。長部（AA）だけ。
+async function storeProfile(req: Request, body: Record<string, unknown>): Promise<Response> {
+  const authorization = req.headers.get('authorization') ?? '';
+  if (!/^Bearer\s+\S+$/i.test(authorization)) return respondCors(401, { error: 'ログインが必要です。' });
+  const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false }, db: { schema: 'app' },
+  });
+  const { data: user, error: authError } = await sb.auth.getUser(authorization.replace(/^Bearer\s+/i, ''));
+  if (authError || !user.user) return respondCors(401, { error: 'ログインが無効です。再ログインしてください。' });
+  const { data: manager, error: roleError } = await sb.rpc('is_outsourced_manager');
+  if (roleError) return respondCors(503, { error: '権限を確認できません。' });
+  if (manager !== true) return respondCors(403, { error: 'Amazonからの読み込みは長部さんだけが使えます。' });
+  const account = amazonAccounts().find(row => row.label === body.accountLabel);
+  if (!account) return respondCors(400, { error: 'このアプリにつないでいるAmazonアカウント（Amazon1・Amazon2）を指定してください。' });
+  if (!account.configured) return respondCors(503, { error: `${account.label}はAmazonとの連携が未設定です。` });
+  try {
+    return respondCors(200, await fetchStoreProfile(await accessToken(amazonCredentials(account.id))));
+  } catch (e) {
+    return respondCors(502, { error: e instanceof Error ? e.message : 'Amazonから読み込めませんでした。' });
+  }
+}
+
 export async function handler(req: Request): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (req.method !== 'POST') return respond(405, { error: 'POSTのみ利用できます' });
+  if (!req.headers.get('x-amazon-cron-token')) {
+    const body = await req.clone().json().catch(() => null) as Record<string, unknown> | null;
+    if (body?.action === 'store-profile') return storeProfile(req, body);
+  }
   const token = req.headers.get('x-amazon-cron-token');
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return respond(401, { error: '定期更新の認証が必要です' });
   const db = database();
