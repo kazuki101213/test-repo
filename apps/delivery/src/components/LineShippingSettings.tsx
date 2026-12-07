@@ -3,6 +3,7 @@ import {getSupabase,sellerShippingError,sellerShippingPlaces} from '@bussan/shar
 import type {SellerDraft} from '@bussan/shared';
 import {fetchPhotoUrls} from '../api';
 import type {ItemPhoto} from '../api';
+import {PhotoImg} from './PhotoImg';
 import {linePhotoOrder} from '../linePhotoOrder';
 import {deliveryErrorMessage} from '../errors';
 type Context={overviewPhotoId:string|null;modelPhotoId:string|null;photoOrder?:string[];shipping:Record<string,string>;state:string|null;message:string;enabled:boolean};
@@ -42,7 +43,7 @@ export default function LineShippingSettings({itemId,draft,overviewId,listing=fa
    <p>全体写真と型番が読める写真を指定してください。商品リストに配送サイズがある商品は、配送コード発行後にコード画像も送ります。サイズ未設定の商品はコード画像を付けずに送ります。</p>
    <p>{context?.photoOrder?.length?'出品時の写真順です。出品に使わなかった写真は末尾に表示します。':'写真の追加順です。'}</p>
    <div className="seller-photos" aria-label="LINE通知に使う商品写真">{photos.map((photo,index)=><div key={photo.id} className="seller-photo">
-    <span>{index+1}枚目</span><img src={photo.url} alt={`商品写真${index+1}`} loading="lazy"/>
+    <span>{index+1}枚目</span><PhotoImg photo={photo} alt={`商品写真${index+1}`}/>
     <label><input type="radio" name={`line-overview-${itemId}`} value={photo.id} checked={overview===photo.id} onChange={()=>setOverview(photo.id)}/>全体写真</label>
     <label><input type="radio" name={`line-model-${itemId}`} value={photo.id} checked={model===photo.id} onChange={()=>setModel(photo.id)}/>型番確認</label>
    </div>)}</div>

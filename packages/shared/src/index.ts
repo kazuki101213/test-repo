@@ -29,6 +29,7 @@ export * from './noticeUrl';
 export * from './sessionReads';
 export * from './readCache';
 export * from './photoUrlCache';
+export * from './photoThumbs';
 export * from './accessoryUsage';
 export * from './inventoryPresentation';
 export * from './salesChannels';

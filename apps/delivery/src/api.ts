@@ -1,4 +1,4 @@
-import {sessionRead,stablePhotoUrls,invalidateReadCache,sellerShippingError} from '@bussan/shared';
+import {sessionRead,stablePhotoUrls,invalidateReadCache,sellerShippingError,makePhotoThumb,uploadPhotoThumb,photoThumbPath} from '@bussan/shared';
 import { getSupabase, PHOTO_BUCKET, staffDisplayName, deliveryStaffOptions } from '@bussan/shared';
 import type { DeliveryReturnRequestTask, DeliveryTask, ItemComment, ItemCondition, ItemStatus, Staff } from '@bussan/shared';
 
@@ -286,6 +286,9 @@ export async function uploadPhoto(sku: string, itemId: string, staffId: string, 
     upsert: false,
   });
   if (upErr) throw upErr;
+  // The small list version is made from the same prepared photo. If it fails, the photo is
+  // still saved and lists make the small version later from the shown image.
+  const thumbPath = await uploadThumbFor(path, file);
 
   try {
     const { error } = await sb.from('item_photos').insert({
@@ -293,10 +296,11 @@ export async function uploadPhoto(sku: string, itemId: string, staffId: string, 
       storage_path: path,
       uploaded_by: staffId,
       photo_kind: purpose,
+      ...(thumbPath ? { thumb_path: thumbPath } : {}),
     });
     if (error) throw error;
   } catch (error) {
-    await sb.storage.from(PHOTO_BUCKET).remove([path]).catch(() => undefined);
+    await sb.storage.from(PHOTO_BUCKET).remove(thumbPath ? [path, thumbPath] : [path]).catch(() => undefined);
     throw error;
   }
   return path;
@@ -306,10 +310,25 @@ export async function uploadPhoto(sku: string, itemId: string, staffId: string, 
 // Keeping the other photos' display URLs lets the browser reuse what it already downloaded
 // instead of downloading every remaining photo again after each add/delete.
 function invalidatePhotoReads(){invalidateReadCache('photo-list:');}
+async function uploadThumbFor(path: string, file: Blob): Promise<string | null> {
+  const thumbPath = photoThumbPath(path);
+  if (!thumbPath || typeof createImageBitmap !== 'function') return null;
+  try {
+    const bitmap = await createImageBitmap(file);
+    try {
+      const blob = await makePhotoThumb(bitmap, bitmap.width, bitmap.height);
+      return (await uploadPhotoThumb(thumbPath, blob)) ? thumbPath : null;
+    } finally { bitmap.close(); }
+  } catch { return null; }
+}
 export interface ItemPhoto {
   id: string;
   url: string;
   canDelete?: boolean;
+  /** Small list version (long edge 400px). Missing for older photos until one is made. */
+  thumbUrl?: string;
+  /** Where the small version should go when it does not exist yet. */
+  thumbPath?: string;
 }
 
 export interface ArchivedPhotos { count: number; driveFolderUrl: string | null }
