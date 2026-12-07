@@ -8,8 +8,8 @@ import DateInput from '../components/DateInput';
 import DocumentPreview from '../components/DocumentPreview';
 import OutsourcedDocuments from '../components/OutsourcedDocuments';
 import { japanToday } from '../invoices';
-import type { OutsourcedAccount, OutsourcedAccountDraft, Settlement } from '../outsourced';
-import { emptyAccount, listOutsourcedAccounts, monthEnd, monthLabel, dayLabel, payoutAccountLabels, payoutDate, payoutPeriod, readSettlement, saveOutsourcedAccount, statusText, yenText } from '../outsourced';
+import type { OutsourcedAccount, OutsourcedAccountDraft, Settlement, StaffOption } from '../outsourced';
+import { applyStoreProfile, emptyAccount, isOutsourcedManager, loadStoreProfile, staffOptions, listOutsourcedAccounts, monthEnd, monthLabel, dayLabel, payoutAccountLabels, payoutDate, payoutPeriod, readSettlement, saveOutsourcedAccount, statusText, yenText } from '../outsourced';
 import '../invoice.css';
 import '../outsourced.css';
 
@@ -28,10 +28,24 @@ const fields: [keyof OutsourcedAccountDraft, string, 'text' | 'area' | 'number']
   ['bank_account_number', '口座番号', 'text'], ['bank_holder', '口座名義', 'text'],
 ];
 
-function AccountEditor({ initial, labels, onSaved, onCancel }: { initial: OutsourcedAccountDraft; labels: string[]; onSaved: (a: OutsourcedAccount) => void; onCancel: () => void }) {
+function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial: OutsourcedAccountDraft; labels: string[]; staff: StaffOption[]; onSaved: (a: OutsourcedAccount) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const amazonConnected = ['Amazon1', 'Amazon2'].includes(draft.account_label.trim());
+  // 2026-12-07 ユーザー指示：ショップ名・アカウント主の名前・住所は Amazon の登録内容から入れる（読み込むだけ。保存は「保存」を押したとき）。
+  async function readAmazon() {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const profile = await loadStoreProfile(draft.account_label.trim());
+      setDraft(current => applyStoreProfile(current, profile));
+      const missing = [!profile.storeName && 'ショップ名', !(profile.businessName || profile.contactName) && '名前', !(profile.businessAddress || profile.contactAddress) && '住所'].filter(Boolean);
+      const failed = [profile.status.participations !== 200 && `ショップ情報（HTTP ${profile.status.participations}）`, profile.status.account !== 200 && `事業者情報（HTTP ${profile.status.account}）`].filter(Boolean);
+      if (failed.length) setError(`Amazonの${failed.join('・')}は読めませんでした。読めた分だけ入れています。`);
+      setNotice(missing.length ? `Amazonから読み込みました。${missing.join('・')}はAmazonから取れなかったので、手で入れてください。` : 'Amazonから読み込みました。確かめてから「保存」を押してください。');
+    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  }
   return <form className="card outsource-editor no-print" onSubmit={e => {
     e.preventDefault(); setBusy(true); setError('');
     void saveOutsourcedAccount(draft).then(onSaved).catch(e => setError(errorText(e))).finally(() => setBusy(false));
@@ -43,9 +57,16 @@ function AccountEditor({ initial, labels, onSaved, onCancel }: { initial: Outsou
         : kind === 'number'
           ? <input type="number" min="0" max="1000000" step="1" required value={Number.isFinite(draft.monthly_fee) ? draft.monthly_fee : ''} onChange={e => setDraft({ ...draft, monthly_fee: e.target.valueAsNumber })} />
           : <input type="text" maxLength={key === 'account_label' ? 100 : 200} required={key === 'account_label'} list={key === 'account_label' ? 'outsource-account-labels' : undefined} value={String(draft[key] ?? '')} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />}</label>)}
+      <label>このアカウントの精算を見られる人<select value={draft.owner_staff_id ?? ''} onChange={e => setDraft({ ...draft, owner_staff_id: e.target.value || null })}>
+        <option value="">長部さんだけ</option>
+        {staff.filter(row => row.code !== 'AA').map(row => <option key={row.id} value={row.id}>{row.display_name || row.name}</option>)}
+      </select></label>
       <datalist id="outsource-account-labels">{labels.map(label => <option key={label} value={label} />)}</datalist>
     </div>
-    <p className="sub">Amazonアカウントは、アプリのAmazonの振込に出てくる名前（例：Amazon3）と同じにします。</p>
+    <div className="row"><button type="button" className="btn" disabled={busy || !amazonConnected} onClick={() => void readAmazon()}>Amazonから読み込む</button>
+      {!amazonConnected && <span className="sub">アプリにつないでいるAmazonアカウント（Amazon1・Amazon2）だけ読み込めます。</span>}</div>
+    {notice && <p role="status">{notice}</p>}
+    <p className="sub">長部さんはすべてのアカウントを見られます。ほかの人は「見られる人」にしたアカウントだけ見られます。振込先は自分の口座なので、Amazonからは入りません。Amazonアカウントは、アプリのAmazonの振込に出てくる名前（例：Amazon3）と同じにします。</p>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="row"><button className="btn primary" disabled={busy}>保存</button><button type="button" className="btn ghost" disabled={busy} onClick={onCancel}>閉じる</button></div>
   </form>;
@@ -62,12 +83,22 @@ export default function OutsourcedSettlement() {
   const [loading, setLoading] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [error, setError] = useState('');
+  const [manager, setManager] = useState(false);
+  const [staff, setStaff] = useState<StaffOption[]>([]);
 
   useEffect(() => {
     let active = true;
-    void Promise.all([listOutsourcedAccounts(), payoutAccountLabels()]).then(([rows, names]) => {
+    void isOutsourcedManager().then(async isManager => {
       if (!active) return;
-      setAccounts(rows); setLabels(names);
+      setManager(isManager);
+      if (isManager) {
+        const [names, people] = await Promise.all([payoutAccountLabels(), staffOptions()]);
+        if (active) { setLabels(names); setStaff(people); }
+      }
+    }).catch(e => active && setError(errorText(e)));
+    void listOutsourcedAccounts().then(rows => {
+      if (!active) return;
+      setAccounts(rows);
       setAccountId(current => current || rows.find(row => row.active)?.id || rows[0]?.id || '');
     }).catch(e => active && setError(errorText(e)));
     return () => { active = false; };
@@ -104,16 +135,16 @@ export default function OutsourcedSettlement() {
         <label>対象月<MonthInput aria-label="精算の対象月" required value={month} onChange={e => { if (e.target.value) { setMonth(e.target.value); setIssued(monthEnd(e.target.value)); } }} /></label>
         <label>発行日<DateInput required value={issued} onChange={e => setIssued(e.target.value)} /></label>
         <div className="invoice-toolbar-actions">
-          <button type="button" className="btn" disabled={!account} onClick={() => account && setEditing(account)}>アカウント情報</button>
-          <button type="button" className="btn" onClick={() => setEditing(emptyAccount())}>アカウントを追加</button>
+          {manager && <button type="button" className="btn" disabled={!account} onClick={() => account && setEditing(account)}>アカウント情報</button>}
+          {manager && <button type="button" className="btn" onClick={() => setEditing(emptyAccount())}>アカウントを追加</button>}
           <button type="button" className="btn" disabled={!settlement} onClick={() => window.print()}>印刷</button>
           <button type="button" className="btn primary" disabled={!settlement || pdfBusy} onClick={() => void savePdf()}>{pdfBusy ? 'PDFを作成中…' : 'PDF保存'}</button>
         </div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      {accounts && !accounts.length && !editing && <p>外注アカウントはまだ登録されていません。「アカウントを追加」から登録してください。</p>}
+      {accounts && !accounts.length && !editing && <p>{manager ? '外注アカウントはまだ登録されていません。「アカウントを追加」から登録してください。' : '見られる外注アカウントはありません。'}</p>}
     </div>
-    {editing && <AccountEditor key={editing.id ?? 'new'} initial={editing} labels={labels} onCancel={() => setEditing(null)}
+    {editing && <AccountEditor key={editing.id ?? 'new'} initial={editing} labels={labels} staff={staff} onCancel={() => setEditing(null)}
       onSaved={saved => { setAccounts(rows => { const rest = (rows ?? []).filter(row => row.id !== saved.id); return [...rest, saved].sort((a, b) => a.account_label.localeCompare(b.account_label)); }); setAccountId(saved.id); setEditing(null); }} />}
     {loading && <p className="no-print">読み込み中…</p>}
     {settlement && !loading && <>
