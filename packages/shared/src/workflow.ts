@@ -6,7 +6,7 @@ const forwardActions=new Set<WorkflowButton['key']>(['receive','work_complete','
 export function workflowButtonDirection(key:WorkflowButton['key']):'forward'|'back'|undefined {
  return key.endsWith('_cancel')||key==='resell'||key==='send_back'?'back':forwardActions.has(key)?'forward':undefined;
 }
-export const RECEIVE_CONFIRMATION='商品を受け取りましたか？ 検品中に進み、仕入れ先へ取引メッセージ（受取評価が少し遅れる旨のお詫び）を自動で送ります。';
+export const RECEIVE_CONFIRMATION='商品を受け取りましたか？ 検品中に進み、仕入れ先へ取引メッセージ（受取評価が少し遅れる旨のお詫び）を自動で送ります。メルカリの取引は、その夜の巡回で受取評価も行います。';
 export const isAmazonReturn=(task:Pick<DeliveryTask,'marketplace'>)=>task.marketplace==='Amazon返品'||task.marketplace==='動作品Amazon返品';
 export const sendsSupplierReturnMessage=(marketplace:DeliveryTask['marketplace'])=>marketplace==='ヤフオク'||marketplace==='メルカリ';
 const selfShippingChannel=/^自己発送(?:[12１２])?$/;
