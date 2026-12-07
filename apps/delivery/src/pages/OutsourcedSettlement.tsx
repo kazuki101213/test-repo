@@ -9,7 +9,7 @@ import DocumentPreview from '../components/DocumentPreview';
 import OutsourcedDocuments from '../components/OutsourcedDocuments';
 import { japanToday } from '../invoices';
 import type { OutsourcedAccount, OutsourcedAccountDraft, Settlement, StaffOption } from '../outsourced';
-import { applyStoreProfile, emptyAccount, isOutsourcedManager, loadStoreProfile, staffOptions, listOutsourcedAccounts, monthEnd, monthLabel, dayLabel, payoutAccountLabels, payoutDate, payoutPeriod, readSettlement, saveOutsourcedAccount, statusText, yenText } from '../outsourced';
+import { applyStoreProfile, newAccountDraft, isOutsourcedManager, loadStoreProfile, staffOptions, listOutsourcedAccounts, monthEnd, monthLabel, dayLabel, payoutAccountLabels, payoutDate, payoutPeriod, readSettlement, saveOutsourcedAccount, statusText, yenText } from '../outsourced';
 import '../invoice.css';
 import '../outsourced.css';
 
@@ -50,8 +50,8 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
     e.preventDefault(); setBusy(true); setError('');
     void saveOutsourcedAccount(draft).then(onSaved).catch(e => setError(errorText(e))).finally(() => setBusy(false));
   }}>
-    <h2>{initial.id ? 'アカウント情報の変更' : '外注アカウントの登録'}</h2>
-    <div className="invoice-fields">
+    <h2>{initial.id ? 'アカウント情報' : '外注アカウントの登録'}</h2>
+    <div className="invoice-fields outsource-fields">
       {fields.map(([key, label, kind]) => <label key={key}>{label}{kind === 'area'
         ? <textarea rows={2} maxLength={500} value={String(draft[key] ?? '')} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />
         : kind === 'number'
@@ -66,7 +66,6 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
     <div className="row"><button type="button" className="btn" disabled={busy || !amazonConnected} onClick={() => void readAmazon()}>Amazonから読み込む</button>
       {!amazonConnected && <span className="sub">アプリにつないでいるAmazonアカウント（Amazon1・Amazon2）だけ読み込めます。</span>}</div>
     {notice && <p role="status">{notice}</p>}
-    <p className="sub">長部さんはすべてのアカウントを見られます。ほかの人は「見られる人」にしたアカウントだけ見られます。振込先は自分の口座なので、Amazonからは入りません。Amazonアカウントは、アプリのAmazonの振込に出てくる名前（例：Amazon3）と同じにします。</p>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="row"><button className="btn primary" disabled={busy}>保存</button><button type="button" className="btn ghost" disabled={busy} onClick={onCancel}>閉じる</button></div>
   </form>;
@@ -136,7 +135,7 @@ export default function OutsourcedSettlement() {
         <label>発行日<DateInput required value={issued} onChange={e => setIssued(e.target.value)} /></label>
         <div className="invoice-toolbar-actions">
           {manager && <button type="button" className="btn" disabled={!account} onClick={() => account && setEditing(account)}>アカウント情報</button>}
-          {manager && <button type="button" className="btn" onClick={() => setEditing(emptyAccount())}>アカウントを追加</button>}
+          {manager && <button type="button" className="btn" onClick={() => setEditing(newAccountDraft(accounts ?? []))}>アカウントを追加</button>}
           <button type="button" className="btn" disabled={!settlement} onClick={() => window.print()}>印刷</button>
           <button type="button" className="btn primary" disabled={!settlement || pdfBusy} onClick={() => void savePdf()}>{pdfBusy ? 'PDFを作成中…' : 'PDF保存'}</button>
         </div>

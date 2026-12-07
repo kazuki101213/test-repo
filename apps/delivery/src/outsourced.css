@@ -53,3 +53,5 @@
  .outsource-sheet { width:190mm; margin:0; break-after:page; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
  .outsource-sheet:last-child { break-after:auto; }
 }
+/* 2026-12-07 ユーザー指示：パソコンは入力欄を横に6個並べる（スマホは今までどおり1列）。 */
+@media screen and (min-width:1024px) { .invoice-fields.outsource-fields { grid-template-columns:repeat(6,minmax(0,1fr)); } }

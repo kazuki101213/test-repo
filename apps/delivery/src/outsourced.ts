@@ -27,6 +27,16 @@ export const emptyAccount = (): OutsourcedAccountDraft => ({
   bank_account_number: '', bank_holder: '', active: true, owner_staff_id: null,
 });
 
+/** 2026-12-07 ユーザー指示：自分の情報（長部）と振込先（長部の口座）はどのアカウントでも同じなので、新しいアカウントには登録済みのものを入れておく。 */
+export function newAccountDraft(existing: OutsourcedAccount[]): OutsourcedAccountDraft {
+  const draft = emptyAccount();
+  const source = existing.find(row => row.self_name.trim() || row.self_address.trim() || row.bank_name.trim());
+  if (!source) return draft;
+  const keys = ['self_name', 'self_postal', 'self_address', 'bank_name', 'bank_branch', 'bank_account_type', 'bank_account_number', 'bank_holder'] as const;
+  for (const key of keys) if (source[key]) draft[key] = source[key];
+  return draft;
+}
+
 const fail = (error: { message?: string } | null) => { if (error) throw new Error(error.message || '読み込みに失敗しました。'); };
 
 export async function listOutsourcedAccounts(): Promise<OutsourcedAccount[]> {
