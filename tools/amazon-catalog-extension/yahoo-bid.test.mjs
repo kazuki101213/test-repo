@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+
+const code = await readFile(new URL('./yahoo-bid.js', import.meta.url), 'utf8');
+const context = { __YAHOO_BID_TEST__: true };
+context.globalThis = context;
+vm.runInNewContext(code, context);
+const { parseBidMax, minBidFrom, isBidOpenButton } = context.__YAHOO_BID_TEST__;
+
+assert.equal(parseBidMax('#bidmax=7810'), 7810);
+assert.equal(parseBidMax('#x=1&bidmax=24710'), 24710);
+assert.equal(parseBidMax('#bidmax=0'), null);
+assert.equal(parseBidMax('#bidmax=abc'), null);
+assert.equal(parseBidMax('#bidmax=7810abc'), null);
+assert.equal(parseBidMax(''), null);
+assert.equal(parseBidMax('#other=5'), null);
+
+assert.equal(minBidFrom('入札\n\n9,500円から入札できます\n\n入札額（税抜）'), 9500);
+assert.equal(minBidFrom('入札額'), null);
+
+assert.equal(isBidOpenButton('入札する'), true);
+assert.equal(isBidOpenButton('値段を上げて入札'), true);
+assert.equal(isBidOpenButton(' 再入札する '), true);
+assert.equal(isBidOpenButton('今すぐ落札する'), false);
+assert.equal(isBidOpenButton('確認する'), false);
+assert.equal(isBidOpenButton('入札履歴'), false);
+assert.equal(isBidOpenButton('入札者評価制限'), false);
+assert.equal(isBidOpenButton('入札を取り消す'), false);
+assert.equal(isBidOpenButton('購入手続きへ'), false);
+
+const manifest = JSON.parse(await readFile(new URL('./manifest.json', import.meta.url), 'utf8'));
+const entry = manifest.content_scripts.find(c => c.js.includes('yahoo-bid.js'));
+assert.deepEqual(entry.matches, ['https://auctions.yahoo.co.jp/jp/auction/*']);
+// 「確認する」「入札する」を押すコードがないこと（小窓を開くボタンだけを押す）
+assert.ok(!/確認する'\)?\s*\)?\.click|confirm.*\.click/.test(code));
+console.log('yahoo-bid tests passed');
