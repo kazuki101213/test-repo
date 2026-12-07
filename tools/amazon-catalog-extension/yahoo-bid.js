@@ -12,6 +12,14 @@
     return n >= 100 && n <= 2000000 ? n : null;
   }
 
+  // 入札シートのM列（確認条件）。「#bidmax=…&cond=…」の cond を読む（2026-12-07 ユーザー依頼「M列に記載の条件を書いて」）
+  function parseCond(hash) {
+    const m = /(?:^#|&)cond=([^&]*)/.exec(String(hash || ''));
+    if (!m) return '';
+    // 12/7 ユーザー指示：「確認条件：」の文字は出さない（古いURLに残っていても消す）
+    try { return decodeURIComponent(m[1]).replace(/\s+/g, ' ').replace('確認条件：', '').trim().slice(0, 300); } catch { return ''; }
+  }
+
   // 小窓の「9,500円から入札できます」から、今入札できる最低額を読む
   function minBidFrom(text) {
     const m = /([\d,]+)\s*円から入札できます/.exec(String(text || ''));
@@ -26,12 +34,13 @@
   }
 
   if (globalThis.__YAHOO_BID_TEST__) {
-    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, minBidFrom, isBidOpenButton };
+    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, minBidFrom, isBidOpenButton };
     return;
   }
 
   const max = parseBidMax(location.hash);
   if (!max) return;
+  const cond = parseCond(location.hash);
 
   const yen = n => n.toLocaleString('ja-JP') + '円';
   let banner;
@@ -47,7 +56,39 @@
     const [bg, fg] = colors[tone] || colors.info;
     banner.style.background = bg;
     banner.style.color = fg;
-    banner.textContent = text;
+    banner.style.textAlign = 'left';
+    const main = document.createElement('div');
+    main.textContent = text;
+    banner.replaceChildren(main);
+    if (cond) {
+      // 2行目にM列の条件。【要確認】は赤字（文字として出すだけ）
+      const line = document.createElement('div');
+      const hold = cond.startsWith('【要確認】');
+      // 12/7 ユーザー指示：2行目はシートの行と同じ色（要確認＝薄い黄、×0.55＝薄いオレンジ、それ以外＝薄い赤）
+      const rowColor = hold ? '#ffff99' : /×0\.55(?!\d)/.test(cond) ? '#f9cb9c' : '#ffcccc';
+      line.style.cssText = 'font-weight:normal;font-size:14px;margin:6px -16px -10px;padding:6px 16px;border-radius:0 0 8px 8px;color:#222;background:' + rowColor + ';';
+      if (hold) {
+        const mark = document.createElement('span');
+        mark.textContent = '【要確認】';
+        mark.style.cssText = 'color:#a4161a;font-weight:bold;';
+        line.append(mark);
+      }
+      // 12/7 ユーザー指示：倍率は ×0.55＝オレンジ・それ以外＝赤の文字（1行目と同じ太字）、金額は太字
+      const rest = hold ? cond.slice('【要確認】'.length) : cond;
+      let last = 0;
+      for (const m of rest.matchAll(/×\d+(?:\.\d+)?|[＋－+-]?[\d,]+円/g)) {
+        if (m.index > last) line.append(document.createTextNode(rest.slice(last, m.index)));
+        const part = document.createElement('b');
+        part.textContent = m[0];
+        if (m[0].startsWith('×')) {
+          part.style.cssText = 'font-size:15px;color:' + (/^×0\.55$/.test(m[0]) ? '#d9480f' : '#c92a2a') + ';';
+        }
+        line.append(part);
+        last = m.index + m[0].length;
+      }
+      if (last < rest.length) line.append(document.createTextNode(rest.slice(last)));
+      banner.append(line);
+    }
   }
 
   const visible = el => !!el && el.offsetParent !== null;
@@ -91,7 +132,7 @@
       return;
     }
     if (min > max) {
-      say(`${LABEL} ${yen(max)}：今は${yen(min)}からしか入札できず、上限を超えています。入札しないでください。`, 'warn');
+      say('上限オーバー', 'warn');  // 12/7 ユーザー指示：上がっているときは「上限オーバー」だけ
       return;
     }
     setPrice(found.input, max);
@@ -100,7 +141,7 @@
       say(`${LABEL} ${yen(max)}：金額を入れられませんでした。手で入れてください。`, 'warn');
       return;
     }
-    say(`${LABEL} ${yen(max)} を入れました。金額を確かめて、「確認する」から自分で入札してください。`, 'ok');
+    say(yen(max), 'ok');  // 12/7 ユーザー指示：入札できるときは金額だけ
   }
 
   run();

@@ -7,16 +7,42 @@ const restrictedStorage = storage.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXT
 const updateAlarm = 'local-build-update';
 const amazonPages = ['https://www.amazon.co.jp/*', 'https://amazon.co.jp/*'];
 let keepaQueue = Promise.resolve();
-let pendingRequests = 0;
+// 処理中の依頼（開始時刻）。通信が終わらずに残っても、新しい版への切り替えを止め続けないようにする（2026-12-07 Macで0.1.63のまま止まった件）。
+const pending = new Map();
+let nextRequestId = 0;
+// 登録など普通の処理は長くても数十秒。10分を超えて残っているものは終わらなかったと見なす（Codex指摘で3分→10分）。
+const STUCK_MS = 10 * 60 * 1000;
+
+function busy(now = Date.now()) {
+  for (const started of pending.values()) {
+    if (now - started < STUCK_MS) return true;
+  }
+  return false;
+}
 
 async function checkLocalUpdate() {
-  const response = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' });
-  if (!response.ok) return;
-  const { version } = await response.json();
   const current = chrome.runtime.getManifest().version;
-  if (pendingRequests === 0 && typeof version === 'string' && version !== current && /^\d+(\.\d+){0,3}$/.test(version)) {
-    chrome.runtime.reload();
+  let found = null;
+  let result = 'same';
+  try {
+    const response = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' });
+    if (!response.ok) throw new Error('manifest.json を読めません（' + response.status + '）');
+    found = (await response.json()).version;
+    if (typeof found !== 'string' || !/^\d+(\.\d+){0,3}$/.test(found)) throw new Error('版の数字を読めません');
+    if (found !== current) result = busy() ? 'waiting' : 'reloading';
+  } catch (error) {
+    result = 'error: ' + (error?.message || error);
   }
+  // 最後に確かめた時刻と結果を残す（ボタンの画面に出す）
+  await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result, pending: pending.size } }).catch(() => {});
+  // 保存している間に新しい処理が始まっていたら、今回は切り替えない（Codex指摘）
+  if (result !== 'reloading') return;
+  if (busy()) {
+    // 保存している間に新しい処理が始まっていたら、今回は切り替えず「待機中」に直しておく（Codex指摘）
+    await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result: 'waiting', pending: pending.size } }).catch(() => {});
+    return;
+  }
+  chrome.runtime.reload();
 }
 
 async function scheduleLocalUpdate() {
@@ -31,6 +57,9 @@ async function restoreAmazonPanels() {
   await Promise.allSettled(tabs.filter(tab => tab.id != null && asinFromUrl(tab.url)).map(tab =>
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] })));
 }
+
+// 拡張機能が起きるたびに、確認の時計（アラーム）があるか確かめ、なければ作る
+void chrome.alarms.get(updateAlarm).then(alarm => alarm || chrome.alarms.create(updateAlarm, { periodInMinutes: 1 })).catch(console.error);
 
 chrome.runtime.onStartup.addListener(() => void scheduleLocalUpdate().catch(console.error));
 chrome.runtime.onInstalled.addListener(({ reason }) => {
@@ -146,11 +175,12 @@ async function handle(message, sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  pendingRequests++;
+  const id = ++nextRequestId;
+  pending.set(id, Date.now());
   handle(message, sender).then(
     data => reply({ ok: true, data }),
     error => reply({ ok: false, code: error.code, message: error.message || '処理できませんでした。' }),
-  ).finally(() => { pendingRequests--; });
+  ).finally(() => { pending.delete(id); });
   return true;
 });
 

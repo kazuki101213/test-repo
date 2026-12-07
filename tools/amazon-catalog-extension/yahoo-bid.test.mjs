@@ -6,7 +6,7 @@ const code = await readFile(new URL('./yahoo-bid.js', import.meta.url), 'utf8');
 const context = { __YAHOO_BID_TEST__: true };
 context.globalThis = context;
 vm.runInNewContext(code, context);
-const { parseBidMax, minBidFrom, isBidOpenButton } = context.__YAHOO_BID_TEST__;
+const { parseBidMax, parseCond, minBidFrom, isBidOpenButton } = context.__YAHOO_BID_TEST__;
 
 assert.equal(parseBidMax('#bidmax=7810'), 7810);
 assert.equal(parseBidMax('#x=1&bidmax=24710'), 24710);
@@ -19,6 +19,14 @@ assert.equal(parseBidMax('#bidmax=7810abc'), null);
 assert.equal(parseBidMax(''), null);
 assert.equal(parseBidMax('#other=5'), null);
 
+const enc = encodeURIComponent('【要確認】確認条件：×0.55、送料800円、元箱あり＋500円、消費税別');
+assert.equal(parseCond('#bidmax=24710&cond=' + enc), '【要確認】×0.55、送料800円、元箱あり＋500円、消費税別');
+assert.equal(parseCond('#bidmax=1&cond=' + encodeURIComponent('×0.65、送料1,144円')), '×0.65、送料1,144円');
+assert.ok(/say\(yen\(max\), 'ok'\)/.test(code) && /say\('上限オーバー', 'warn'\)/.test(code));
+assert.equal(parseBidMax('#bidmax=24710&cond=' + enc), 24710);
+assert.equal(parseCond('#bidmax=7810'), '');
+assert.equal(parseCond('#bidmax=7810&cond=%E0%A4%A'), '');
+assert.ok(!/innerHTML/.test(code), '条件は文字として出す（HTMLにしない）');
 assert.equal(minBidFrom('入札\n\n9,500円から入札できます\n\n入札額（税抜）'), 9500);
 assert.equal(minBidFrom('入札額'), null);
 
@@ -39,4 +47,6 @@ assert.deepEqual(entry.matches, ['https://auctions.yahoo.co.jp/jp/auction/*']);
 assert.ok(!/確認する'\)?\s*\)?\.click|confirm.*\.click/.test(code));
 assert.ok(/clicked = true/.test(code), '小窓を開くボタンは1回だけ押す');
 assert.ok(/最低額を読めなかった/.test(code), '最低額が読めなければ入れない');
+assert.ok(code.includes("'#ffff99'") && code.includes("'#f9cb9c'") && code.includes("'#ffcccc'"), '2行目はシートと同じ3色');
+assert.ok(code.includes("'#d9480f'") && code.includes("'#c92a2a'"), '倍率の文字はオレンジ・赤');
 console.log('yahoo-bid tests passed');
