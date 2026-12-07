@@ -1,7 +1,7 @@
 import { canViewDeliveryAssignee, spareSearchFields, matchesSpareSearch, type SpareSearchField } from '@bussan/shared';
 import { staffDisplayName, inventorySiteStyle, siteDisplayName } from '@bussan/shared';
 import { useEffect, useState } from 'react';
-import { fetchSpareAccessories, spareState, yen } from '@bussan/shared';
+import { fetchSpareAccessories, spareState, yen, noticeProductUrl } from '@bussan/shared';
 import type { SpareAccessory, Staff } from '@bussan/shared';
 import { fetchSpareOwners } from '../api';
 
@@ -64,7 +64,7 @@ export default function Spares({ staff }: { staff: Staff }) {
         <th>保管担当者</th><th>品名</th><th>状態</th><th>メーカー</th><th>購入日</th><th>仕入先</th><th>仕入金額</th><th>SKU</th><th>商品ID</th><th>追跡番号</th><th>利用記録</th>
       </tr></thead><tbody>{shown.map(row => <tr key={row.id}>
         <td>{staffDisplayName(row.owner_name) || '未設定'}</td><td>{row.title}</td><td>{spareState(row)}</td><td>{row.manufacturer || '未登録'}</td>
-        <td>{row.purchased_at || '—'}</td><td><SpareSource row={row} /></td><td>{yen(row.cost_amount)}</td><td>{row.source_sku || '—'}</td><td>{row.marketplace_item_id || '—'}</td><td>{row.tracking_no || '—'}</td><td>{row.usage_note || '—'}</td>
+        <td>{row.purchased_at || '—'}</td><td><SpareSource row={row} /></td><td>{yen(row.cost_amount)}</td><td>{row.source_sku || '—'}</td><td>{row.marketplace_item_id || '—'}<SpareProductLink row={row} /></td><td>{row.tracking_no || '—'}</td><td>{row.usage_note || '—'}</td>
       </tr>)}</tbody></table></div>
       <div className="spare-list spare-mobile-list">{shown.map(row => <div className="spare-row" key={row.id}>
         <div className="spare-row-heading"><div><strong>{row.title}</strong> <span className="badge">{spareState(row)}</span></div></div>
@@ -73,11 +73,17 @@ export default function Spares({ staff }: { staff: Staff }) {
         <div>購入日：{row.purchased_at || '—'}　仕入金額：{yen(row.cost_amount)}</div>
         {row.marketplace && <div>仕入先：<SpareSource row={row} /></div>}
         {row.source_sku && <div>SKU：{row.source_sku}</div>}
-        {row.marketplace_item_id && <div>商品ID：{row.marketplace_item_id}</div>}
+        {row.marketplace_item_id && <div>商品ID：{row.marketplace_item_id}<SpareProductLink row={row} /></div>}
         {row.tracking_no && <div>追跡番号：{row.tracking_no}</div>}
         {row.usage_note && <div>利用記録：{row.usage_note}</div>}
       </div>)}</div></>}
   </section>;
+}
+
+// 2026-12-07 ユーザー指示：商品IDの右に「↗」。取引画面ではなく仕入先の商品ページを開く（在庫の矢印と同じ）。
+function SpareProductLink({ row }: { row: SpareAccessory }) {
+  const url = noticeProductUrl(row.marketplace, row.marketplace_item_id, null);
+  return url ? <a className="inventory-inline-link" href={url} target="_blank" rel="noopener noreferrer" aria-label="仕入先の商品ページを開く" title="仕入先の商品ページを開く"><span className="external-link-arrow" aria-hidden="true" /></a> : null;
 }
 
 function SpareSource({ row }: { row: SpareAccessory }) {
