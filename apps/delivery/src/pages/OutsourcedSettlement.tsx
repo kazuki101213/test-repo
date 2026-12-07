@@ -20,10 +20,24 @@ const previousMonth = () => {
   return date.toISOString().slice(0, 7);
 };
 
+// 2026-12-07 ユーザー指示：パソコン（1024px以上）では住所も1行の入力欄にする。
+function useWideScreen() {
+  const query = '(min-width: 1024px)';
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia?.(query);
+    if (!list) return;
+    const update = () => setWide(list.matches);
+    update(); list.addEventListener('change', update);
+    return () => list.removeEventListener('change', update);
+  }, []);
+  return wide;
+}
+
 const fields: [keyof OutsourcedAccountDraft, string, 'text' | 'area' | 'number'][] = [
   ['account_label', 'Amazonアカウント', 'text'], ['shop_name', 'ショップ名', 'text'], ['monthly_fee', '月の利用料（円）', 'number'],
   ['holder_name', 'アカウント主の氏名', 'text'], ['holder_postal', 'アカウント主の郵便番号', 'text'], ['holder_address', 'アカウント主の住所', 'area'],
-  ['self_name', '自分の氏名', 'text'], ['self_postal', '自分の郵便番号', 'text'], ['self_address', '自分の住所', 'area'],
+  ['self_name', '振込先の氏名', 'text'], ['self_postal', '振込先の郵便番号', 'text'], ['self_address', '振込先の住所', 'area'],
   ['bank_name', '振込先の銀行名', 'text'], ['bank_branch', '支店名', 'text'], ['bank_account_type', '口座種別', 'text'],
   ['bank_account_number', '口座番号', 'text'], ['bank_holder', '口座名義', 'text'],
 ];
@@ -33,6 +47,7 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const wide = useWideScreen();
   const amazonLabel = draft.account_label.trim();
   const amazonConnected = ['Amazon1', 'Amazon2'].includes(amazonLabel);
   const [readLabel, setReadLabel] = useState('');
@@ -60,15 +75,15 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
   }}>
     <h2>{initial.id ? 'アカウント情報' : '外注アカウントの登録'}</h2>
     <div className="invoice-fields outsource-fields">
-      {fields.map(([key, label, kind]) => <label key={key}>{label}{kind === 'area'
+      {fields.map(([key, label, kind]) => <label key={key} className={kind === 'area' ? 'outsource-address' : undefined}>{label}{kind === 'area' && !wide
         ? <textarea rows={2} maxLength={500} value={String(draft[key] ?? '')} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />
         : kind === 'number'
           ? <input type="number" min="0" max="1000000" step="1" required value={Number.isFinite(draft.monthly_fee) ? draft.monthly_fee : ''} onChange={e => setDraft({ ...draft, monthly_fee: e.target.valueAsNumber })} />
-          : <input type="text" maxLength={key === 'account_label' ? 100 : 200} required={key === 'account_label'} list={key === 'account_label' ? 'outsource-account-labels' : undefined} value={String(draft[key] ?? '')} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />}</label>)}
-      <label>このアカウントの精算を見られる人<select value={draft.owner_staff_id ?? ''} onChange={e => setDraft({ ...draft, owner_staff_id: e.target.value || null })}>
-        <option value="">長部さんだけ</option>
-        {staff.filter(row => row.code !== 'AA').map(row => <option key={row.id} value={row.id}>{row.display_name || row.name}</option>)}
-      </select></label>
+          : <input type="text" maxLength={kind === 'area' ? 500 : key === 'account_label' ? 100 : 200} required={key === 'account_label'} list={key === 'account_label' ? 'outsource-account-labels' : undefined} value={String(draft[key] ?? '')} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />}</label>)}
+      <fieldset className="outsource-viewers"><legend>このアカウントの精算を見られる人（長部さんはいつも見られます）</legend>
+        {staff.filter(row => row.code !== 'AA').map(row => <label key={row.id} className="check"><input type="checkbox" checked={draft.viewer_staff_ids.includes(row.id)}
+          onChange={e => setDraft(current => ({ ...current, viewer_staff_ids: e.target.checked ? [...current.viewer_staff_ids, row.id] : current.viewer_staff_ids.filter(id => id !== row.id) }))} />{row.display_name || row.name}</label>)}
+      </fieldset>
       <datalist id="outsource-account-labels">{labels.map(label => <option key={label} value={label} />)}</datalist>
     </div>
     {reading && <p role="status">Amazonから読み込み中…</p>}

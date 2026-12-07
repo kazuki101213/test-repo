@@ -55,3 +55,9 @@
 }
 /* 2026-12-07 ユーザー指示：パソコンは入力欄を横に6個並べる（スマホは今までどおり1列）。 */
 @media screen and (min-width:1024px) { .invoice-fields.outsource-fields { grid-template-columns:repeat(6,minmax(0,1fr)); } }
+/* 2026-12-07 ユーザー指示：住所はパソコンでは1行（2マス分の幅）。見られる人は複数選べるチェック。 */
+@media screen and (min-width:1024px) { .invoice-fields.outsource-fields .outsource-address { grid-column:span 2; } }
+.outsource-viewers { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:8px 16px; border:1px solid var(--border, #ddd); border-radius:8px; padding:8px 12px; margin:0; }
+.outsource-viewers legend { padding:0 4px; }
+.outsource-viewers label { display:inline-flex; align-items:center; gap:6px; }
+.outsource-viewers input { width:auto; height:auto; }

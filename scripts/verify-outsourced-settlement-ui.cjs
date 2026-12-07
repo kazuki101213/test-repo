@@ -34,4 +34,8 @@ assert.match(fs.readFileSync('apps/delivery/src/outsourced.css','utf8'),/min-wid
 const nd=o.newAccountDraft([{...o.emptyAccount(),id:'a',account_label:'Amazon2',holder_name:'主',self_name:'長部',self_postal:'1',self_address:'住所',bank_name:'銀行'}]);
 assert.equal(nd.self_name,'長部');assert.equal(nd.bank_name,'銀行');assert.equal(nd.holder_name,'');assert.equal(nd.account_label,'');assert.equal(nd.monthly_fee,5000);
 assert.equal(o.newAccountDraft([]).self_name,'');
+assert(page.includes("'振込先の氏名'") && !page.includes("'自分の氏名'"),'自分→振込先');
+assert.match(page,/type="checkbox" checked=\{draft\.viewer_staff_ids\.includes/,'見られる人は複数選べる');
+assert.match(page,/kind === 'area' && !wide/,'パソコンの住所は1行');
+assert.deepEqual([...o.emptyAccount().viewer_staff_ids],[]);
 console.log('PASS: outsourced settlement UI');

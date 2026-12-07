@@ -8,8 +8,8 @@ export interface OutsourcedAccount {
   self_name: string; self_postal: string; self_address: string;
   bank_name: string; bank_branch: string; bank_account_type: string; bank_account_number: string; bank_holder: string;
   active: boolean;
-  // 2026-12-07：このアカウントの精算を見られる人（アカウント主の担当者）。長部はすべて見られる。
-  owner_staff_id: string | null;
+  // 2026-12-07：このアカウントの精算を見られる人（複数選べる）。長部はすべて見られる。
+  viewer_staff_ids: string[];
 }
 export type OutsourcedAccountDraft = Omit<OutsourcedAccount, 'id'> & { id?: string };
 export interface SettlementPayout {
@@ -24,7 +24,7 @@ export interface Settlement {
 export const emptyAccount = (): OutsourcedAccountDraft => ({
   account_label: '', shop_name: '', holder_name: '', holder_postal: '', holder_address: '', monthly_fee: 5000,
   self_name: '', self_postal: '', self_address: '', bank_name: '', bank_branch: '', bank_account_type: '普通',
-  bank_account_number: '', bank_holder: '', active: true, owner_staff_id: null,
+  bank_account_number: '', bank_holder: '', active: true, viewer_staff_ids: [],
 });
 
 /** 2026-12-07 ユーザー指示：自分の情報（長部）と振込先（長部の口座）はどのアカウントでも同じなので、新しいアカウントには登録済みのものを入れておく。 */
