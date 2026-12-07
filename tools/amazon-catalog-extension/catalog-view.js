@@ -28,7 +28,7 @@ export function tidyAccessories(value) {
   if (typeof value !== 'string') return null;
   // 見出しは【付属品】か「付属品：」の形だけ（「付属のケーブル」の「付属」は取らない）。
   const word = '(?:付属品|付属物|付属|同梱品|同梱物|内容物|セット内容)';
-  const head = new RegExp('^(?:【\s*' + word + '\s*】\s*[:：]?|' + word + '\s*[:：])\s*');
+  const head = new RegExp('^(?:【\\s*' + word + '\\s*】\\s*[:：]?|' + word + '\\s*[:：])\\s*');
   const seen = new Set();
   const lines = [];
   for (const raw of value.split('\n')) {
