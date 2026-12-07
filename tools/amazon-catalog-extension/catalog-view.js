@@ -20,6 +20,9 @@ export function mercariSearchUrl(model, range = null) {
   return 'https://jp.mercari.com/search?' + params.toString().replace(/\+/g, '%20');
 }
 
+// 2026-12-07 ユーザー指示：付属品をメモに入れるのは石嶋さん（OO）だけ。
+const ACCESSORY_MEMO_OWNERS = new Set(['0c0570bb-ee4d-4f44-9cb8-b81728d96083']);
+
 export function mountCatalogView(root) {
   const $ = selector => root.querySelector(selector);
   const form = $('#registration');
@@ -57,6 +60,7 @@ export function mountCatalogView(root) {
   const marketInput = $('#market-price');
   let insightAsin = null;
   let insightPayout = null;
+  let insightAccessories = null;
   let payoutTimer = null;
   let payoutRequest = 0;
   // 決まりの利益率：振込想定1万円以下23%・5万円以下20%・5万円超は低回転20%／それ以外17%（5万円超の低回転は2026-12-04 ユーザー指定）。
@@ -130,6 +134,12 @@ export function mountCatalogView(root) {
     ++payoutRequest;
     insightPayout = null;
     marketInput.value = '';
+    // 前の商品の付属品を入れた欄は空に戻す（手で直した欄は残す）。
+    insightAccessories = null;
+    for (const input of noteInputs()) {
+      if (input.dataset.accessoryDefault && input.dataset.accessoryDefault !== asin && input.dataset.edited !== '1') input.value = '';
+      delete input.dataset.accessoryDefault;
+    }
     for (const input of [...bottomPrices(), ...bottomRates()]) delete input.dataset.edited;
     insight.hidden = false;
     showEligibility('eligible-1', 'left');
@@ -144,6 +154,7 @@ export function mountCatalogView(root) {
       const apiGenre = genreForCategory(result.category?.root);
       if (apiGenre && genreSource !== 'user' && genreSource !== 'saved') { fields.genre.value = apiGenre; genreSource = 'api'; }
       if (!marketInput.value && result.market) marketInput.value = result.market;
+      insightAccessories = typeof result.accessories === 'string' && result.accessories.trim() ? result.accessories.trim().slice(0, 500) : null;
       // 振込想定は、欄の相場価格が取ってきた相場価格と同じときだけ使う（待っているあいだに手で入れた相場とは混ぜない）。
       insightPayout = Number.isSafeInteger(result.payout) && Number(marketInput.value) === Number(result.market) ? result.payout : null;
       // 取れなかった（Amazonの呼び出し制限など）と、出品が無いを分けて出す。
@@ -257,6 +268,21 @@ export function mountCatalogView(root) {
   function fillBottomDefaults() {
     for (const input of bottomPrices()) if (input.dataset.edited !== '1') input.value = marketInput.value;
     fillBottomRates();
+    fillAccessoryMemo();
+  }
+  // 2026-12-07 ユーザー指示（石嶋さんだけ）：メモの初めの値に、Amazonのカタログ（API）から読んだ付属品を入れる。
+  // 欄が空で手で触っていないときだけ入れる。入れた後も手で直せる（直した欄は読み直しで戻さない）。
+  const noteInputs = () => [fields.note, noteInput, optionForm.elements.note].filter(Boolean);
+  for (const input of [fields.note, optionForm.elements.note].filter(Boolean)) {
+    input.addEventListener('input', () => { input.dataset.edited = '1'; });
+  }
+  function fillAccessoryMemo() {
+    if (!ACCESSORY_MEMO_OWNERS.has(ownerId) || !insightAccessories || !product || insightAsin !== product.asin) return;
+    for (const input of noteInputs()) {
+      if (input.dataset.edited === '1' || input.value.trim()) continue;
+      input.value = insightAccessories;
+      input.dataset.accessoryDefault = product.asin;
+    }
   }
   optionForm.elements.turnover.add(new Option('回転', ''));
   for (const item of PRODUCT_TURNOVER) optionForm.elements.turnover.add(typeof item === 'string' ? new Option(item, item) : new Option(item.label, item.value));
