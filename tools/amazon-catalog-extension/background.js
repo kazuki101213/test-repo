@@ -10,7 +10,8 @@ let keepaQueue = Promise.resolve();
 // 処理中の依頼（開始時刻）。通信が終わらずに残っても、新しい版への切り替えを止め続けないようにする（2026-12-07 Macで0.1.63のまま止まった件）。
 const pending = new Map();
 let nextRequestId = 0;
-const STUCK_MS = 3 * 60 * 1000;
+// 登録など普通の処理は長くても数十秒。10分を超えて残っているものは終わらなかったと見なす（Codex指摘で3分→10分）。
+const STUCK_MS = 10 * 60 * 1000;
 
 function busy(now = Date.now()) {
   for (const started of pending.values()) {
@@ -34,7 +35,8 @@ async function checkLocalUpdate() {
   }
   // 最後に確かめた時刻と結果を残す（ボタンの画面に出す）
   await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result, pending: pending.size } }).catch(() => {});
-  if (result === 'reloading') chrome.runtime.reload();
+  // 保存している間に新しい処理が始まっていたら、今回は切り替えない（Codex指摘）
+  if (result === 'reloading' && !busy()) chrome.runtime.reload();
 }
 
 async function scheduleLocalUpdate() {
@@ -49,6 +51,9 @@ async function restoreAmazonPanels() {
   await Promise.allSettled(tabs.filter(tab => tab.id != null && asinFromUrl(tab.url)).map(tab =>
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] })));
 }
+
+// 拡張機能が起きるたびに、確認の時計（アラーム）があるか確かめ、なければ作る
+void chrome.alarms.get(updateAlarm).then(alarm => alarm || chrome.alarms.create(updateAlarm, { periodInMinutes: 1 })).catch(console.error);
 
 chrome.runtime.onStartup.addListener(() => void scheduleLocalUpdate().catch(console.error));
 chrome.runtime.onInstalled.addListener(({ reason }) => {
