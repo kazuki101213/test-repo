@@ -23,6 +23,27 @@ export function mercariSearchUrl(model, range = null) {
 // 2026-12-07 ユーザー指示：付属品をメモに入れるのは石嶋さん（OO）だけ。
 const ACCESSORY_MEMO_OWNERS = new Set(['0c0570bb-ee4d-4f44-9cb8-b81728d96083']);
 
+// 付属品の文を整える：「付属品：付属:…」の重なりを1つにし、「付属品：」と「付属品:」だけが違う同じ行は1行にする。500文字まで。
+export function tidyAccessories(value) {
+  if (typeof value !== 'string') return null;
+  const head = /^(?:【)?(?:付属品|付属物|付属|同梱品|同梱物|内容物|セット内容)(?:】)?\s*[:：]?\s*/;
+  const seen = new Set();
+  const lines = [];
+  for (const raw of value.split('\n')) {
+    let line = raw.trim();
+    if (!line) continue;
+    const body = line.replace(head, '').replace(head, '');
+    if (!body) continue;
+    if (head.test(line)) line = '付属品：' + body;
+    const key = body.normalize('NFKC').replace(/\s+/g, '');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    lines.push(line);
+  }
+  const text = lines.join('\n');
+  return text ? text.slice(0, 500) : null;
+}
+
 export function mountCatalogView(root) {
   const $ = selector => root.querySelector(selector);
   const form = $('#registration');
@@ -134,10 +155,13 @@ export function mountCatalogView(root) {
     ++payoutRequest;
     insightPayout = null;
     marketInput.value = '';
-    // 前の商品の付属品を入れた欄は空に戻す（手で直した欄は残す）。
+    // 前の商品の付属品を入れた欄は空に戻す。手で直した欄と、新しい商品の保存済みメモが入った欄は残す
+    // （2026-12-07 Codex指摘：欄の中身が前に入れた付属品そのもののときだけ消す）。
+    const previousAccessories = insightAccessories;
     insightAccessories = null;
     for (const input of noteInputs()) {
-      if (input.dataset.accessoryDefault && input.dataset.accessoryDefault !== asin && input.dataset.edited !== '1') input.value = '';
+      if (input.dataset.accessoryDefault && input.dataset.accessoryDefault !== asin && input.dataset.edited !== '1'
+        && previousAccessories && input.value === previousAccessories) input.value = '';
       delete input.dataset.accessoryDefault;
     }
     for (const input of [...bottomPrices(), ...bottomRates()]) delete input.dataset.edited;
@@ -154,7 +178,7 @@ export function mountCatalogView(root) {
       const apiGenre = genreForCategory(result.category?.root);
       if (apiGenre && genreSource !== 'user' && genreSource !== 'saved') { fields.genre.value = apiGenre; genreSource = 'api'; }
       if (!marketInput.value && result.market) marketInput.value = result.market;
-      insightAccessories = typeof result.accessories === 'string' && result.accessories.trim() ? result.accessories.trim().slice(0, 500) : null;
+      insightAccessories = tidyAccessories(result.accessories);
       // 振込想定は、欄の相場価格が取ってきた相場価格と同じときだけ使う（待っているあいだに手で入れた相場とは混ぜない）。
       insightPayout = Number.isSafeInteger(result.payout) && Number(marketInput.value) === Number(result.market) ? result.payout : null;
       // 取れなかった（Amazonの呼び出し制限など）と、出品が無いを分けて出す。
@@ -404,6 +428,7 @@ export function mountCatalogView(root) {
     const put = (input, value) => {
       if (sameItem && input.dataset.edited === '1') return;
       delete input.dataset.edited;
+      delete input.dataset.accessoryDefault;
       input.value = value;
     };
     put(priceInput, item?.list_price ?? product.amazonPrice ?? '');
