@@ -55,9 +55,12 @@
 }
 /* 2026-12-07 ユーザー指示：パソコンは入力欄を横に6個並べる（スマホは今までどおり1列）。 */
 @media screen and (min-width:1024px) { .invoice-fields.outsource-fields { grid-template-columns:repeat(6,minmax(0,1fr)); } }
-/* 2026-12-07 ユーザー指示：住所はパソコンでは1行の入力欄。見られる人は複数選べるチェック。 */
+/* 2026-12-07 ユーザー指示：住所はパソコンでは1行の入力欄。 */
 /* 住所も1マス（2マスにすると1行目が5個になり、横6個の並びが崩れる）。 */
-.outsource-viewers { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:8px 16px; border:1px solid var(--border, #ddd); border-radius:8px; padding:8px 12px; margin:0; }
-.outsource-viewers legend { padding:0 4px; }
-.outsource-viewers label { display:inline-flex; align-items:center; gap:6px; }
-.outsource-viewers input { width:auto; height:auto; }
+/* 2026-12-07 ユーザー指示：見られる人は在庫のフィルターと同じ、押すと開くチェックリスト（入力欄1マス分）。 */
+.outsource-viewer-field .outsource-viewer-filter { display:block; width:100%; }
+.outsource-viewer-filter > summary { box-sizing:border-box; min-height:var(--input-min-height); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; list-style:none; }
+.outsource-viewer-filter .inventory-multi-filter-panel { left:0; right:auto; }
+.outsource-viewer-filter fieldset { display:grid; gap:6px; border:0; margin:0; padding:0; }
+.outsource-viewer-filter fieldset label { display:flex; align-items:center; gap:8px; }
+.outsource-viewer-filter input[type=checkbox] { width:auto; height:auto; }

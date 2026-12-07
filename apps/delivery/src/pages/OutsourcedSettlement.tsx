@@ -36,11 +36,37 @@ function useWideScreen() {
 
 const fields: [keyof OutsourcedAccountDraft, string, 'text' | 'area' | 'number'][] = [
   ['account_label', 'Amazonアカウント', 'text'], ['shop_name', 'ショップ名', 'text'], ['monthly_fee', '月の利用料（円）', 'number'],
-  ['holder_name', 'アカウント主の氏名', 'text'], ['holder_postal', 'アカウント主の郵便番号', 'text'], ['holder_address', 'アカウント主の住所', 'area'],
+  ['holder_name', 'アカウントの氏名', 'text'], ['holder_postal', 'アカウントの郵便番号', 'text'], ['holder_address', 'アカウントの住所', 'area'],
   ['self_name', '振込先の氏名', 'text'], ['self_postal', '振込先の郵便番号', 'text'], ['self_address', '振込先の住所', 'area'],
   ['bank_name', '振込先の銀行名', 'text'], ['bank_branch', '支店名', 'text'], ['bank_account_type', '口座種別', 'text'],
   ['bank_account_number', '口座番号', 'text'], ['bank_holder', '口座名義', 'text'],
 ];
+
+// 2026-12-07 ユーザー指示：見られる人は在庫のフィルターと同じく、押すとチェックリストが開く形。長部も選べる。
+// 出すのは今いる人（アルファベットの番号がある人）だけ。石川（EE）とコエル（KK）は出さない。
+const HIDDEN_VIEWER_CODES = ['EE', 'KK'];
+export const viewerOptions = (staff: StaffOption[]) => staff.filter(row => /^[A-Z]{2}$/.test(row.code) && !HIDDEN_VIEWER_CODES.includes(row.code));
+function ViewerFilter({ staff, value, onChange }: { staff: StaffOption[]; value: string[]; onChange: (ids: string[]) => void }) {
+  const container = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => { if (container.current && !container.current.contains(event.target as Node)) container.current.open = false; };
+    const closeEscape = (event: KeyboardEvent) => { if (event.key === 'Escape' && container.current?.open) container.current.open = false; };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeEscape);
+    return () => { document.removeEventListener('pointerdown', closeOutside); document.removeEventListener('keydown', closeEscape); };
+  }, []);
+  const options = viewerOptions(staff);
+  const chosen = options.filter(row => value.includes(row.id));
+  return <details ref={container} className="inventory-multi-filter outsource-viewer-filter">
+    <summary>{chosen.length ? chosen.map(row => row.name).join('・') : '選んでいません'}</summary>
+    <div className="inventory-multi-filter-panel">
+      <fieldset><legend>このアカウントの精算を見られる人</legend>
+        {options.map(row => <label key={row.id}><input type="checkbox" checked={value.includes(row.id)}
+          onChange={e => onChange(e.target.checked ? [...value, row.id] : value.filter(id => id !== row.id))} /><span>{row.display_name || `${row.code} ${row.name}`}</span></label>)}
+      </fieldset>
+    </div>
+  </details>;
+}
 
 function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial: OutsourcedAccountDraft; labels: string[]; staff: StaffOption[]; onSaved: (a: OutsourcedAccount) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState(initial);
@@ -81,10 +107,7 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
         : kind === 'number'
           ? <input type="number" min="0" max="1000000" step="1" required value={Number.isFinite(draft.monthly_fee) ? draft.monthly_fee : ''} onChange={e => setDraft({ ...draft, monthly_fee: e.target.valueAsNumber })} />
           : <input type="text" maxLength={kind === 'area' ? 500 : key === 'account_label' ? 100 : 200} required={key === 'account_label'} list={key === 'account_label' ? 'outsource-account-labels' : undefined} value={String(draft[key] ?? '')} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />}</label>)}
-      <fieldset className="outsource-viewers"><legend>このアカウントの精算を見られる人（長部さんはいつも見られます）</legend>
-        {staff.filter(row => row.code !== 'AA').map(row => <label key={row.id} className="check"><input type="checkbox" checked={draft.viewer_staff_ids.includes(row.id)}
-          onChange={e => setDraft(current => ({ ...current, viewer_staff_ids: e.target.checked ? [...current.viewer_staff_ids, row.id] : current.viewer_staff_ids.filter(id => id !== row.id) }))} />{row.display_name || row.name}</label>)}
-      </fieldset>
+      <label className="outsource-viewer-field">見られる人<ViewerFilter staff={staff} value={draft.viewer_staff_ids} onChange={ids => setDraft(current => ({ ...current, viewer_staff_ids: ids }))} /></label>
       <datalist id="outsource-account-labels">{labels.map(label => <option key={label} value={label} />)}</datalist>
     </div>
     {reading && <p role="status">Amazonから読み込み中…</p>}
@@ -158,7 +181,7 @@ export default function OutsourcedSettlement() {
         <label>発行日<DateInput required value={issued} onChange={e => setIssued(e.target.value)} /></label>
         <div className="invoice-toolbar-actions">
           {manager && <button type="button" className="btn" disabled={!account} onClick={() => account && setEditing(account)}>アカウント情報</button>}
-          {manager && <button type="button" className="btn" onClick={() => setEditing(newAccountDraft(accounts ?? []))}>アカウントを追加</button>}
+          {manager && <button type="button" className="btn" onClick={() => setEditing({ ...newAccountDraft(accounts ?? []), viewer_staff_ids: staff.filter(row => row.code === 'AA').map(row => row.id) })}>アカウントを追加</button>}
           <button type="button" className="btn" disabled={!settlement} onClick={() => window.print()}>印刷</button>
           <button type="button" className="btn primary" disabled={!settlement || pdfBusy} onClick={() => void savePdf()}>{pdfBusy ? 'PDFを作成中…' : 'PDF保存'}</button>
         </div>
@@ -178,7 +201,7 @@ export default function OutsourcedSettlement() {
           <div><span>振り込んでもらう額</span><strong>{yenText(settlement.amount)}</strong></div>
           <div><span>支払期限</span><strong>{dayLabel(settlement.due_date)}</strong></div>
         </div>
-        {settlement.payouts.some(p => p.counted && p.fund_transfer_status !== 'Succeeded') && <p className="error" role="alert">まだ入金が確かめられていない回（振込中など）が入っています。アカウント主の口座に入金されたのを確かめてから印刷してください。振込に失敗した場合は、この月から自動で外れます。</p>}
+        {settlement.payouts.some(p => p.counted && p.fund_transfer_status !== 'Succeeded') && <p className="error" role="alert">まだ入金が確かめられていない回（振込中など）が入っています。アカウントの口座に入金されたのを確かめてから印刷してください。振込に失敗した場合は、この月から自動で外れます。</p>}
         <p className="sub">{dayLabel(month + '-01')}〜{dayLabel(settlement.closing_date)}にAmazonが振り込んだ回の合計です。振込に失敗した回は、足し戻して実際に振り込んだ月に入ります。</p>
         <div className="spare-desktop-table"><table aria-label="入金の一覧"><thead><tr><th>振込日</th><th>決済期間</th><th>追跡ID</th><th>状態</th><th>支払金額</th></tr></thead>
           <tbody>{settlement.payouts.length ? settlement.payouts.map(p => <tr key={p.group_id} className={p.counted ? '' : 'outsource-excluded'}>
