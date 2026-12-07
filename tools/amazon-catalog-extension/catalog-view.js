@@ -1,5 +1,5 @@
 import {
-  PRODUCT_GENRES, PRODUCT_TURNOVER, PRODUCT_SHIPPING_CATEGORIES,
+  PRODUCT_GENRES, PRODUCT_TURNOVER, PRODUCT_SHIPPING_CATEGORIES, genreForCategory,
 } from './product-estimates.js';
 import { catalogShippingSize, missingCatalogFields, shippingCategory } from './shipping.js';
 
@@ -140,6 +140,8 @@ export function mountCatalogView(root) {
       if (insightAsin !== asin) return;
       showEligibility('eligible-1', 'left', result.eligibility?.['amazon-1'] ?? null);
       showEligibility('eligible-2', 'right', result.eligibility?.['amazon-2'] ?? null);
+      const apiGenre = genreForCategory(result.category?.root);
+      if (apiGenre && genreSource !== 'user' && genreSource !== 'saved') { fields.genre.value = apiGenre; genreSource = 'api'; }
       if (!marketInput.value && result.market) marketInput.value = result.market;
       // 振込想定は、欄の相場価格が取ってきた相場価格と同じときだけ使う（待っているあいだに手で入れた相場とは混ぜない）。
       insightPayout = Number.isSafeInteger(result.payout) && Number(marketInput.value) === Number(result.market) ? result.payout : null;
@@ -199,6 +201,10 @@ export function mountCatalogView(root) {
     }
   }
   options('genre', PRODUCT_GENRES, 'ジャンル');
+  // 2026-12-07 ジャンルの決め方：ページの表示（パンくず）で仮に入れ、AmazonのAPI（カタログのカテゴリ）が届いたらそちらで決め直す。
+  // 手で選んだジャンルと、同じ型番の登録済みジャンルは変えない。
+  let genreSource = '';
+  fields.genre.addEventListener('change', () => { genreSource = 'user'; });
   options('turnover', PRODUCT_TURNOVER, '回転');
   options('shipping_category', PRODUCT_SHIPPING_CATEGORIES, 'サイズ区分');
   const optionForm = $('#option-form');
@@ -322,7 +328,7 @@ export function mountCatalogView(root) {
       fields.model_no.value = first.model_no ?? fields.model_no.value;
       showModel();
       fields.maker.value = first.maker ?? fields.maker.value;
-      if (first.genre) fields.genre.value = first.genre;
+      if (first.genre) { fields.genre.value = first.genre; genreSource = 'saved'; }
       if (first.turnover) fields.turnover.value = first.turnover;
       if (first.shipping_category) fields.shipping_category.value = first.shipping_category;
       // 2026-11-30 同じ型番の別ASIN（色違いなど）も、登録済みと同じ「品番」の表示にする。保存の行も出し、保存で登録する。
@@ -663,8 +669,10 @@ export function mountCatalogView(root) {
       showModel();
       fields.maker.value = product.maker;
       suggestShipping();
-      const normalized = value => value.normalize('NFKC').replace(/\s/g, '');
-      fields.genre.value = PRODUCT_GENRES.find(genre => product.categories.some(category => normalized(genre) === normalized(category))) || '';
+      if (genreSource !== 'user' && genreSource !== 'saved' && genreSource !== 'api') {
+        fields.genre.value = product.categories.map(genreForCategory).find(Boolean) || '';
+        genreSource = fields.genre.value ? 'page' : '';
+      }
       void check();
     } catch (error) {
       $('#page-status').textContent = error.message;

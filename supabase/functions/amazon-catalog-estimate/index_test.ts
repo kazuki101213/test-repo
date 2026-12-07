@@ -1,5 +1,5 @@
 import { assertEquals } from 'https://cdn.jsdelivr.net/gh/denoland/deno_std@0.224.0/assert/mod.ts';
-import { approvalLink, listingEligibility, payoutCorrection, targetCostFor, usedMarket } from './index.ts';
+import { approvalLink, listingEligibility, payoutCorrection, targetCostFor, usedMarket, insightCategory } from './index.ts';
 
 Deno.test('rule target: payout minus the profit rate of the selling price (brackets by payout)', () => {
   assertEquals([targetCostFor(12000, 10000, null), targetCostFor(50000, 42775, null), targetCostFor(70000, 60000, null)], [7240, 32775, 48100]);
@@ -53,4 +53,13 @@ Deno.test('market: lowest of used very good FBA offers including shipping (same 
 Deno.test('approval link: only seller central https links are used', () => {
   assertEquals(approvalLink([{ reasons: [{ reasonCode: 'APPROVAL_REQUIRED', links: [{ resource: 'https://example.com/x' }, { resource: 'https://sellercentral.amazon.co.jp/hz/approvalrequest?asin=B000000001' }] }] }]), 'https://sellercentral.amazon.co.jp/hz/approvalrequest?asin=B000000001');
   assertEquals(approvalLink([{ reasons: [{ reasonCode: 'APPROVAL_REQUIRED' }] }]), null);
+});
+
+Deno.test('category: root of the catalog classification (2026-12-07 genre from the API)', () => {
+  const item = { classifications: [{ marketplaceId: 'A1VC38T7YXB528', classifications: [{ displayName: 'ソニック', classificationId: '3', parent: { displayName: 'オーラルケア', classificationId: '2', parent: { displayName: 'ドラッグストア', classificationId: '1' } } }] }] };
+  assertEquals(insightCategory(item), { id: '3', name: 'ソニック', path: 'ドラッグストア > オーラルケア > ソニック', root: 'ドラッグストア' });
+  const leafOnly = { summaries: [{ marketplaceId: 'A1VC38T7YXB528', browseClassification: { displayName: 'ソニック', classificationId: '3' } }] };
+  assertEquals(insightCategory(leafOnly), { id: '3', name: 'ソニック', path: 'ソニック', root: null });
+  assertEquals(insightCategory({}), null);
+  assertEquals(insightCategory(null), null);
 });
