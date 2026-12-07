@@ -21,7 +21,7 @@ const remove=()=>all(tree).find(n=>n.type==='button'&&text(n)==='削除');
 (async()=>{
  await settle();assert(remove().props.disabled);assert.equal(checks().length,3);
  const toolbar=all(tree).find(n=>n.props?.className==='toolbar product-search-toolbar');assert.equal(all(toolbar).filter(n=>n.type==='button').map(text).join(','),'CSV,削除');
-  const headers=all(tree).filter(n=>n.type==='thead')[0];const labels=all(headers).filter(n=>n.type==='th');assert.equal(labels.at(-4).props.children,'実績');assert.equal(labels.at(-3).props.children,'サイズ');assert.equal(labels.at(-2).props.children,'通知しない');assert.equal(labels.at(-1).props['aria-label'],'選択');
+  const headers=all(tree).filter(n=>n.type==='thead')[0];const labels=all(headers).filter(n=>n.type==='th');assert.equal(labels.at(-5).props.children,'実績');assert.equal(labels.at(-4).props.children,'サイズ');assert.equal(labels.at(-3).props.children,'メモ');assert.equal(labels.at(-2).props.children,'通知しない');assert.equal(labels.at(-1).props['aria-label'],'選択');
   // 2026-12-04 通知しない：サイズの右のチェック。押すと保存し、表示も付く。選択のチェックとは別。
   assert.equal(mutes().length,3);assert(mutes().every(n=>!n.props.checked));await mutes()[2].props.onChange({target:{checked:true}});await settle();assert.deepEqual(muteCalls,[['p3',true]]);assert(mutes()[2].props.checked);assert.equal(checks().filter(n=>n.props.checked).length,0);
  checks()[0].props.onChange({target:{checked:true}});checks()[1].props.onChange({target:{checked:true}});await settle();assert(!remove().props.disabled);

@@ -23,6 +23,9 @@ export function createCatalogMarkup() {
     element('label', className ? { class: className } : {}, label, element(tag, { name, ...attributes }));
   const rateAttributes = { type: 'number', min: '0', max: '99', step: '1', inputmode: 'numeric' };
   const priceAttributes = { type: 'number', min: '0', max: '2147483647', step: '1', inputmode: 'numeric' };
+  // 2026-12-07 ユーザー指示：品番・金額・利益率・追加（変更）の下の1行にメモ。管理アプリの商品リストのメモと同じ値。
+  const memo = () => element('div', { class: 'reg-row memo-row' },
+    element('textarea', { name: 'note', rows: '1', maxlength: '500', placeholder: 'メモ（任意）', 'aria-label': 'メモ' }));
 
   return element('main', {},
     element('header', {},
@@ -78,7 +81,8 @@ export function createCatalogMarkup() {
           element('span', { class: 'rate-cell' },
             element('input', { ...rateAttributes, name: 'target_profit_rate', class: 'catalog-rate rate', placeholder: '利益率', 'aria-label': '利益率（%）' }),
             element('span', { class: 'unit', 'aria-hidden': 'true' }, '%')),
-          element('button', { id: 'save-catalog-price', type: 'submit', class: 'primary' }, '変更')), // 2026-11-30 ユーザー指示：保存→変更
+          element('button', { id: 'save-catalog-price', type: 'submit', class: 'primary' }, '変更'), // 2026-11-30 ユーザー指示：保存→変更
+          memo()),
         // 2026-11-30 追加の行は2行（付属品・状態｜色｜回転／金額 円｜利益率 %｜追加）。色違い（別ASIN）の追加と同じ並び。
         element('form', { id: 'option-form', class: 'add-rows', hidden: '' },
           element('div', { class: 'reg-row' },
@@ -93,7 +97,8 @@ export function createCatalogMarkup() {
             element('span', { class: 'rate-cell' },
               element('input', { ...rateAttributes, name: 'target_profit_rate', class: 'rate', placeholder: '利益率', 'aria-label': '利益率（%）' }),
               element('span', { class: 'unit', 'aria-hidden': 'true' }, '%')),
-            element('button', { id: 'add-option', type: 'submit', class: 'primary fit' }, '追加'))),
+            element('button', { id: 'add-option', type: 'submit', class: 'primary fit' }, '追加')),
+          memo()),
         status('option-status'),
         status('catalog-message'),
         element('a', { id: 'catalog-login', href: 'https://test-repo-delivery.vercel.app/', target: '_blank',
@@ -121,7 +126,8 @@ export function createCatalogMarkup() {
             element('span', { class: 'rate-cell' },
               field('利益率（%）', 'input', 'target_profit_rate', { ...rateAttributes, placeholder: '利益率' }, 'rate-field'),
               element('span', { class: 'unit', 'aria-hidden': 'true' }, '%')),
-            element('button', { id: 'register', type: 'submit', class: 'primary fit' }, '追加'))),
+            element('button', { id: 'register', type: 'submit', class: 'primary fit' }, '追加')),
+          memo()),
         // 通りの一覧は、どのページでも追加の行の下。
         element('div', { id: 'catalog-variants', hidden: '' }))));
 }
