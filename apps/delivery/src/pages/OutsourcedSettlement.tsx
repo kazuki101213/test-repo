@@ -44,7 +44,8 @@ const fields: [keyof OutsourcedAccountDraft, string, 'text' | 'area' | 'number']
 
 // 2026-12-07 ユーザー指示：見られる人は在庫のフィルターと同じく、押すとチェックリストが開く形。長部も選べる。
 // 出すのは今いる人（アルファベットの番号がある人）だけ。石川（EE）とコエル（KK）は出さない。
-const HIDDEN_VIEWER_CODES = ['EE', 'KK'];
+// 2026-12-07 ユーザー指示：グレイス（FF）・和田（GG）・新川（HH）・神谷（JJ）も出さない（閲覧者の一覧からだけ外す）。
+const HIDDEN_VIEWER_CODES = ['EE', 'FF', 'GG', 'HH', 'JJ', 'KK'];
 export const viewerOptions = (staff: StaffOption[]) => staff.filter(row => /^[A-Z]{2}$/.test(row.code) && !HIDDEN_VIEWER_CODES.includes(row.code));
 function ViewerFilter({ staff, value, onChange }: { staff: StaffOption[]; value: string[]; onChange: (ids: string[]) => void }) {
   const container = useRef<HTMLDetailsElement>(null);
@@ -60,7 +61,7 @@ function ViewerFilter({ staff, value, onChange }: { staff: StaffOption[]; value:
   return <details ref={container} className="inventory-multi-filter outsource-viewer-filter">
     <summary>{chosen.length ? chosen.map(row => row.name).join('・') : '選んでいません'}</summary>
     <div className="inventory-multi-filter-panel">
-      <fieldset><legend>このアカウントの精算を見られる人</legend>
+      <fieldset><legend>このアカウントの閲覧者</legend>
         {options.map(row => <label key={row.id}><input type="checkbox" checked={value.includes(row.id)}
           onChange={e => onChange(e.target.checked ? [...value, row.id] : value.filter(id => id !== row.id))} /><span>{row.display_name || `${row.code} ${row.name}`}</span></label>)}
       </fieldset>
@@ -107,7 +108,7 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
         : kind === 'number'
           ? <input type="number" min="0" max="1000000" step="1" required value={Number.isFinite(draft.monthly_fee) ? draft.monthly_fee : ''} onChange={e => setDraft({ ...draft, monthly_fee: e.target.valueAsNumber })} />
           : <input type="text" maxLength={kind === 'area' ? 500 : key === 'account_label' ? 100 : 200} required={key === 'account_label'} list={key === 'account_label' ? 'outsource-account-labels' : undefined} value={String(draft[key] ?? '')} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />}</label>)}
-      <label className="outsource-viewer-field">見られる人<ViewerFilter staff={staff} value={draft.viewer_staff_ids} onChange={ids => setDraft(current => ({ ...current, viewer_staff_ids: ids }))} /></label>
+      <label className="outsource-viewer-field">閲覧者<ViewerFilter staff={staff} value={draft.viewer_staff_ids} onChange={ids => setDraft(current => ({ ...current, viewer_staff_ids: ids }))} /></label>
       <datalist id="outsource-account-labels">{labels.map(label => <option key={label} value={label} />)}</datalist>
     </div>
     {reading && <p role="status">Amazonから読み込み中…</p>}
