@@ -39,4 +39,5 @@ assert(page.includes("'振込先の氏名'") && !page.includes("'自分の氏名
 assert.match(page,/type="checkbox" checked=\{draft\.viewer_staff_ids\.includes/,'見られる人は複数選べる');
 assert.match(page,/kind === 'area' && !wide/,'パソコンの住所は1行');
 assert.deepEqual([...o.emptyAccount().viewer_staff_ids],[]);
+assert(!/outsource-address \{ grid-column:span/.test(fs.readFileSync('apps/delivery/src/outsourced.css','utf8')),'住所も1マス（どの行も横6個）');
 console.log('PASS: outsourced settlement UI');
