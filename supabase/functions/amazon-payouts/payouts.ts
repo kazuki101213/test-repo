@@ -16,6 +16,8 @@ export type PayoutGroup = {
   processing_status: string | null; fund_transfer_status: string | null;
   total: number | null; currency: string | null; fund_transfer_date: string | null;
   group_start: string | null; group_end: string | null; fetched_at: string;
+  // 2026-12-07：アカウント外注の精算書類に出す振込の追跡ID（銀行の明細の番号）と口座の末尾。
+  trace_id: string | null; account_tail: string | null;
 };
 
 export function normalizePayoutGroup(value: unknown, accountKey: string, accountLabel: 'Amazon1' | 'Amazon2', fetchedAt: string): PayoutGroup | null {
@@ -28,6 +30,7 @@ export function normalizePayoutGroup(value: unknown, accountKey: string, account
     total: money(g.OriginalTotal), currency: text(obj(g.OriginalTotal).CurrencyCode, 3),
     fund_transfer_date: time(g.FundTransferDate), group_start: time(g.FinancialEventGroupStart),
     group_end: time(g.FinancialEventGroupEnd), fetched_at: fetchedAt,
+    trace_id: text(g.TraceId, 200), account_tail: text(g.AccountTail, 20),
   };
 }
 

@@ -1,0 +1,22 @@
+// 2026-12-07 ユーザー指示：請求書・領収書のサブタブ「委託業務報酬」（管理者だけ）と、精算書類①〜④の計算の補助。
+const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
+const compile=p=>ts.transpileModule(fs.readFileSync(p,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const ctx={exports:{},require:n=>n==='@bussan/shared'?{getSupabase:()=>{throw new Error('no db')}}:{},Intl,Date,Math,Number,String};
+vm.runInNewContext(compile('apps/delivery/src/outsourced.ts'),ctx);
+const o=ctx.exports;
+assert.deepEqual({...o.taxSplit(113225)},{tax:10293,net:102932},'シートと同じ税の分け方');
+assert.equal(o.monthEnd('2026-11'),'2026-11-30'); assert.equal(o.monthEnd('2028-02'),'2028-02-29');
+assert.equal(o.monthLabel('2026-11'),'2026年11月'); assert.equal(o.dayLabel('2026-12-10'),'2026年12月10日');
+assert.equal(o.statusText({counted:false}),'カード請求（対象外）');
+assert.equal(o.emptyAccount().monthly_fee,5000,'利用料の初期値は5,000円');
+const app=fs.readFileSync('apps/delivery/src/App.tsx','utf8');
+assert.match(app,/tab==='invoices'&&session\.staff\.role==='admin'&&!invoiceTarget&&<nav[^>]*invoice-subtabs/,'サブタブは管理者だけ');
+assert(/>請求書・領収書<\/button>\s*<button[\s\S]{0,300}?>委託業務報酬<\/button>/.test(app),'サブタブの並び');
+assert.match(app,/invoiceSub==='outsourced'&&session\.staff\.role==='admin'&&!invoiceTarget \? <Suspense/);
+const page=fs.readFileSync('apps/delivery/src/pages/OutsourcedSettlement.tsx','utf8');
+assert.match(page,/spare-desktop-table/); assert.match(page,/spare-mobile-list/,'パソコンは表、スマホはカード');
+assert.match(page,/window\.print\(\)/); assert.match(page,/downloadInvoicePdf/);
+const docs=fs.readFileSync('apps/delivery/src/components/OutsourcedDocuments.tsx','utf8');
+for(const title of ['請　求　書','立替清算書','受　領　書','清算明細書'])assert(docs.includes(`title="${title}"`),title);
+assert(!docs.includes('委託業務報酬'),'書類は「代わりに受け取った売上を渡す」形（報酬と書かない）');
+console.log('PASS: outsourced settlement UI');

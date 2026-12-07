@@ -16,6 +16,7 @@ import AppTabIcon from './components/AppTabIcon';
 
 const BidCalculator = lazy(() => import('./pages/BidCalculator'));
 const FbaDelivery = lazy(() => import('./pages/FbaDelivery'));
+const OutsourcedSettlement = lazy(() => import('./pages/OutsourcedSettlement'));
 type Tab = 'tasks' | 'fba' | 'spares' | 'invoices' | 'bid-calculator' | 'notifications';
 type ApprovedInvoiceTarget = { id: string; month: string };
 
@@ -55,6 +56,8 @@ export default function App() {
   const [invoiceTarget, setInvoiceTarget] = useState(approvedInvoiceTarget);
   const [tab, setTab] = useState<Tab>(() => invoiceTarget ? 'invoices' : window.location.hash === '#bid-calculator' ? 'bid-calculator' : 'tasks');
   const [invoiceNavigation, setInvoiceNavigation] = useState<'busy' | 'dirty' | null>(null);
+  // 2026-12-07 ユーザー指示：請求書・領収書の中にサブタブ（今までの請求書・領収書／委託業務報酬）。委託業務報酬は管理者だけ。
+  const [invoiceSub, setInvoiceSub] = useState<'documents' | 'outsourced'>('documents');
   // スマホ：右上の人のマークのメニューと、在庫の「検索・絞り込み」（2026-12-02）
   const [accountOpen, setAccountOpen] = useState(false);
   const [stockFiltersOpen, setStockFiltersOpen] = useState(false);
@@ -159,13 +162,17 @@ export default function App() {
         {tab==='tasks'&&stockCount&&<span className="stock-count mobile-only" aria-hidden="true">{stockCount}</span>}
         {tab==='tasks'&&<button type="button" className="stock-filter-toggle mobile-only" aria-label="検索・絞り込み" aria-expanded={stockFiltersOpen} data-active={stockFiltersActive} onClick={()=>setStockFiltersOpen(open=>!open)}><AppTabIcon name="sliders" className="" /></button>}
       </nav>}
+      {tab==='invoices'&&session.staff.role==='admin'&&!invoiceTarget&&<nav className="row delivery-stock-navigation invoice-subtabs no-print" aria-label="請求書・領収書の切り替え">
+        <button type="button" className="btn" aria-current={invoiceSub==='documents'?'page':undefined} onClick={()=>setInvoiceSub('documents')}>請求書・領収書</button>
+        <button type="button" className="btn" aria-current={invoiceSub==='outsourced'?'page':undefined} onClick={()=>{if(invoiceSub!=='outsourced'&&canLeave()){setInvoiceNavigation(null);setInvoiceSub('outsourced');}}}>委託業務報酬</button>
+      </nav>}
       {/* 2026-12-02：一度開いたタブは3分間残し、戻ったらすぐ見せる（メルカリのような切り替え）。
           請求書（未保存の確認がある）とFBA納品（開くたびに選んだ商品で作る）は今までどおり毎回作り直す。 */}
       <KeptPages active={tab} keep={['tasks', 'spares', 'bid-calculator', 'notifications']} pages={{
         tasks: () => <TaskList staff={session.staff} selectedIds={fbaSelectedIds} onSelectionChange={setFbaSelectedIds} onFbaDelivery={()=>navigate('fba',true)} filtersOpen={stockFiltersOpen} onFiltersClose={()=>setStockFiltersOpen(false)} onFiltersActiveChange={setStockFiltersActive} onCountChange={setStockCount} />,
         fba: () => <Suspense fallback={<p>納品する商品を読み込み中…</p>}><FbaDelivery key={session.user.id} staff={session.staff} itemIds={fbaSelectedIds} createSelectedDrafts={createFbaDrafts} onSelectionChange={setFbaSelectedIds} /></Suspense>,
         spares: () => <Spares staff={session.staff} />,
-        invoices: () => invoiceTarget ? <ApprovedInvoiceLink key={session.user.id} staff={session.staff} target={invoiceTarget} onNavigationChange={setInvoiceNavigation} /> : <Invoices key={session.user.id} staff={session.staff} onNavigationChange={setInvoiceNavigation} />,
+        invoices: () => invoiceSub==='outsourced'&&session.staff.role==='admin'&&!invoiceTarget ? <Suspense fallback={<p>委託業務報酬を読み込み中…</p>}><OutsourcedSettlement /></Suspense> : invoiceTarget ? <ApprovedInvoiceLink key={session.user.id} staff={session.staff} target={invoiceTarget} onNavigationChange={setInvoiceNavigation} /> : <Invoices key={session.user.id} staff={session.staff} onNavigationChange={setInvoiceNavigation} />,
         'bid-calculator': () => ['admin','purchaser'].includes(session.staff.role) ? <Suspense fallback={<p>計算ツールを読み込み中…</p>}><BidCalculator /></Suspense> : <p className="error" role="alert">入札計算ツールは管理者・仕入担当者向けです。全在庫を確認できる権限が必要です。</p>,
         notifications: () => <div id="notification-settings">
           <PushSettings key={session.user.id} userId={session.user.id} />
