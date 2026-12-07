@@ -1,4 +1,4 @@
-import type {SellerOperation} from '../api';
+import type {SellerOperation,YahooShippingWait} from '../api';
 export type OperationPhase='checking'|'confirmation'|'submitting'|'waiting'|'complete'|'failed';
 export type PendingSellerOperation={kind:string;state:'sending'|'uncertain'};
 const timeFormatter=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
@@ -14,6 +14,16 @@ export function isYahooPaymentWait(op:Pick<SellerOperation,'kind'|'status'|'resu
 }
 export const YAHOO_PAYMENT_WAIT_TITLE='発送コード：落札者の支払い待ち';
 export const YAHOO_PAYMENT_WAIT_TEXT='落札者の支払い・配送方法の選択が済むと、自動で発送コードを取得します（最初の確認から7日間、自動で確認を続けます）。';
+// 2026-12-07 ユーザー指示：7日たって自動の確認が止まった後も「自動で確認中」と出ていたので、止まったことが分かるように出す。
+export const YAHOO_PAYMENT_STOPPED_TITLE='発送コード：落札者の支払いを7日間確認できませんでした';
+export const YAHOO_PAYMENT_STOPPED_TEXT='自動の確認は終わりました。落札者の支払い・配送方法の選択が済んだら、「発送コード表示」を押してください。';
+export const YAHOO_PAYMENT_UNPACKED_TEXT='落札者の支払い・配送方法の選択が済んだら、「発送コード表示」を押してください（梱包済みにすると、自動で確認します）。';
+/** 支払い待ちの状態：'active'=自動で確認中、'stopped'=7日たって終了、'manual'=梱包前などで自動の確認なし。DBの状態が無いとき（古い応答）は 'active'。 */
+export function yahooPaymentWaitState(wait?:YahooShippingWait|null):'active'|'stopped'|'manual'{
+ if(!wait)return 'active';
+ if(wait.active)return 'active';
+ return wait.window_open?'manual':'stopped';
+}
 
 export default function OperationProgress({phase,note,verifiedAt,title}:{phase:OperationPhase|null;note:string;verifiedAt:string|null;title?:string}){
  if(!phase)return null;
@@ -25,11 +35,14 @@ export default function OperationProgress({phase,note,verifiedAt,title}:{phase:O
   {note&&<div>{note}</div>}
  </div>;
 }
-export function SellerOperationProgress({operation,pending}:{operation?:SellerOperation;pending:PendingSellerOperation|null}){
+export function SellerOperationProgress({operation,pending,yahooWait}:{operation?:SellerOperation;pending:PendingSellerOperation|null;yahooWait?:YahooShippingWait|null}){
  if(!operation&&!pending)return null;
  if(!pending&&operation&&isYahooPaymentWait(operation)){
   const at=operation.finished_at?formatOperationTime(operation.finished_at):'';
-  return <OperationProgress phase="waiting" title={YAHOO_PAYMENT_WAIT_TITLE} note={YAHOO_PAYMENT_WAIT_TEXT+(at?'最終確認：'+at:'')} verifiedAt={null}/>;
+  const state=yahooPaymentWaitState(yahooWait),until=yahooWait?.until?formatOperationTime(yahooWait.until):'';
+  if(state==='stopped')return <OperationProgress phase="failed" title={YAHOO_PAYMENT_STOPPED_TITLE} note={YAHOO_PAYMENT_STOPPED_TEXT+(at?'最終確認：'+at:'')} verifiedAt={null}/>;
+  if(state==='manual')return <OperationProgress phase="waiting" title={YAHOO_PAYMENT_WAIT_TITLE} note={YAHOO_PAYMENT_UNPACKED_TEXT+(at?'最終確認：'+at:'')} verifiedAt={null}/>;
+  return <OperationProgress phase="waiting" title={YAHOO_PAYMENT_WAIT_TITLE} note={(until?'落札者の支払い・配送方法の選択が済むと、自動で発送コードを取得します（'+until+'まで自動で確認を続けます）。':YAHOO_PAYMENT_WAIT_TEXT)+(at?'最終確認：'+at:'')} verifiedAt={null}/>;
  }
  const label=operationLabel(pending?.kind??operation!.kind);
  const checking=operation?.status==='uncertain'&&['queued','running'].includes(String(operation.result.read_check_state));

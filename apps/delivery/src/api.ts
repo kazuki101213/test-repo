@@ -488,7 +488,9 @@ export async function submitMalfunctionReport(task:Pick<DeliveryTask,'id'|'statu
  announceReturnTaskChange();
 }
 export interface SellerOperation {id:string;kind:string;trade_key?:string|null;status:'queued'|'running'|'succeeded'|'failed'|'uncertain';result:Record<string,unknown>;created_at:string;finished_at?:string|null;}
-export interface SellerContext {photo_review_approved?:boolean;revision:string;listing_account_id?:string|null;assignee?:string|null;yahoo_listing_shipping?:import('@bussan/shared').YahooListingShipping|null;shipping_defaults?:Partial<Pick<import('@bussan/shared').SellerDraft,'shippingMethod'|'size'|'weightKg'|'dropoff'|'category'>>|null;listing:{external_id:string;url:string;trade_key:string|null}|null;operations:SellerOperation[];}
+export interface SellerContext {photo_review_approved?:boolean;revision:string;listing_account_id?:string|null;assignee?:string|null;yahoo_listing_shipping?:import('@bussan/shared').YahooListingShipping|null;shipping_defaults?:Partial<Pick<import('@bussan/shared').SellerDraft,'shippingMethod'|'size'|'weightKg'|'dropoff'|'category'>>|null;listing:{external_id:string;url:string;trade_key:string|null}|null;yahoo_shipping_wait?:YahooShippingWait|null;operations:SellerOperation[];}
+/** ヤフオクの発送コードの支払い待ち（DB app.yahoo_shipping_wait_state）。active=自動で確認を続けている。 */
+export interface YahooShippingWait {first_at:string;last_at:string;until:string;window_open:boolean;packed:boolean;active:boolean;}
 export async function fetchSellerContext(itemId:string):Promise<SellerContext>{
  const {data,error}=await getSupabase().rpc('seller_operation_context',{p_item_id:itemId});if(error)throw error;return data as SellerContext;
 }
