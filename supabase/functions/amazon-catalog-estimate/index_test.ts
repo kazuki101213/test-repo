@@ -64,14 +64,27 @@ Deno.test('category: root of the catalog classification (2026-12-07 genre from t
   assertEquals(insightCategory(null), null);
 });
 
-Deno.test('accessories: included components, bullets and description (2026-12-07 memo for OO)', () => {
+Deno.test('accessories: only the accessories, without headings (2026-12-07 memo for OO)', () => {
   const jp = 'A1VC38T7YXB528';
   const item = { attributes: {
-    included_components: [{ value: 'ヘッドホン', marketplace_id: jp }, { value: 'USBケーブル', marketplace_id: jp }, { value: 'other', marketplace_id: 'X' }],
-    bullet_point: [{ value: '高音質', marketplace_id: jp }, { value: '【付属品】イヤーピース 各サイズ2個', marketplace_id: jp }],
-    product_description: [{ value: '本体です。<br>付属品：取扱説明書 1冊 保証書 1部【仕様】重さ', marketplace_id: jp }],
+    included_components: [{ value: 'ヘッドホン', marketplace_id: jp }, { value: '付属品:ケーブル（1.2m、2.5m 各1）、保証書', marketplace_id: jp }, { value: 'other', marketplace_id: 'X' }],
+    bullet_point: [{ value: '高音質で付属品も充実', marketplace_id: jp }, { value: '【付属品】イヤーピース 各サイズ2個', marketplace_id: jp }],
+    product_description: [{ value: '本体です。<br>付属品：取扱説明書 1冊、保証書 1部【仕様】重さ', marketplace_id: jp }],
   } };
-  assertEquals(accessoriesOf(item), '付属品：ヘッドホン、USBケーブル\n【付属品】イヤーピース 各サイズ2個\n付属品：取扱説明書 1冊 保証書 1部');
-  assertEquals(accessoriesOf({ attributes: { bullet_point: [{ value: '高音質', marketplace_id: jp }] } }), null);
+  assertEquals(accessoriesOf(item), 'ヘッドホン、ケーブル（1.2m、2.5m 各1）、保証書\nイヤーピース 各サイズ2個\n取扱説明書 1冊、保証書 1部');
+  assertEquals(accessoriesOf({ attributes: { bullet_point: [{ value: '高音質で付属品も充実', marketplace_id: jp }] } }), null);
   assertEquals(accessoriesOf(null), null);
+  assertEquals(accessoriesOf({ attributes: { included_components: [{ value: '付属のケーブル', marketplace_id: jp }] } }), '付属のケーブル');
+  assertEquals(accessoriesOf({ attributes: { included_components: [{ value: 'イヤホン付属', marketplace_id: jp }] } }), 'イヤホン');
+});
+
+Deno.test('accessories: drop a headband registered for in-ear earphones (B00HX9AJ5M)', () => {
+  const jp = 'A1VC38T7YXB528';
+  const item = {
+    summaries: [{ marketplaceId: jp, itemName: 'SONY◆MDR-NC31E ノイズキャンセリング イヤホン Xperiaシリーズのみ対応【純正品】ブラック' }],
+    attributes: { included_components: [{ value: 'ヘッドバンド', marketplace_id: jp }] },
+  };
+  assertEquals(accessoriesOf(item), null);
+  const headphone = { summaries: [{ marketplaceId: jp, itemName: 'ソニー ヘッドホン MDR-M1' }], attributes: { included_components: [{ value: 'ヘッドバンド', marketplace_id: jp }] } };
+  assertEquals(accessoriesOf(headphone), 'ヘッドバンド');
 });
