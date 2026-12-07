@@ -2,7 +2,7 @@ import {withTaskPurchaseProducts,type TaskPurchaseReferences} from '@bussan/shar
 import TaskProductLinks from './TaskProductLinks';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {getSupabase,readResourceSnapshot} from '@bussan/shared';
+import {getSupabase,readResourceSnapshot,sessionPhotoUrls} from '@bussan/shared';
 import {deliveryAppUrl} from '../appUrls';
 import {adminTaskNotice} from '../taskNotice';
 type Task=TaskPurchaseReferences&{id:string;item_id:string;sku:string;lot_seq:number;marketplace:string|null;marketplace_item_id:string|null;marketplace_url:string|null;submitted_at:string;photo_count:number};
@@ -41,7 +41,8 @@ export default function PackingPhotoTasks(){
    const {data,error:readError}=await getSupabase().functions.invoke('delivery-photo-drive',{body:{itemId:selected.item_id,action:'list',purpose:'packing'}});
    if(readError)throw readError;
    if(!Array.isArray(data?.photos)||data.photos.length!==selected.photo_count)throw Error('梱包写真が更新されています。一度閉じて、確認画面を開き直してください。');
-   if(active)setPhotos(data.photos as Photo[]);
+   const photos=await sessionPhotoUrls(data.photos as Photo[]);
+   if(active)setPhotos(photos);
   })().catch(cause=>{if(active)setError((cause as {message?:string})?.message||'梱包写真を読み込めませんでした。');})
    .finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};

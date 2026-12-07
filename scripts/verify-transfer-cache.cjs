@@ -41,7 +41,7 @@ const pure=load('packages/shared/src/readCache.ts');const photos=load('packages/
  const old=await delivery.fetchPhotoUrls('item');const again=await delivery.fetchPhotoUrls('item');assert.equal(photoRequests,2,'Photo membership is checked fresh on every open');assert.equal(old[0].url,again[0].url);
  dbPhotos=['b'];assert.equal((await delivery.fetchPhotoUrls('item'))[0].id,'b','Added/deleted IDs are immediately reflected');
  await delivery.deletePhoto('a');const after=await delivery.fetchPhotoUrls('item');assert.notEqual(after[0].url,again[0].url);
- failDelete=true;await assert.rejects(delivery.deletePhoto('b'),/partial failure/);const refreshed=await delivery.fetchPhotoUrls('item');assert.notEqual(refreshed[0].url,after[0].url,'Even partially failed photo changes invalidate display URLs');
+ failDelete=true;await assert.rejects(delivery.deletePhoto('b'),/partial failure/);const listReads=photoRequests;const refreshed=await delivery.fetchPhotoUrls('item');assert.equal(photoRequests,listReads+1,'Even partially failed photo changes re-read the photo list');assert.equal(refreshed[0].url,after[0].url,'Remaining photos keep their display URL after another photo changes (no re-download)');
  user='two';await admin.fetchStaff();assert.equal(staffRequests,2,'User switch does not share master data');
  user=null;await assert.rejects(delivery.fetchPhotoUrls('item'),/ログイン/);await assert.rejects(admin.fetchStaff(),/ログイン/);
  pure.invalidateReadCache();photos.clearPhotoUrlCache();user='one';await admin.fetchStaff();assert.equal(staffRequests,3,'Cleared login state cannot return a prior cached entry');

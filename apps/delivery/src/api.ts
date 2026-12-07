@@ -1,4 +1,4 @@
-import {sessionRead,stablePhotoUrls,invalidateReadCache,clearPhotoUrlCache,sellerShippingError} from '@bussan/shared';
+import {sessionRead,stablePhotoUrls,invalidateReadCache,sellerShippingError} from '@bussan/shared';
 import { getSupabase, PHOTO_BUCKET, staffDisplayName, deliveryStaffOptions } from '@bussan/shared';
 import type { DeliveryReturnRequestTask, DeliveryTask, ItemComment, ItemCondition, ItemStatus, Staff } from '@bussan/shared';
 
@@ -302,7 +302,10 @@ export async function uploadPhoto(sku: string, itemId: string, staffId: string, 
   return path;
   } finally {invalidatePhotoReads();}
 }
-function invalidatePhotoReads(){invalidateReadCache('photo-list:');clearPhotoUrlCache();}
+// Photo files never change at a path (new photos get a new path), so only the list is re-read.
+// Keeping the other photos' display URLs lets the browser reuse what it already downloaded
+// instead of downloading every remaining photo again after each add/delete.
+function invalidatePhotoReads(){invalidateReadCache('photo-list:');}
 export interface ItemPhoto {
   id: string;
   url: string;
@@ -331,6 +334,26 @@ export async function fetchPhotoUrls(itemId: string, purpose: 'product'|'packing
   });
   return stablePhotoUrls(user,data.photos as ItemPhoto[]);
  });
+}
+
+/**
+ * Freshly signed URLs for a listing job. The extension downloads them later (queue delays,
+ * retries), so a display URL reused from the cache (possibly 2.5 hours old) is never sent.
+ * The extension runs in another browser, so this costs no extra photo download here.
+ */
+export async function listingPhotoUrls(itemId: string, ids: string[]): Promise<string[]> {
+  const { data, error } = await getSupabase().functions.invoke('delivery-photo-drive', { body: { itemId, action: 'list', purpose: 'product' } });
+  if (error) {
+    const message = await error.context?.json?.().then((body: { error?: string }) => body.error).catch(() => null);
+    throw new Error(message || error.message);
+  }
+  const photos = Array.isArray(data?.photos) ? data.photos as ItemPhoto[] : null;
+  if (!photos) throw new Error('出品する写真を取得できませんでした。');
+  return ids.map(id => {
+    const photo = photos.find(value => value.id === id);
+    if (!photo) throw new Error('出品する写真が変更されています。写真を選び直してください。');
+    return photo.url;
+  });
 }
 
 export async function fetchPhotoManufactureYear(itemId: string, photoKey: string): Promise<number | null> {

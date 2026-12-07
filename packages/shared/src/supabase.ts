@@ -2,6 +2,7 @@ import {invalidateReadCache} from './readCache';
 import {clearPhotoUrlCache} from './photoUrlCache';
 import {createGuardedFetch} from './requestGuard';
 import {clearDeviceCache} from './deviceCache';
+import {clearReceiptFileCache} from './receiptBlobCache';
 import { createClient, type User } from '@supabase/supabase-js';
 import type { Staff } from './types';
 
@@ -39,7 +40,7 @@ export function getSupabase(): AppClient {
   client.auth.onAuthStateChange(event=>{
     if(['SIGNED_OUT','SIGNED_IN','USER_UPDATED'].includes(event))invalidateReadCache();
     // Photo URLs are keyed by user, so a focus-time SIGNED_IN must not discard them.
-    if(event==='SIGNED_OUT')clearPhotoUrlCache();
+    if(event==='SIGNED_OUT'){clearPhotoUrlCache();void clearReceiptFileCache();}
   });
   return client;
 }
@@ -117,7 +118,7 @@ export async function signIn(email: string): Promise<'signed-in' | 'check-email'
 }
 
 export async function signOut(): Promise<void> {
-  invalidateReadCache();clearPhotoUrlCache();clearDeviceCache();
+  invalidateReadCache();clearPhotoUrlCache();clearDeviceCache();await clearReceiptFileCache();
   // 管理画面のログアウトで、独立したChrome拡張機能の認証を失効させない。
   await getSupabase().auth.signOut({ scope: 'local' });
 }

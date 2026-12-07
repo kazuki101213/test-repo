@@ -1,4 +1,4 @@
-import {getSupabase} from '@bussan/shared';
+import {getSupabase,sessionPhotoUrls} from '@bussan/shared';
 
 type Photo={id:string;url:string};
 export async function readReviewPhotos(itemId:string){
@@ -11,7 +11,9 @@ export async function readReviewPhotos(itemId:string){
  if(owned.error)throw owned.error;
  if(listed.error)throw listed.error;
  if(!Array.isArray(listed.data?.photos)||typeof listed.data?.lotSeq!=='number')throw Error('商品写真を取得できませんでした。');
- const lotPhotos=listed.data.photos as Photo[];
+ // Reuse a still-valid display URL so the browser serves the photo from its cache
+ // instead of downloading it again each time the review or inventory photos open.
+ const lotPhotos=await sessionPhotoUrls(listed.data.photos as Photo[]);
  const byId=new Map(lotPhotos.map(photo=>[photo.id,photo.url]));
  const photos=(owned.data??[]).map(photo=>{
   const url=byId.get(photo.id);
