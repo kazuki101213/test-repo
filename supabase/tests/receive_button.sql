@@ -21,9 +21,17 @@ do $$declare v_item uuid:=(select id from app.items where lot_seq=993001 and not
  perform app.perform_inventory_action(v_item,'receive','受取前',null,request);
  perform app.perform_inventory_action(v_item,'receive','受取前',null,request); -- 同じ操作IDの再送は1回扱い
  if exists(select 1 from app.items where lot_seq=993001 and (status<>'検品中' or received_at is null)) then raise exception 'Receive did not move body and accessory to 検品中';end if;
+end $$;
+-- 予約の中身は表の持ち主として確かめる（納品担当者は表を直接読めない）
+reset role;
+do $$begin
  if (select count(*) from app.supplier_operations where purpose='receipt' and item_id in (select id from app.items where lot_seq=993001))<>2 then raise exception 'Receipt messages were not queued once per purchase';end if;
  if not exists(select 1 from app.supplier_operations where purpose='receipt' and account_id='auctions-2' and external_id='x1300000001' and kind='send' and status='queued' and body like '%受取評価が少し遅れて%') then raise exception 'Yahoo receipt message missing';end if;
  if not exists(select 1 from app.supplier_operations where purpose='receipt' and account_id='mercari-1' and external_id='m1300000002') then raise exception 'Accessory receipt message missing';end if;
+end $$;
+set local role authenticated;
+set local request.jwt.claim.sub='22222222-2222-2222-2222-222222222222';
+do $$declare v_item uuid:=(select id from app.items where lot_seq=993001 and not is_accessory);begin
  -- 予約中の受取メッセージは検品完了を止めない
  perform app.perform_inventory_action(v_item,'inspection_complete','検品中');
  if (select status from app.items where id=v_item)<>'商品登録前' then raise exception 'Receipt message blocked inspection';end if;
@@ -51,7 +59,10 @@ set local request.jwt.claim.sub='22222222-2222-2222-2222-222222222222';
 do $$declare v_item uuid:=(select id from app.items where lot_seq=993002 and not is_accessory);begin
  begin perform app.perform_inventory_action(v_item,'receive','受取前');raise exception 'Held body was received';
  exception when invalid_parameter_value then null;end;
- if exists(select 1 from app.supplier_operations where item_id=v_item) then raise exception 'Held receive queued a message';end if;
+end $$;
+reset role;
+do $$begin
+ if exists(select 1 from app.supplier_operations where item_id=(select id from app.items where lot_seq=993002 and not is_accessory)) then raise exception 'Held receive queued a message';end if;
 end $$;
 
 -- 切り替えを外すと従来どおり追跡番号で検品中
