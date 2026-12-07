@@ -73,7 +73,20 @@
         mark.style.cssText = 'color:#a4161a;font-weight:bold;';
         line.append(mark);
       }
-      line.append(document.createTextNode(hold ? cond.slice('【要確認】'.length) : cond));
+      // 12/7 ユーザー指示：倍率は ×0.55＝オレンジ・それ以外＝赤の文字（1行目と同じ太字）、金額は太字
+      const rest = hold ? cond.slice('【要確認】'.length) : cond;
+      let last = 0;
+      for (const m of rest.matchAll(/×\d+(?:\.\d+)?|[＋－+-]?[\d,]+円/g)) {
+        if (m.index > last) line.append(document.createTextNode(rest.slice(last, m.index)));
+        const part = document.createElement('b');
+        part.textContent = m[0];
+        if (m[0].startsWith('×')) {
+          part.style.cssText = 'font-size:15px;color:' + (/^×0\.55$/.test(m[0]) ? '#d9480f' : '#c92a2a') + ';';
+        }
+        line.append(part);
+        last = m.index + m[0].length;
+      }
+      if (last < rest.length) line.append(document.createTextNode(rest.slice(last)));
       banner.append(line);
     }
   }

@@ -48,4 +48,5 @@ assert.ok(!/確認する'\)?\s*\)?\.click|confirm.*\.click/.test(code));
 assert.ok(/clicked = true/.test(code), '小窓を開くボタンは1回だけ押す');
 assert.ok(/最低額を読めなかった/.test(code), '最低額が読めなければ入れない');
 assert.ok(code.includes("'#ffff99'") && code.includes("'#f9cb9c'") && code.includes("'#ffcccc'"), '2行目はシートと同じ3色');
+assert.ok(code.includes("'#d9480f'") && code.includes("'#c92a2a'"), '倍率の文字はオレンジ・赤');
 console.log('yahoo-bid tests passed');
