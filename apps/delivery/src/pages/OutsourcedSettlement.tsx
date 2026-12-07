@@ -1,6 +1,6 @@
 // 2026-12-07 ユーザー指示：請求書・領収書の中のサブタブ「委託業務報酬」。アカウント外注の月の精算と書類①〜④の印刷。
 // パソコンは表、スマホはカード（在庫・予備と同じ出し方）。
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { downloadInvoicePdf } from '@bussan/shared';
 import MonthInput from '../components/MonthInput';
@@ -50,15 +50,15 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
   const wide = useWideScreen();
   const amazonLabel = draft.account_label.trim();
   const amazonConnected = ['Amazon1', 'Amazon2'].includes(amazonLabel);
-  const [readLabel, setReadLabel] = useState('');
+  const readLabel = useRef('');
   const [reading, setReading] = useState(false);
   // 2026-12-07 ユーザー指示：ショップ名・アカウント主の名前・住所は Amazon の登録内容から入れる。
   // ボタンは使わず、Amazon1・Amazon2 で空いている欄があるときに自動で1回読み込む（空いている欄だけ。保存は「保存」を押したとき）。
-  const wantsAmazon = amazonConnected && needsStoreProfile(draft) && readLabel !== amazonLabel;
+  // 取り消すのはアカウント名が変わったときと画面を閉じたときだけ（欄が埋まっても読み込み結果は捨てない）。
   useEffect(() => {
-    if (!wantsAmazon) return;
+    if (!amazonConnected || readLabel.current === amazonLabel || !needsStoreProfile(draft)) return;
     let active = true;
-    setReadLabel(amazonLabel); setReading(true); setError(''); setNotice('');
+    readLabel.current = amazonLabel; setReading(true); setError(''); setNotice('');
     void loadStoreProfile(amazonLabel).then(profile => {
       if (!active) return;
       setDraft(current => current.account_label.trim() === amazonLabel ? applyStoreProfile(current, profile) : current);
@@ -67,8 +67,9 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
       if (failed.length) setError(`Amazonの${failed.join('・')}は読めませんでした。読めた分だけ入れています。`);
       setNotice(missing.length ? `空いている欄をAmazonから入れました。${missing.join('・')}はAmazonから取れなかったので、手で入れてください。` : '空いている欄をAmazonから入れました。確かめてから「保存」を押してください。');
     }).catch(e => { if (active) setError(errorText(e)); }).finally(() => { if (active) setReading(false); });
-    return () => { active = false; };
-  }, [wantsAmazon, amazonLabel]);
+    return () => { active = false; setReading(false); if (readLabel.current === amazonLabel) readLabel.current = ''; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amazonConnected, amazonLabel]);
   return <form className="card outsource-editor no-print" onSubmit={e => {
     e.preventDefault(); setBusy(true); setError('');
     void saveOutsourcedAccount(draft).then(onSaved).catch(e => setError(errorText(e))).finally(() => setBusy(false));
