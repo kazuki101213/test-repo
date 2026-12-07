@@ -36,7 +36,13 @@ async function checkLocalUpdate() {
   // 最後に確かめた時刻と結果を残す（ボタンの画面に出す）
   await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result, pending: pending.size } }).catch(() => {});
   // 保存している間に新しい処理が始まっていたら、今回は切り替えない（Codex指摘）
-  if (result === 'reloading' && !busy()) chrome.runtime.reload();
+  if (result !== 'reloading') return;
+  if (busy()) {
+    // 保存している間に新しい処理が始まっていたら、今回は切り替えず「待機中」に直しておく（Codex指摘）
+    await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result: 'waiting', pending: pending.size } }).catch(() => {});
+    return;
+  }
+  chrome.runtime.reload();
 }
 
 async function scheduleLocalUpdate() {
