@@ -32,7 +32,8 @@ export function tidyAccessories(value) {
   for (const raw of value.split('\n')) {
     let line = raw.trim();
     if (!line) continue;
-    const body = line.replace(head, '').replace(head, '');
+    let body = line;
+    for (let i = 0; i < 10 && head.test(body); i += 1) body = body.replace(head, '');
     if (!body) continue;
     if (head.test(line)) line = '付属品：' + body;
     const key = body.normalize('NFKC').replace(/\s+/g, '');
