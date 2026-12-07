@@ -12,6 +12,13 @@
     return n >= 100 && n <= 2000000 ? n : null;
   }
 
+  // 入札シートのM列（確認条件）。「#bidmax=…&cond=…」の cond を読む（2026-12-07 ユーザー依頼「M列に記載の条件を書いて」）
+  function parseCond(hash) {
+    const m = /(?:^#|&)cond=([^&]*)/.exec(String(hash || ''));
+    if (!m) return '';
+    try { return decodeURIComponent(m[1]).replace(/\s+/g, ' ').trim().slice(0, 300); } catch { return ''; }
+  }
+
   // 小窓の「9,500円から入札できます」から、今入札できる最低額を読む
   function minBidFrom(text) {
     const m = /([\d,]+)\s*円から入札できます/.exec(String(text || ''));
@@ -26,12 +33,13 @@
   }
 
   if (globalThis.__YAHOO_BID_TEST__) {
-    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, minBidFrom, isBidOpenButton };
+    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, minBidFrom, isBidOpenButton };
     return;
   }
 
   const max = parseBidMax(location.hash);
   if (!max) return;
+  const cond = parseCond(location.hash);
 
   const yen = n => n.toLocaleString('ja-JP') + '円';
   let banner;
@@ -47,7 +55,24 @@
     const [bg, fg] = colors[tone] || colors.info;
     banner.style.background = bg;
     banner.style.color = fg;
-    banner.textContent = text;
+    banner.style.textAlign = 'left';
+    const main = document.createElement('div');
+    main.textContent = text;
+    banner.replaceChildren(main);
+    if (cond) {
+      // 2行目にM列の条件。【要確認】は赤字（文字として出すだけ）
+      const line = document.createElement('div');
+      line.style.cssText = 'font-weight:normal;font-size:14px;margin-top:4px;padding-top:4px;border-top:1px solid rgba(0,0,0,.15);color:#222;';
+      const hold = cond.startsWith('【要確認】');
+      if (hold) {
+        const mark = document.createElement('span');
+        mark.textContent = '【要確認】';
+        mark.style.cssText = 'color:#a4161a;font-weight:bold;';
+        line.append(mark);
+      }
+      line.append(document.createTextNode(hold ? cond.slice('【要確認】'.length) : cond));
+      banner.append(line);
+    }
   }
 
   const visible = el => !!el && el.offsetParent !== null;

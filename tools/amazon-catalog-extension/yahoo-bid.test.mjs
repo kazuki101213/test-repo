@@ -6,7 +6,7 @@ const code = await readFile(new URL('./yahoo-bid.js', import.meta.url), 'utf8');
 const context = { __YAHOO_BID_TEST__: true };
 context.globalThis = context;
 vm.runInNewContext(code, context);
-const { parseBidMax, minBidFrom, isBidOpenButton } = context.__YAHOO_BID_TEST__;
+const { parseBidMax, parseCond, minBidFrom, isBidOpenButton } = context.__YAHOO_BID_TEST__;
 
 assert.equal(parseBidMax('#bidmax=7810'), 7810);
 assert.equal(parseBidMax('#x=1&bidmax=24710'), 24710);
@@ -19,6 +19,12 @@ assert.equal(parseBidMax('#bidmax=7810abc'), null);
 assert.equal(parseBidMax(''), null);
 assert.equal(parseBidMax('#other=5'), null);
 
+const enc = encodeURIComponent('【要確認】確認条件：×0.55、送料800円、元箱あり＋500円、消費税別');
+assert.equal(parseCond('#bidmax=24710&cond=' + enc), '【要確認】確認条件：×0.55、送料800円、元箱あり＋500円、消費税別');
+assert.equal(parseBidMax('#bidmax=24710&cond=' + enc), 24710);
+assert.equal(parseCond('#bidmax=7810'), '');
+assert.equal(parseCond('#bidmax=7810&cond=%E0%A4%A'), '');
+assert.ok(!/innerHTML/.test(code), '条件は文字として出す（HTMLにしない）');
 assert.equal(minBidFrom('入札\n\n9,500円から入札できます\n\n入札額（税抜）'), 9500);
 assert.equal(minBidFrom('入札額'), null);
 
