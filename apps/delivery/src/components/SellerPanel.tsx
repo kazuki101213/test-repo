@@ -8,7 +8,7 @@ import {accessoryOptions} from '../description';
 import {listingPhotoOrder} from '../listingPhotoOrder';
 import {deliveryErrorMessage} from '../errors';
 import DescriptionEditor from './DescriptionEditor';
-import OperationProgress,{SellerOperationProgress,operationLabel,formatOperationTime,type OperationPhase,type PendingSellerOperation} from './OperationProgress';
+import OperationProgress,{SellerOperationProgress,operationLabel,formatOperationTime,isYahooPaymentWait,type OperationPhase,type PendingSellerOperation} from './OperationProgress';
 import WorkDateConfirmation from './WorkDateConfirmation';
 import LineShippingSettings from './LineShippingSettings';
 
@@ -23,6 +23,16 @@ function PackageCamera({onRead,onClose}:{onRead:(code:string)=>void;onClose:()=>
   return()=>{disposed=true;cancelAnimationFrame(frame);stream?.getTracks().forEach(track=>track.stop());};
  },[onRead]);
  return <div><video ref={video} className="seller-camera" playsInline muted aria-label="専用資材のコードを読み取るカメラ"/>{error&&<p className="error" role="alert">カメラを起動できません：{error}</p>}<button type="button" className="btn" onClick={onClose}>カメラを閉じる</button></div>;
+}
+// 2026-12-07 ユーザー指示：支払い待ちで自動確認した記録が何十行も並ばないよう、続いた分を1行にまとめる（新しい順）。
+function historyRows(list:SellerOperation[]){
+ const rows:{op:SellerOperation;waits:number}[]=[];
+ for(const op of list){
+  const last=rows[rows.length-1];
+  if(isYahooPaymentWait(op)){ if(last&&last.waits)last.waits+=1; else rows.push({op,waits:1}); }
+  else rows.push({op,waits:0});
+ }
+ return rows;
 }
 function checking(op:SellerOperation){return op.status==='uncertain'&&['queued','running'].includes(String(op.result.read_check_state));}
 function statusText(op:SellerOperation){
@@ -322,6 +332,6 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
   {confirming&&<WorkDateConfirmation title={amazonListing?`${task.sales_channel==='FBA2'||task.sales_channel==='自己発送2'?'Amazon2':'Amazon1'}に${amazonConfirmation?.price.toLocaleString('ja-JP')??''}円で出品しますか。`:(marketplaceAccountLabel(context?.listing_account_id) ? `${marketplaceAccountLabel(context?.listing_account_id)}に出品しますか。` : '出品しますか。')} purchasedAt={task.purchased_at} savedDate={task.packed_on} onCancel={()=>{setConfirming(null);setAmazonPhase(current=>current==='confirmation'?null:current);}} onConfirm={async date=>{if(lock.current||disabled)return;if(!draft)throw new Error('出品内容を確認してください。');if(confirming==='listing'&&(categoryError||yahooShippingError))throw new Error(categoryError||yahooShippingError);if(confirming==='listing_complete')await completeAmazonListing(date);else{lock.current=true;setBusy(true);setOperationLocal({kind:'listing',state:'sending'});try{const {expected_revision,...payload}={...draft,work_completed_on:date,photos:selected.flatMap(id=>{const photo=photos.find(value=>value.id===id);return photo?[photo.url]:[];}),expected_revision:context?.revision};await queueSellerOperation(task.id,'listing',{...payload,...(yahooListing?{yahoo_shipping_rule:1}:{}),expected_revision},request.current);request.current=crypto.randomUUID();setContext(await fetchSellerContext(task.id));setOperationLocal(null);}catch(cause){setOperationLocal({kind:'listing',state:'uncertain'});throw cause;}finally{lock.current=false;setBusy(false);}}}}/>}
   {/* 出品・発送・取引メッセージの状況の枠は、どの販売状態でも閉じるの下の履歴の先頭に出す（2026-11-24 ユーザー指定・案4） */}
   {mode==='listing'?(amazonListing?<OperationProgress phase={amazonPhase} note={amazonNotice} verifiedAt={amazonVerifiedAt}/>:operationProgress(['listing'])):mode==='shipping'?operationProgress(['shipping_code','register_package','ship_notice']):operationProgress(['message_sync','message_send'])}
-  <div className="seller-history" aria-live="polite">{operations.filter(op=>mode!=='shipping'||(op.trade_key===trade&&['shipping_code','register_package','ship_notice'].includes(op.kind))).map(op=><p key={op.id}>{operationLabel(op.kind)}：{statusText(op)}{op.status==='succeeded'&&op.finished_at&&<>（<time dateTime={op.finished_at}>{formatOperationTime(op.finished_at)}</time>）</>}{typeof op.result.last_check_note==='string'?'：'+op.result.last_check_note:typeof op.result.note==='string'?'：'+op.result.note:''}{op.status==='running'&&Date.now()-Date.parse(op.created_at)>600000?'。結果を確認するまで再実行しません。':''}</p>)}</div>
+  <div className="seller-history" aria-live="polite">{historyRows(operations.filter(op=>mode!=='shipping'||(op.trade_key===trade&&['shipping_code','register_package','ship_notice'].includes(op.kind)))).map(({op,waits})=>waits?<p key={op.id}>発送コード取得：落札者の支払い待ち（自動で確認 {waits}回{op.finished_at&&<>、最終 <time dateTime={op.finished_at}>{formatOperationTime(op.finished_at)}</time></>}）</p>:<p key={op.id}>{operationLabel(op.kind)}：{statusText(op)}{op.status==='succeeded'&&op.finished_at&&<>（<time dateTime={op.finished_at}>{formatOperationTime(op.finished_at)}</time>）</>}{typeof op.result.last_check_note==='string'?'：'+op.result.last_check_note:typeof op.result.note==='string'?'：'+op.result.note:''}{op.status==='running'&&Date.now()-Date.parse(op.created_at)>600000?'。結果を確認するまで再実行しません。':''}</p>)}</div>
  </section>;
 }
