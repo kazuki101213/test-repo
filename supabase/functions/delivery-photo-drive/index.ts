@@ -11,7 +11,9 @@ const cors = {
 };
 const json = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: cors });
 class RequestError extends Error { constructor(readonly status: number, message: string) { super(message); } }
-type Photo = { id: string; item_id: string; storage_path: string; drive_file_id: string | null; uploaded_by: string | null; created_at?: string; photo_kind?: 'product'|'packing'; archived_at?: string | null };
+type Photo = { id: string; item_id: string; storage_path: string; drive_file_id: string | null; uploaded_by: string | null; created_at?: string; photo_kind?: 'product'|'packing'; archived_at?: string | null; thumb_path?: string | null };
+// Same rule as app.item_photo_thumb_path: sku/uuid.jpg -> sku/thumbs/uuid.jpg
+export const thumbPathFor = (storagePath: string) => /^[^/]+(\/[^/]+)*\/[^/]+$/.test(storagePath) ? storagePath.replace(/\/([^/]+)$/, '/thumbs/$1') : null;
 type DriveFile = { id: string; name?: string; parents?: string[] };
 
 async function allRows<T>(read: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
@@ -163,7 +165,7 @@ export async function handler(req: Request): Promise<Response> {
     const photos: Photo[] = [];
     for (let start = 0; start < memberIds.length; start += 100) {
       photos.push(...await allRows<Photo>((from, to) => service.from('item_photos')
-        .select('id,item_id,storage_path,drive_file_id,uploaded_by,created_at,photo_kind,archived_at').in('item_id', memberIds.slice(start, start + 100))
+        .select('id,item_id,storage_path,drive_file_id,uploaded_by,created_at,photo_kind,archived_at,thumb_path').in('item_id', memberIds.slice(start, start + 100))
         .order('created_at').order('id').range(from, to)));
     }
     // Batches of related items must share the same oldest-first addition order.
@@ -247,15 +249,24 @@ export async function handler(req: Request): Promise<Response> {
           driveFolderUrl = `https://drive.google.com/drive/folders/${folder.drive_folder_id}`;
         }
       }
-      const urls: Array<{ id: string; url: string; canDelete: boolean }> = [];
+      // Lists show the small version (thumbUrl); the full photo is fetched only when opened.
+      // A photo without one gets thumbPath so the viewer's browser can add it from the image it shows.
+      const urls: Array<{ id: string; url: string; canDelete: boolean; thumbUrl?: string; thumbPath?: string }> = [];
       for (let start = 0; start < visible.length; start += 100) {
         const batch = visible.slice(start, start + 100);
         const { data: signed, error } = await service.storage.from('item-photos').createSignedUrls(batch.map(photo => photo.storage_path), 10800);
         if (error) throw error;
+        const withThumb = batch.filter(photo => photo.thumb_path);
+        const thumbs = new Map<string, string>();
+        if (withThumb.length) {
+          const { data: signedThumbs } = await service.storage.from('item-photos').createSignedUrls(withThumb.map(photo => photo.thumb_path!), 10800);
+          withThumb.forEach((photo, index) => { const thumb = signedThumbs?.[index]; if (thumb?.signedUrl && !thumb.error) thumbs.set(photo.id, thumb.signedUrl); });
+        }
         for (let index = 0; index < batch.length; index++) {
           const photo = batch[index], url = signed?.[index]?.signedUrl;
           if (!photo || !url) throw new RequestError(502, '写真の読み込みに失敗しました。');
-          urls.push({ id: photo.id, url, canDelete: staff.role === 'admin' || photo.uploaded_by === profile.staff_id });
+          const thumbUrl = thumbs.get(photo.id), thumbPath = thumbUrl ? null : thumbPathFor(photo.storage_path);
+          urls.push({ id: photo.id, url, canDelete: staff.role === 'admin' || photo.uploaded_by === profile.staff_id, ...(thumbUrl ? { thumbUrl } : thumbPath ? { thumbPath } : {}) });
         }
       }
       return json(200, { photos: urls, lotSeq: item.lot_seq, archived: { count: archivedCount, driveFolderUrl } });

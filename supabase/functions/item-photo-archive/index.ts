@@ -95,7 +95,11 @@ export async function handler(req: Request): Promise<Response> {
       unmark: async id => { await service.rpc('mark_item_photo_restored', { p_id: id }); },
       remove: async path => {
         const { data, error } = await bucket.remove([path]);
-        return !error && Array.isArray(data);
+        if (error || !Array.isArray(data)) return false;
+        // The small list version (sku/thumbs/uuid.jpg) goes too; it is made again if the photo comes back.
+        const thumb = path.replace(/\/([^/]+)$/, '/thumbs/$1');
+        if (thumb !== path) await bucket.remove([thumb]).catch(() => undefined);
+        return true;
       },
     }, limit, dryRun);
     return respond(200, result);

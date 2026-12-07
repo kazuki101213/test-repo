@@ -8,6 +8,7 @@ import {accessoryOptions} from '../description';
 import {listingPhotoOrder} from '../listingPhotoOrder';
 import {deliveryErrorMessage} from '../errors';
 import DescriptionEditor from './DescriptionEditor';
+import {PhotoImg} from './PhotoImg';
 import OperationProgress,{SellerOperationProgress,operationLabel,formatOperationTime,isYahooPaymentWait,yahooPaymentWaitState,type OperationPhase,type PendingSellerOperation} from './OperationProgress';
 import WorkDateConfirmation from './WorkDateConfirmation';
 import LineShippingSettings from './LineShippingSettings';
@@ -267,7 +268,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
  const dropoffSelect=draft&&<label>発送場所<select value={draft.dropoff} disabled={disabled} onChange={event=>change('dropoff',event.target.value)}><option value="">選択</option>{dropoffOptions.map(value=><option key={value}>{value}</option>)}</select></label>;
  function operationProgress(kinds:string[]){return <SellerOperationProgress operation={operations.find(op=>kinds.includes(op.kind)&&(mode!=='shipping'||op.trade_key===trade))} pending={operationLocal&&kinds.includes(operationLocal.kind)?operationLocal:null} yahooWait={context?.yahoo_shipping_wait}/>;}
  const photoChooser=<>{photoAnalysis.message&&<p className="muted" role="status">{photoAnalysis.message}</p>}<div className="seller-photos" aria-label="出品写真の掲載順">{[...selected.flatMap(id=>{const photo=photos.find(value=>value.id===id);return photo?[photo]:[];}),...photos.filter(photo=>!selected.includes(photo.id))].map(photo=>{const order=selected.indexOf(photo.id);return <div key={photo.id} className="seller-photo" role="group" aria-label={order<0?'出品しない写真':`写真${order+1}`}>
-    <label><span>{order<0?'出品しない':`${order+1}枚目`}</span><img src={photo.url} alt="出品写真" loading="lazy"/><input type="checkbox" aria-label={order<0?'この写真を出品に含める':`${order+1}枚目を出品に含める`} checked={order>=0} disabled={disabled||order<0&&selected.length>=(amazonListing?6:10)} onChange={event=>{photosEdited.current=true;setSelected(current=>event.target.checked?[...current,photo.id]:current.filter(id=>id!==photo.id));request.current=crypto.randomUUID();}}/></label>
+    <label><span>{order<0?'出品しない':`${order+1}枚目`}</span><PhotoImg photo={photo} alt="出品写真"/><input type="checkbox" aria-label={order<0?'この写真を出品に含める':`${order+1}枚目を出品に含める`} checked={order>=0} disabled={disabled||order<0&&selected.length>=(amazonListing?6:10)} onChange={event=>{photosEdited.current=true;setSelected(current=>event.target.checked?[...current,photo.id]:current.filter(id=>id!==photo.id));request.current=crypto.randomUUID();}}/></label>
     {order>=0&&<div className="seller-photo-order"><button type="button" className="btn" aria-label={`写真${order+1}を前へ`} title="前へ" disabled={disabled||order===0} onClick={()=>movePhoto(photo.id,-1)}>←</button><button type="button" className="btn" aria-label={`写真${order+1}を後へ`} title="後へ" disabled={disabled||order===selected.length-1} onClick={()=>movePhoto(photo.id,1)}>→</button></div>}
    </div>;})}</div></>;
  const latestMessages=operations.find(op=>op.kind==='message_sync'&&op.status==='succeeded'&&op.trade_key===context?.listing?.trade_key)?.result.messages;

@@ -86,7 +86,7 @@ async function panelCheck(approved,saved,uncertain=false,channel='メルカリ')
   return;
  }
  if(approved&&!saved){
-  const order=()=>all(tree).filter(n=>n.props?.className==='seller-photo').map(n=>all(n).find(child=>child.type==='img').props.src);
+  const order=()=>all(tree).filter(n=>n.props?.className==='seller-photo').map(n=>(p=>p.src??p.photo.url)(all(n).find(child=>child.type==='img'||child.props?.photo).props));
   button('写真3を前へ').props.onClick();await settle();assert.deepEqual(order(),['photo1','photo3','photo2']);
   button('写真1を後へ').props.onClick();await settle();assert.deepEqual(order(),['photo3','photo1','photo2']);
   all(tree).find(n=>n.props?.['aria-label']==='2枚目を出品に含める').props.onChange({target:{checked:false}});await settle();

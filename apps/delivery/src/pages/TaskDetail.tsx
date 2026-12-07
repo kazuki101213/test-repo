@@ -8,6 +8,7 @@ import {
 } from '../api';
 import type { ItemPhoto, MarketplaceConversation, PhotoReviewState } from '../api';
 import DescriptionEditor from '../components/DescriptionEditor';
+import {PhotoImg} from '../components/PhotoImg';
 
 
 export default function TaskDetail({
@@ -324,7 +325,7 @@ export default function TaskDetail({
       <div className="product-photos">
         {photos.length > 0 && <div className="photos">{photos.map((photo, index) => <div className="uploaded-photo" key={photo.id}>
           <a href={photo.url} target="_blank" rel="noreferrer">
-            <img src={photo.url} alt={`登録した${packing?'梱包写真':'商品写真'} ${index + 1}`} loading="lazy" />
+            <PhotoImg photo={photo} alt={`登録した${packing?'梱包写真':'商品写真'} ${index + 1}`} />
           </a>
                     <div className="uploaded-photo-actions">{canEditPhotos&&<button type="button" className="btn danger photo-delete" aria-label={`写真${index + 1}を削除`} disabled={photo.canDelete === false || deletingPhotoId !== null || uploading || driveBusy || reflecting || savingPhotoId !== null} onClick={() => void removePhoto(photo)}>
               {deletingPhotoId === photo.id ? '削除中…' : '削除'}

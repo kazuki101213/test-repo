@@ -75,6 +75,9 @@ export async function handler(req: Request): Promise<Response> {
     const { data: deleted, error: deleteError } = await user.from('item_photos').delete().eq('id', photoId).select('id');
     if (deleteError) throw deleteError;
     if (!deleted?.length) throw new RequestError(403, 'この写真を削除する権限がありません。');
+    // The small list version (sku/thumbs/uuid.jpg), if any. Leaving it behind only costs a little space.
+    const thumb = photo.storage_path.replace(/\/([^/]+)$/, '/thumbs/$1');
+    if (thumb !== photo.storage_path) await service.storage.from('item-photos').remove([thumb]).then(() => undefined, () => undefined);
     return json(200, { deleted: true });
   } catch (cause) {
     const error = cause as Error;

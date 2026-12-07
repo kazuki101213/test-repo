@@ -3,7 +3,7 @@
 // downloading it again from Storage (each new signed URL is a new download).
 // The server signs list URLs for 3 hours; reuse them for 2.5 hours, across reloads.
 export const PHOTO_URL_REUSE_MS=150*60*1000;
-const storageKey='bussan-photo-urls-v1',limit=500;
+const storageKey='bussan-photo-urls-v1',limit=1000;
 type Entry={url:string;until:number};
 let urls:Map<string,Entry>|null=null;
 function store():Storage|null{try{return typeof localStorage==='undefined'?null:localStorage;}catch{return null;}}
@@ -20,15 +20,21 @@ function load(now:number):Map<string,Entry>{
  return urls;
 }
 function save(){try{store()?.setItem(storageKey,JSON.stringify([...(urls??[])]));}catch{/* Storage full or blocked. */}}
-export function stablePhotoUrls<T extends {id:string;url:string}>(user:string,photos:T[],now=Date.now()):T[]{
+export function stablePhotoUrls<T extends {id:string;url:string;thumbUrl?:string}>(user:string,photos:T[],now=Date.now()):T[]{
  const cache=load(now);let changed=false;
  for(const [key,value] of cache)if(value.until<=now){cache.delete(key);changed=true;}
- const result=photos.map(photo=>{
-  const key=JSON.stringify([user,photo.id,photo.url.split('?')[0]]),old=cache.get(key);
-  if(old&&old.until>now)return {...photo,url:old.url};
-  cache.set(key,{url:photo.url,until:now+PHOTO_URL_REUSE_MS});changed=true;
+ const stable=(id:string,url:string)=>{
+  const key=JSON.stringify([user,id,url.split('?')[0]]),old=cache.get(key);
+  if(old&&old.until>now)return old.url;
+  cache.set(key,{url,until:now+PHOTO_URL_REUSE_MS});changed=true;
   while(cache.size>limit)cache.delete(cache.keys().next().value!);
-  return photo;
+  return url;
+ };
+ const result=photos.map(photo=>{
+  const url=stable(photo.id,photo.url);
+  // The small list version is reused the same way, so lists stay in the browser cache too.
+  const thumbUrl=photo.thumbUrl?stable(photo.id+'#thumb',photo.thumbUrl):undefined;
+  return url===photo.url&&thumbUrl===photo.thumbUrl?photo:{...photo,url,...(thumbUrl?{thumbUrl}:{})};
  });
  if(changed)save();
  return result;

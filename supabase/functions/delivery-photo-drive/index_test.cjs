@@ -130,6 +130,16 @@ test('return lists all original and return photos in its lot, without Drive writ
   assert.equal(state.google.length,0);
 });
 
+test('list gives the small list version when registered, and where to make it otherwise',async()=>{
+  const {state,call}=setup();
+  state.item_photos[1].thumb_path='photos/thumbs/new.jpg';
+  const body=await (await call('list')).json();
+  const [old,current]=body.photos;
+  assert.equal(old.thumbUrl,undefined);assert.equal(old.thumbPath,'photos/thumbs/old.jpg');
+  assert.equal(current.thumbUrl,'https://photos.invalid/photos/thumbs/new.jpg');assert.equal(current.thumbPath,undefined);
+  assert.equal(current.url,'https://photos.invalid/photos/new.jpg');
+  assert(state.signed.includes('photos/thumbs/new.jpg'));assert(!state.signed.includes('photos/thumbs/old.jpg'));
+});
 test('photos from separate related-item batches are displayed in addition order',async()=>{
   const {state,call}=setup();
   state.items.push(...Array.from({length:101},(_,n)=>({id:'member-'+n,lot_seq:123})));
