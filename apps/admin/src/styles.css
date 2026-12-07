@@ -114,8 +114,9 @@ tbody tr:hover { background: var(--surface-2); }
 .products-table { min-width: 1120px; }
 .products-table .num .inventory-cell-edit { text-align: right; }
 /* 2026-12-07 サイズの右のメモ（長いときは折り返す）。 */
-.products-table .product-note { min-width: 8em; max-width: 16em; }
-.products-table .product-note .inventory-cell-edit { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 2026-12-07 ユーザー指示：一覧のメモは今の幅で1行だけ（行の高さを変えない）。はみ出す分は「…」。押すと全文（編集画面）。 */
+.products-table .product-note { width: 8em; min-width: 8em; max-width: 8em; }
+.products-table .product-note .inventory-cell-edit { display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .products-table .product-note .inventory-cell-edit.note-empty { color: var(--muted); }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--surface-2); }
