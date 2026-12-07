@@ -20,7 +20,9 @@ assert.equal(parseBidMax(''), null);
 assert.equal(parseBidMax('#other=5'), null);
 
 const enc = encodeURIComponent('【要確認】確認条件：×0.55、送料800円、元箱あり＋500円、消費税別');
-assert.equal(parseCond('#bidmax=24710&cond=' + enc), '【要確認】確認条件：×0.55、送料800円、元箱あり＋500円、消費税別');
+assert.equal(parseCond('#bidmax=24710&cond=' + enc), '【要確認】×0.55、送料800円、元箱あり＋500円、消費税別');
+assert.equal(parseCond('#bidmax=1&cond=' + encodeURIComponent('×0.65、送料1,144円')), '×0.65、送料1,144円');
+assert.ok(/say\(yen\(max\), 'ok'\)/.test(code) && /say\('上限オーバー', 'warn'\)/.test(code));
 assert.equal(parseBidMax('#bidmax=24710&cond=' + enc), 24710);
 assert.equal(parseCond('#bidmax=7810'), '');
 assert.equal(parseCond('#bidmax=7810&cond=%E0%A4%A'), '');

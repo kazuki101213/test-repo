@@ -16,7 +16,8 @@
   function parseCond(hash) {
     const m = /(?:^#|&)cond=([^&]*)/.exec(String(hash || ''));
     if (!m) return '';
-    try { return decodeURIComponent(m[1]).replace(/\s+/g, ' ').trim().slice(0, 300); } catch { return ''; }
+    // 12/7 ユーザー指示：「確認条件：」の文字は出さない（古いURLに残っていても消す）
+    try { return decodeURIComponent(m[1]).replace(/\s+/g, ' ').replace('確認条件：', '').trim().slice(0, 300); } catch { return ''; }
   }
 
   // 小窓の「9,500円から入札できます」から、今入札できる最低額を読む
@@ -116,7 +117,7 @@
       return;
     }
     if (min > max) {
-      say(`${LABEL} ${yen(max)}：今は${yen(min)}からしか入札できず、上限を超えています。入札しないでください。`, 'warn');
+      say('上限オーバー', 'warn');  // 12/7 ユーザー指示：上がっているときは「上限オーバー」だけ
       return;
     }
     setPrice(found.input, max);
@@ -125,7 +126,7 @@
       say(`${LABEL} ${yen(max)}：金額を入れられませんでした。手で入れてください。`, 'warn');
       return;
     }
-    say(`${LABEL} ${yen(max)} を入れました。金額を確かめて、「確認する」から自分で入札してください。`, 'ok');
+    say(yen(max), 'ok');  // 12/7 ユーザー指示：入札できるときは金額だけ
   }
 
   run();
