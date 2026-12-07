@@ -97,4 +97,7 @@ Deno.test('accessories: keep what Amazon registered, and pick 〇〇付属 / 〇
   assertEquals(accessoryPhrases('ACアダプター、イヤーピース同梱。付属品は箱に入っています'), ['イヤーピース']);
   assertEquals(accessoryPhrases('ACアダプターが付属しています'), ['ACアダプター']);
   assertEquals(accessoryPhrases('高音質で付属物も充実'), []);
+  assertEquals(accessoryPhrases('標準付属バッテリーで長時間'), []);
+  assertEquals(accessoryPhrases('Bluetooth対応。USB Type-Cケーブル付属'), ['USB Type-Cケーブル']);
+  assertEquals(accessoryPhrases('ACアダプターを同梱しています'), ['ACアダプター']);
 });
