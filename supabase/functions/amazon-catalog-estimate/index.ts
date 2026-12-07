@@ -204,7 +204,8 @@ export function insightCategory(item: Record<string, unknown> | null) {
  * 2026-12-07 ユーザー指示（石嶋さんのメモ）：Amazonのカタログ（SP-API）の付属品を読む。
  * 「付属コンポーネント」（included_components）と、特徴（bullet_point）・商品説明（product_description）の
  * 「付属品」「同梱物」などの見出しの後ろの中身。見出しは付けず付属品だけを書く（2026-12-07 ユーザー指示「付属品の文言はいらない」）。
- * Amazonの登録の誤り（例：イヤホン B00HX9AJ5M の付属コンポーネントが「ヘッドバンド」）は、商品の種類と合わないものを外す。
+ * 見出しのない「〇〇付属」「〇〇同梱」も拾う（案A＋）。Amazonの登録はそのまま使い、こちらで決めつけて外さない
+ * （2026-12-07 ユーザー指示：イヤホンでもヘッドバンドを外さない。誤りは石嶋さんが手で直す）。
  * 重なりは1つにして、1行ずつ・500文字まで。無ければ null。
  */
 const ACCESSORY_HEAD = '(?:付属品|付属物|同梱物|同梱品|内容物|セット内容|梱包内容|パッケージ内容|同梱内容|付属)';
@@ -224,17 +225,33 @@ function splitItems(value: string): string[] {
   parts.push(current);
   return parts.map(part => part.trim()).filter(Boolean);
 }
+/**
+ * 見出しのない文の「〇〇付属」「〇〇同梱」から〇〇を取る（2026-12-07 ユーザー指示 案A＋）。
+ * 文の意味は分からないので、「付属」「同梱」のすぐ前の、カタカナ・漢字・英数字の続きだけを品物の名前とする
+ * （例：「たたんで収納できるハードケース付属」→ ハードケース）。「付き」は「機能付き」を拾うので探さない。
+ * 「付属」「同梱」の後ろが文の切れ目（終わり・句読点・空白・かっこ閉じ）か「して」「されて」「で」「と」「も」のときだけ取る。
+ * 「付属品」「付属の」「標準付属バッテリー」のように後ろへ続く形は、前の言葉が品物の名前ではないので取らない（Codex指摘）。
+ * 英数字どうしの間の半角空白は名前の中として続ける（「USB Type-Cケーブル付属」→ USB Type-Cケーブル。Codex指摘）。
+ * ひらがなだけの品物の名前は拾えない（その時は担当者が手で書く）。
+ */
+export function accessoryPhrases(text: string): string[] {
+  const found: string[] = [];
+  const pattern = /((?:[ァ-ヶーｦ-ﾟ一-龯々A-Za-z0-9Ａ-Ｚａ-ｚ０-９×＋+\-.()（）]|(?<=[A-Za-z0-9]) (?=[A-Za-z0-9])){2,40})(?:が|を)?(?:付属|同梱)(?=$|[\s。、,，.．!！?？)）」』】/／・]|し|さ|で|と|も)/g;
+  for (const match of text.normalize('NFC').matchAll(pattern)) {
+    const name = match[1].replace(/^[()（）\-.+＋×]+|[(（\-.+＋×]+$/g, '').trim();
+    // 数字・記号だけ（例：「2」）や、片方だけのかっこは使わない。
+    if (!/[ァ-ヶ一-龯A-Za-zＡ-Ｚａ-ｚ]/.test(name)) continue;
+    if ((name.match(/[(（]/g)?.length ?? 0) !== (name.match(/[)）]/g)?.length ?? 0)) continue;
+    if (!found.includes(name)) found.push(name);
+  }
+  return found;
+}
+
 export function accessoriesOf(item: Record<string, unknown> | null): string | null {
   const attributes = (item?.attributes ?? {}) as Record<string, { value?: unknown; marketplace_id?: string }[] | undefined>;
   const values = (name: string) => (Array.isArray(attributes[name]) ? attributes[name]! : [])
     .filter(entry => !entry?.marketplace_id || entry.marketplace_id === marketplace)
     .map(entry => String(entry?.value ?? '').replace(/<[^>]*>/g, ' ').replace(/[ \t　]+/g, ' ').trim()).filter(Boolean);
-  const summaries = (item?.summaries ?? []) as { marketplaceId?: string; itemName?: string }[];
-  const title = [summaries.find(s => s.marketplaceId === marketplace)?.itemName ?? '', ...values('item_name')].join(' ');
-  // イヤホン（耳に入れる形）にヘッドバンドは付かない。
-  const inEar = /イヤホン|イヤフォン|インイヤー|カナル|in[_ -]?ear|earbud/i.test(
-    [title, ...values('headphones_ear_placement'), ...values('headphones_form_factor')].join(' '));
-  const wrong = (part: string) => inEar && /ヘッドバンド/.test(part);
   const clean = (part: string) => {
     let text = part.trim();
     for (let i = 0; i < 5 && LEADING_HEAD.test(text); i += 1) text = text.replace(LEADING_HEAD, '');
@@ -242,17 +259,21 @@ export function accessoriesOf(item: Record<string, unknown> | null): string | nu
     return text.trim().replace(/^(.+?)\s*(?:付属|同梱)$/, '$1');
   };
   const lines: string[] = [];
-  const components = values('included_components').flatMap(splitItems).map(clean).filter(part => part && !wrong(part));
+  const components = values('included_components').flatMap(splitItems).map(clean).filter(Boolean);
   if (components.length) lines.push(components.join('、'));
   for (const text of [...values('bullet_point'), ...values('product_description')]) {
     const match = ACCESSORY_HEADING.exec(text);
-    if (!match) continue;
-    // 見出しの後ろから、次の見出し（【■◆●）か200文字まで。
-    const rest = text.slice(match.index + match[0].length);
-    const end = rest.search(/【|■|◆|●/);
-    const body = clean(rest.slice(0, end < 0 ? 200 : Math.min(end, 200)));
-    const kept = splitItems(body).filter(part => !wrong(part)).join('、');
-    if (kept) lines.push(kept);
+    if (match) {
+      // 見出しの後ろから、次の見出し（【■◆●）か200文字まで。
+      const rest = text.slice(match.index + match[0].length);
+      const end = rest.search(/【|■|◆|●/);
+      const kept = splitItems(clean(rest.slice(0, end < 0 ? 200 : Math.min(end, 200)))).join('、');
+      if (kept) lines.push(kept);
+      continue;
+    }
+    // 2026-12-07 ユーザー指示（案A＋）：見出しのない「ハードケース付属」「イヤーピース同梱」も拾う。
+    const phrases = accessoryPhrases(text);
+    if (phrases.length) lines.push(phrases.join('、'));
   }
   const seen = new Set<string>();
   const unique = lines.map(line => line.replace(/\s*\n\s*/g, ' ').trim()).filter(line => {
