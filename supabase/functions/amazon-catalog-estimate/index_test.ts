@@ -1,5 +1,5 @@
 import { assertEquals } from 'https://cdn.jsdelivr.net/gh/denoland/deno_std@0.224.0/assert/mod.ts';
-import { approvalLink, listingEligibility, payoutCorrection, targetCostFor, usedMarket, insightCategory, accessoriesOf } from './index.ts';
+import { approvalLink, listingEligibility, payoutCorrection, targetCostFor, usedMarket, insightCategory, accessoriesOf, accessoryPhrases } from './index.ts';
 
 Deno.test('rule target: payout minus the profit rate of the selling price (brackets by payout)', () => {
   assertEquals([targetCostFor(12000, 10000, null), targetCostFor(50000, 42775, null), targetCostFor(70000, 60000, null)], [7240, 32775, 48100]);
@@ -78,13 +78,23 @@ Deno.test('accessories: only the accessories, without headings (2026-12-07 memo 
   assertEquals(accessoriesOf({ attributes: { included_components: [{ value: 'イヤホン付属', marketplace_id: jp }] } }), 'イヤホン');
 });
 
-Deno.test('accessories: drop a headband registered for in-ear earphones (B00HX9AJ5M)', () => {
+Deno.test('accessories: keep what Amazon registered, and pick 〇〇付属 / 〇〇同梱 phrases (plan A+)', () => {
   const jp = 'A1VC38T7YXB528';
   const item = {
     summaries: [{ marketplaceId: jp, itemName: 'SONY◆MDR-NC31E ノイズキャンセリング イヤホン Xperiaシリーズのみ対応【純正品】ブラック' }],
     attributes: { included_components: [{ value: 'ヘッドバンド', marketplace_id: jp }] },
   };
-  assertEquals(accessoriesOf(item), null);
-  const headphone = { summaries: [{ marketplaceId: jp, itemName: 'ソニー ヘッドホン MDR-M1' }], attributes: { included_components: [{ value: 'ヘッドバンド', marketplace_id: jp }] } };
-  assertEquals(accessoriesOf(headphone), 'ヘッドバンド');
+  assertEquals(accessoriesOf(item), 'ヘッドバンド');
+  const wi = { attributes: {
+    included_components: [{ value: '付属:USB Type-C(TM)ケーブル(約20cm)、キャリングケース', marketplace_id: jp }],
+    bullet_point: [
+      { value: 'シリコン製の柔らかいネックバンドを採用 たたんで収納できるハードケース付属', marketplace_id: jp },
+      { value: 'ノイズキャンセリング機能付き。付属のケーブルで充電できます', marketplace_id: jp },
+      { value: '最大52時間連続再生 イヤホン付属', marketplace_id: jp },
+    ],
+  } };
+  assertEquals(accessoriesOf(wi), 'USB Type-C(TM)ケーブル(約20cm)、キャリングケース\nハードケース\nイヤホン');
+  assertEquals(accessoryPhrases('ACアダプター、イヤーピース同梱。付属品は箱に入っています'), ['イヤーピース']);
+  assertEquals(accessoryPhrases('ACアダプターが付属しています'), ['ACアダプター']);
+  assertEquals(accessoryPhrases('高音質で付属物も充実'), []);
 });
