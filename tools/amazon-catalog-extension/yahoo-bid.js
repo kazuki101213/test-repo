@@ -63,8 +63,10 @@
     if (cond) {
       // 2行目にM列の条件。【要確認】は赤字（文字として出すだけ）
       const line = document.createElement('div');
-      line.style.cssText = 'font-weight:normal;font-size:14px;margin-top:4px;padding-top:4px;border-top:1px solid rgba(0,0,0,.15);color:#222;';
       const hold = cond.startsWith('【要確認】');
+      // 12/7 ユーザー指示：2行目はシートの行と同じ色（要確認＝薄い黄、×0.55＝薄いオレンジ、それ以外＝薄い赤）
+      const rowColor = hold ? '#ffff99' : /×0\.55(?!\d)/.test(cond) ? '#f9cb9c' : '#ffcccc';
+      line.style.cssText = 'font-weight:normal;font-size:14px;margin:6px -16px -10px;padding:6px 16px;border-radius:0 0 8px 8px;color:#222;background:' + rowColor + ';';
       if (hold) {
         const mark = document.createElement('span');
         mark.textContent = '【要確認】';
