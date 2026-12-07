@@ -200,11 +200,41 @@ export function insightCategory(item: Record<string, unknown> | null) {
   return { id: category.id, name: category.name, path: category.path, root: names.length > 1 ? names[0] : null };
 }
 
+/**
+ * 2026-12-07 ユーザー指示（石嶋さんのメモ）：Amazonのカタログ（SP-API）の付属品を読む。
+ * 「付属コンポーネント」（included_components）、特徴（bullet_point）のうち付属品・同梱物・内容物・セット内容を書いた行、
+ * 商品説明（product_description）の「付属品」などの後ろの部分。重なりは1つにして、1行ずつ・500文字まで。無ければ null。
+ */
+const ACCESSORY_WORDS = /付属品|付属物|同梱物|同梱品|内容物|セット内容|梱包内容|パッケージ内容|同梱内容/;
+export function accessoriesOf(item: Record<string, unknown> | null): string | null {
+  const attributes = (item?.attributes ?? {}) as Record<string, { value?: unknown; marketplace_id?: string }[] | undefined>;
+  const values = (name: string) => (Array.isArray(attributes[name]) ? attributes[name]! : [])
+    .filter(entry => !entry?.marketplace_id || entry.marketplace_id === marketplace)
+    .map(entry => String(entry?.value ?? '').replace(/<[^>]*>/g, ' ').replace(/[ \t　]+/g, ' ').trim()).filter(Boolean);
+  const lines: string[] = [];
+  const components = values('included_components');
+  if (components.length) lines.push('付属品：' + components.join('、'));
+  for (const bullet of values('bullet_point')) if (ACCESSORY_WORDS.test(bullet)) lines.push(bullet);
+  for (const description of values('product_description')) {
+    const at = description.search(ACCESSORY_WORDS);
+    if (at < 0) continue;
+    // 見出しの後ろから、次の【見出し】か300文字まで。
+    const rest = description.slice(at);
+    const end = rest.slice(1).search(/【|■|◆|●/);
+    lines.push(rest.slice(0, end < 0 ? 300 : Math.min(end + 1, 300)).trim());
+  }
+  const unique = [...new Set(lines.map(line => line.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean))];
+  if (!unique.length) return null;
+  const text = unique.join('\n');
+  return text.length > 500 ? text.slice(0, 499) + '…' : text;
+}
+
 async function categoryFor(token: string, asin: string, trace: Trace) {
-  const query = new URLSearchParams({ marketplaceIds: marketplace, includedData: 'classifications,summaries' });
+  const query = new URLSearchParams({ marketplaceIds: marketplace, includedData: 'attributes,classifications,summaries' });
   const response = await spGet(token, endpoint + '/catalog/2022-04-01/items/' + encodeURIComponent(asin) + '?' + query);
   if (!response.ok) { await failure(trace, 'カテゴリ', response); return null; }
-  return insightCategory(await response.json().catch(() => null));
+  const item = await response.json().catch(() => null);
+  return { category: insightCategory(item), accessories: accessoriesOf(item) };
 }
 
 async function pageInsight(service: Service, asin: string) {
@@ -218,13 +248,15 @@ async function pageInsight(service: Service, asin: string) {
   for (const account of amazonAccounts()) if (!account.configured) trace.push(account.label + ' 未設定');
   const eligibility: Record<string, Eligibility | null> = { 'amazon-1': null, 'amazon-2': null };
   let category: ReturnType<typeof insightCategory> = null;
+  let accessories: string | null = null;
   // カテゴリはAmazon2（無ければ設定済みの最初のアカウント）で1回だけ読む。取れなくても他は返す。
   const categoryAccount = accounts.find(account => account.id === 'amazon-2') ?? accounts[0];
   const categoryTask = (async () => {
     if (!categoryAccount) return;
     try {
       const access = await tokenOf(categoryAccount.id);
-      if (access) category = await categoryFor(access, asin, trace);
+      const found = access ? await categoryFor(access, asin, trace) : null;
+      if (found) { category = found.category; accessories = found.accessories; }
     } catch (error) { trace.push('カテゴリ ' + (error instanceof Error ? error.name : '失敗')); }
   })();
   await Promise.all(accounts.map(async account => {
@@ -252,7 +284,7 @@ async function pageInsight(service: Service, asin: string) {
     try { payout = await estimateFor(service, asin, market.price, tokens); } catch { payout = null; }
   }
   await categoryTask;
-  return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, marketSource, payout, category, trace };
+  return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, marketSource, payout, category, accessories, trace };
 }
 
 class LookupError extends Error {}

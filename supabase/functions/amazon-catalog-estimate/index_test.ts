@@ -1,5 +1,5 @@
 import { assertEquals } from 'https://cdn.jsdelivr.net/gh/denoland/deno_std@0.224.0/assert/mod.ts';
-import { approvalLink, listingEligibility, payoutCorrection, targetCostFor, usedMarket, insightCategory } from './index.ts';
+import { approvalLink, listingEligibility, payoutCorrection, targetCostFor, usedMarket, insightCategory, accessoriesOf } from './index.ts';
 
 Deno.test('rule target: payout minus the profit rate of the selling price (brackets by payout)', () => {
   assertEquals([targetCostFor(12000, 10000, null), targetCostFor(50000, 42775, null), targetCostFor(70000, 60000, null)], [7240, 32775, 48100]);
@@ -62,4 +62,16 @@ Deno.test('category: root of the catalog classification (2026-12-07 genre from t
   assertEquals(insightCategory(leafOnly), { id: '3', name: 'ソニック', path: 'ソニック', root: null });
   assertEquals(insightCategory({}), null);
   assertEquals(insightCategory(null), null);
+});
+
+Deno.test('accessories: included components, bullets and description (2026-12-07 memo for OO)', () => {
+  const jp = 'A1VC38T7YXB528';
+  const item = { attributes: {
+    included_components: [{ value: 'ヘッドホン', marketplace_id: jp }, { value: 'USBケーブル', marketplace_id: jp }, { value: 'other', marketplace_id: 'X' }],
+    bullet_point: [{ value: '高音質', marketplace_id: jp }, { value: '【付属品】イヤーピース 各サイズ2個', marketplace_id: jp }],
+    product_description: [{ value: '本体です。<br>付属品：取扱説明書 1冊 保証書 1部【仕様】重さ', marketplace_id: jp }],
+  } };
+  assertEquals(accessoriesOf(item), '付属品：ヘッドホン、USBケーブル\n【付属品】イヤーピース 各サイズ2個\n付属品：取扱説明書 1冊 保証書 1部');
+  assertEquals(accessoriesOf({ attributes: { bullet_point: [{ value: '高音質', marketplace_id: jp }] } }), null);
+  assertEquals(accessoriesOf(null), null);
 });

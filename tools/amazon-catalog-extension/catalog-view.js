@@ -20,6 +20,31 @@ export function mercariSearchUrl(model, range = null) {
   return 'https://jp.mercari.com/search?' + params.toString().replace(/\+/g, '%20');
 }
 
+// 2026-12-07 ユーザー指示：付属品をメモに入れるのは石嶋さん（OO）だけ。
+const ACCESSORY_MEMO_OWNERS = new Set(['0c0570bb-ee4d-4f44-9cb8-b81728d96083']);
+
+// 付属品の文を整える：「付属品：付属:…」の重なりを1つにし、「付属品：」と「付属品:」だけが違う同じ行は1行にする。500文字まで。
+export function tidyAccessories(value) {
+  if (typeof value !== 'string') return null;
+  const head = /^(?:【)?(?:付属品|付属物|付属|同梱品|同梱物|内容物|セット内容)(?:】)?\s*[:：]?\s*/;
+  const seen = new Set();
+  const lines = [];
+  for (const raw of value.split('\n')) {
+    let line = raw.trim();
+    if (!line) continue;
+    let body = line;
+    for (let i = 0; i < 10 && head.test(body); i += 1) body = body.replace(head, '');
+    if (!body) continue;
+    if (head.test(line)) line = '付属品：' + body;
+    const key = body.normalize('NFKC').replace(/\s+/g, '');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    lines.push(line);
+  }
+  const text = lines.join('\n');
+  return text ? text.slice(0, 500) : null;
+}
+
 export function mountCatalogView(root) {
   const $ = selector => root.querySelector(selector);
   const form = $('#registration');
@@ -57,6 +82,7 @@ export function mountCatalogView(root) {
   const marketInput = $('#market-price');
   let insightAsin = null;
   let insightPayout = null;
+  let insightAccessories = null;
   let payoutTimer = null;
   let payoutRequest = 0;
   // 決まりの利益率：振込想定1万円以下23%・5万円以下20%・5万円超は低回転20%／それ以外17%（5万円超の低回転は2026-12-04 ユーザー指定）。
@@ -130,6 +156,15 @@ export function mountCatalogView(root) {
     ++payoutRequest;
     insightPayout = null;
     marketInput.value = '';
+    // 前の商品の付属品を入れた欄は空に戻す。手で直した欄と、新しい商品の保存済みメモが入った欄は残す
+    // （2026-12-07 Codex指摘：欄の中身が前に入れた付属品そのもののときだけ消す）。
+    const previousAccessories = insightAccessories;
+    insightAccessories = null;
+    for (const input of noteInputs()) {
+      if (input.dataset.accessoryDefault && input.dataset.accessoryDefault !== asin && input.dataset.edited !== '1'
+        && previousAccessories && input.value === previousAccessories) input.value = '';
+      delete input.dataset.accessoryDefault;
+    }
     for (const input of [...bottomPrices(), ...bottomRates()]) delete input.dataset.edited;
     insight.hidden = false;
     showEligibility('eligible-1', 'left');
@@ -144,6 +179,7 @@ export function mountCatalogView(root) {
       const apiGenre = genreForCategory(result.category?.root);
       if (apiGenre && genreSource !== 'user' && genreSource !== 'saved') { fields.genre.value = apiGenre; genreSource = 'api'; }
       if (!marketInput.value && result.market) marketInput.value = result.market;
+      insightAccessories = tidyAccessories(result.accessories);
       // 振込想定は、欄の相場価格が取ってきた相場価格と同じときだけ使う（待っているあいだに手で入れた相場とは混ぜない）。
       insightPayout = Number.isSafeInteger(result.payout) && Number(marketInput.value) === Number(result.market) ? result.payout : null;
       // 取れなかった（Amazonの呼び出し制限など）と、出品が無いを分けて出す。
@@ -257,6 +293,21 @@ export function mountCatalogView(root) {
   function fillBottomDefaults() {
     for (const input of bottomPrices()) if (input.dataset.edited !== '1') input.value = marketInput.value;
     fillBottomRates();
+    fillAccessoryMemo();
+  }
+  // 2026-12-07 ユーザー指示（石嶋さんだけ）：メモの初めの値に、Amazonのカタログ（API）から読んだ付属品を入れる。
+  // 欄が空で手で触っていないときだけ入れる。入れた後も手で直せる（直した欄は読み直しで戻さない）。
+  const noteInputs = () => [fields.note, noteInput, optionForm.elements.note].filter(Boolean);
+  for (const input of [fields.note, optionForm.elements.note].filter(Boolean)) {
+    input.addEventListener('input', () => { input.dataset.edited = '1'; });
+  }
+  function fillAccessoryMemo() {
+    if (!ACCESSORY_MEMO_OWNERS.has(ownerId) || !insightAccessories || !product || insightAsin !== product.asin) return;
+    for (const input of noteInputs()) {
+      if (input.dataset.edited === '1' || input.value.trim()) continue;
+      input.value = insightAccessories;
+      input.dataset.accessoryDefault = product.asin;
+    }
   }
   optionForm.elements.turnover.add(new Option('回転', ''));
   for (const item of PRODUCT_TURNOVER) optionForm.elements.turnover.add(typeof item === 'string' ? new Option(item, item) : new Option(item.label, item.value));
@@ -378,6 +429,7 @@ export function mountCatalogView(root) {
     const put = (input, value) => {
       if (sameItem && input.dataset.edited === '1') return;
       delete input.dataset.edited;
+      delete input.dataset.accessoryDefault;
       input.value = value;
     };
     put(priceInput, item?.list_price ?? product.amazonPrice ?? '');
