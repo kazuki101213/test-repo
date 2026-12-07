@@ -11,6 +11,9 @@ const { parseBidMax, minBidFrom, isBidOpenButton } = context.__YAHOO_BID_TEST__;
 assert.equal(parseBidMax('#bidmax=7810'), 7810);
 assert.equal(parseBidMax('#x=1&bidmax=24710'), 24710);
 assert.equal(parseBidMax('#bidmax=0'), null);
+assert.equal(parseBidMax('#bidmax=99'), null);
+assert.equal(parseBidMax('#bidmax=2000001'), null);
+assert.equal(parseBidMax('#bidmax=2000000'), 2000000);
 assert.equal(parseBidMax('#bidmax=abc'), null);
 assert.equal(parseBidMax('#bidmax=7810abc'), null);
 assert.equal(parseBidMax(''), null);
@@ -34,4 +37,6 @@ const entry = manifest.content_scripts.find(c => c.js.includes('yahoo-bid.js'));
 assert.deepEqual(entry.matches, ['https://auctions.yahoo.co.jp/jp/auction/*']);
 // 「確認する」「入札する」を押すコードがないこと（小窓を開くボタンだけを押す）
 assert.ok(!/確認する'\)?\s*\)?\.click|confirm.*\.click/.test(code));
+assert.ok(/clicked = true/.test(code), '小窓を開くボタンは1回だけ押す');
+assert.ok(/最低額を読めなかった/.test(code), '最低額が読めなければ入れない');
 console.log('yahoo-bid tests passed');

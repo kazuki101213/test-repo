@@ -8,7 +8,8 @@
     const m = /(?:^#|&)bidmax=(\d{1,8})(?:&|$)/.exec(String(hash || ''));
     if (!m) return null;
     const n = Number(m[1]);
-    return n > 0 ? n : null;
+    // ブルーレイ・モニターの上限としてありえる範囲だけ（それ以外は入れない）
+    return n >= 100 && n <= 2000000 ? n : null;
   }
 
   // 小窓の「9,500円から入札できます」から、今入札できる最低額を読む
@@ -69,10 +70,14 @@
 
   async function run() {
     say(`${LABEL} ${yen(max)}：入札の画面を開いています…`, 'info');
+    // 小窓を開くボタンは1回だけ押す（押し直すと小窓を閉じたり状態を変えたりするおそれがあるため）
     let found = findDialogInput();
-    for (let i = 0; i < 30 && !found; i++) {
-      const button = [...document.querySelectorAll('button')].find(b => visible(b) && isBidOpenButton(b.innerText));
-      if (button && i % 5 === 0) button.click();
+    let clicked = false;
+    for (let i = 0; i < 40 && !found; i++) {
+      if (!clicked) {
+        const button = [...document.querySelectorAll('button')].find(b => visible(b) && isBidOpenButton(b.innerText));
+        if (button) { button.click(); clicked = true; }
+      }
       await sleep(500);
       found = findDialogInput();
     }
@@ -81,7 +86,11 @@
       return;
     }
     const min = minBidFrom(found.dialog.innerText);
-    if (min && min > max) {
+    if (!min) {
+      say(`${LABEL} ${yen(max)}：今入札できる最低額を読めなかったので、金額は入れていません。手で確かめて入れてください。`, 'warn');
+      return;
+    }
+    if (min > max) {
       say(`${LABEL} ${yen(max)}：今は${yen(min)}からしか入札できず、上限を超えています。入札しないでください。`, 'warn');
       return;
     }
