@@ -24,7 +24,10 @@ assert.match(page,/\{manager && <button[^\n]*アカウントを追加/,'追加�
 const ot=fs.readFileSync('apps/delivery/src/outsourced.ts','utf8');
 assert.match(ot,/action: 'store-profile'/);
 const ap=o.applyStoreProfile({shop_name:'',holder_name:'x',holder_postal:'',holder_address:''},{storeName:'店',businessName:null,contactName:'山田',businessPostal:null,contactPostal:'100-0001',businessAddress:null,contactAddress:'東京都'});
-assert.equal(ap.shop_name,'店');assert.equal(ap.holder_name,'山田');assert.equal(ap.holder_postal,'100-0001');
+assert.equal(ap.shop_name,'店');assert.equal(ap.holder_name,'x','入力済みの欄は書き換えない');assert.equal(ap.holder_postal,'100-0001');assert.equal(ap.holder_address,'東京都');
+assert.equal(o.needsStoreProfile({shop_name:'店',holder_name:'x',holder_postal:'1',holder_address:'住所'}),false,'全部入っていれば読みに行かない');
+assert.equal(o.needsStoreProfile({shop_name:'店',holder_name:' ',holder_postal:'1',holder_address:'住所'}),true);
+assert(!page.includes('Amazonから読み込む</button>'),'ボタンはなくした');assert.match(page,/useEffect\(\(\) => \{\n    if \(!wantsAmazon\) return;/,'自動で読み込む');
 assert(!page.includes('Amazon3）と同じにします'),'説明文は消した');
 assert(page.includes("initial.id ? 'アカウント情報' :"),'見出しはアカウント情報');
 assert.match(fs.readFileSync('apps/delivery/src/outsourced.css','utf8'),/min-width:1024px\) \{ \.invoice-fields\.outsource-fields \{ grid-template-columns:repeat\(6,/,'パソコンは6列');
