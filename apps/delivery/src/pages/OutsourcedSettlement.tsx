@@ -73,7 +73,6 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const wide = useWideScreen();
   const amazonLabel = draft.account_label.trim();
   const amazonConnected = ['Amazon1', 'Amazon2'].includes(amazonLabel);
@@ -85,14 +84,12 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
   useEffect(() => {
     if (!amazonConnected || readLabel.current === amazonLabel || !needsStoreProfile(draft)) return;
     let active = true;
-    readLabel.current = amazonLabel; setReading(true); setError(''); setNotice('');
+    readLabel.current = amazonLabel; setReading(true); setError('');
     void loadStoreProfile(amazonLabel).then(profile => {
       if (!active) return;
       setDraft(current => current.account_label.trim() === amazonLabel ? applyStoreProfile(current, profile) : current);
-      const missing = [!profile.storeName && 'ショップ名', !(profile.businessName || profile.contactName) && '名前', !(profile.businessAddress || profile.contactAddress) && '住所'].filter(Boolean);
       const failed = [profile.status.participations !== 200 && `ショップ情報（HTTP ${profile.status.participations}）`, profile.status.account !== 200 && `事業者情報（HTTP ${profile.status.account}）`].filter(Boolean);
       if (failed.length) setError(`Amazonの${failed.join('・')}は読めませんでした。読めた分だけ入れています。`);
-      setNotice(missing.length ? `空いている欄をAmazonから入れました。${missing.join('・')}はAmazonから取れなかったので、手で入れてください。` : '空いている欄をAmazonから入れました。確かめてから「保存」を押してください。');
     }).catch(e => { if (active) setError(errorText(e)); }).finally(() => { if (active) setReading(false); });
     return () => { active = false; setReading(false); if (readLabel.current === amazonLabel) readLabel.current = ''; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,7 +109,6 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
       <datalist id="outsource-account-labels">{labels.map(label => <option key={label} value={label} />)}</datalist>
     </div>
     {reading && <p role="status">Amazonから読み込み中…</p>}
-    {notice && <p role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}
     <div className="row"><button className="btn primary" disabled={busy || reading}>保存</button><button type="button" className="btn ghost" disabled={busy} onClick={onCancel}>閉じる</button></div>
   </form>;
@@ -197,9 +193,9 @@ export default function OutsourcedSettlement() {
       <div className="card no-print outsource-summary">
         <h2>{monthLabel(month)}の精算（{settlement.account.account_label}）</h2>
         <div className="outsource-kpis">
-          <div><span>入金合計</span><strong>{yenText(settlement.total)}</strong></div>
+          <div><span>売上</span><strong>{yenText(settlement.total)}</strong></div>
           <div><span>利用料</span><strong>−{yenText(settlement.fee)}</strong></div>
-          <div><span>振り込んでもらう額</span><strong>{yenText(settlement.amount)}</strong></div>
+          <div><span>振込額</span><strong>{yenText(settlement.amount)}</strong></div>
           <div><span>支払期限</span><strong>{dayLabel(settlement.due_date)}</strong></div>
         </div>
         {settlement.payouts.some(p => p.counted && p.fund_transfer_status !== 'Succeeded') && <p className="error" role="alert">まだ入金が確かめられていない回（振込中など）が入っています。アカウントの口座に入金されたのを確かめてから印刷してください。振込に失敗した場合は、この月から自動で外れます。</p>}
