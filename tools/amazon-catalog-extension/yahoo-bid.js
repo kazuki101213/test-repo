@@ -52,21 +52,23 @@
         'padding:10px 16px;border-radius:8px;font:bold 15px/1.5 sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);max-width:90vw;';
       document.documentElement.appendChild(banner);
     }
-    const colors = { info: ['#fff7d6', '#7a5b00'], ok: ['#e3f6e8', '#155d27'], warn: ['#fde2e1', '#a4161a'] };
-    const [bg, fg] = colors[tone] || colors.info;
-    banner.style.background = bg;
-    banner.style.color = fg;
+    // 12/7 ユーザー指示：帯は1行。背景はシートの行と同じ色（要確認＝薄い黄、×0.55＝薄いオレンジ、それ以外＝薄い赤）。
+    // 先頭の文言は「入札可能 N円」＝緑の文字、「上限オーバー N円」＝赤の文字。そのあとにM列の条件を続ける。
+    const hold = !!cond && cond.startsWith('【要確認】');
+    const rowColor = !cond ? '#f1f3f5' : hold ? '#ffff99' : /×0\.55(?!\d)/.test(cond) ? '#f9cb9c' : '#ffcccc';
+    const toneColor = { ok: '#2b8a3e', warn: '#c92a2a', info: '#495057' };
+    banner.style.background = rowColor;
+    banner.style.color = '#222';
     banner.style.textAlign = 'left';
-    const main = document.createElement('div');
-    main.textContent = text;
-    banner.replaceChildren(main);
+    const head = document.createElement('span');
+    head.setAttribute('data-bidmax-head', '');
+    head.textContent = text;
+    head.style.cssText = 'font-weight:bold;font-size:15px;color:' + (toneColor[tone] || toneColor.info) + ';';
+    banner.replaceChildren(head);
     if (cond) {
-      // 2行目にM列の条件。【要確認】は赤字（文字として出すだけ）
-      const line = document.createElement('div');
-      const hold = cond.startsWith('【要確認】');
-      // 12/7 ユーザー指示：2行目はシートの行と同じ色（要確認＝薄い黄、×0.55＝薄いオレンジ、それ以外＝薄い赤）
-      const rowColor = hold ? '#ffff99' : /×0\.55(?!\d)/.test(cond) ? '#f9cb9c' : '#ffcccc';
-      line.style.cssText = 'font-weight:normal;font-size:14px;margin:6px -16px -10px;padding:6px 16px;border-radius:0 0 8px 8px;color:#222;background:' + rowColor + ';';
+      // 条件は先頭の文言の後ろに同じ行で続ける。【要確認】は赤字（文字として出すだけ）
+      const line = document.createElement('span');
+      line.style.cssText = 'font-weight:normal;font-size:14px;margin-left:10px;';
       if (hold) {
         const mark = document.createElement('span');
         mark.textContent = '【要確認】';
@@ -132,7 +134,7 @@
       return;
     }
     if (min > max) {
-      say('上限オーバー', 'warn');  // 12/7 ユーザー指示：上がっているときは「上限オーバー」だけ
+      say(`上限オーバー ${yen(max)}`, 'warn');  // 12/7 ユーザー指示：上がっているときは「上限オーバー 入札の金額」
       return;
     }
     setPrice(found.input, max);
