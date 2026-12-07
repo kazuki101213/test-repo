@@ -49,4 +49,5 @@ assert(!/outsource-address \{ grid-column:span/.test(fs.readFileSync('apps/deliv
 assert(page.includes('閲覧者<ViewerFilter') && !page.includes('>見られる人<'),'見られる人→閲覧者');
 assert(!page.includes('空いている欄をAmazonから入れました'),'読み込み後のお知らせは出さない');
 assert(page.includes('<span>売上</span>') && page.includes('<span>振込額</span>'),'売上・振込額');
+assert(!page.includes('Amazonが振り込んだ回の合計です'),'月の説明文は出さない');
 console.log('PASS: outsourced settlement UI');

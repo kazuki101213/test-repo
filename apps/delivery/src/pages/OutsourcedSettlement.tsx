@@ -199,7 +199,6 @@ export default function OutsourcedSettlement() {
           <div><span>支払期限</span><strong>{dayLabel(settlement.due_date)}</strong></div>
         </div>
         {settlement.payouts.some(p => p.counted && p.fund_transfer_status !== 'Succeeded') && <p className="error" role="alert">まだ入金が確かめられていない回（振込中など）が入っています。アカウントの口座に入金されたのを確かめてから印刷してください。振込に失敗した場合は、この月から自動で外れます。</p>}
-        <p className="sub">{dayLabel(month + '-01')}〜{dayLabel(settlement.closing_date)}にAmazonが振り込んだ回の合計です。振込に失敗した回は、足し戻して実際に振り込んだ月に入ります。</p>
         <div className="spare-desktop-table"><table aria-label="入金の一覧"><thead><tr><th>振込日</th><th>決済期間</th><th>追跡ID</th><th>状態</th><th>支払金額</th></tr></thead>
           <tbody>{settlement.payouts.length ? settlement.payouts.map(p => <tr key={p.group_id} className={p.counted ? '' : 'outsource-excluded'}>
             <td>{payoutDate(p)}</td><td>{payoutPeriod(p)}</td><td>{p.trace_id || '—'}</td><td>{statusText(p)}</td><td className="num">{yenText(p.total)}</td></tr>)
