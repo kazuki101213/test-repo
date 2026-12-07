@@ -98,6 +98,8 @@ Deno.test('accessories: keep what Amazon registered, and pick 〇〇付属 / 〇
   assertEquals(accessoryPhrases('ACアダプターが付属しています'), ['ACアダプター']);
   assertEquals(accessoryPhrases('高音質で付属物も充実'), []);
   assertEquals(accessoryPhrases('標準付属バッテリーで長時間'), []);
+  // 見出しの判定（「付属：」「【付属】」の形だけ）でも拾わない。
+  assertEquals(accessoriesOf({ attributes: { bullet_point: [{ value: '標準付属バッテリーで長時間', marketplace_id: jp }, { value: '高音質 付属バッテリー 2個', marketplace_id: jp }] } }), null);
   assertEquals(accessoryPhrases('Bluetooth対応。USB Type-Cケーブル付属'), ['USB Type-Cケーブル']);
   assertEquals(accessoryPhrases('ACアダプターを同梱しています'), ['ACアダプター']);
 });
