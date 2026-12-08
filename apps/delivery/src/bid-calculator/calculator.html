@@ -253,8 +253,8 @@ function appendMobileShippingPresets(containerId,inputId) {
       <label class="check-label"><input type="checkbox" class="ng-flag" id="ng_hdd"> ギガ増量のHDDに換装</label>
       <label class="check-label"><input type="checkbox" class="ng-flag" id="ng_no_parts"> HDDなどの部品がない</label>
       <label class="check-label"><input type="checkbox" class="ng-flag" id="ng_smell"> ペットやタバコの臭いがある</label>
-      <label class="check-label"><input type="checkbox" class="ng-flag" id="ng_price_junk"> ジャンク品のもので即落札金額が<span id="junkHalfPrice">Amazon販売価格の半額</span></label>
-      <label class="check-label"><input type="checkbox" class="ng-flag" id="ng_amazon60k"> Amazon販売価格¥60,000以上のジャンク品</label>
+      <label class="check-label"><input type="checkbox" class="ng-flag" id="ng_price_junk"> ジャンク品のもので即落札金額が<span id="junkHalfPrice">販売想定金額の半額</span></label>
+      <label class="check-label"><input type="checkbox" class="ng-flag" id="ng_amazon60k"> 販売想定金額¥60,000以上のジャンク品</label>
       <label class="check-label"><input type="checkbox" class="ng-flag" id="ng_exterior"><span>外装の破損あり<span class="ng-ex">ex.<br>前面カバーなし<br>前面カバー閉まらない<br>前面カバーピン割れ<br>角欠け（SONY製）<br>ディスクトレイカバーなし（SONY製）<br>凹みが極めて多い<br>サビ<br>製造番号シールなし</span></span></label>
       <label class="check-label"><input type="checkbox" class="ng-flag" id="ng_definitive"><span>断定した不具合表現あり<span class="ng-ex">ex.<br>B-CAS/BD/DVD読込不可<br>通電不可、通電確認なし<br>error表示<br>トレイ開閉不可<br>HDD異常あり（写真添付も）<br>ファンが回らない<br>動作が止まる、進まない<br>動作音/ファンの音が大きい</span></span></label>
       <label class="check-label"><input type="checkbox" class="ng-flag" id="ng_seller"><span>ジャンク品で入札NG出品者<span class="ng-ex">ex.<br>三笠<br>チョウケイエイ<br>ユーズドネット<br>ユーズドネット福岡<br>Itp＊＊＊＊＊＊＊＊<br>chuko_mono<br>富士<br>宏商<br>オークション代行クイックドゥ<br>shi＊＊＊＊＊＊＊＊</span></span></label>
@@ -272,11 +272,11 @@ function appendMobileShippingPresets(containerId,inputId) {
       </label>
       <label class="rate-label"><input type="radio" name="rate" value="0.65" onchange="onRateChange()">
         <span class="rate-badge">×0.65</span>
-        <span class="rate-desc">・BD・DVDどちらとも再生　＋　初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（Amazon販売価格 ¥55,000未満）</small></span>
+        <span class="rate-desc">・BD・DVDどちらとも再生　＋　初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（販売想定金額 ¥55,000未満）</small></span>
       </label>
       <label class="rate-label"><input type="radio" name="rate" value="0.70" onchange="onRateChange()">
         <span class="rate-badge">×0.70</span>
-        <span class="rate-desc">・BD・DVDどちらとも再生　＋　初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（Amazon販売価格 ¥55,000以上）</small></span>
+        <span class="rate-desc">・BD・DVDどちらとも再生　＋　初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（販売想定金額 ¥55,000以上）</small></span>
       </label>
     </div>
     <div class="note">
@@ -370,8 +370,8 @@ function appendMobileShippingPresets(containerId,inputId) {
       <li>ギガ増量のHDDに換装</li>
       <li>HDDなどの部品がない</li>
       <li>ペットやタバコの臭いがある</li>
-      <li>ジャンク品のもので即落札金額がAmazon販売価格の半額</li>
-      <li>Amazon販売価格¥60,000以上のジャンク品</li>
+      <li>ジャンク品のもので即落札金額が販売想定金額の半額</li>
+      <li>販売想定金額¥60,000以上のジャンク品</li>
     </ul>
     <h3>外装の破損あり</h3>
     <ul class="ng-ul">
@@ -414,8 +414,8 @@ function appendMobileShippingPresets(containerId,inputId) {
       <thead><tr><th>掛け率</th><th>適用条件</th></tr></thead>
       <tbody>
         <tr><td>×0.55</td><td>・BD or DVD再生確認<br>・写真上でトレイが開いている(ジャンク品・通電品)<br>・BD・DVDどちらとも再生<br>・BD or DVD再生＋地上波受信 or HDD再生 or 初期化（フォーマット）済み<br>・BD or DVD再生＋窓表示（※1）<br>・写真上でトレイが開いている(ジャンク品・通電品)＋窓表示（※1）</td></tr>
-        <tr><td>×0.65</td><td>・BD・DVDどちらとも再生＋初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（Amazon販売価格 ¥55,000未満）</small></td></tr>
-        <tr><td>×0.70</td><td>・BD・DVDどちらとも再生＋初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（Amazon販売価格 ¥55,000以上）</small></td></tr>
+        <tr><td>×0.65</td><td>・BD・DVDどちらとも再生＋初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（販売想定金額 ¥55,000未満）</small></td></tr>
+        <tr><td>×0.70</td><td>・BD・DVDどちらとも再生＋初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（販売想定金額 ¥55,000以上）</small></td></tr>
       </tbody>
     </table>
     <div class="note">
@@ -456,7 +456,7 @@ function appendMobileShippingPresets(containerId,inputId) {
   <div class="manual-card">
     <h2 class="orange">🔢 最終調整</h2>
     <ul style="list-style:none; font-size:14px; line-height:2.4; padding-left:4px;">
-      <li>📌 販売価格×掛け率＋加算−減算−送料を計算し、消費税10%が必要な場合は ÷1.1 する</li>
+      <li>📌 販売想定金額×掛け率＋加算−減算−送料を計算し、消費税10%が必要な場合は ÷1.1 する</li>
       <li>📌 税調整後に10円単位で切り上げ → 300円加算 → 100円単位で切り上げ → 10円加算（自動計算）</li>
     </ul>
   </div>
@@ -465,7 +465,7 @@ function appendMobileShippingPresets(containerId,inputId) {
     <h2 class="blue">📝 計算手順</h2>
     <ol class="step-list">
       <li>「商品データ読込」ボタンを押す</li>
-      <li>型番を入力してAmazon価格・在庫情報を確認する</li>
+      <li>型番を入力して販売想定金額・在庫情報を確認する</li>
       <li>商品の状態・動作確認状況を確認する</li>
       <li>NG条件に該当しないか確認する</li>
       <li>掛け率・加算・減算項目を適用する</li>
@@ -520,11 +520,11 @@ function appendMobileShippingPresets(containerId,inputId) {
       </label>
       <label class="rate-label"><input type="radio" name="rate_m" value="0.65" onchange="onRateChange_m()">
         <span class="rate-badge">×0.65</span>
-        <span class="rate-desc">・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（Amazon販売価格 ¥55,000未満）</small></span>
+        <span class="rate-desc">・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（販売想定金額 ¥55,000未満）</small></span>
       </label>
       <label class="rate-label"><input type="radio" name="rate_m" value="0.70" onchange="onRateChange_m()">
         <span class="rate-badge">×0.70</span>
-        <span class="rate-desc">・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（Amazon販売価格 ¥55,000以上）</small></span>
+        <span class="rate-desc">・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（販売想定金額 ¥55,000以上）</small></span>
       </label>
     </div>
   </div>
@@ -607,8 +607,8 @@ function appendMobileShippingPresets(containerId,inputId) {
       <thead><tr><th>掛け率</th><th>適用条件</th></tr></thead>
       <tbody>
         <tr><td>×0.55</td><td>・やや傷や汚れあり</td></tr>
-        <tr><td>×0.65</td><td>・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（Amazon販売価格 ¥55,000未満）</small></td></tr>
-        <tr><td>×0.70</td><td>・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（Amazon販売価格 ¥55,000以上）</small></td></tr>
+        <tr><td>×0.65</td><td>・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（販売想定金額 ¥55,000未満）</small></td></tr>
+        <tr><td>×0.70</td><td>・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（販売想定金額 ¥55,000以上）</small></td></tr>
       </tbody>
     </table>
   </div>
@@ -630,7 +630,7 @@ function appendMobileShippingPresets(containerId,inputId) {
   <div class="manual-card">
     <h2 class="orange">🔢 最終調整</h2>
     <ul style="list-style:none; font-size:14px; line-height:2.4; padding-left:4px;">
-      <li>📌 販売価格×掛け率＋加算−減算−送料を計算し、消費税10%が必要な場合は ÷1.1 する</li>
+      <li>📌 販売想定金額×掛け率＋加算−減算−送料を計算し、消費税10%が必要な場合は ÷1.1 する</li>
       <li>📌 税調整後に10円単位で切り上げ → 300円加算 → 100円単位で切り上げ → 10円加算（自動計算）</li>
     </ul>
   </div>
@@ -639,7 +639,7 @@ function appendMobileShippingPresets(containerId,inputId) {
     <h2 class="blue">📝 計算手順</h2>
     <ol class="step-list">
       <li>「商品データ読込」ボタンを押す</li>
-      <li>型番を入力してAmazon価格・在庫情報を確認する</li>
+      <li>型番を入力して販売想定金額・在庫情報を確認する</li>
       <li>商品の状態を確認する</li>
       <li>NG条件に該当しないか確認する</li>
       <li>掛け率・加算・減算項目を適用する</li>
@@ -770,7 +770,7 @@ function buildBussanCatalog(products,inventory) {
     if(!model)errors.push('型番未設定');
     if(!asin)errors.push('ASIN未設定（在庫照合不可）');
     if(asinCounts.get(asin)>1)errors.push('同じASINの商品が複数あります（在庫の対応確認が必要）');
-    if(p.list_price===null||p.list_price===''||!Number.isSafeInteger(Number(p.list_price))||Number(p.list_price)<=0)errors.push('販売価格未設定／不正');
+    if(p.list_price===null||p.list_price===''||!Number.isSafeInteger(Number(p.list_price))||Number(p.list_price)<=0)errors.push('販売想定金額未設定／不正');
     const rotation=String(p.turnover??'').trim();
     if(!['低','中','高','低回転','中回転','高回転'].includes(rotation))errors.push('回転未設定／不正');
     const item={id:p.id,productNo:p.product_no,asin,model,maker,amazonPrice:Number(p.list_price),rotation,stock:counts.get(asin)?.size??0,errors};
@@ -883,7 +883,7 @@ function onModelSelect() {
     tags += '<span class="ptag ptag-orange">¥55,000以上 → ×0.70 適用</span>';
 
   content.innerHTML =
-    `<div style="font-size:12px;margin-bottom:8px;">${escapeText(data.model)}／${escapeText(data.makerFull||data.maker)}／品番 ${escapeText(data.productNo)}／ASIN ${escapeText(data.asin)}</div><div>Amazon販売価格　<span class="amazon-price">¥${fmt(price)}</span></div>` +
+    `<div style="font-size:12px;margin-bottom:8px;">${escapeText(data.model)}／${escapeText(data.makerFull||data.maker)}／品番 ${escapeText(data.productNo)}／ASIN ${escapeText(data.asin)}</div><div>販売想定金額　<span class="amazon-price">¥${fmt(price)}</span></div>` +
     `<div class="stock-info" style="color:${stockColor}; margin-top:6px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">` +
       `回転：${rot || '不明'}　／　在庫数：${stk}個${stockStatus}` +
     `</div>` +
@@ -947,7 +947,7 @@ function filterByModel(price, maker) {
 function resetFilter() {
   document.querySelectorAll('.rate-label').forEach(el => el.style.display = '');
   const halfEl2 = document.getElementById('junkHalfPrice');
-  if (halfEl2) halfEl2.innerHTML = 'Amazon販売価格の半額';
+  if (halfEl2) halfEl2.innerHTML = '販売想定金額の半額';
   const ng60kEl = document.getElementById('ng_amazon60k');
   if (ng60kEl) ng60kEl.closest('.check-label').style.display = '';
   ['adj_remocon_lid','adj_no_bcas','adj_pana_wireless','adj_pana_ir','adj_pana_ir_white','adj_sony_rc','adj_sharp_rc','adj_sharp_rc_white','adj_toshiba_rc']
@@ -996,7 +996,7 @@ function calculate() {
 
   // --- Validation ---
   if (!currentProduct || currentProduct.amazonPrice <= 0) {
-    alert('型番を入力してAmazon販売価格を取得してください');
+    alert('型番を入力して販売想定金額を読み込んでください');
     resultBox.style.display = 'none';
     return;
   }
@@ -1010,7 +1010,7 @@ function calculate() {
   const amazonPrice = currentProduct.amazonPrice;
   const rate = parseFloat(rateInput.value);
   let amount = amazonPrice * rate;
-  const details = [`Amazon価格 ¥${fmt(amazonPrice)} × ${rate} = ¥${fmt(Math.round(amount))}`];
+  const details = [`販売想定金額 ¥${fmt(amazonPrice)} × ${rate} = ¥${fmt(Math.round(amount))}`];
 
   // Adjustments
   const adjList = [
@@ -1203,7 +1203,7 @@ function onModelSelect_m() {
     ? `<div style="margin-top:8px; font-size:13px; color:#786f61;"><strong>付属品：</strong>${escapeText(accSet.join('、'))}</div>`
     : '';
   content.innerHTML =
-    `<div style="font-size:12px;margin-bottom:8px;">${escapeText(data.model)}／${escapeText(data.makerFull||data.maker)}／品番 ${escapeText(data.productNo)}／ASIN ${escapeText(data.asin)}</div><div>Amazon販売価格　<span class="amazon-price">¥${fmt(price)}</span></div>` +
+    `<div style="font-size:12px;margin-bottom:8px;">${escapeText(data.model)}／${escapeText(data.makerFull||data.maker)}／品番 ${escapeText(data.productNo)}／ASIN ${escapeText(data.asin)}</div><div>販売想定金額　<span class="amazon-price">¥${fmt(price)}</span></div>` +
     `<div class="stock-info" style="color:${stockColor}; margin-top:6px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">回転：${rot || '不明'}　／　在庫数：${stk}個${stockStatus}</div>` +
     accHtml +
     `<div class="price-tags">${tags}</div>`;
@@ -1249,14 +1249,14 @@ function calculate_m() {
       ngReasons.map(r => '・' + r).join('<br>') + '</div>'
     : '';
   if (!currentProduct_m || currentProduct_m.amazonPrice <= 0) {
-    alert('型番を入力してAmazon販売価格を取得してください'); resultBox.style.display = 'none'; return;
+    alert('型番を入力して販売想定金額を読み込んでください'); resultBox.style.display = 'none'; return;
   }
   const rateInput = document.querySelector('input[name="rate_m"]:checked');
   if (!rateInput) { alert('掛け率を選択してください'); resultBox.style.display = 'none'; return; }
   const amazonPrice = currentProduct_m.amazonPrice;
   const rate = parseFloat(rateInput.value);
   let amount = amazonPrice * rate;
-  const details = [`Amazon価格 ¥${fmt(amazonPrice)} × ${rate} = ¥${fmt(Math.round(amount))}`];
+  const details = [`販売想定金額 ¥${fmt(amazonPrice)} × ${rate} = ¥${fmt(Math.round(amount))}`];
   const boxEl_m = document.getElementById('adj_box_m');
   if (boxEl_m && boxEl_m.checked) { amount += 500; details.push('外箱がある: +¥500'); }
   const shipping = parseFloat(document.getElementById('shippingCost_m').value) || 0;

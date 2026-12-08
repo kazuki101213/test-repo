@@ -119,7 +119,7 @@ Deno.serve(async (req: Request) => {
       if (!asin) errors.push("ASIN未設定（在庫照合不可）");
       if ((asinCounts.get(asin) ?? 0) > 1) errors.push("同じASINの商品が複数あります（在庫の対応確認が必要）");
       const price = Number(product.list_price);
-      if (product.list_price === null || product.list_price === "" || !Number.isSafeInteger(price) || price <= 0) errors.push("販売価格未設定／不正");
+      if (product.list_price === null || product.list_price === "" || !Number.isSafeInteger(price) || price <= 0) errors.push("販売想定金額未設定／不正");
       const rotation = String(product.turnover ?? "").trim();
       if (!ROTATIONS.has(rotation)) errors.push("回転未設定／不正");
       const targetCost = Number(product.target_cost);
