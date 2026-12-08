@@ -201,3 +201,4 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/purchase_draft_model_description.
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/catalog_asin_per_owner.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receive_button.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receive_all_markets.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/catalog_amazon_price_final_serial.sql"
