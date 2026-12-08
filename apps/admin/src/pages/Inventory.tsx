@@ -26,6 +26,13 @@ const appFitScale = (): number => Number(globalThis.document?.documentElement?.s
 
 type EditOption = { value: string; label: string; disabled?: boolean };
 
+// 2026-12-08 ユーザー指示「仕入れリスト、納品担当者、記載して。仕入れ先の左」：お届け先から決まった納品担当者を表示する。
+function draftDelivererName(draft: PurchaseDraft, staff: Staff[]): string {
+  if (!draft.deliverer_id) return '未設定';
+  const person = staff.find(s => s.id === draft.deliverer_id);
+  return person ? staffDisplayName(person) : '—';
+}
+
 function deliveryAssignmentOptions(staff: Staff[], item: InventoryItem): EditOption[] {
   const options: EditOption[] = deliveryStaffOptions(staff, 'assignee')
     .map(person => ({ value: person.id, label: staffDisplayName(person) }));
@@ -268,8 +275,8 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
         </div>
         {purchaseSync.error && <div className="error">{purchaseSync.error}</div>}
         {draftError && <div className="error">仕入れリストを読み込めませんでした: {draftError}</div>}
-        {purchaseDrafts.length > 0 ? <div className="scroll"><table className="purchase-draft-table"><thead><tr><th>購入日</th><th>商品情報</th><th>仕入先</th><th>購入金額</th><th>商品ID</th><th>販売想定価格</th><th>振込想定金額</th><th>操作</th></tr></thead><tbody>
-          {purchaseDrafts.map(draft => <tr key={draft.id}><td>{draft.purchased_at || '要入力'}</td><td><a title={draft.title} href={draft.marketplace_url} target="_blank" rel="noreferrer">{Array.from(draft.title).slice(0, 20).join('')}</a><div className="purchase-draft-product-meta">型番 {draft.model_no || '未特定'} / 品番 {draft.product_no ?? '未特定'} / ASIN {draft.asin || '未特定'}</div></td><td><span className="inventory-label" style={inventorySiteStyle(draft.marketplace)}>{draft.account_label || siteDisplayName(draft.marketplace)}</span></td><td>{draft.cost_amount == null ? '要入力' : yen(draft.cost_amount)}</td><td>{draft.marketplace_item_id}</td><td>{draft.planned_price == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_price)}</td><td>{draft.planned_payout == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_payout)}</td><td><div className="purchase-draft-actions">
+        {purchaseDrafts.length > 0 ? <div className="scroll"><table className="purchase-draft-table"><thead><tr><th>購入日</th><th>商品情報</th><th>納品担当者</th><th>仕入先</th><th>購入金額</th><th>商品ID</th><th>販売想定価格</th><th>振込想定金額</th><th>操作</th></tr></thead><tbody>
+          {purchaseDrafts.map(draft => <tr key={draft.id}><td>{draft.purchased_at || '要入力'}</td><td><a title={draft.title} href={draft.marketplace_url} target="_blank" rel="noreferrer">{Array.from(draft.title).slice(0, 20).join('')}</a><div className="purchase-draft-product-meta">型番 {draft.model_no || '未特定'} / 品番 {draft.product_no ?? '未特定'} / ASIN {draft.asin || '未特定'}</div></td><td>{draftDelivererName(draft, staff)}</td><td><span className="inventory-label" style={inventorySiteStyle(draft.marketplace)}>{draft.account_label || siteDisplayName(draft.marketplace)}</span></td><td>{draft.cost_amount == null ? '要入力' : yen(draft.cost_amount)}</td><td>{draft.marketplace_item_id}</td><td>{draft.planned_price == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_price)}</td><td>{draft.planned_payout == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_payout)}</td><td><div className="purchase-draft-actions">
             <button type="button" className="btn primary" onClick={() => { setSelectedPurchaseDraft(draft); setPurchaseOpen(true); window.scrollTo({ top: 0 }); }}>反映</button>
             <button type="button" className="btn" disabled={dismissingDraft !== null} onClick={() => void excludeDraft(draft.id)}>{dismissingDraft === draft.id ? '削除中…' : '削除'}</button>
           </div></td></tr>)}
