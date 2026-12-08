@@ -5,7 +5,7 @@
 -- 後継の決め方は、お金の集計（v_financial_sale_sources）と同じ：
 --   同じまとまりの販売対象の商品で、通し番号が違い、かつ（自分が末尾なしの元の番号）または（仕入日・作成日時・IDの順で自分より後）。
 -- 後継があるかは app.item_has_later_serial で確かめる。納品担当者などは自分の担当の商品しか見えない（RLS）ため、
--- 後継が別の担当者の商品でも見落とさないよう、この関数だけは見える範囲の制限を受けない（返すのは「後継があるか」だけ）。
+-- 後継が別の担当者の商品でも見落とさないよう、この関数だけは見える範囲の制限を受けない（返すのは「後継があるか」だけで、聞けるのは自分に見える商品だけ）。
 -- 販売履歴の件数（history_count）と販売履歴の小窓は今までどおり全部を出す。
 create or replace function app.item_has_later_serial(p_item_id uuid)
 returns boolean language sql stable security definer set search_path = pg_catalog, app as $$
@@ -13,6 +13,8 @@ returns boolean language sql stable security definer set search_path = pg_catalo
   select 1 from app.items cur join app.items successor
     on successor.fin_is_sale_item and successor.fin_family_key = cur.fin_family_key and successor.fin_serial_key <> cur.fin_serial_key
    where cur.id = p_item_id
+     -- 呼んだ人に見える商品（items_select と同じ条件）のときだけ答える。担当外の商品は調べられない。
+     and (app.current_role() in ('admin'::app.staff_role, 'purchaser'::app.staff_role) or cur.deliverer_id = app.current_staff_id())
      and (cur.fin_serial_key = cur.fin_family_key
        or row(coalesce(successor.purchased_at, successor.created_at::date), successor.created_at, successor.id)
         > row(coalesce(cur.purchased_at, cur.created_at::date), cur.created_at, cur.id)))

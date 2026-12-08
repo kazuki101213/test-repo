@@ -30,4 +30,14 @@ do $$begin
  if has_function_privilege('anon','app.item_has_later_serial(uuid)','EXECUTE') then raise exception '匿名で後継を確認できる';end if;
  if exists(select 1 from pg_proc where oid='app.product_sale_summaries(uuid[])'::regprocedure and prosecdef) then raise exception '集計がRLSを越えている';end if;
 end $$;
+-- 担当外の商品は直接呼んでも分からない（納品担当者DDとして、担当外の993001と担当の993002を聞く）。
+reset role;
+update app.items set deliverer_id=(select id from app.staff where code='DD') where sku like '993002%';
+set local role authenticated;
+do $$begin
+ perform set_config('request.jwt.claim.sub',(select p.user_id::text from app.staff s join app.profiles p on p.staff_id=s.id where s.code='DD'),true);
+ if app.current_role() in ('admin'::app.staff_role,'purchaser'::app.staff_role) then raise exception 'DD が納品担当者ではない';end if;
+ if app.item_has_later_serial((select id from app.items where sku like '993001-%')) then raise exception '担当外の商品の後継が分かってしまう';end if;
+ if not app.item_has_later_serial((select id from app.items where sku like '993002-%')) then raise exception '自分の担当の商品の後継が分からない';end if;
+end $$;
 rollback;
