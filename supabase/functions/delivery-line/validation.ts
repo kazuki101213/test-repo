@@ -20,10 +20,19 @@ export async function validSignature(body: string, signature: string | null, sec
   } catch { return false; }
 }
 export interface ShippingDetails { method?: string; size?: string; dropoff?: string; note?: string; tradeUrl?: string }
-export interface ShippingPayload { itemId: string; serial: string; sku: string; supplierUrl: string | null; images: string[]; withoutBarcode?: 'size_unset' | 'carrier_instructions'; automatic?: boolean; shipping?: ShippingDetails }
+export interface BundleItem { itemId: string; serial: string; sku: string }
+export interface ShippingPayload { itemId: string; serial: string; sku: string; supplierUrl: string | null; images: string[]; withoutBarcode?: 'size_unset' | 'carrier_instructions'; automatic?: boolean; shipping?: ShippingDetails; bundle?: BundleItem[] }
+/** 2026-12-10 まとめて取引（同じ箱）の相手の商品。LINEは1回5通（文1＋画像4）までなので、コードと合わせて画像4枚に収まる1点だけ。 */
+export function validBundle(bundle: unknown): bundle is BundleItem[] {
+  return Array.isArray(bundle) && bundle.length <= 1 && bundle.every(row => !!row && typeof row === 'object'
+    && /^[0-9a-f-]{36}$/.test(String((row as BundleItem).itemId)) && typeof (row as BundleItem).serial === 'string' && !!(row as BundleItem).serial
+    && typeof (row as BundleItem).sku === 'string' && !!(row as BundleItem).sku);
+}
 export function shippingMessages(payload: ShippingPayload) {
-  const imageCount = payload.withoutBarcode ? 2 : 3;
-  if (!/^[0-9a-f-]{36}$/.test(payload.itemId) || !payload.serial || !payload.sku || !Array.isArray(payload.images) || (payload.automatic === true ? payload.images.length > 3 : payload.images.length !== imageCount)) throw new Error('Incomplete shipping request');
+  const bundle = payload.bundle == null ? [] : payload.bundle;
+  if (!validBundle(bundle)) throw new Error('Incomplete shipping request');
+  const imageCount = (payload.withoutBarcode ? 2 : 3) + bundle.length;
+  if (!/^[0-9a-f-]{36}$/.test(payload.itemId) || !payload.serial || !payload.sku || !Array.isArray(payload.images) || (payload.automatic === true && !bundle.length ? payload.images.length > 3 : payload.images.length !== imageCount)) throw new Error('Incomplete shipping request');
   const supplier = payload.supplierUrl == null ? null : new URL(payload.supplierUrl);
   if (supplier && (supplier.protocol !== 'https:' || !['auctions.yahoo.co.jp','page.auctions.yahoo.co.jp','paypayfleamarket.yahoo.co.jp','jp.mercari.com','item.mercari.com','fril.jp','item.fril.jp','www.amazon.co.jp','amazon.co.jp'].includes(supplier.hostname))) throw new Error('Invalid supplier URL');
   const images = payload.images.map(value => {
@@ -35,7 +44,7 @@ export function shippingMessages(payload: ShippingPayload) {
   const trade = shipping?.tradeUrl && /^https:\/\/jp\.mercari\.com\/transaction\/m\d{8,14}$/.test(shipping.tradeUrl) ? shipping.tradeUrl : null;
   const details = [shipping?.method && `配送方法：${shipping.method}`, shipping?.size && `配送サイズ：${shipping.size}`,
     shipping?.dropoff && `発送場所：${shipping.dropoff}`, shipping?.note, trade && `［メルカリ取引画面］${trade}`].filter(Boolean);
-  return [{ type: 'text', text: `発送お願いします。\n【${String(payload.serial).toLowerCase()}】\n${payload.sku}\n${details.length ? details.join('\n') + '\n' : ''}${supplier ? `［仕入れ先］${supplier.href}\n` : ''}［納品アプリ］${deliveryOrigin}/?itemId=${payload.itemId}` }, ...images];
+  return [{ type: 'text', text: `${bundle.length ? `発送お願いします。\n${bundle.length + 1}点を同じ箱で発送してください（まとめて取引・配送コードは1つ）。` : '発送お願いします。'}\n【${String(payload.serial).toLowerCase()}】\n${payload.sku}\n${bundle.map(row => `【${String(row.serial).toLowerCase()}】（同じ箱）\n${row.sku}\n`).join('')}${details.length ? details.join('\n') + '\n' : ''}${supplier ? `［仕入れ先］${supplier.href}\n` : ''}［納品アプリ］${deliveryOrigin}/?itemId=${payload.itemId}` }, ...images];
 }
 export function dispatchState(status: number): 'sent' | 'pending' | 'failed' {
   // 409 means this retry key was already accepted; never create a new key.

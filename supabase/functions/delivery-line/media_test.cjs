@@ -29,3 +29,21 @@ test('Automatic notifications require both photos and do not render a missing co
   assert(!f.actions.some(x=>x[0]==='upload'));
  }
 });
+
+test('Bundled trade: one LINE request lists both items, three photos and one code (2026-12-10)',async()=>{
+ const bundle=[{itemId:'ff331cb2-b2ec-446b-95b9-4b137645f65d',serial:'2530',sku:'2530-AALL-20261124-2861'}];
+ const f=fixture(),payload=await prepareShippingMedia({...f,media:{...media,automatic:true,bundle,photoPaths:['front.jpg','other-front.jpg','model.jpg']},deliveryId:'bundle'});
+ const [message,...images]=shippingMessages(payload);
+ assert.equal(images.length,4);
+ assert.match(message.text,/^発送お願いします。\n2点を同じ箱で発送してください（まとめて取引・配送コードは1つ）。\n【2392】\n2392-EEMM-20261002-591\n【2530】（同じ箱）\n2530-AALL-20261124-2861\n/);
+ assert.equal(f.actions.filter(x=>x[0]==='upload').length,1);
+ // 写真の枚数が合わない・同じ箱が2点以上（LINEの5通を超える）・形の違う相手は送らない。
+ await assert.rejects(prepareShippingMedia({...fixture(),media:{...media,automatic:true,bundle},deliveryId:'bundle'}));
+ await assert.rejects(prepareShippingMedia({...fixture(),media:{...media,automatic:true,bundle:[...bundle,...bundle],photoPaths:['a.jpg','b.jpg','c.jpg','d.jpg']},deliveryId:'bundle'}));
+ await assert.rejects(prepareShippingMedia({...fixture(),media:{...media,automatic:true,bundle:[{itemId:'x',serial:'2530',sku:'s'}],photoPaths:['a.jpg','b.jpg','c.jpg']},deliveryId:'bundle'}));
+ assert.throws(()=>shippingMessages({...payload,images:payload.images.slice(0,3)}));
+ // 同じ箱が無いときは今までどおり。
+ const single=shippingMessages(await prepareShippingMedia({...fixture(),media:{...media,automatic:true},deliveryId:'single'}));
+ assert.match(single[0].text,/^発送お願いします。\n【2392】/);
+ assert(!single[0].text.includes('同じ箱'));
+});
