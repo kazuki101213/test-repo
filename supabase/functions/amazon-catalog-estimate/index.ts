@@ -346,18 +346,31 @@ async function pageInsight(service: Service, asin: string) {
 }
 
 /** 出品可否だけ（Amazon1・2）。どちらかが取れなくても、取れた方は返す。 */
-async function eligibilityOnly(asin: string) {
+// 2026-12-09 ユーザー質問「なぜブランド申請なのか」：一括確認では、Amazonが返した理由の原文（コード・文）も返す。
+async function restrictionDetail(token: string, asin: string, sellerId: string) {
+  const query = new URLSearchParams({ asin, sellerId, marketplaceIds: marketplace, conditionType: 'used_very_good', reasonLocale: 'ja_JP' });
+  const response = await spGet(token, endpoint + '/listings/2021-08-01/restrictions?' + query);
+  if (!response.ok) return null;
+  const body = await response.json().catch(() => null);
+  return (Array.isArray(body?.restrictions) ? body.restrictions as (Restriction & { conditionType?: string })[] : [])
+    .flatMap(row => (row.reasons ?? []).map(reason => ({ condition: row.conditionType ?? null, code: reason.reasonCode ?? null, message: reason.message ?? null })));
+}
+
+async function eligibilityOnly(asin: string, detail = false) {
   const trace: Trace = [];
   const eligibility: Record<string, Eligibility | null> = { 'amazon-1': null, 'amazon-2': null };
+  const details: Record<string, unknown> = {};
   for (const account of amazonAccounts()) if (!account.configured) trace.push(account.label + ' 未設定');
   await Promise.all(amazonAccounts().filter(account => account.configured).map(async account => {
     try {
       const access = await getToken(account.id).catch(() => null);
-      if (access) eligibility[account.id] = await eligibilityFor(access, asin, amazonCredentials(account.id).sellerId, trace, account.label);
-      else trace.push(account.label + ' ログイン失敗');
+      if (access) {
+        eligibility[account.id] = await eligibilityFor(access, asin, amazonCredentials(account.id).sellerId, trace, account.label);
+        if (detail && eligibility[account.id]?.ok === false) details[account.id] = await restrictionDetail(access, asin, amazonCredentials(account.id).sellerId);
+      } else trace.push(account.label + ' ログイン失敗');
     } catch (error) { trace.push(account.label + ' 出品可否 ' + (error instanceof Error ? error.name : '失敗')); }
   }));
-  return { eligibility, trace };
+  return detail ? { eligibility, details, trace } : { eligibility, trace };
 }
 
 class LookupError extends Error {}
@@ -483,7 +496,7 @@ export async function handler(req: Request): Promise<Response> {
     // 出品可否（Amazon1・2）だけを返し、Keepa・相場・見積もりは使わない（Keepaのトークンを減らさない）。
     if (input?.eligibilityOnly === true) {
       if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin)) return respond(400, { error: 'ASINを確認してください。' });
-      return respond(200, await eligibilityOnly(asin));
+      return respond(200, await eligibilityOnly(asin, input?.detail === true));
     }
     if (input?.insight === true) {
       if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin)) return respond(400, { error: 'ASINを確認してください。' });
