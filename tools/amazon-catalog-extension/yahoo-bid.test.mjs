@@ -6,7 +6,7 @@ const code = await readFile(new URL('./yahoo-bid.js', import.meta.url), 'utf8');
 const context = { __YAHOO_BID_TEST__: true };
 context.globalThis = context;
 vm.runInNewContext(code, context);
-const { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton } = context.__YAHOO_BID_TEST__;
+const { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton, surelyOver, pageItem } = context.__YAHOO_BID_TEST__;
 
 assert.equal(parseBidMax('#bidmax=7810'), 7810);
 assert.equal(parseBidMax('#x=1&bidmax=24710'), 24710);
@@ -64,4 +64,20 @@ assert.ok(code.includes("'#d9480f'") && code.includes("'#c92a2a'"), '倍率の�
 assert.ok(code.includes('if (!found && dialogOpen())'), '別の小窓が開いているときはページのボタンを押さない');
 assert.ok(code.includes('box-sizing:border-box;white-space:normal'), '長い条件は折り返す');
 assert.ok(code.includes('円から入札できます/.test(document.body?.innerText'), '入れ物が無くても入札の小窓の文言で開いていると判断する');
+// 12/9 開いた時点の入札NG（確実なときだけ）
+const open = (price, bids) => ({ status: 'open', price, bids });
+assert.equal(surelyOver(open(1000, 1), 500), true, '12/9 実画面：税抜1,000円・入札1件、上限500円');
+assert.equal(surelyOver(open(8000, 0), 8000), false, '入札なしで今の価格＝上限は入札できる');
+assert.equal(surelyOver(open(8000, 2), 8000), true, '入札ありで今の価格＝上限は入札できない');
+assert.equal(surelyOver(open(8001, 0), 8000), true);
+assert.equal(surelyOver(open(7990, 3), 8000), false, '入札単位ぶんの微妙な差は小窓で判断する');
+assert.equal(surelyOver({ status: 'closed', price: 9000, bids: 1 }, 8000), false, '出品中と読めないときは出さない');
+assert.equal(surelyOver({ status: 'open', price: 'x', bids: 1 }, 8000), false);
+assert.equal(surelyOver(null, 8000), false);
+const doc = json => ({ getElementById: () => ({ textContent: json }) });
+const nd = JSON.stringify({ props: { pageProps: { initialState: { item: { detail: { item: { auctionId: 'h1', price: 1000, bids: 1, status: 'open' } } } } } } });
+assert.equal(pageItem(doc(nd), 'h1').price, 1000);
+assert.equal(pageItem(doc(nd), 'h2'), null, '別の出品のデータは使わない');
+assert.equal(pageItem(doc('{bad'), 'h1'), null);
+assert.ok(code.includes("if (surelyOver(pageItem(document, location.pathname.split('/').pop()), max)) again(`入札NG 上限オーバー ${yen(max)}`, 'warn');"), '開いた時点で確実に上限オーバーなら入札NG');
 console.log('yahoo-bid tests passed');

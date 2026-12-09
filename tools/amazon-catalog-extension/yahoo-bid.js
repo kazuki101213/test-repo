@@ -36,6 +36,27 @@
     return m ? Number(m[1].replace(/,/g, '')) : null;
   }
 
+  // 2026-12-09 ユーザー指示：開いた時点で上限オーバーなら「入札NG」を出す。
+  // 誤って入札NGを出さないよう、入札単位の計算は使わず、確実に入札できないときだけ true：
+  // 今の価格が上限より高い、または入札があって今の価格が上限以上（次の入札は今の価格より高くなるため）。
+  // price はストアなら税抜（入札の小窓の「入札額（税抜）」と同じ）。入札シートのL列もストアは税別なので同じ基準で比べる。
+  // 微妙な差（入札単位ぶん）は、今までどおり「入札」を押したときの小窓の最低額で判断する。
+  function surelyOver(item, max) {
+    if (!item || item.status !== 'open') return false;
+    const price = Number(item.price), bids = Number(item.bids);
+    if (!Number.isSafeInteger(price) || price <= 0 || !Number.isSafeInteger(bids) || bids < 0) return false;
+    return price > max || (bids > 0 && price >= max);
+  }
+  // ページに埋め込まれた、この出品のデータ（__NEXT_DATA__ の item.detail.item）。出品IDが合うものだけ使う。
+  function pageItem(doc, auctionId) {
+    try {
+      const data = JSON.parse(doc.getElementById('__NEXT_DATA__')?.textContent || 'null');
+      const state = data?.props?.pageProps?.initialState || data?.props?.initialState;
+      const item = state?.item?.detail?.item;
+      return item && item.auctionId === auctionId ? item : null;
+    } catch { return null; }
+  }
+
   // 開いてよいのは入札の小窓を出すボタンだけ（今すぐ落札・購入・履歴などは対象外）
   function isBidOpenButton(text) {
     const t = String(text || '').replace(/\s+/g, '');
@@ -44,7 +65,7 @@
   }
 
   if (globalThis.__YAHOO_BID_TEST__) {
-    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton };
+    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton, surelyOver, pageItem };
     return;
   }
 
@@ -196,6 +217,8 @@
     again(`入札可能 ${yen(max)}`, 'ok');  // 12/7 ユーザー指示：入札できるときは「入札可能 金額」（小窓を閉じたらボタンで入れ直せる）
   }
 
-  // 開いたときは小窓を開かず、上限と条件とボタンだけを出す
-  again(`${LABEL} ${yen(max)}`, 'info');
+  // 開いたときは小窓を開かず、上限と条件とボタンだけを出す。
+  // 12/9：ページのデータで確実に上限オーバーなら、開いた時点で先頭に「入札NG」。読めないときは今までどおり。
+  if (surelyOver(pageItem(document, location.pathname.split('/').pop()), max)) again(`入札NG 上限オーバー ${yen(max)}`, 'warn');
+  else again(`${LABEL} ${yen(max)}`, 'info');
 })();
