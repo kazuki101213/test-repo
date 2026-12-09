@@ -332,7 +332,7 @@ export async function recordRejection(svc:any,requestId:string,e:unknown){
  // 上書きしてよいのは、空・待ちの定型文・前に残した拒否理由（「コード：理由」）だけ。照合用のメモ（価格補正・ASIN・モデル確認など）は残す。
  const {error}=await svc.from('amazon_listing_submissions').update({note})
   .eq('request_id',requestId).in('state',['accepted','uncertain','submitting'])
-  .or('note.is.null,note.eq.Amazon受付済み・登録結果を確認中,note.match."^[A-Za-z0-9_.-]{1,80}："');
+  .or('note.is.null,note.eq."",note.eq.Amazon受付済み・登録結果を確認中,note.match."^[A-Za-z0-9_.-]{1,80}："');
  if(error)console.error('amazon-listing-submit: rejection note not saved',requestId,error.message);
  return !error;
 }
@@ -343,7 +343,7 @@ export async function reconcilePending(svc:any,requestId:string,connect=amazon){
  if(itemError||!item)return{requestId,result:'skip'};
  try{const result=await reconcileReceipt(svc,{itemId:item.id,requestId,expectedSku:item.sku,expectedPrice:item.planned_price},connect);return{requestId,result:result.verified?'verified':'waiting',state:result.state};}
  catch(e){
-  await recordRejection(svc,requestId,e).catch(()=>{});
+  await recordRejection(svc,requestId,e).catch(error=>console.error('amazon-listing-submit: rejection note not saved',requestId,error instanceof Error?error.message:String(error)));
   return{requestId,result:'error',status:e instanceof SafeError||e instanceof AmazonAccountError?e.status:502,note:e instanceof SafeError||e instanceof AmazonAccountError?e.message:'Amazonの照合に失敗しました。'};}
 }
 async function amazon(id:AmazonAccountId){
