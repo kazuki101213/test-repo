@@ -31,6 +31,16 @@ export function exactFbaLabel(rows: Summary[], sku: string, asin: string) {
   return {fnsku: codes[0]!, title: matches.find(row => row.productName?.trim())?.productName?.trim()};
 }
 
+// 登録直後はFBA在庫一覧にまだ出ないことがある。出品情報（Listings）のFNSKUを、SKU・ASIN・出品先が完全に一致するときだけ使う。
+type ListingSummary = {marketplaceId?: string; asin?: string; fnSku?: string; itemName?: string};
+export function listingFbaLabel(listing: {sku?: string; summaries?: ListingSummary[]} | null, sku: string, asin: string) {
+  if (listing?.sku !== sku || !Array.isArray(listing.summaries)) return null;
+  const matches = listing.summaries.filter(row => row.marketplaceId === marketplace && row.asin === asin);
+  const codes = [...new Set(matches.map(row => row.fnSku))];
+  if (codes.length !== 1 || !/^X[A-Z0-9]{9}$/.test(codes[0] ?? '')) return null;
+  return {fnsku: codes[0]!, title: matches.find(row => row.itemName?.trim())?.itemName?.trim()};
+}
+
 export function matchingAliasSku(rows: Summary[], aliases: string[], asin: string) {
   const matches = [...new Set(rows.flatMap(row =>
     row.sellerSku && row.asin === asin && aliases.includes(row.sellerSku) ? [row.sellerSku] : []
@@ -143,7 +153,24 @@ export async function handler(req: Request): Promise<Response> {
         }
       }
     }
-    const {fnsku, title} = exactFbaLabel(summaries, sku, item.asin!);
+    let label: {fnsku: string; title?: string};
+    try {
+      label = exactFbaLabel(summaries, sku, item.asin!);
+    } catch (error) {
+      // 在庫一覧に該当SKU・ASINの行があるのに合わない（食い違い・形式不正）ときは、別の値で上書きせず止める。
+      if (!(error instanceof LabelError) || summaries.some(row => row.sellerSku === sku && row.asin === item.asin)) throw error;
+      const result = await get('/listings/2021-08-01/items/' + encodeURIComponent(credentials.sellerId) + '/' + encodeURIComponent(sku),
+        new URLSearchParams({marketplaceIds: marketplace, includedData: 'summaries'})).catch(() => null);
+      if (!result || (!result.ok && result.status !== 404)) throw new LabelError(502, result?.status === 403
+        ? 'Amazonの出品情報へのアクセス権限を確認してください。'
+        : 'AmazonからFNSKUを取得できません。時間をおいて再試行してください。');
+      const listing = result.ok ? await result.json().catch(() => undefined) : null;
+      if (listing === undefined) throw new LabelError(502, 'AmazonからFNSKUを取得できません。時間をおいて再試行してください。');
+      const fromListing = listingFbaLabel(listing, sku, item.asin!);
+      if (!fromListing) throw new LabelError(409, 'AmazonでこのSKUのFNSKUをまだ確認できません。出品登録の直後はAmazonへの反映に30分〜1時間ほどかかります。時間をおいてもう一度「商品ラベル」を押してください。');
+      label = fromListing;
+    }
+    const {fnsku, title} = label;
     let image: string | null = null;
     if (input.includePhoto === true) {
       const catalog = await get('/catalog/2022-04-01/items/' + encodeURIComponent(item.asin!), new URLSearchParams({
