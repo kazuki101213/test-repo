@@ -20,10 +20,11 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined' && typeof w
   root.dataset.appFitReady = '1';
   // 2026-12-09：印刷では縮めない。画面の縮小（zoom）が印刷にも掛かり、幅1280〜1919pxのPCで
   // 商品ラベル・請求書などが小さく印刷されていた（例：幅1440pxで75%）。用紙はmmで組むので縮小は要らない。
+  // 縮小用の --app-vw・--app-vh・--app-fit も、印刷では縮めていないときと同じ値に戻す（幅1920px以上の人と同じ印刷になる）。
   if (typeof document.createElement === 'function' && document.head) {
     const printStyle = document.createElement('style');
     printStyle.dataset.appFitPrint = '';
-    printStyle.textContent = '@media print { html[data-app-fit] { zoom: 1 !important; } }';
+    printStyle.textContent = '@media print { html[data-app-fit] { zoom: 1 !important; --app-fit: 1 !important; --app-vw: 1vw !important; --app-vh: 1dvh !important; } }';
     document.head.appendChild(printStyle);
   }
   const update = () => {
