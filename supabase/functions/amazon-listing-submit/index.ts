@@ -329,8 +329,11 @@ const rejectionPrefix='Amazonの商品登録にエラーがあります。';
 export async function recordRejection(svc:any,requestId:string,e:unknown){
  if(!(e instanceof SafeError)||e.status!==422||!e.message.startsWith(rejectionPrefix))return false;
  const note=(e.message.slice(rejectionPrefix.length).trim()||e.message).slice(0,300);
+ // 上書きしてよいのは、空・待ちの定型文・前に残した拒否理由（「コード：理由」）だけ。照合用のメモ（価格補正・ASIN・モデル確認など）は残す。
  const {error}=await svc.from('amazon_listing_submissions').update({note})
-  .eq('request_id',requestId).in('state',['accepted','uncertain','submitting']).or('note.is.null,note.not.like.Amazon価格補正:*');
+  .eq('request_id',requestId).in('state',['accepted','uncertain','submitting'])
+  .or('note.is.null,note.eq.Amazon受付済み・登録結果を確認中,note.match."^[A-Za-z0-9_.-]{1,80}："');
+ if(error)console.error('amazon-listing-submit: rejection note not saved',requestId,error.message);
  return !error;
 }
 export async function reconcilePending(svc:any,requestId:string,connect=amazon){

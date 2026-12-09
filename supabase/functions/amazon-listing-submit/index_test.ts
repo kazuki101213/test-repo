@@ -625,7 +625,11 @@ Deno.test('Amazon rejection reason is saved on the pending receipt without chang
  const update=calls.find(c=>c[0]==='update');
  if(update[1]!=='amazon_listing_submissions'||update[2].note!=='18503：この商品には他にも出品制限事項があります。'||'state' in update[2])throw new Error('only the note is written: '+JSON.stringify(update));
  if(!calls.some(c=>c[0]==='in'&&c[1]==='state'&&c[2].join()==='accepted,uncertain,submitting'))throw new Error('verified receipts must not be touched');
- if(!calls.some(c=>c[0]==='or'&&c[1].includes('not.like.Amazon価格補正')))throw new Error('price repair notes must be kept');
+ const filter=calls.find(c=>c[0]==='or')?.[1]??'';
+ if(!filter.includes('note.is.null')||!filter.includes('note.eq.Amazon受付済み・登録結果を確認中')||!filter.includes('note.match.'))throw new Error('only blank, waiting or earlier rejection notes may be replaced: '+filter);
+ const pattern=new RegExp(filter.match(/note\.match\."([^"]+)"/)![1]);
+ for(const kept of ['Amazon価格補正:{"a":1}','AmazonASIN確認:x','Amazonモデル確認:y'])if(pattern.test(kept))throw new Error('audit note would be replaced: '+kept);
+ if(!pattern.test('18503：この商品には他にも出品制限事項があります。'))throw new Error('earlier rejection note must be replaceable');
  calls.length=0;
  for(const e of [new SafeError(409,'確認対象の出品内容が変更されています。'),new SafeError(502,'Amazonの商品登録にエラーがあります。x'),new Error('boom')])
   if(await recordRejection(svc,'req-1',e))throw new Error('other errors must not be recorded');
