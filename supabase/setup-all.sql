@@ -39612,6 +39612,32 @@ revoke all on function app.purchase_draft_remote_attempt(uuid) from public, anon
 grant execute on function app.purchase_draft_remote_attempt(uuid) to service_role;
 
 
+-- ▼▼▼ 20261209180000_purchase_draft_remote_grant.sql ▼▼▼
+
+-- 2026-12-09：Edge関数 purchase-draft-remote（service_role）が仕入れリストを読み、判定を書けるようにする。
+-- service_role はサーバー側だけの権限。対象はこの表だけ。
+grant select, update on table app.marketplace_purchase_drafts to service_role;
+
+
+-- ▼▼▼ 20261209190000_listing_photo_ai_cache.sql ▼▼▼
+
+-- 2026-12-09 ユーザー指示「通信量を軽くできるところを軽く」：
+-- 出品の写真判定（製造年・写真の並びと付属品）は、開くたびに写真の原寸を全部ダウンロードして Gemini に送っていた。
+-- 同じ写真の組み合わせなら結果を使い回す（写真が増減・入れ替わると指紋が変わり、もう一度判定する）。
+create table if not exists app.listing_photo_ai_cache (
+  item_id uuid not null references app.items(id) on delete cascade,
+  action text not null check (action in ('manufacture-year','listing-analysis')),
+  fingerprint text not null check (fingerprint ~ '^[0-9a-f]{64}$'),
+  result jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (item_id, action)
+);
+alter table app.listing_photo_ai_cache enable row level security;
+revoke all on table app.listing_photo_ai_cache from public, anon, authenticated;
+grant select, insert, update, delete on table app.listing_photo_ai_cache to service_role;
+comment on table app.listing_photo_ai_cache is '出品の写真判定（Gemini）の結果。同じ写真の組み合わせなら使い回し、写真のダウンロードを減らす。Edge関数 delivery-photo-drive だけが使う。';
+
+
 -- ▼▼▼ 20261209200000_item_photo_signatures.sql ▼▼▼
 
 -- 2026-12-09 ユーザー指示「Supabaseの通信量を軽くできるところを軽く」：
