@@ -23,10 +23,10 @@ const enc = encodeURIComponent('【要確認】確認条件：×0.55、送料800
 assert.equal(parseCond('#bidmax=24710&cond=' + enc), '【要確認】×0.55、送料800円、元箱あり＋500円、消費税別');
 assert.equal(parseCond('#bidmax=1&cond=' + encodeURIComponent('×0.65、送料1,144円')), '×0.65、送料1,144円');
 assert.ok(code.includes("again(`入札可能 ${yen(max)}`, 'ok')") && code.includes("again(`上限オーバー ${yen(max)}`, 'warn')"));
-// 2026-12-09 ユーザー指示：開いたときは小窓を開かない。帯の「入札額を入れる」を押したときだけ入れる
+// 2026-12-09 ユーザー指示：開いたときは小窓を開かない。帯の「入札」を押したときだけ入れる
 assert.ok(!/^\s*run\(\);/m.test(code), '開いたときに自動で入札の小窓を開かない');
 assert.ok(code.includes("again(`${LABEL} ${yen(max)}`, 'info');"), '開いたときは上限とボタンだけ');
-assert.ok(code.includes("button.textContent = '入札額を入れる'") && code.includes("if (!busy) run();"), 'ボタンを押したときだけ入れる');
+assert.ok(code.includes("button.textContent = '入札'") && code.includes("if (!busy) run();"), 'ボタンを押したときだけ入れる');
 assert.equal(parseBidMax('#bidmax=24710&cond=' + enc), 24710);
 assert.equal(parseCond('#bidmax=7810'), '');
 assert.equal(parseCond('#bidmax=7810&cond=%E0%A4%A'), '');

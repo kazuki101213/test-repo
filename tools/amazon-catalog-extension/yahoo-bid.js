@@ -1,9 +1,9 @@
-// ヤフオクの出品ページを「#bidmax=金額」付きのURLで開いたとき、上に帯（上限・条件・「入札額を入れる」ボタン）を出す。
+// ヤフオクの出品ページを「#bidmax=金額」付きのURLで開いたとき、上に帯（上限・条件・「入札」ボタン）を出す。
 // ボタンを押すと、入札の小窓を開いて金額の欄にその金額を入れる。
 // 2026-12-07 ユーザー依頼：入札シートのO列（入札用URL）から開くと、L列の上限の金額が入った状態にする。
 // 「確認する」「入札する」は絶対に押さない。入札は人が金額を見て自分で押す。
 // 2026-12-09 ユーザー指示：開いてすぐ小窓を出すと写真などを確かめられないので、開いたときは商品ページのまま。
-// 帯の「入札額を入れる」ボタンを押したときだけ、入札の小窓を開いて金額を入れる。
+// 帯の「入札」ボタンを押したときだけ、入札の小窓を開いて金額を入れる。
 (() => {
   const LABEL = '入札シートの上限';
 
@@ -100,7 +100,7 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('data-bidmax-fill', '');
-      button.textContent = '入札額を入れる';
+      button.textContent = '入札';  // 12/9 ユーザー指示：文言は「入札」（ヤフオクの「入札する」とは別。押しても小窓に金額を入れるだけ）
       button.style.cssText = 'margin-left:12px;padding:4px 12px;border:0;border-radius:6px;background:#2b8a3e;color:#fff;' +
         'font:bold 14px/1.5 sans-serif;cursor:pointer;';
       button.addEventListener('click', () => { if (!busy) run(); });
