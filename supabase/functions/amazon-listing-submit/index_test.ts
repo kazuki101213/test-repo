@@ -1,4 +1,4 @@
-import {photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
+import {recordRejection,photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -614,4 +614,20 @@ Deno.test('scheduled reconcile only touches receipts still being confirmed and n
  const svc=(row:any)=>({from:(t:string)=>{const q:any={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:t==='amazon_listing_submissions'?row:null,error:null}),single:async()=>({data:null,error:{message:'x'}})};return q;}});
  for(const state of ['verified','failed'])if((await reconcilePending(svc({request_id:id,item_id:id,state}),id,(async()=>{throw new Error('must not connect');}) as any)).result!=='skip')throw new Error('non-pending receipt must be skipped');
  if((await reconcilePending(svc({request_id:id,item_id:id,state:'accepted'}),id,(async()=>{throw new Error('must not connect');}) as any)).result!=='skip')throw new Error('missing item is skipped');
+});
+
+Deno.test('Amazon rejection reason is saved on the pending receipt without changing its state',async()=>{
+ const calls:any[]=[];
+ const svc={from:(t:string)=>{const q:any={update:(v:any)=>{calls.push(['update',t,v]);return q;},eq:(...a:any[])=>{calls.push(['eq',...a]);return q;},in:(...a:any[])=>{calls.push(['in',...a]);return q;},or:(f:string)=>{calls.push(['or',f]);return Promise.resolve({error:null});}};return q;}};
+ const {SafeError}=await import('./index.ts') as any;
+ const reject=new SafeError(422,'Amazonの商品登録にエラーがあります。18503：この商品には他にも出品制限事項があります。');
+ if(!(await recordRejection(svc,'req-1',reject)))throw new Error('rejection must be recorded');
+ const update=calls.find(c=>c[0]==='update');
+ if(update[1]!=='amazon_listing_submissions'||update[2].note!=='18503：この商品には他にも出品制限事項があります。'||'state' in update[2])throw new Error('only the note is written: '+JSON.stringify(update));
+ if(!calls.some(c=>c[0]==='in'&&c[1]==='state'&&c[2].join()==='accepted,uncertain,submitting'))throw new Error('verified receipts must not be touched');
+ if(!calls.some(c=>c[0]==='or'&&c[1].includes('not.like.Amazon価格補正')))throw new Error('price repair notes must be kept');
+ calls.length=0;
+ for(const e of [new SafeError(409,'確認対象の出品内容が変更されています。'),new SafeError(502,'Amazonの商品登録にエラーがあります。x'),new Error('boom')])
+  if(await recordRejection(svc,'req-1',e))throw new Error('other errors must not be recorded');
+ if(calls.length)throw new Error('nothing written for other errors');
 });
