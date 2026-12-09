@@ -280,7 +280,7 @@ export default function Products({ me }: { me: Staff }) {
               <th className="num">品番</th><th>ASIN</th><th>型番</th><th>メーカー</th><th>色</th><th>付属品・状態</th>
               {!ownerFilter && <th>管理者</th>}<th>ジャンル</th><th>回転</th><th>Amazon販売価格</th>
               <th className="num">販売想定金額</th><th className="num">振込想定金額</th><th className="num">利益率</th><th className="num">利益想定金額</th>
-              <th className="num">仕入れ目標金額</th><th>実績</th><th>サイズ</th><th>メモ</th><th title="チェックを付けた商品はフリマウォッチで通知しません">通知しない</th><th aria-label="選択" />
+              <th className="num">仕入れ目標金額</th><th className="num" title="今の販売先がAmazon（FBA・自己発送）で、まだ売れていない在庫（受取前・検品中・商品登録前・出品中）">Amazon在庫</th><th>実績</th><th>サイズ</th><th>メモ</th><th title="チェックを付けた商品はフリマウォッチで通知しません">通知しない</th><th aria-label="選択" />
             </tr>
           </thead>
           <tbody>
@@ -310,6 +310,8 @@ export default function Products({ me }: { me: Staff }) {
                 {/* 利益想定金額 ＝ 振込想定金額 − 仕入れ目標金額（2026-11-24 ユーザー指定） */}
                 <td className="num">{p.payout_estimate != null && p.target_cost != null ? yen(p.payout_estimate - p.target_cost) : '—'}</td>
                 <td className="num" style={{ color: 'var(--accent)' }}>{cell(p, 'target_cost', yen(p.target_cost))}</td>
+                {/* 2026-12-09 ユーザー指示：仕入れ目標金額の右に、販売先がAmazonの今の在庫数 */}
+                <td className="num">{summaries[p.id] ? (summaries[p.id].amazon_stock ?? 0) + '点' : '—'}</td>
                 <td>{cell(p, 'has_sold_before', p.has_sold_before ? '有' : '無')}</td>
                 <td><button type="button" className="inventory-cell-edit" title="クリックしてサイズ区分・配送サイズを変更" onClick={() => startSizeEdit(p)}>{p.shipping_category ? `${p.shipping_category} ${p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}` : p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}</button></td>
                 {/* 2026-12-07 ユーザー指示：サイズの右にメモ。押すと変更できる。 */}
@@ -330,7 +332,7 @@ export default function Products({ me }: { me: Staff }) {
                   <td className="num"><button className="inventory-cell-edit" onClick={() => editOption('target_profit_rate')}>{option.target_profit_rate != null ? option.target_profit_rate + '%' : option.payout_estimate != null ? ruleProfitRate(option.payout_estimate, option.turnover ?? p.turnover ?? null) + '%' : '—'}</button></td>
                   <td className="num">{option.payout_estimate != null && option.target_cost != null ? yen(option.payout_estimate - option.target_cost) : '—'}</td>
                   <td className="num" style={{ color: 'var(--accent)' }}>{yen(option.target_cost)}</td>
-                  <td /><td />
+                  <td /><td /><td />
                   <td className="product-note"><button type="button" className={'inventory-cell-edit' + (option.note ? '' : ' note-empty')} title={option.note ? option.note + '\n（クリックで全文・変更）' : 'クリックしてメモを書く'} onClick={() => editOption('note')}>{option.note ? option.note.replace(/\s+/g, ' ') : '未記入'}</button></td>
                   <td />
                   <td><label className="expense-selection"><input type="checkbox" aria-label={`${p.model_no || p.asin} ${option.label}を選択`} checked={selected.has('opt:' + option.id)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => { const checked = event.target.checked; setSelected(current => { const next = new Set(current); if (checked) next.add('opt:' + option.id); else next.delete('opt:' + option.id); return next; }); }} /></label></td>

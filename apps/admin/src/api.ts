@@ -1311,7 +1311,7 @@ export async function nextLotSeq(): Promise<number> {
   return ((data as { lot_seq: number } | null)?.lot_seq ?? 0) + 1;
 }
 
-export interface ProductSaleSummary { product_id:string; history_count:number; amazon_count:number; amazon_average:number|null }
+export interface ProductSaleSummary { product_id:string; history_count:number; amazon_count:number; amazon_average:number|null; amazon_stock?:number }
 export async function fetchProductSaleSummaries(products:Pick<Product,'id'>[]):Promise<ProductSaleSummary[]> {
  const rows:ProductSaleSummary[]=[];
  for(let start=0;start<products.length;start+=100){
