@@ -647,6 +647,20 @@ export async function dismissPurchaseDraft(id: string): Promise<void> {
   if (!data) throw new Error('仕入れリストが既に変更されています。一覧を再読み込みしてください。');
 }
 
+// 2026-12-09 ユーザー指示：仕入れリスト（ヤフオク）で選べる納品担当者（住所を取引画面に入れられる人）。
+export async function fetchPurchaseDraftFillStaff(): Promise<string[]> {
+  const { data, error } = await getSupabase().from('purchase_draft_fill_staff').select('staff_id');
+  if (error) throw error;
+  return (data ?? []).map(row => String((row as { staff_id: string }).staff_id));
+}
+
+export async function updatePurchaseDraftDeliverer(id: string, delivererId: string | null): Promise<void> {
+  const { data, error } = await getSupabase().from('marketplace_purchase_drafts').update({ deliverer_id: delivererId })
+    .eq('id', id).eq('state', 'draft').select('id').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('仕入れリストが既に変更されています。一覧を再読み込みしてください。');
+}
+
 export async function registerPurchaseDraftSpare(draftId:string,input:{owner_staff_id:string;purchaser_id?:string;title:string;manufacturer:string|null;purchased_at:string;cost_amount:number;model_no?:string|null;asin?:string|null;tracking_no?:string|null}):Promise<string>{
   const {data,error}=await getSupabase().rpc('register_purchase_draft_spare',{p_draft_id:draftId,p_input:input});
   if(error)throw error;

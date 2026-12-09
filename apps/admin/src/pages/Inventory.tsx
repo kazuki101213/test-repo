@@ -10,7 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { CONDITIONS, STATUSES, yen, matchesInventoryFilters, inventoryStatusText, accessoryKindOf } from '@bussan/shared';
 import type { ItemStatus, PurchaseDraft, Staff, InventoryFilters } from '@bussan/shared';
 import type { InventoryEdit, InventoryItem } from '../api';
-import { deleteInventoryItem, dismissPurchaseDraft, fetchCards, fetchInventoryItem, fetchInventoryPaymentCard, fetchInventoryReturnReason, fetchPurchaseDrafts, fetchStaff, updateInventoryField, updateInventoryItem, updateInventoryStatus } from '../api';
+import { deleteInventoryItem, dismissPurchaseDraft, fetchCards, fetchInventoryItem, fetchInventoryPaymentCard, fetchInventoryReturnReason, fetchPurchaseDrafts, fetchPurchaseDraftFillStaff, fetchStaff, updatePurchaseDraftDeliverer, updateInventoryField, updateInventoryItem, updateInventoryStatus } from '../api';
 import type { InventoryField } from '../api';
 import NewPurchase from './NewPurchase';
 import AmazonSalesSync from '../components/AmazonSalesSync';
@@ -131,6 +131,9 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
   const purchaseSync = usePurchaseSync(loadPurchaseDrafts, me.role === 'admin');
   const [selectedPurchaseDraft, setSelectedPurchaseDraft] = useState<PurchaseDraft | null>(null);
   const [dismissingDraft, setDismissingDraft] = useState<string | null>(null);
+  const [savingDeliverer, setSavingDeliverer] = useState<string | null>(null);
+  const [fillStaffIds, setFillStaffIds] = useState<string[]>([]);
+  useEffect(() => { if (me.role === 'admin') fetchPurchaseDraftFillStaff().then(setFillStaffIds).catch(cause => setDraftError('住所入力の担当者を読み込めませんでした: ' + (cause instanceof Error ? cause.message : String((cause as { message?: string })?.message ?? cause)))); }, [me.role]);
   const [editFor, setEditFor] = useState<{ item: InventoryItem; field: InventoryField } | null>(null);
   const [fullEditFor, setFullEditFor] = useState<InventoryItem | null>(null);
   const [expandedComment, setExpandedComment] = useState<{ sku: string; label: string; text: string } | null>(null);
@@ -186,6 +189,26 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
     observer.observe(el);
     return () => observer.disconnect();
   }, [viewItems.length, visibleCount]);
+
+  // 2026-12-09 ユーザー指示：ヤフオクの仕入れリストで納品担当者を変えたら、住所が入る取引画面のURLを商品名の横に出す。
+  // URLには住所を入れず、仕入れリストのIDだけを付ける（拡張機能が開いた画面で住所を入れる。「確認する」は人が押す）。
+  async function changeDraftDeliverer(id: string, delivererId: string | null) {
+    if (savingDeliverer) return;
+    setSavingDeliverer(id); setDraftError(null);
+    try {
+      await updatePurchaseDraftDeliverer(id, delivererId);
+      setPurchaseDrafts(rows => rows.map(row => row.id === id ? { ...row, deliverer_id: delivererId } : row));
+    } catch (cause) { setDraftError(cause instanceof Error ? cause.message : cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : String(cause)); }
+    finally { setSavingDeliverer(null); }
+  }
+
+  function draftFillLink(draft: PurchaseDraft) {
+    if (draft.marketplace !== 'ヤフオク' || !draft.marketplace_item_id) return null;
+    if (savingDeliverer === draft.id) return <span className="purchase-draft-fill purchase-draft-fill-wait">保存中…</span>;
+    if (!draft.deliverer_id || !fillStaffIds.includes(draft.deliverer_id)) return null;
+    const href = `https://contact.auctions.yahoo.co.jp/trade/top?aid=${encodeURIComponent(draft.marketplace_item_id)}#bussan-fill=${draft.id}`;
+    return <a className="purchase-draft-fill purchase-draft-fill-ok" href={href} target="_blank" rel="noreferrer" title="購入手続きの画面を開き、納品担当者の住所を入れます。「確認する」はご自身で押してください。">取引画面（住所入力済み）↗</a>;
+  }
 
   async function excludeDraft(id: string) {
     if (dismissingDraft) return;
@@ -276,7 +299,13 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
         {purchaseSync.error && <div className="error">{purchaseSync.error}</div>}
         {draftError && <div className="error">仕入れリストを読み込めませんでした: {draftError}</div>}
         {purchaseDrafts.length > 0 ? <div className="scroll"><table className="purchase-draft-table"><thead><tr><th>購入日</th><th>商品情報</th><th>納品担当者</th><th>仕入先</th><th>購入金額</th><th>商品ID</th><th>販売想定価格</th><th>振込想定金額</th><th>操作</th></tr></thead><tbody>
-          {purchaseDrafts.map(draft => <tr key={draft.id}><td>{draft.purchased_at || '要入力'}</td><td><a title={draft.title} href={draft.marketplace_url} target="_blank" rel="noreferrer">{Array.from(draft.title).slice(0, 20).join('')}</a><div className="purchase-draft-product-meta">型番 {draft.model_no || '未特定'} / 品番 {draft.product_no ?? '未特定'} / ASIN {draft.asin || '未特定'}</div></td><td>{draftDelivererName(draft, staff)}</td><td><span className="inventory-label" style={inventorySiteStyle(draft.marketplace)}>{draft.account_label || siteDisplayName(draft.marketplace)}</span></td><td>{draft.cost_amount == null ? '要入力' : yen(draft.cost_amount)}</td><td>{draft.marketplace_item_id}{draft.tracking_no && <div className="purchase-draft-product-meta">追跡 {draft.tracking_no}</div>}</td><td>{draft.planned_price == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_price)}</td><td>{draft.planned_payout == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_payout)}</td><td><div className="purchase-draft-actions">
+          {purchaseDrafts.map(draft => <tr key={draft.id}><td>{draft.purchased_at || '要入力'}</td><td><a title={draft.title} href={draft.marketplace_url} target="_blank" rel="noreferrer">{Array.from(draft.title).slice(0, 20).join('')}</a>{draftFillLink(draft)}<div className="purchase-draft-product-meta">型番 {draft.model_no || '未特定'} / 品番 {draft.product_no ?? '未特定'} / ASIN {draft.asin || '未特定'}</div></td><td>{draft.marketplace === 'ヤフオク'
+            ? <select className="purchase-draft-deliverer" aria-label="納品担当者" value={draft.deliverer_id ?? ''} disabled={savingDeliverer !== null} onChange={event => void changeDraftDeliverer(draft.id, event.target.value || null)}>
+                <option value="">未設定</option>
+                {draft.deliverer_id && !fillStaffIds.includes(draft.deliverer_id) && <option value={draft.deliverer_id} disabled>{draftDelivererName(draft, staff)}</option>}
+                {staff.filter(person => fillStaffIds.includes(person.id)).map(person => <option key={person.id} value={person.id}>{staffDisplayName(person)}</option>)}
+              </select>
+            : draftDelivererName(draft, staff)}</td><td><span className="inventory-label" style={inventorySiteStyle(draft.marketplace)}>{draft.account_label || siteDisplayName(draft.marketplace)}</span></td><td>{draft.cost_amount == null ? '要入力' : yen(draft.cost_amount)}</td><td>{draft.marketplace_item_id}{draft.tracking_no && <div className="purchase-draft-product-meta">追跡 {draft.tracking_no}</div>}</td><td>{draft.planned_price == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_price)}</td><td>{draft.planned_payout == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_payout)}</td><td><div className="purchase-draft-actions">
             <button type="button" className="btn primary" onClick={() => { setSelectedPurchaseDraft(draft); setPurchaseOpen(true); window.scrollTo({ top: 0 }); }}>反映</button>
             <button type="button" className="btn" disabled={dismissingDraft !== null} onClick={() => void excludeDraft(draft.id)}>{dismissingDraft === draft.id ? '削除中…' : '削除'}</button>
           </div></td></tr>)}
