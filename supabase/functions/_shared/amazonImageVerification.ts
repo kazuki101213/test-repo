@@ -1,6 +1,6 @@
 import decode,{init} from 'npm:@jsquash/jpeg@1.6.0/decode.js';
 type Raster={width:number;height:number;data:Uint8Array|Uint8ClampedArray};
-type Signature={ratio:number;pixels:number[]};
+export type Signature={ratio:number;pixels:number[]};
 export function photographSignature(image:Raster):Signature{
  const pixels:number[]=[];
  for(let by=0;by<16;by++)for(let bx=0;bx<16;bx++){
@@ -84,13 +84,23 @@ async function signature(url:string,amazon:boolean,fetcher:typeof fetch):Promise
  signatures.set(key,result);
  return result;
 }
-export async function verifyAmazonPhotoCopies(listing:Record<string,any>,images:Record<string,any>,allowLegacyOrder=false,fetcher:typeof fetch=fetch):Promise<{verified:boolean;order:number[];unavailable?:boolean}>{
+// 2026-12-09（通信量の削減）：こちらの写真の特徴を残しておく場所。写真のファイルは同じパスでは変わらないので、
+// 一度計算した特徴を次の照合で使い、原寸の写真を読み直さない。比べ方は変わらない。読めない・書けないときは今までどおり写真を読む。
+export type SignatureStore={get(key:string):Promise<Signature|null>;put(key:string,value:Signature):Promise<void>};
+export function validSignature(value:any):value is Signature{return !!value&&typeof value.ratio==='number'&&Number.isFinite(value.ratio)&&value.ratio>0&&Array.isArray(value.pixels)&&value.pixels.length===768&&value.pixels.every((v:unknown)=>typeof v==='number'&&Number.isFinite(v));}
+async function storedSignature(url:string,fetcher:typeof fetch,store?:SignatureStore,key?:string|null):Promise<Signature>{
+ if(store&&key){try{const saved=await store.get(key);if(validSignature(saved))return saved;}catch{/* 読めなければ写真から計算する */}}
+ const computed=await signature(url,false,fetcher);
+ if(store&&key){try{await store.put(key,computed);}catch{/* 残せなくても照合は続ける */}}
+ return computed;
+}
+export async function verifyAmazonPhotoCopies(listing:Record<string,any>,images:Record<string,any>,allowLegacyOrder=false,fetcher:typeof fetch=fetch,store?:SignatureStore,sourceKeys?:(string|null|undefined)[]):Promise<{verified:boolean;order:number[];unavailable?:boolean}>{
  const originals=Object.entries(images),urls:string[]=[];
  for(const [name] of originals){const values=listing.attributes?.[name.replace('_offer_','_product_')]??[];const found=values.filter((v:any)=>v.marketplace_id==='A1VC38T7YXB528'&&typeof v.media_location==='string');if(found.length!==1)return{verified:false,order:[]};urls.push(found[0].media_location);}
  for(let i=originals.length;i<6;i++){const key=i?'other_product_image_locator_'+i:'main_product_image_locator';if((listing.attributes?.[key]??[]).some((v:any)=>v.marketplace_id==='A1VC38T7YXB528'))return{verified:false,order:[]};}
  try{
   // Decode sequentially to bound memory for full-size phone photographs.
-  const source:Signature[]=[];for(const [,values] of originals)source.push(await signature(values[0].media_location,false,fetcher));
+  const source:Signature[]=[];for(const [index,[,values]] of originals.entries())source.push(await storedSignature(values[0].media_location,fetcher,store,sourceKeys?.[index]));
   const order:number[]=[];
   for(let i=0;i<urls.length;i++){const copy=await signature(urls[i],true,fetcher),matches=source.flatMap((s,index)=>samePhotograph(s,copy)?[index]:[]);if(allowLegacyOrder){if(matches.length!==1||order.includes(matches[0]))return{verified:false,order:[]};order.push(matches[0]);}else{if(!matches.includes(i))return{verified:false,order:[]};order.push(i);}}
   return{verified:true,order};

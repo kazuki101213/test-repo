@@ -375,8 +375,11 @@ export async function listingPhotoUrls(itemId: string, ids: string[]): Promise<s
   });
 }
 
+// 2026-12-09（通信量の削減）：写真の自動判定は、同じ写真の組（photoKey）なら結果が変わらないので6時間使い回す。
+// 5分だと画面を開き直すたびに原寸の写真を全部読み直していた（写真を足す・消すと photoKey が変わり読み直す）。
+const PHOTO_AI_READ_TTL=6*60*60*1000;
 export async function fetchPhotoManufactureYear(itemId: string, photoKey: string): Promise<number | null> {
-  return sessionRead('photo-manufacture-year:'+itemId+':'+photoKey,300000,async () => {
+  return sessionRead('photo-manufacture-year:'+itemId+':'+photoKey,PHOTO_AI_READ_TTL,async () => {
     const {data,error}=await getSupabase().functions.invoke('delivery-photo-drive',{
       body:{itemId,action:'manufacture-year',purpose:'product'},
     });
@@ -386,7 +389,7 @@ export async function fetchPhotoManufactureYear(itemId: string, photoKey: string
 }
 
 export async function fetchListingPhotoAnalysis(itemId:string, photoKey:string, accessoryChoices:string[]) {
-  return sessionRead('listing-photo-analysis:'+itemId+':'+photoKey+':'+accessoryChoices.join(','),300000,async () => {
+  return sessionRead('listing-photo-analysis:'+JSON.stringify([itemId,photoKey,accessoryChoices]),PHOTO_AI_READ_TTL,async () => {
     const {data,error}=await getSupabase().functions.invoke('delivery-photo-drive',{
       body:{itemId,action:'listing-analysis',accessoryChoices},
     });
