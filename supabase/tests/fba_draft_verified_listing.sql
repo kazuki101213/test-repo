@@ -13,7 +13,7 @@ from app.items i where i.lot_seq in (998691,998692,998694);
 -- 998695：古い受付は確認済みだが、新しい受付が未確認（最新で判定して止める）。998696：古い未確認の後に確認済み（通す）。
 insert into app.amazon_listing_submissions(request_id,item_id,requested_by,sku,asin,sales_channel,account_id,seller_id,price,item_condition,description,work_completed_on,state,verified_at,note,created_at)
 select gen_random_uuid(),i.id,'11111111-1111-1111-1111-111111111111',i.sku,i.asin,i.sales_channel,'amazon-2','A3E7BXJWH9TP11',1000,i.condition::text,'',current_date-1,
- x.state,case when x.state='verified' then clock_timestamp() end,null,now()-x.age
+ x.state,case when x.state='verified' then clock_timestamp() end,'',now()-x.age
 from app.items i cross join (values
  (998695,'verified',interval '2 days'),(998695,'failed',interval '1 day'),
  (998696,'failed',interval '2 days'),(998696,'verified',interval '1 day')) x(lot,state,age)
