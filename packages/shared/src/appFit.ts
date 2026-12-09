@@ -18,6 +18,14 @@ export function appFitScale(): number {
 if (typeof document !== 'undefined' && typeof window !== 'undefined' && typeof window.addEventListener === 'function' && document.documentElement?.style && document.documentElement.dataset && !document.documentElement.dataset.appFitReady) {
   const root = document.documentElement;
   root.dataset.appFitReady = '1';
+  // 2026-12-09：印刷では縮めない。画面の縮小（zoom）が印刷にも掛かり、幅1280〜1919pxのPCで
+  // 商品ラベル・請求書などが小さく印刷されていた（例：幅1440pxで75%）。用紙はmmで組むので縮小は要らない。
+  if (typeof document.createElement === 'function' && document.head) {
+    const printStyle = document.createElement('style');
+    printStyle.dataset.appFitPrint = '';
+    printStyle.textContent = '@media print { html[data-app-fit] { zoom: 1 !important; } }';
+    document.head.appendChild(printStyle);
+  }
   const update = () => {
     const scale = appFitScaleFor(window.innerWidth);
     if (scale < 1) {
