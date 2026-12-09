@@ -373,6 +373,35 @@ async function eligibilityOnly(asin: string, detail = false) {
   return detail ? { eligibility, details, trace } : { eligibility, trace };
 }
 
+/**
+ * 2026-12-09 ユーザー指示：Sony・Sharp・Panasonic・東芝の商品を1週間に1回、Amazon2で出品できるか確かめ、
+ * 出品できない商品は「通知なし」にする（DBの save_amazon_eligibility が付ける。出品できても外さない）。
+ * Amazon1は出品可否のAPIの権限が無い（403）ので使わない。返事が無ければ変えずに1日後にもう一度。
+ */
+async function weeklyEligibility(service: Service, limit: number) {
+  const { data, error } = await service.rpc('amazon_eligibility_targets', { p_limit: limit });
+  if (error) throw new LookupError('確かめる商品を読み込めませんでした。');
+  const result = { checked: 0, ok: 0, ng: 0, failed: 0, muted: 0, deferred: 0 };
+  const targets = (data ?? []) as { asin: string }[];
+  if (!targets.length) return result;
+  const account = amazonAccounts().find(row => row.id === 'amazon-2' && row.configured);
+  const access = account ? await getToken('amazon-2').catch(() => null) : null;
+  if (!access) throw new LookupError('Amazon2にログインできませんでした。');
+  const sellerId = amazonCredentials('amazon-2').sellerId;
+  const started = Date.now();
+  for (const { asin } of targets) {
+    if (Date.now() - started > 80_000) { result.deferred += 1; continue; }
+    if (result.checked) await new Promise(resolve => setTimeout(resolve, 300));
+    result.checked += 1;
+    let found: Eligibility | null = null;
+    try { found = await eligibilityFor(access, asin, sellerId, [], 'Amazon2'); } catch { found = null; }
+    if (!found) result.failed += 1; else if (found.ok) result.ok += 1; else result.ng += 1;
+    const { data: muted } = await service.rpc('save_amazon_eligibility', { p_asin: asin, p_ok: found ? found.ok : null, p_reason: found?.reason ?? null });
+    if (typeof muted === 'number') result.muted += muted;
+  }
+  return result;
+}
+
 class LookupError extends Error {}
 
 /** 登録時と同じ見積もり（在庫の出品方法・確認済みSKU・停止中のアカウントを考える）。見積もりが無ければ null。 */
@@ -527,6 +556,7 @@ async function cronHandler(req: Request): Promise<Response> {
   const input = await req.json().catch(() => ({}));
   const limit = Number.isSafeInteger(input?.limit) && input.limit > 0 && input.limit <= 60 ? input.limit : 25;
   try {
+    if (input?.mode === 'eligibility') return respond(200, await weeklyEligibility(service, limit));
     return respond(200, await dailyCheck(service, limit));
   } catch (e) {
     return respond(503, { error: e instanceof Error ? e.message : '照合できませんでした' });
