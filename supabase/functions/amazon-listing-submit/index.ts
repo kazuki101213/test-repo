@@ -3,7 +3,7 @@ import {amazonCredentials,AmazonAccountError,type AmazonAccountId} from '../_sha
 import {verifyAmazonPhotoCopies,type SignatureStore} from '../_shared/amazonImageVerification.ts';
 const marketplace='A1VC38T7YXB528',endpoint='https://sellingpartnerapi-fe.amazon.com';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
-class SafeError extends Error{constructor(public status:number,message:string){super(message)}}
+export class SafeError extends Error{constructor(public status:number,message:string){super(message)}}
 type Obj=Record<string,any>;
 export type ListingItem={id:string;sku:string;asin:string|null;condition:string|null;description:string|null;planned_price:number|null;sales_channel:string|null;status:string;is_accessory:boolean;deliverer_id:string|null;purchased_at:string|null};
 const columns='id,sku,asin,condition,description,planned_price,sales_channel,status,is_accessory,deliverer_id,purchased_at';
@@ -324,13 +324,27 @@ export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
 // 定期処理から、確認中の受付を1件ずつ、画面と同じ照合（reconcileReceipt）にかける。Amazonへの出品・写真の送信はしない（登録状況の読み取りと、送信しない事前チェックだけ）。
 // 呼ぶ間隔は定期処理側で受付ごとに制限する（auto_checked_at）。
 // 照合でエラーになっても受付の状態は変えない（画面を開いたときに同じエラーが出る）。
+// 2026-12-09 2560・2571：Amazonが出品を断る理由（出品制限18503など）を受付のメモに残し、納品プラン作成で理由を出せるようにする。状態は変えない。
+const rejectionPrefix='Amazonの商品登録にエラーがあります。';
+export async function recordRejection(svc:any,requestId:string,e:unknown){
+ if(!(e instanceof SafeError)||e.status!==422||!e.message.startsWith(rejectionPrefix))return false;
+ const note=(e.message.slice(rejectionPrefix.length).trim()||e.message).slice(0,300);
+ // 上書きしてよいのは、空・待ちの定型文・前に残した拒否理由（「コード：理由」）だけ。照合用のメモ（価格補正・ASIN・モデル確認など）は残す。
+ const {error}=await svc.from('amazon_listing_submissions').update({note})
+  .eq('request_id',requestId).in('state',['accepted','uncertain','submitting'])
+  .or('note.is.null,note.eq."",note.eq.Amazon受付済み・登録結果を確認中,note.match."^[A-Za-z0-9_.-]{1,80}(：|$)"');
+ if(error)console.error('amazon-listing-submit: rejection note not saved',requestId,error.message);
+ return !error;
+}
 export async function reconcilePending(svc:any,requestId:string,connect=amazon){
  const {data:r,error}=await svc.from('amazon_listing_submissions').select('request_id,item_id,state').eq('request_id',requestId).maybeSingle();
  if(error||!r||!['accepted','uncertain','submitting'].includes(r.state))return{requestId,result:'skip'};
  const {data:item,error:itemError}=await svc.from('items').select(columns).eq('id',r.item_id).single();
  if(itemError||!item)return{requestId,result:'skip'};
  try{const result=await reconcileReceipt(svc,{itemId:item.id,requestId,expectedSku:item.sku,expectedPrice:item.planned_price},connect);return{requestId,result:result.verified?'verified':'waiting',state:result.state};}
- catch(e){return{requestId,result:'error',status:e instanceof SafeError||e instanceof AmazonAccountError?e.status:502,note:e instanceof SafeError||e instanceof AmazonAccountError?e.message:'Amazonの照合に失敗しました。'};}
+ catch(e){
+  await recordRejection(svc,requestId,e).catch(error=>console.error('amazon-listing-submit: rejection note not saved',requestId,error instanceof Error?error.message:String(error)));
+  return{requestId,result:'error',status:e instanceof SafeError||e instanceof AmazonAccountError?e.status:502,note:e instanceof SafeError||e instanceof AmazonAccountError?e.message:'Amazonの照合に失敗しました。'};}
 }
 async function amazon(id:AmazonAccountId){
  const credentials=amazonCredentials(id),expected=id==='amazon-2'?'A3E7BXJWH9TP11':'A1WI3OGPE43N2T';if(credentials.sellerId!==expected)throw new SafeError(503,'販売先とAmazon出品者IDの設定が一致しません。');
