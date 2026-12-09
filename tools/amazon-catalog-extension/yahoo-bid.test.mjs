@@ -22,7 +22,7 @@ assert.equal(parseBidMax('#other=5'), null);
 const enc = encodeURIComponent('【要確認】確認条件：×0.55、送料800円、元箱あり＋500円、消費税別');
 assert.equal(parseCond('#bidmax=24710&cond=' + enc), '【要確認】×0.55、送料800円、元箱あり＋500円、消費税別');
 assert.equal(parseCond('#bidmax=1&cond=' + encodeURIComponent('×0.65、送料1,144円')), '×0.65、送料1,144円');
-assert.ok(code.includes("again(`入札可能 ${yen(max)}`, 'ok')") && code.includes("again(`入札NG 上限オーバー ${yen(max)}`, 'warn')"));
+assert.ok(code.includes("again(`入札可能 ${yen(max)}`, 'ok')") && code.includes("function over() { pressButton = false; say(`入札NG 上限オーバー ${yen(max)}`, 'warn'); }"));
 // 2026-12-09 ユーザー指示：開いたときは小窓を開かない。帯の「入札」を押したときだけ入れる
 assert.ok(!/^\s*run\(\);/m.test(code), '開いたときに自動で入札の小窓を開かない');
 assert.ok(code.includes("again(`${LABEL} ${yen(max)}`, 'info');"), '開いたときは上限とボタンだけ');
@@ -85,5 +85,9 @@ const nd = JSON.stringify({ props: { pageProps: { initialState: { item: { detail
 assert.equal(pageItem(doc(nd), 'h1').price, 1000);
 assert.equal(pageItem(doc(nd), 'h2'), null, '別の出品のデータは使わない');
 assert.equal(pageItem(doc('{bad'), 'h1'), null);
-assert.ok(code.includes("if (surelyOver(pageItem(document, location.pathname.split('/').pop()), max)) again(`入札NG 上限オーバー ${yen(max)}`, 'warn');"), '開いた時点で確実に上限オーバーなら入札NG');
+assert.ok(code.includes("if (surelyOver(pageItem(document, location.pathname.split('/').pop()), max)) over();"), '開いた時点で確実に上限オーバーなら入札NG');
 console.log('yahoo-bid tests passed');
+
+// 12/9 ユーザー指示：上限オーバーのときは「入札」ボタンを出さない（間違えて入札しないように）
+assert.ok(!code.includes("again(`入札NG"), '上限オーバーでボタンを出す経路が残っていない');
+assert.ok(/if \(min > max\) \{\s*over\(\);/.test(code), '小窓で上限オーバーと分かったときもボタンを出さない');
