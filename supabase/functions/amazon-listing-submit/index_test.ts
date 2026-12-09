@@ -630,6 +630,7 @@ Deno.test('Amazon rejection reason is saved on the pending receipt without chang
  const pattern=new RegExp(filter.match(/note\.match\."([^"]+)"/)![1]);
  for(const kept of ['Amazon価格補正:{"a":1}','AmazonASIN確認:x','Amazonモデル確認:y'])if(pattern.test(kept))throw new Error('audit note would be replaced: '+kept);
  if(!pattern.test('18503：この商品には他にも出品制限事項があります。'))throw new Error('earlier rejection note must be replaceable');
+ if(!pattern.test('8541'))throw new Error('code-only rejection note must be replaceable');
  calls.length=0;
  for(const e of [new SafeError(409,'確認対象の出品内容が変更されています。'),new SafeError(502,'Amazonの商品登録にエラーがあります。x'),new Error('boom')])
   if(await recordRejection(svc,'req-1',e))throw new Error('other errors must not be recorded');

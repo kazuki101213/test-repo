@@ -39713,8 +39713,8 @@ begin
      select 1 from app.fba_inbound_items prior join app.fba_inbound_plans previous on previous.id=prior.plan_id
      where prior.item_id=v_item.id and previous.amazon_id is not null) then
      v_blocked:=v_blocked||(split_part(v_item.sku,'-',1)||case
-       when v_receipt.note is not null and v_receipt.note not like 'Amazon価格補正:%'
-        and v_receipt.note not in ('Amazon受付済み・登録結果を確認中','同じSKUでAmazonに送信済みです。登録結果を確認中です。')
+       -- 理由として出すのは、Amazonが断った理由（「コード：理由」）だけ。照合用のメモは出さない。
+       when v_receipt.note ~ '^[A-Za-z0-9_.-]{1,80}(：|$)'
        then '（'||left(v_receipt.note,120)||'）' else '' end);
    end if;
    if v_plan is null then
