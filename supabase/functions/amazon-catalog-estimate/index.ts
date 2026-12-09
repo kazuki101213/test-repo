@@ -345,6 +345,21 @@ async function pageInsight(service: Service, asin: string) {
   return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, marketSource, payout, category, accessories, trace };
 }
 
+/** 出品可否だけ（Amazon1・2）。どちらかが取れなくても、取れた方は返す。 */
+async function eligibilityOnly(asin: string) {
+  const trace: Trace = [];
+  const eligibility: Record<string, Eligibility | null> = { 'amazon-1': null, 'amazon-2': null };
+  for (const account of amazonAccounts()) if (!account.configured) trace.push(account.label + ' 未設定');
+  await Promise.all(amazonAccounts().filter(account => account.configured).map(async account => {
+    try {
+      const access = await getToken(account.id).catch(() => null);
+      if (access) eligibility[account.id] = await eligibilityFor(access, asin, amazonCredentials(account.id).sellerId, trace, account.label);
+      else trace.push(account.label + ' ログイン失敗');
+    } catch (error) { trace.push(account.label + ' 出品可否 ' + (error instanceof Error ? error.name : '失敗')); }
+  }));
+  return { eligibility, trace };
+}
+
 class LookupError extends Error {}
 
 /** 登録時と同じ見積もり（在庫の出品方法・確認済みSKU・停止中のアカウントを考える）。見積もりが無ければ null。 */
@@ -464,6 +479,12 @@ export async function handler(req: Request): Promise<Response> {
 
     const input = await req.json().catch(() => null);
     const { asin, price } = input ?? {};
+    // 2026-12-09 ユーザー指示：メーカーごとに「Amazonに出品できない商品」を一括で確かめる。
+    // 出品可否（Amazon1・2）だけを返し、Keepa・相場・見積もりは使わない（Keepaのトークンを減らさない）。
+    if (input?.eligibilityOnly === true) {
+      if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin)) return respond(400, { error: 'ASINを確認してください。' });
+      return respond(200, await eligibilityOnly(asin));
+    }
     if (input?.insight === true) {
       if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin)) return respond(400, { error: 'ASINを確認してください。' });
       const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth, db: { schema: 'app' } });
