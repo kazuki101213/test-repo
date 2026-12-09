@@ -119,6 +119,10 @@ test('Listing analysis maps photo indices and accepts only visible, allowed acce
   // 同じ写真・同じ候補なら使い回す。候補が変われば判定し直す。
   assert.deepEqual(await (await call('listing-analysis',{accessoryChoices:choices})).json(),{roles:{overview:'p4',frontLeft:'p2'},accessories:['本体']});
   assert.equal(state.downloads.length,2);
+  // 写真が増えたら判定し直す。
+  state.item_photos.push({id:'p5',item_id:itemId,storage_path:'photos/added.jpg',photo_kind:'product'});
+  await call('listing-analysis',{accessoryChoices:choices});
+  assert.equal(state.downloads.length,5);
   state.listingAnalysis.overview=null;
   choices.push('リモコン');
   assert.deepEqual((await (await call('listing-analysis',{accessoryChoices:choices})).json()).accessories,[]);
