@@ -37,15 +37,23 @@
   }
 
   // 2026-12-09 ユーザー指示：開いた時点で上限オーバーなら「入札NG」を出す。
-  // 誤って入札NGを出さないよう、入札単位の計算は使わず、確実に入札できないときだけ true：
-  // 今の価格が上限より高い、または入札があって今の価格が上限以上（次の入札は今の価格より高くなるため）。
+  // 今入札できる最低額＝入札があれば今の価格＋ヤフオクの入札単位、なければ今の価格（開始価格）。
+  // 入札単位：〜999円 10円／〜4,999円 100円／〜9,999円 250円／〜49,999円 500円／それ以上 1,000円。
+  // 12/9 実画面で確かめた：税抜1,000円・入札1件→「1,100円から」、税抜24,000円・入札2件→「24,500円から」（どちらもストア）。
+  // （最初は入札単位ぶんの差を判断しない形にしていたが、q1255292451 で上限24,410円・最低24,500円が入札NGにならず、ユーザー指摘で直した）
   // price はストアなら税抜（入札の小窓の「入札額（税抜）」と同じ）。入札シートのL列もストアは税別なので同じ基準で比べる。
-  // 微妙な差（入札単位ぶん）は、今までどおり「入札」を押したときの小窓の最低額で判断する。
-  function surelyOver(item, max) {
-    if (!item || item.status !== 'open') return false;
+  function bidIncrement(price) {
+    return price < 1000 ? 10 : price < 5000 ? 100 : price < 10000 ? 250 : price < 50000 ? 500 : 1000;
+  }
+  function nextMinBid(item) {
+    if (!item || item.status !== 'open') return null;
     const price = Number(item.price), bids = Number(item.bids);
-    if (!Number.isSafeInteger(price) || price <= 0 || !Number.isSafeInteger(bids) || bids < 0) return false;
-    return price > max || (bids > 0 && price >= max);
+    if (!Number.isSafeInteger(price) || price <= 0 || !Number.isSafeInteger(bids) || bids < 0) return null;
+    return bids > 0 ? price + bidIncrement(price) : price;
+  }
+  function surelyOver(item, max) {
+    const min = nextMinBid(item);
+    return min !== null && min > max;
   }
   // ページに埋め込まれた、この出品のデータ（__NEXT_DATA__ の item.detail.item）。出品IDが合うものだけ使う。
   function pageItem(doc, auctionId) {
@@ -65,7 +73,7 @@
   }
 
   if (globalThis.__YAHOO_BID_TEST__) {
-    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton, surelyOver, pageItem };
+    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton, surelyOver, pageItem, bidIncrement, nextMinBid };
     return;
   }
 
