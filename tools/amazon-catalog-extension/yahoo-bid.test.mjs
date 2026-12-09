@@ -6,7 +6,7 @@ const code = await readFile(new URL('./yahoo-bid.js', import.meta.url), 'utf8');
 const context = { __YAHOO_BID_TEST__: true };
 context.globalThis = context;
 vm.runInNewContext(code, context);
-const { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton, surelyOver, pageItem } = context.__YAHOO_BID_TEST__;
+const { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton, surelyOver, pageItem, bidIncrement, nextMinBid } = context.__YAHOO_BID_TEST__;
 
 assert.equal(parseBidMax('#bidmax=7810'), 7810);
 assert.equal(parseBidMax('#x=1&bidmax=24710'), 24710);
@@ -70,7 +70,13 @@ assert.equal(surelyOver(open(1000, 1), 500), true, '12/9 実画面：税抜1,000
 assert.equal(surelyOver(open(8000, 0), 8000), false, '入札なしで今の価格＝上限は入札できる');
 assert.equal(surelyOver(open(8000, 2), 8000), true, '入札ありで今の価格＝上限は入札できない');
 assert.equal(surelyOver(open(8001, 0), 8000), true);
-assert.equal(surelyOver(open(7990, 3), 8000), false, '入札単位ぶんの微妙な差は小窓で判断する');
+assert.equal(surelyOver(open(24000, 2), 24410), true, '12/9 実画面 q1255292451：税抜24,000円・入札2件→24,500円から、上限24,410円は入札NG');
+assert.equal(nextMinBid(open(24000, 2)), 24500); assert.equal(nextMinBid(open(1000, 1)), 1100);
+assert.equal(surelyOver(open(7700, 3), 8000), false, '7,700円＋250円＝7,950円は上限8,000円以内');
+assert.equal(surelyOver(open(7800, 3), 8000), true, '7,800円＋250円＝8,050円は上限超え');
+assert.equal(bidIncrement(999), 10); assert.equal(bidIncrement(1000), 100); assert.equal(bidIncrement(4999), 100);
+assert.equal(bidIncrement(5000), 250); assert.equal(bidIncrement(9999), 250); assert.equal(bidIncrement(10000), 500);
+assert.equal(bidIncrement(49999), 500); assert.equal(bidIncrement(50000), 1000);
 assert.equal(surelyOver({ status: 'closed', price: 9000, bids: 1 }, 8000), false, '出品中と読めないときは出さない');
 assert.equal(surelyOver({ status: 'open', price: 'x', bids: 1 }, 8000), false);
 assert.equal(surelyOver(null, 8000), false);
