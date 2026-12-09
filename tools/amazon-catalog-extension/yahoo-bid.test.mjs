@@ -6,7 +6,7 @@ const code = await readFile(new URL('./yahoo-bid.js', import.meta.url), 'utf8');
 const context = { __YAHOO_BID_TEST__: true };
 context.globalThis = context;
 vm.runInNewContext(code, context);
-const { parseBidMax, parseCond, minBidFrom, isBidOpenButton } = context.__YAHOO_BID_TEST__;
+const { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton } = context.__YAHOO_BID_TEST__;
 
 assert.equal(parseBidMax('#bidmax=7810'), 7810);
 assert.equal(parseBidMax('#x=1&bidmax=24710'), 24710);
@@ -53,7 +53,13 @@ assert.ok(/clicked = true/.test(code), '小窓を開くボタンは1回だけ押
 assert.ok(/最低額を読めなかった/.test(code), '最低額が読めなければ入れない');
 assert.ok(code.includes("'#ffff99'") && code.includes("'#f9cb9c'") && code.includes("'#ffcccc'"), '帯の背景はシートと同じ3色');
 assert.ok(code.includes("ok: '#2b8a3e'") && code.includes("warn: '#c92a2a'"), '入札可能＝緑・上限オーバー＝赤の文字');
-assert.ok(!/createElement\('div'\)[\s\S]*createElement\('div'\)/.test(code.slice(code.indexOf('function say'), code.indexOf('const visible'))), '帯は1行（中に2つ目の行を作らない）');
+assert.ok(!/createElement\('div'\)[\s\S]*createElement\('div'\)[\s\S]*createElement\('div'\)/.test(code.slice(code.indexOf('function say'), code.indexOf('const visible'))), '帯は1行（2行目は要確認の「確認：」だけ）');
+// 12/9 要確認の2行目
+assert.equal(parseCheck('#bidmax=1&cond=x&check=' + encodeURIComponent('底面のしみ（錆か液体跡か）')), '底面のしみ（錆か液体跡か）');
+assert.equal(parseCheck('#bidmax=1'), '');
+assert.equal(parseCheck('#bidmax=1&check=%E0%A4%A'), '');
+assert.ok(code.includes("const check = cond.startsWith('【要確認】') ? parseCheck(location.hash) : '';"), '2行目は要確認のときだけ');
+assert.ok(code.includes("second.textContent = '確認：' + check;"), '確認することは文字として出す');
 assert.ok(code.includes("'#d9480f'") && code.includes("'#c92a2a'"), '倍率の文字はオレンジ・赤');
 assert.ok(code.includes('if (!found && dialogOpen())'), '別の小窓が開いているときはページのボタンを押さない');
 assert.ok(code.includes('box-sizing:border-box;white-space:normal'), '長い条件は折り返す');

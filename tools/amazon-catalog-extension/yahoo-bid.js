@@ -23,6 +23,13 @@
     try { return decodeURIComponent(m[1]).replace(/\s+/g, ' ').replace('確認条件：', '').trim().slice(0, 300); } catch { return ''; }
   }
 
+  // 2026-12-09 ユーザー指示：要確認の行は、何を確かめるかを帯の2行目に端的に出す（「&check=…」）
+  function parseCheck(hash) {
+    const m = /(?:^#|&)check=([^&]*)/.exec(String(hash || ''));
+    if (!m) return '';
+    try { return decodeURIComponent(m[1]).replace(/\s+/g, ' ').trim().slice(0, 80); } catch { return ''; }
+  }
+
   // 小窓の「9,500円から入札できます」から、今入札できる最低額を読む
   function minBidFrom(text) {
     const m = /([\d,]+)\s*円から入札できます/.exec(String(text || ''));
@@ -37,13 +44,14 @@
   }
 
   if (globalThis.__YAHOO_BID_TEST__) {
-    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, minBidFrom, isBidOpenButton };
+    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton };
     return;
   }
 
   const max = parseBidMax(location.hash);
   if (!max) return;
   const cond = parseCond(location.hash);
+  const check = cond.startsWith('【要確認】') ? parseCheck(location.hash) : '';
 
   const yen = n => n.toLocaleString('ja-JP') + '円';
   let banner;
@@ -105,6 +113,14 @@
         'font:bold 14px/1.5 sans-serif;cursor:pointer;';
       button.addEventListener('click', () => { if (!busy) run(); });
       banner.append(button);
+    }
+    if (check) {
+      // 要確認のときだけ2行目：何を確かめるか（文字として出すだけ）
+      const second = document.createElement('div');
+      second.setAttribute('data-bidmax-check', '');
+      second.style.cssText = 'margin-top:4px;font-weight:bold;font-size:14px;color:#a4161a;';
+      second.textContent = '確認：' + check;
+      banner.append(second);
     }
   }
 
