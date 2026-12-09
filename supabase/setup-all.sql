@@ -39878,6 +39878,8 @@ create table if not exists app.delivery_line_bundles (
 );
 alter table app.delivery_line_bundles enable row level security;
 revoke all on app.delivery_line_bundles from public, anon, authenticated;
+-- LINE送信（service_role）が line_shipping_media / line_shipping_eligible の中で読む。
+grant select on app.delivery_line_bundles to service_role;
 -- 代表1つにつき相手は1点まで（LINEの5通の上限）。代表が別の組の相手になる・相手が別の組の代表になる連鎖は登録させない（Codex指摘）。
 create unique index if not exists delivery_line_bundles_one_member on app.delivery_line_bundles(primary_item_id);
 create or replace function app.check_delivery_line_bundle()
