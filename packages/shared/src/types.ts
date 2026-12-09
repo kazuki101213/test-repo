@@ -144,6 +144,8 @@ export interface PurchaseDraft {
   deliverer_id?: string | null;
   /** 2026-12-09: 仕入れリストのうちに追跡番号の巡回で読んだ番号（在庫・予備に登録するとき引き継ぐ） */
   tracking_no?: string | null;
+  remote_status?: 'あり' | 'なし' | '不明' | null;
+  remote_reason?: string | null;
   state: 'draft' | 'registered' | 'dismissed';
   registered_item_id: string | null;
   first_seen_at: string;

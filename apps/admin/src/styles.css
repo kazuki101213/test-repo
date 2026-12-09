@@ -382,6 +382,10 @@ input[type='month'] { padding: 4px 5px; border-radius: 8px; border: 1px solid va
 .purchase-draft-fill-ok { background: #e6f0e1; color: #3b6d11; border: 1px solid #9fc17c; }
 .purchase-draft-fill-wait { background: #efede6; color: #5f5e5a; border: 1px solid #c9c6bb; }
 .purchase-draft-deliverer { font-size: inherit; padding: 2px 4px; }
+.purchase-draft-remote { display: inline-block; margin-left: 6px; font-size: 0.85em; padding: 0 6px; border-radius: 4px; white-space: nowrap; }
+.purchase-draft-remote-yes { background: #e6f0e1; color: #3b6d11; border: 1px solid #9fc17c; }
+.purchase-draft-remote-no { background: #fbeaea; color: #a32d2d; border: 1px solid #e8a9a9; }
+.purchase-draft-remote-unknown { background: #efede6; color: #5f5e5a; border: 1px solid #c9c6bb; }
 .purchase-draft-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .purchase-draft-actions .btn { white-space: nowrap; font-size: inherit; padding: 8px 10px; }
 .purchase-registration-screen { max-width: 1000px; margin: 0 auto; }
