@@ -111,6 +111,23 @@ async function uploadToDrive(token: string, folderId: string, photo: Photo, blob
   return result.id;
 }
 
+// 2026-12-09 通信量の削減：同じ写真の組み合わせの判定結果は使い回す（写真の原寸ダウンロードと Gemini 呼び出しを省く）。
+async function photoFingerprint(value: unknown): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)));
+  return Array.from(new Uint8Array(digest), v => v.toString(16).padStart(2, '0')).join('');
+}
+// 製造年が見つからなかった結果（null）は、一時的な失敗の可能性もあるため1日だけ使い回す。
+async function cachedPhotoResult(service: any, itemId: string, action: string, fingerprint: string, maxAgeMs?: number): Promise<unknown | undefined> {
+  const { data, error } = await service.from('listing_photo_ai_cache').select('fingerprint,result,created_at').eq('item_id', itemId).eq('action', action).maybeSingle();
+  if (error || !data || data.fingerprint !== fingerprint) return undefined;
+  if (maxAgeMs !== undefined && Date.now() - Date.parse(data.created_at) > maxAgeMs) return undefined;
+  return data.result;
+}
+async function storePhotoResult(service: any, itemId: string, action: string, fingerprint: string, result: unknown) {
+  // 保存に失敗しても判定結果はそのまま返す（次回もう一度判定するだけ）。
+  await service.from('listing_photo_ai_cache').upsert({ item_id: itemId, action, fingerprint, result, created_at: new Date().toISOString() }, { onConflict: 'item_id,action' }).then(() => undefined, () => undefined);
+}
+
 export async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (req.method !== 'POST') return json(405, { error: 'POSTのみ利用できます。' });
@@ -148,11 +165,18 @@ export async function handler(req: Request): Promise<Response> {
       const { data: photos, error } = await service.from('item_photos').select('storage_path')
         .eq('item_id', itemId).eq('photo_kind', 'product').order('created_at', { ascending: false }).order('id').limit(12);
       if (error) throw new RequestError(502, '商品写真を取得できません。');
+      const paths = (photos ?? []).map(photo => photo.storage_path);
+      const fingerprint = await photoFingerprint({ v: 1, model, paths });
+      const cached = await cachedPhotoResult(service, itemId, 'manufacture-year', fingerprint);
+      const cachedYear = (cached as { year?: unknown } | undefined)?.year;
+      if (Number.isInteger(cachedYear)) return json(200, { year: cachedYear, cached: true });
+      if (cached !== undefined && await cachedPhotoResult(service, itemId, 'manufacture-year', fingerprint, 86400000) !== undefined) return json(200, { year: null, cached: true });
       const bucket = service.storage.from('item-photos');
-      const year = await readManufactureYear((photos ?? []).map(photo => photo.storage_path), async path => {
+      const year = await readManufactureYear(paths, async path => {
         const { data, error } = await bucket.download(path);
         return error ? null : data;
       }, apiKey, model).catch(() => { throw new RequestError(502, '写真から製造年を読み取れません。'); });
+      if (paths.length) await storePhotoResult(service, itemId, 'manufacture-year', fingerprint, { year });
       return json(200, { year });
     }
     if(purpose==='packing' && action==='save' && !(/^FBA(?:[12])?$/.test(item.sales_channel??'')?item.status==='商品登録前':['自己発送','自己発送1','自己発送2','メルカリ','ヤフオク'].includes(item.sales_channel)&&item.status==='出品中')) throw new RequestError(409,'現在の販売状態では梱包写真を追加できません。');
@@ -216,10 +240,15 @@ export async function handler(req: Request): Promise<Response> {
       if (!apiKey||!/^gemini-[a-z0-9.-]+$/.test(model)) throw new RequestError(503,'商品写真の自動判定を利用できません。');
       const bucket=service.storage.from('item-photos');
       const candidates=photos.filter(photo=>photo.item_id===itemId).map(photo=>({id:photo.id,path:photo.storage_path}));
+      const fingerprint=await photoFingerprint({v:1,model,candidates,accessoryChoices});
+      const cached=await cachedPhotoResult(service,itemId,'listing-analysis',fingerprint);
+      if (cached!==undefined) return json(200,cached);
       const analysis=await analyzeListingPhotos(candidates,async path=>{
         const {data,error}=await bucket.download(path);
         return error?null:data;
       },apiKey,model,accessoryChoices).catch(()=>{throw new RequestError(502,'商品写真を自動判定できませんでした。');});
+      // 何も選べなかった結果（写真を読めなかった等）は使い回さない。
+      if (candidates.length && Object.keys(analysis.roles).length) await storePhotoResult(service,itemId,'listing-analysis',fingerprint,analysis);
       return json(200,analysis);
     }
     if (action === 'list') {
