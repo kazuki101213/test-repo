@@ -1,6 +1,9 @@
-// ヤフオクの出品ページを「#bidmax=金額」付きのURLで開いたとき、入札の小窓を開いて金額の欄にその金額を入れる。
+// ヤフオクの出品ページを「#bidmax=金額」付きのURLで開いたとき、上に帯（上限・条件・「入札額を入れる」ボタン）を出す。
+// ボタンを押すと、入札の小窓を開いて金額の欄にその金額を入れる。
 // 2026-12-07 ユーザー依頼：入札シートのO列（入札用URL）から開くと、L列の上限の金額が入った状態にする。
 // 「確認する」「入札する」は絶対に押さない。入札は人が金額を見て自分で押す。
+// 2026-12-09 ユーザー指示：開いてすぐ小窓を出すと写真などを確かめられないので、開いたときは商品ページのまま。
+// 帯の「入札額を入れる」ボタンを押したときだけ、入札の小窓を開いて金額を入れる。
 (() => {
   const LABEL = '入札シートの上限';
 
@@ -44,15 +47,17 @@
 
   const yen = n => n.toLocaleString('ja-JP') + '円';
   let banner;
+  let pressButton = false;
   function say(text, tone) {
     if (!banner) {
       banner = document.createElement('div');
       banner.setAttribute('data-bussan-bidmax', '');
       banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;' +
-        'padding:10px 16px;border-radius:8px;font:bold 15px/1.5 sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);max-width:90vw;';
+        'padding:10px 16px;border-radius:8px;font:bold 15px/1.5 sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);max-width:90vw;' +
+        'box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;';  // 長い条件は折り返して画面からはみ出さない
       document.documentElement.appendChild(banner);
     }
-    // 12/7 ユーザー指示：帯は1行。背景はシートの行と同じ色（要確認＝薄い黄、×0.55＝薄いオレンジ、それ以外＝薄い赤）。
+    // 12/7 ユーザー指示：帯は1行（12/9：画面より長いときだけ折り返す）。背景はシートの行と同じ色（要確認＝薄い黄、×0.55＝薄いオレンジ、それ以外＝薄い赤）。
     // 先頭の文言は「入札可能 N円」＝緑の文字、「上限オーバー N円」＝赤の文字。そのあとにM列の条件を続ける。
     const hold = !!cond && cond.startsWith('【要確認】');
     const rowColor = !cond ? '#f1f3f5' : hold ? '#ffff99' : /×0\.55(?!\d)/.test(cond) ? '#f9cb9c' : '#ffcccc';
@@ -91,6 +96,16 @@
       if (last < rest.length) line.append(document.createTextNode(rest.slice(last)));
       banner.append(line);
     }
+    if (pressButton) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('data-bidmax-fill', '');
+      button.textContent = '入札額を入れる';
+      button.style.cssText = 'margin-left:12px;padding:4px 12px;border:0;border-radius:6px;background:#2b8a3e;color:#fff;' +
+        'font:bold 14px/1.5 sans-serif;cursor:pointer;';
+      button.addEventListener('click', () => { if (!busy) run(); });
+      banner.append(button);
+    }
   }
 
   const visible = el => !!el && el.offsetParent !== null;
@@ -103,6 +118,11 @@
     return dialog ? { input, dialog } : null;
   }
 
+  // 何かの小窓がもう開いているか（開いているのに金額の欄が見つからないときは、別のボタンを押さない）
+  // 入れ物が dialog でない作りでも、入札の小窓の文言（「◯円から入札できます」）が画面に出ていれば開いているとみなす
+  const dialogOpen = () => [...document.querySelectorAll('[role=dialog],dialog[open],[aria-modal=true]')].some(visible)
+    || /[\d,]+\s*円から入札できます/.test(document.body?.innerText || '');
+
   function setPrice(input, value) {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
     input.focus();
@@ -111,10 +131,24 @@
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
+  let busy = false;
   async function run() {
+    busy = true; pressButton = false;
+    try { await fill(); } finally { busy = false; }
+  }
+  // 失敗や上限オーバーのあとも、帯のボタンでもう一度やり直せるようにする
+  function again(text, tone) { pressButton = true; say(text, tone); }
+
+  async function fill() {
     say(`${LABEL} ${yen(max)}：入札の画面を開いています…`, 'info');
     // 小窓を開くボタンは1回だけ押す（押し直すと小窓を閉じたり状態を変えたりするおそれがあるため）
     let found = findDialogInput();
+    // 小窓がすでに開いているときは、出来上がるのを少し待つだけで、ページのボタンは押さない
+    for (let i = 0; i < 6 && !found && dialogOpen(); i++) { await sleep(500); found = findDialogInput(); }
+    if (!found && dialogOpen()) {
+      again(`${LABEL} ${yen(max)}：開いている画面に入札額の欄が見つかりません。その画面を閉じてからもう一度押すか、金額を手で入れてください。`, 'warn');
+      return;
+    }
     let clicked = false;
     for (let i = 0; i < 40 && !found; i++) {
       if (!clicked) {
@@ -125,26 +159,27 @@
       found = findDialogInput();
     }
     if (!found) {
-      say(`${LABEL} ${yen(max)}：入札の画面を開けませんでした（終了・ログイン切れなど）。金額は手で入れてください。`, 'warn');
+      again(`${LABEL} ${yen(max)}：入札の画面を開けませんでした（終了・ログイン切れなど）。金額は手で入れてください。`, 'warn');
       return;
     }
     const min = minBidFrom(found.dialog.innerText);
     if (!min) {
-      say(`${LABEL} ${yen(max)}：今入札できる最低額を読めなかったので、金額は入れていません。手で確かめて入れてください。`, 'warn');
+      again(`${LABEL} ${yen(max)}：今入札できる最低額を読めなかったので、金額は入れていません。手で確かめて入れてください。`, 'warn');
       return;
     }
     if (min > max) {
-      say(`上限オーバー ${yen(max)}`, 'warn');  // 12/7 ユーザー指示：上がっているときは「上限オーバー 入札の金額」
+      again(`上限オーバー ${yen(max)}`, 'warn');  // 12/7 ユーザー指示：上がっているときは「上限オーバー 入札の金額」
       return;
     }
     setPrice(found.input, max);
     await sleep(300);
     if (found.input.value !== String(max)) {
-      say(`${LABEL} ${yen(max)}：金額を入れられませんでした。手で入れてください。`, 'warn');
+      again(`${LABEL} ${yen(max)}：金額を入れられませんでした。手で入れてください。`, 'warn');
       return;
     }
-    say(`入札可能 ${yen(max)}`, 'ok');  // 12/7 ユーザー指示：入札できるときは「入札可能 金額」
+    again(`入札可能 ${yen(max)}`, 'ok');  // 12/7 ユーザー指示：入札できるときは「入札可能 金額」（小窓を閉じたらボタンで入れ直せる）
   }
 
-  run();
+  // 開いたときは小窓を開かず、上限と条件とボタンだけを出す
+  again(`${LABEL} ${yen(max)}`, 'info');
 })();

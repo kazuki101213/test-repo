@@ -22,7 +22,11 @@ assert.equal(parseBidMax('#other=5'), null);
 const enc = encodeURIComponent('【要確認】確認条件：×0.55、送料800円、元箱あり＋500円、消費税別');
 assert.equal(parseCond('#bidmax=24710&cond=' + enc), '【要確認】×0.55、送料800円、元箱あり＋500円、消費税別');
 assert.equal(parseCond('#bidmax=1&cond=' + encodeURIComponent('×0.65、送料1,144円')), '×0.65、送料1,144円');
-assert.ok(code.includes("say(`入札可能 ${yen(max)}`, 'ok')") && code.includes("say(`上限オーバー ${yen(max)}`, 'warn')"));
+assert.ok(code.includes("again(`入札可能 ${yen(max)}`, 'ok')") && code.includes("again(`上限オーバー ${yen(max)}`, 'warn')"));
+// 2026-12-09 ユーザー指示：開いたときは小窓を開かない。帯の「入札額を入れる」を押したときだけ入れる
+assert.ok(!/^\s*run\(\);/m.test(code), '開いたときに自動で入札の小窓を開かない');
+assert.ok(code.includes("again(`${LABEL} ${yen(max)}`, 'info');"), '開いたときは上限とボタンだけ');
+assert.ok(code.includes("button.textContent = '入札額を入れる'") && code.includes("if (!busy) run();"), 'ボタンを押したときだけ入れる');
 assert.equal(parseBidMax('#bidmax=24710&cond=' + enc), 24710);
 assert.equal(parseCond('#bidmax=7810'), '');
 assert.equal(parseCond('#bidmax=7810&cond=%E0%A4%A'), '');
@@ -51,4 +55,7 @@ assert.ok(code.includes("'#ffff99'") && code.includes("'#f9cb9c'") && code.inclu
 assert.ok(code.includes("ok: '#2b8a3e'") && code.includes("warn: '#c92a2a'"), '入札可能＝緑・上限オーバー＝赤の文字');
 assert.ok(!/createElement\('div'\)[\s\S]*createElement\('div'\)/.test(code.slice(code.indexOf('function say'), code.indexOf('const visible'))), '帯は1行（中に2つ目の行を作らない）');
 assert.ok(code.includes("'#d9480f'") && code.includes("'#c92a2a'"), '倍率の文字はオレンジ・赤');
+assert.ok(code.includes('if (!found && dialogOpen())'), '別の小窓が開いているときはページのボタンを押さない');
+assert.ok(code.includes('box-sizing:border-box;white-space:normal'), '長い条件は折り返す');
+assert.ok(code.includes('円から入札できます/.test(document.body?.innerText'), '入れ物が無くても入札の小窓の文言で開いていると判断する');
 console.log('yahoo-bid tests passed');
