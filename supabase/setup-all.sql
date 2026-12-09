@@ -39612,3 +39612,10 @@ revoke all on function app.purchase_draft_remote_attempt(uuid) from public, anon
 grant execute on function app.purchase_draft_remote_attempt(uuid) to service_role;
 
 
+-- ▼▼▼ 20261209180000_purchase_draft_remote_grant.sql ▼▼▼
+
+-- 2026-12-09：Edge関数 purchase-draft-remote（service_role）が仕入れリストを読み、判定を書けるようにする。
+-- service_role はサーバー側だけの権限。対象はこの表だけ。
+grant select, update on table app.marketplace_purchase_drafts to service_role;
+
+
