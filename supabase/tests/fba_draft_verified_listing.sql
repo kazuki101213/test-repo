@@ -3,7 +3,7 @@ begin;
 insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,asin,condition,cost_amount,marketplace,sales_channel,status,inspected_at)
 select n,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),
  current_date-10,'FBA verified listing fixture','B000000002','非常に良い',100,'ヤフオク','FBA2','商品登録前',now()
-from generate_series(998691,998697) n;
+from generate_series(998691,998699) n;
 insert into app.amazon_listing_submissions(request_id,item_id,requested_by,sku,asin,sales_channel,account_id,seller_id,price,item_condition,description,work_completed_on,state,verified_at,note)
 select gen_random_uuid(),i.id,'11111111-1111-1111-1111-111111111111',i.sku,i.asin,i.sales_channel,'amazon-2','A3E7BXJWH9TP11',1000,i.condition::text,'',current_date-1,
  case when i.lot_seq=998691 then 'verified' else 'accepted' end,
@@ -22,6 +22,12 @@ where i.lot_seq=x.lot;
 insert into app.amazon_listing_submissions(request_id,item_id,requested_by,sku,asin,sales_channel,account_id,seller_id,price,item_condition,description,work_completed_on,state,note)
 select gen_random_uuid(),i.id,'11111111-1111-1111-1111-111111111111',i.sku,i.asin,i.sales_channel,'amazon-2','A3E7BXJWH9TP11',1000,i.condition::text,'',current_date-1,'accepted','AmazonASIN再確認:{"x":1}'
 from app.items i where i.lot_seq=998697;
+-- 998698：送信時に断られた（failed、前置き付きのメモ）。998699：コードだけの理由。
+insert into app.amazon_listing_submissions(request_id,item_id,requested_by,sku,asin,sales_channel,account_id,seller_id,price,item_condition,description,work_completed_on,state,note)
+select gen_random_uuid(),i.id,'11111111-1111-1111-1111-111111111111',i.sku,i.asin,i.sales_channel,'amazon-2','A3E7BXJWH9TP11',1000,i.condition::text,'',current_date-1,
+ case when i.lot_seq=998698 then 'failed' else 'accepted' end,
+ case when i.lot_seq=998698 then 'Amazonの商品登録にエラーがあります。8541：出品できません' else '90220' end
+from app.items i where i.lot_seq in (998698,998699);
 -- 998694：受付は未確認だが、前にAmazonへ納品したことがある（再納品）。
 insert into app.fba_inbound_plans(account,staff_id,name,created_by,stage,amazon_id)
 select 'FBA2',id,'prior verified fixture','11111111-1111-1111-1111-111111111111','cancelled','wf-prior-998694' from app.staff where code='DD';
@@ -60,6 +66,14 @@ begin
  exception when invalid_parameter_value then
   get stacked diagnostics message=message_text;
   if message not like '%出品を確認できていない%' or message like '%AmazonASIN再確認%' then raise exception 'Audit note leaked or unclear: %',message; end if;
+ end;
+ select array_agg(id order by lot_seq) into blocked from app.items where lot_seq in (998698,998699);
+ begin
+  perform app.create_fba_inbound_draft('11111111-1111-1111-1111-111111111111',blocked);
+  raise exception 'Rejected listings were drafted';
+ exception when invalid_parameter_value then
+  get stacked diagnostics message=message_text;
+  if message not like '%（8541：出品できません）%' or message not like '%（90220）%' or message like '%前置き%' or message like '%エラーがあります。8541%' then raise exception 'Rejection reasons not shown: %',message; end if;
  end;
  select array_agg(id) into ok_items from app.items where lot_seq=998696;
  draft:=app.create_fba_inbound_draft('11111111-1111-1111-1111-111111111111',ok_items);

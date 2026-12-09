@@ -39687,7 +39687,7 @@ as $function$
 declare
  v_actor app.staff; v_staff app.staff; v_item app.items;
  v_account text; v_channel text; v_plan uuid; v_count integer:=0;
- v_receipt record; v_blocked text[]:='{}';
+ v_receipt record; v_reason text; v_blocked text[]:='{}';
 begin
  select s.* into v_actor from app.profiles p join app.staff s on s.id=p.staff_id
  where p.user_id=p_user and s.is_active;
@@ -39709,13 +39709,17 @@ begin
    select s.state, s.note into v_receipt from app.amazon_listing_submissions s
     where s.item_id=v_item.id
     order by s.created_at desc, s.request_id limit 1;
+   -- 送信時に断られた受付は「Amazonの商品登録にエラーがあります。コード：理由」の形でメモに残るので、前置きを外して見る。
+   if found then
+     v_reason:=regexp_replace(coalesce(v_receipt.note,''),'^(Amazonの商品登録にエラーがあります。|Amazonが出品内容を受け付けませんでした。|Amazonが出品を受け付けませんでした。)','');
+   end if;
    if found and v_receipt.state<>'verified' and not exists(
      select 1 from app.fba_inbound_items prior join app.fba_inbound_plans previous on previous.id=prior.plan_id
      where prior.item_id=v_item.id and previous.amazon_id is not null) then
      v_blocked:=v_blocked||(split_part(v_item.sku,'-',1)||case
        -- 理由として出すのは、Amazonが断った理由（「コード：理由」）だけ。照合用のメモは出さない。
-       when v_receipt.note ~ '^[A-Za-z0-9_.-]{1,80}(：|$)'
-       then '（'||left(v_receipt.note,120)||'）' else '' end);
+       when v_reason ~ '^[A-Za-z0-9_.-]{1,80}(：|$)'
+       then '（'||left(v_reason,120)||'）' else '' end);
    end if;
    if v_plan is null then
      select s.* into v_staff from app.staff s where s.id=v_item.deliverer_id and s.is_active;
