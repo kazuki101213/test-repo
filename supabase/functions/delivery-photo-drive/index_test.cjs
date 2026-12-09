@@ -15,7 +15,7 @@ function setup({ many = false, assigned = true, role = 'deliverer' } = {}) {
     ],
     lot_photo_folders:[{lot_seq:123,drive_folder_id:'shared'}],
     photo_reviews:[{item_id:'original',drive_folder_id:'old-folder',approved_at:'approved',exported_photo_count:1}],
-    google:[], downloads:[], signed:[], notices:[], copies:[], mediaFailure:null,
+    google:[], downloads:[], signed:[], listing_photo_ai_cache:[], notices:[], copies:[], mediaFailure:null,
   };
   const service = {
     async rpc(name,args){
@@ -88,6 +88,11 @@ test('Amazon year uses only its own product photos, keeps saved values, and leav
   assert.deepEqual(state.downloads,['photos/new.jpg']);
   const request=JSON.parse(state.google[0].body);
   assert.deepEqual(request.contents[0].parts,[{text:'写真番号 0'},{inlineData:{mimeType:'image/jpeg',data:btoa('image')}}]);
+  // 同じ写真なら結果を使い回す（写真のダウンロードも Gemini も呼ばない）。
+  assert.deepEqual(await (await call('manufacture-year')).json(),{year:2020,cached:true});
+  assert.deepEqual(state.downloads,['photos/new.jpg']);
+  assert.equal(state.google.length,1);
+  state.listing_photo_ai_cache.length=0;
   state.detectedYear='2020';
   assert.deepEqual(await (await call('manufacture-year')).json(),{year:null});
   item.manufacture_year=2018;
@@ -111,7 +116,11 @@ test('Listing analysis maps photo indices and accepts only visible, allowed acce
     roles:{overview:'p4',frontLeft:'p2'},accessories:['本体'],
   });
   assert.deepEqual(state.downloads,['photos/new.jpg','photos/overview.jpg']);
+  // 同じ写真・同じ候補なら使い回す。候補が変われば判定し直す。
+  assert.deepEqual(await (await call('listing-analysis',{accessoryChoices:choices})).json(),{roles:{overview:'p4',frontLeft:'p2'},accessories:['本体']});
+  assert.equal(state.downloads.length,2);
   state.listingAnalysis.overview=null;
+  choices.push('リモコン');
   assert.deepEqual((await (await call('listing-analysis',{accessoryChoices:choices})).json()).accessories,[]);
 });
 test('Listing analysis distinguishes the full remote back from the battery compartment close-up',async()=>{
