@@ -1,15 +1,18 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test}=require('node:test'),assert=require('node:assert/strict');
 const draftId='00000000-0000-0000-0000-000000000001';
-function setup({role='admin',active=true,recorder=true,status=null,key=true,remote='あり',http=200,draftState='draft'}={}){
+function setup({role='admin',active=true,recorder=true,status=null,key=true,remote='あり',http=200,draftState='draft',photoVerdict={remote:'あり',photo:2},image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
  const state={calls:[],updates:[]};
  const table=name=>{const q={_name:name,_filters:{},select(){return q;},eq(k,v){q._filters[k]=v;return q;},is(){return q;},update(v){state.updates.push(v);q._update=v;return q;},
   maybeSingle:async()=>({data:name==='profiles'?{staff_id:'s'}:name==='staff'?{role,is_active:active}:{id:draftId,state:draftState,title:'SONY BDZ-ZW550 ブルーレイレコーダー',product_id:null,item_description:null,remote_status:status},error:null}),
   then(resolve){resolve({data:[{id:draftId}],error:null});}};return q;};
  const client={auth:{getUser:async()=>({data:{user:{id:'u'}},error:null})},from:table,rpc:async()=>({data:recorder,error:null})};
  let source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
- const context={exports:{},createClient:()=>client,AbortSignal,Response,Request,JSON,Date,
+ const context={exports:{},createClient:()=>client,AbortSignal,Response,Request,JSON,Date,URL,btoa,
   Deno:{env:{get:k=>k==='GEMINI_API_KEY'?(key?'k':undefined):k==='SUPABASE_URL'?'https://x.invalid':k.startsWith('SUPABASE_')?'v':undefined}},
-  fetch:async(url,init)=>{state.calls.push({url,init});return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({remote,reason:'付属品は、リモコンと電源コード'})}]}}]}),{status:http});}};
+  fetch:async(url,init)=>{state.calls.push({url,init});
+  if(!String(url).startsWith('https://generativelanguage.'))return image(String(url));
+  if(String(init.body).includes('inlineData'))return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(photoVerdict)}]}}]}),{status:http});
+  return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({remote,reason:'付属品は、リモコンと電源コード'})}]}}]}),{status:http});}};
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
  const request=(body={draftId,description:'付属品は、リモコンと電源コードです。'})=>context.exports.handler(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer t'},body:JSON.stringify(body)}));
  return {state,request,exports:context.exports};
@@ -33,4 +36,57 @@ test('A verdict whose reason is not in the listing text is saved as unknown',asy
  assert.equal(exports.groundVerdict({remote:'あり',reason:'付属品は リモコンと電源コード'},'付属品は、リモコンと電源コードです。').remote,'あり');
  assert.equal(exports.groundVerdict({remote:'なし',reason:'本体のみ'},'BDZ-ZW550 本体のみ').remote,'なし');
  assert.equal(exports.groundVerdict({remote:'なし',reason:''},'BDZ-ZW550').remote,'不明');
+});
+
+test('Unknown from text falls back to the listing photos (only "あり" with a photo number)',async()=>{
+ const photos=['https://auctions.c.yimg.jp/a/1.jpg','https://auctions.c.yimg.jp/a/2.jpg','https://evil.example/x.jpg','http://auctions.c.yimg.jp/a/3.jpg'];
+ {const {request,state}=setup({remote:'不明'});const res=await request({draftId,description:'付属品は写真で確認してください',photos});
+  const out=await res.json();assert.equal(out.remote,'あり');assert.match(out.reason,/写真2枚目/);
+  const fetched=state.calls.filter(c=>!c.url.startsWith('https://generativelanguage.')).map(c=>c.url);
+  assert.deepEqual(fetched,photos.slice(0,2));assert.equal(state.updates.at(-1).remote_status,'あり');}
+ for(const photoVerdict of [{remote:'不明',photo:null},{remote:'なし',photo:1},{remote:'あり',photo:9},{remote:'あり',photo:null}]){
+  const {request,state}=setup({remote:'不明',photoVerdict});const out=await (await request({draftId,description:'',photos})).json();
+  assert.equal(out.remote,'不明');assert.equal(state.updates.at(-1).remote_status,'不明');}
+ {const {request,state}=setup();await request({draftId,description:'付属品は、リモコンと電源コードです。',photos});assert.equal(state.calls.length,1);}
+ {const {request,state}=setup({remote:'不明'});await request({draftId,description:''});assert.equal(state.calls.length,1);}
+});
+test('Photo URLs are limited to the marketplaces image hosts',async()=>{
+ const {exports}=setup();
+ assert.deepEqual([...exports.photoUrls(['https://static.mercdn.net/item/detail/orig/photos/m1_1.jpg','https://auc-pctr.c.yimg.jp/i/x.jpg','https://x.c.yimg.jp.evil.com/a.jpg','https://user:p@auctions.c.yimg.jp/a.jpg','javascript:alert(1)',5])],
+  ['https://static.mercdn.net/item/detail/orig/photos/m1_1.jpg','https://auc-pctr.c.yimg.jp/i/x.jpg']);
+ assert.equal(exports.photoUrls(Array.from({length:20},(_,i)=>'https://auctions.c.yimg.jp/'+i+'.jpg')).length,10);
+});
+
+test('Photo numbers stay the page numbers when a photo cannot be used, and oversized photos are skipped',async()=>{
+ const photos=['https://auctions.c.yimg.jp/a/1.jpg','https://auctions.c.yimg.jp/a/2.jpg','https://auctions.c.yimg.jp/a/3.jpg','https://auctions.c.yimg.jp/a/4.jpg'];
+ const image=url=>url.endsWith('1.jpg')?new Response('x',{status:404}):url.endsWith('2.jpg')?new Response('<html>',{headers:{'content-type':'text/html'}})
+  :url.endsWith('3.jpg')?new Response(new Uint8Array(5*1024*1024),{headers:{'content-type':'image/jpeg'}}):new Response(new Uint8Array([9]),{headers:{'content-type':'image/png'}});
+ {const {request,state}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:4},image});const out=await (await request({draftId,description:'',photos})).json();
+  assert.equal(out.remote,'あり');assert.match(out.reason,/写真4枚目/);
+  const body=String(state.calls.at(-1).init.body);assert(body.includes('写真番号 4'));assert(!body.includes('写真番号 1'));assert(!body.includes('写真番号 3'));}
+ {const {request}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:3},image});assert.equal((await (await request({draftId,description:'',photos})).json()).remote,'不明');}
+ {const {request,state}=setup({remote:'不明',image:()=>new Response('x',{status:500})});const out=await (await request({draftId,description:'',photos})).json();
+  assert.equal(out.remote,'不明');assert.equal(state.calls.filter(c=>c.url.startsWith('https://generativelanguage.')).length,1);}
+});
+test('A text verdict that is not grounded, or contradicts its reason, falls back to photos',async()=>{
+ const {exports}=setup();
+ assert.equal(exports.groundVerdict({remote:'あり',reason:'リモコンなし'},'BDZ-ZW550 リモコンなし').remote,'不明');
+ assert.equal(exports.groundVerdict({remote:'あり',reason:'リモコン欠品'},'リモコン欠品です').remote,'不明');
+ const {request,state}=setup({remote:'なし'});const out=await (await request({draftId,description:'付属品は写真で確認してください',photos:['https://auctions.c.yimg.jp/a/1.jpg','https://auctions.c.yimg.jp/a/2.jpg']})).json();
+ assert.equal(out.remote,'あり');assert(state.calls.some(c=>String(c.init?.body).includes('inlineData')));
+});
+test('readCapped stops at the limit even without a content-length',async()=>{
+ const {exports}=setup();
+ const stream=()=>new ReadableStream({start(c){for(let i=0;i<5;i++)c.enqueue(new Uint8Array(1024));c.close();}});
+ assert.equal(await exports.readCapped(new Response(stream()),3000),null);
+ assert.equal((await exports.readCapped(new Response(stream()),6000)).length,5120);
+ assert.equal(await exports.readCapped(new Response('abc',{headers:{'content-length':'99999999'}}),1000),null);
+});
+test('A listing that says the remote is missing is never turned into "あり" (neither by text nor by photos)',async()=>{
+ const {exports}=setup();
+ assert.equal(exports.groundVerdict({remote:'あり',reason:'リモコン'},'動作確認済み。リモコンはありません。').remote,'不明');
+ assert.equal(exports.groundVerdict({remote:'あり',reason:'付属品は リモコン'},'付属品は リモコンと電源コードです。').remote,'あり');
+ for(const description of ['リモコンなし。付属品は写真で確認','本体のみの出品です','付属品はありません','リモコンは付属していません','リモコンが付いていない状態です','リモコン紛失のため','付属品：リモコン 無し']){
+  const {request,state}=setup({remote:'不明'});const out=await (await request({draftId,description,photos:['https://auctions.c.yimg.jp/a/1.jpg']})).json();
+  assert.equal(out.remote,'不明');assert(!state.calls.some(c=>String(c.init?.body).includes('inlineData')));}
 });
