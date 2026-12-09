@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.45.4';
 import {amazonCredentials,AmazonAccountError,type AmazonAccountId} from '../_shared/amazonAccounts.ts';
-import {verifyAmazonPhotoCopies} from '../_shared/amazonImageVerification.ts';
+import {verifyAmazonPhotoCopies,type SignatureStore} from '../_shared/amazonImageVerification.ts';
 const marketplace='A1VC38T7YXB528',endpoint='https://sellingpartnerapi-fe.amazon.com';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
 class SafeError extends Error{constructor(public status:number,message:string){super(message)}}
@@ -220,6 +220,20 @@ function sameItem(a:ListingItem,b:ListingItem){return['sku','asin','condition','
 // followed_price: price-follow later moved the Amazon offer to the current planned price (original r.price is kept).
 export function sameReceiptContent(item:ListingItem,r:Obj){return r.asin===item.asin&&r.sales_channel===item.sales_channel&&(r.followed_price??r.price)===item.planned_price&&r.item_condition===item.condition&&r.description===(item.description??'');}
 async function photoFingerprint(images:Obj){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(Object.entries(images).map(([key,value])=>[key,new URL(value[0].media_location).pathname])))))).map(v=>v.toString(16).padStart(2,'0')).join('');}
+// 2026-12-09（通信量の削減）：写真の特徴を app.item_photo_signatures に残し、次の照合では原寸の写真を読み直さない。
+// 鍵は「保存場所＋ファイルの版」。同じ場所に上書きされたら版が変わるので、古い特徴は使わない。版が分からない写真は残さない（今までどおり毎回読む）。
+export async function photoSignatureKeys(svc:any,paths:(string|null)[]):Promise<(string|null)[]>{
+ const wanted=[...new Set(paths.filter((p):p is string=>typeof p==='string'&&p.length>0))];
+ if(!wanted.length||wanted.length>12)return paths.map(()=>null);
+ try{const {data,error}=await svc.rpc('item_photo_object_versions',{p_paths:wanted});if(error||!Array.isArray(data))return paths.map(()=>null);
+  const versions=new Map(data.filter((row:Obj)=>typeof row?.storage_path==='string'&&typeof row?.object_version==='string'&&row.object_version.replace(/:/g,'').length>0).map((row:Obj)=>[row.storage_path,row.object_version]));
+  return paths.map(p=>p&&versions.has(p)?p+'#'+versions.get(p):null);}
+ catch{return paths.map(()=>null);}
+}
+export function signatureStore(svc:any):SignatureStore{return{
+ async get(key){const {data,error}=await svc.from('item_photo_signatures').select('ratio,pixels').eq('photo_key',key).maybeSingle();return error||!data?null:{ratio:Number(data.ratio),pixels:(data.pixels??[]).map(Number)};},
+ async put(key,value){await svc.from('item_photo_signatures').upsert({photo_key:key,ratio:value.ratio,pixels:value.pixels},{onConflict:'photo_key',ignoreDuplicates:true});},
+};}
 export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
  if(!uuid(input.itemId)||!uuid(input.requestId))throw new SafeError(400,'受付履歴を指定してください。');
  const {data:r,error:receiptError}=await svc.from('amazon_listing_submissions').select('*').eq('request_id',input.requestId).eq('item_id',input.itemId).maybeSingle();
@@ -268,7 +282,7 @@ export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
  // Offer-only registration never writes or repairs Amazon catalog model/variation facts.
  let fingerprint=await photoFingerprint(images),photosVerified=verifiedImages(remote,images)||r.photo_fingerprint===fingerprint&&!!r.photos_verified_at&&Date.now()-Date.parse(r.photos_verified_at)<600000;
  let photoCheckUnavailable=false;
- if(!photosVerified){const result=await verifyAmazonPhotoCopies(remote,images,!r.photo_ids?.length);photosVerified=result.verified;photoCheckUnavailable=!!result.unavailable;if(result.verified&&result.order.some((n,i)=>n!==i)){ids=result.order.map(n=>ids[n]);images=offerImages(result.order.map(n=>signed[n].signedUrl));fingerprint=await photoFingerprint(images);}}
+ if(!photosVerified){const result=await verifyAmazonPhotoCopies(remote,images,!r.photo_ids?.length,fetch,signatureStore(svc),await photoSignatureKeys(svc,ids.map(id=>photos.find((p:Obj)=>p.id===id)?.storage_path??null)));photosVerified=result.verified;photoCheckUnavailable=!!result.unavailable;if(result.verified&&result.order.some((n,i)=>n!==i)){ids=result.order.map(n=>ids[n]);images=offerImages(result.order.map(n=>signed[n].signedUrl));fingerprint=await photoFingerprint(images);}}
  if(!photosVerified){
   // 2026-12-03：写真の再送で結果が分からないまま予約（pending:）が残ると、二度と再送できず「再確認待ち」から抜けられなかった。
   // 30分たっても照合できない予約は、Amazonの写真を読み直した上で（上の照合で一致しなかった）、もう一度送れるようにする。写真は置き換えなので二重送信の害はない。

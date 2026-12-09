@@ -1,4 +1,4 @@
-import {amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
+import {photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -538,6 +538,54 @@ Deno.test('Amazon calls wait and retry on 429 and temporary failures; writes ret
   n=0;globalThis.fetch=(async()=>{n++;return new Response('{}',{status:400});}) as typeof fetch;
   r=await amazonFetch('https://x.example/a',{},false,wait);if(r.status!==400||n!==1)throw new Error('400 is not retried');
  }finally{globalThis.fetch=saved;}
+});
+Deno.test('photo check keeps our photo signatures and does not download the same photo again',async()=>{
+ await prepareImageDecoder();
+ const raster=(size:number,reverse=false)=>{const data=new Uint8Array(size*size*4);for(let y=0;y<size;y++)for(let x=0;x<size;x++){const k=(y*size+x)*4;data[k]=reverse?20:210;data[k+1]=x<size/2?40:150;data[k+2]=y<size/2?220:20;data[k+3]=255;}return{data,width:size,height:size};};
+ const requested:string[]=[];
+ const bytes=new Map([['https://approved.example/keep-a.jpg',jpeg.encode(raster(192),95).data],['https://approved.example/keep-b.jpg',jpeg.encode(raster(192,true),95).data],['https://m.media-amazon.com/keep-a.jpg',jpeg.encode(raster(96),50).data],['https://m.media-amazon.com/keep-b.jpg',jpeg.encode(raster(96,true),50).data]]);
+ const fetcher=(async(input:RequestInfo|URL)=>{requested.push(String(input));const data=bytes.get(String(input));if(!data)return new Response('',{status:404});return new Response(data as any,{headers:{'content-length':String(data.length)}});})as typeof fetch;
+ const saved=new Map<string,any>();let puts=0;
+ const store={get:async(key:string)=>saved.get(key)??null,put:async(key:string,value:any)=>{puts++;saved.set(key,JSON.parse(JSON.stringify(value)));}};
+ const images=offerImages(['https://approved.example/keep-a.jpg','https://approved.example/keep-b.jpg']);
+ const remote={attributes:{main_product_image_locator:[{marketplace_id:market,media_location:'https://m.media-amazon.com/keep-a.jpg'}],other_product_image_locator_1:[{marketplace_id:market,media_location:'https://m.media-amazon.com/keep-b.jpg'}]}};
+ const first=await verifyAmazonPhotoCopies(remote,images,false,fetcher,store,['sku/a.jpg','sku/b.jpg']);
+ assert(first.verified&&puts===2&&saved.has('sku/a.jpg')&&saved.has('sku/b.jpg'),'first check computes and keeps both signatures');
+ // 2回目：こちらの写真は読めない状態にしても、残した特徴で同じ結果になる（写真を読みに行かない）。
+ bytes.delete('https://approved.example/keep-a.jpg');bytes.delete('https://approved.example/keep-b.jpg');requested.length=0;
+ const second=await verifyAmazonPhotoCopies(remote,images,false,fetcher,store,['sku/a.jpg','sku/b.jpg']);
+ assert(second.verified&&!requested.some(u=>u.startsWith('https://approved.example/')),'second check uses kept signatures without downloading our photos');
+ // 残した特徴が壊れていれば写真から計算し直す。保存先の失敗は照合を止めない。
+ saved.set('sku/a.jpg',{ratio:1,pixels:[1,2,3]});bytes.set('https://approved.example/keep-a.jpg',jpeg.encode(raster(192),95).data);requested.length=0;
+ const broken={get:async(key:string)=>{if(key==='sku/b.jpg')throw new Error('db down');return saved.get(key)??null;},put:async()=>{throw new Error('db down');}};
+ bytes.set('https://approved.example/keep-b.jpg',jpeg.encode(raster(192,true),95).data);
+ const third=await verifyAmazonPhotoCopies(remote,images,false,fetcher,broken,['sku/a.jpg','sku/b.jpg']);
+ assert(third.verified,'invalid or unreadable kept signatures fall back to the photo');
+ // 別の写真（関数のメモリにまだ無いURL）で、壊れた特徴のときに写真を読みに行くことを確かめる。
+ bytes.set('https://approved.example/fresh-a.jpg',jpeg.encode(raster(192),95).data);requested.length=0;
+ const freshImages=offerImages(['https://approved.example/fresh-a.jpg']),freshRemote={attributes:{main_product_image_locator:[{marketplace_id:market,media_location:'https://m.media-amazon.com/keep-a.jpg'}]}};
+ const fifth=await verifyAmazonPhotoCopies(freshRemote,freshImages,false,fetcher,{get:async()=>({ratio:1,pixels:[1]}),put:async()=>{throw new Error('db down');}},['sku/fresh-a.jpg']);
+ assert(fifth.verified&&requested.includes('https://approved.example/fresh-a.jpg'),'broken kept signature reads the photo');
+ // 違う写真の特徴が残っていても、違う写真は一致しない（基準は変わらない）。
+ const wrong=new Map([['sku/a.jpg',saved.get('sku/b.jpg')]]);
+ const fourth=await verifyAmazonPhotoCopies(remote,images,false,fetcher,{get:async(k:string)=>wrong.get(k)??null,put:async()=>{}},['sku/a.jpg',null]);
+ assert(!fourth.verified,'a different kept signature does not match');
+});
+Deno.test('kept photo signatures are keyed by the file version, so an overwritten photo is computed again',async()=>{
+ let version='v1';const calls:any[]=[];
+ const svc:any={rpc:async(name:string,args:any)=>{calls.push([name,args]);assert(name==='item_photo_object_versions');return{data:args.p_paths.filter((p:string)=>p!=='sku/gone.jpg').map((p:string)=>({storage_path:p,object_version:version+':etag:20261209'}))};}};
+ const a=await photoSignatureKeys(svc,['sku/a.jpg','sku/gone.jpg',null,'sku/a.jpg']);
+ assert(a[0]==='sku/a.jpg#v1:etag:20261209'&&a[1]===null&&a[2]===null&&a[3]===a[0],'version key, missing photo and empty slot');
+ assert(calls.length===1&&calls[0][1].p_paths.join(',')==='sku/a.jpg,sku/gone.jpg','asks once for distinct paths');
+ version='v2';const b=await photoSignatureKeys(svc,['sku/a.jpg']);assert(b[0]!==a[0],'overwritten file gets a new key');
+ const failing:any={rpc:async()=>({error:{message:'down'}})};assert((await photoSignatureKeys(failing,['sku/a.jpg']))[0]===null,'unknown version keeps nothing');
+ const throwing:any={rpc:async()=>{throw new Error('down');}};assert((await photoSignatureKeys(throwing,['sku/a.jpg']))[0]===null,'errors keep nothing');
+ const blank:any={rpc:async()=>({data:[{storage_path:'sku/a.jpg',object_version:'::'}]})};assert((await photoSignatureKeys(blank,['sku/a.jpg']))[0]===null,'empty version keeps nothing');
+ assert((await photoSignatureKeys(svc,Array.from({length:13},(_,i)=>'sku/'+i+'.jpg'))).every(k=>k===null),'too many paths keeps nothing');
+ const rows=new Map<string,any>();const db:any={from(table:string){assert(table==='item_photo_signatures');let key='';const q:any={select(){return q},eq(col:string,value:string){assert(col==='photo_key');key=value;return q},maybeSingle:async()=>({data:rows.get(key)??null}),upsert:async(row:any,opt:any)=>{assert(opt.onConflict==='photo_key'&&opt.ignoreDuplicates===true);if(!rows.has(row.photo_key))rows.set(row.photo_key,row);return{}}};return q;}};
+ const store=signatureStore(db),sig={ratio:1.5,pixels:Array.from({length:768},(_,i)=>i/3)};
+ await store.put('k1',sig);const got=await store.get('k1');assert(got&&got.ratio===1.5&&got.pixels.length===768&&got.pixels[767]===767/3,'store keeps and returns the signature');
+ assert(await store.get('k2')===null,'unknown key is empty');
 });
 Deno.test('photo check that cannot fetch images is reported as unavailable, not as a different photograph',async()=>{
  const listing={attributes:{main_product_image_locator:[{marketplace_id:'A1VC38T7YXB528',media_location:'https://m.media-amazon.com/images/I/abc.jpg'}]}};

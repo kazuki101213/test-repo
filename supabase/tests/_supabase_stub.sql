@@ -26,7 +26,11 @@ create table if not exists storage.objects (
   id uuid primary key default gen_random_uuid(),
   bucket_id text references storage.buckets(id),
   name text,
-  metadata jsonb
+  metadata jsonb,
+  -- 本番の Supabase と同じ列（2026-12-09、写真の版を読む app.item_photo_object_versions のため）
+  version text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
 );
 alter table storage.objects enable row level security;
 
