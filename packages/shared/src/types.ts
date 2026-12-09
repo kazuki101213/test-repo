@@ -142,6 +142,8 @@ export interface PurchaseDraft {
   planned_payout: number | null;
   /** 2026-12-03: 取引画面のお届け先の住所から決めた納品担当者（決まらなければ null） */
   deliverer_id?: string | null;
+  /** 2026-12-09: 仕入れリストのうちに追跡番号の巡回で読んだ番号（在庫・予備に登録するとき引き継ぐ） */
+  tracking_no?: string | null;
   state: 'draft' | 'registered' | 'dismissed';
   registered_item_id: string | null;
   first_seen_at: string;
