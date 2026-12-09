@@ -311,7 +311,7 @@ export default function Products({ me }: { me: Staff }) {
                 <td className="num">{p.payout_estimate != null && p.target_cost != null ? yen(p.payout_estimate - p.target_cost) : '—'}</td>
                 <td className="num" style={{ color: 'var(--accent)' }}>{cell(p, 'target_cost', yen(p.target_cost))}</td>
                 {/* 2026-12-09 ユーザー指示：仕入れ目標金額の右に、販売先がAmazonの今の在庫数 */}
-                <td className="num">{summaries[p.id] ? (summaries[p.id].amazon_stock ?? 0) + '点' : '—'}</td>
+                <td className="num">{summaries[p.id] ? (summaries[p.id]?.amazon_stock ?? 0) + '点' : '—'}</td>
                 <td>{cell(p, 'has_sold_before', p.has_sold_before ? '有' : '無')}</td>
                 <td><button type="button" className="inventory-cell-edit" title="クリックしてサイズ区分・配送サイズを変更" onClick={() => startSizeEdit(p)}>{p.shipping_category ? `${p.shipping_category} ${p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}` : p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}</button></td>
                 {/* 2026-12-07 ユーザー指示：サイズの右にメモ。押すと変更できる。 */}
