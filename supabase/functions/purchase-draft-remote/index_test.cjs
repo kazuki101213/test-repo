@@ -8,7 +8,7 @@ function setup({role='admin',active=true,recorder=true,status=null,key=true,remo
  const client={auth:{getUser:async()=>({data:{user:{id:'u'}},error:null})},from:table,rpc:async()=>({data:recorder,error:null})};
  let source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
  const context={exports:{},createClient:()=>client,AbortSignal,Response,Request,JSON,Date,
-  Deno:{env:{get:k=>k==='GEMINI_API_KEY'?(key?'k':undefined):k==='SUPABASE_URL'?'https://x.invalid':'v'}},
+  Deno:{env:{get:k=>k==='GEMINI_API_KEY'?(key?'k':undefined):k==='SUPABASE_URL'?'https://x.invalid':k.startsWith('SUPABASE_')?'v':undefined}},
   fetch:async(url,init)=>{state.calls.push({url,init});return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({remote,reason:'付属品は、リモコンと電源コード'})}]}}]}),{status:http});}};
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
  const request=(body={draftId,description:'付属品は、リモコンと電源コードです。'})=>context.exports.handler(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer t'},body:JSON.stringify(body)}));
