@@ -184,7 +184,7 @@
       return;
     }
     if (min > max) {
-      again(`上限オーバー ${yen(max)}`, 'warn');  // 12/7 ユーザー指示：上がっているときは「上限オーバー 入札の金額」
+      again(`入札NG 上限オーバー ${yen(max)}`, 'warn');  // 12/7 ユーザー指示：上がっているときは「上限オーバー 入札の金額」。12/9：先頭に「入札NG」
       return;
     }
     setPrice(found.input, max);
