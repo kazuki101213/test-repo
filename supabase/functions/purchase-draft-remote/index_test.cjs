@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test}=require('node:test'),assert=require('node:assert/strict');
 const draftId='00000000-0000-0000-0000-000000000001';
-function setup({noRow=false,attemptFails=false,httpSeq=null,role='admin',active=true,recorder=true,status=null,key=true,remote='あり',http=200,draftState='draft',photoVerdict={remote:'あり',photo:2},image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
+function setup({photoModel=undefined,noRow=false,attemptFails=false,httpSeq=null,role='admin',active=true,recorder=true,status=null,key=true,remote='あり',http=200,draftState='draft',photoVerdict={remote:'あり',photo:2},image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
  const state={calls:[],updates:[],logs:[]};
  const table=name=>{const q={_name:name,_filters:{},select(){return q;},eq(k,v){q._filters[k]=v;return q;},is(){return q;},update(v){state.updates.push(v);q._update=v;return q;},
   maybeSingle:async()=>({data:name==='profiles'?{staff_id:'s'}:name==='staff'?{role,is_active:active}:{id:draftId,state:draftState,title:'SONY BDZ-ZW550 ブルーレイレコーダー',product_id:null,item_description:null,remote_status:status},error:null}),
@@ -8,7 +8,7 @@ function setup({noRow=false,attemptFails=false,httpSeq=null,role='admin',active=
  const client={auth:{getUser:async()=>({data:{user:{id:'u'}},error:null})},from:table,rpc:async(name)=>name==='purchase_draft_remote_attempt'&&attemptFails?{data:null,error:{message:'x'}}:({data:recorder,error:null})};
  let source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
  const context={exports:{},createClient:()=>client,console:{error:(...a)=>state.logs.push(a.join(' '))},setTimeout:(f)=>setTimeout(f,0),AbortSignal,Response,Request,JSON,Date,URL,btoa,
-  Deno:{env:{get:k=>k==='GEMINI_API_KEY'?(key?'k':undefined):k==='SUPABASE_URL'?'https://x.invalid':k.startsWith('SUPABASE_')?'v':undefined}},
+  Deno:{env:{get:k=>k==='GEMINI_PHOTO_MODEL'?photoModel:k==='GEMINI_API_KEY'?(key?'k':undefined):k==='SUPABASE_URL'?'https://x.invalid':k.startsWith('SUPABASE_')?'v':undefined}},
   fetch:async(url,init)=>{state.calls.push({url,init});
   if(!String(url).startsWith('https://generativelanguage.'))return image(String(url));
   if(String(init.body).includes('inlineData'))return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(photoVerdict)}]}}]}),{status:http});
@@ -41,6 +41,10 @@ test('2026-12-10: when the attempt cannot be recorded, Gemini is not called',asy
 });
 test('2026-12-10: when the description cannot be saved, nothing is attempted',async()=>{
  const {request,state}=setup({noRow:true});assert.equal((await request()).status,503);assert.equal(state.calls.length,0);
+});
+test('2026-12-10: an invalid photo model setting is an error, not a stored unknown',async()=>{
+ const {request,state}=setup({remote:'不明',photoModel:'bad model'});const res=await request({draftId,description:'',photos:['https://auctions.c.yimg.jp/a.jpg']});
+ assert.equal(res.status,503);assert(state.updates.every(u=>!('remote_status' in u)));assert(!state.calls.some(c=>String(c.init?.body).includes('inlineData')));assert.equal(state.calls.filter(c=>!c.url.startsWith('https://generativelanguage.')).length,0);
 });
 test('2026-12-10: when no photo can be fetched, nothing is stored as unknown',async()=>{
  const {request,state}=setup({remote:'不明',image:()=>new Response('x',{status:500})});
