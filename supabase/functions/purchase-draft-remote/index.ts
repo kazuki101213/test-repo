@@ -179,7 +179,8 @@ export async function handler(req:Request):Promise<Response>{
   // 次の取り込みで、保存済みの説明文と写真から判定し直す（1時間あけて最大3回）。
   if(verdict.remote==='不明'&&photos.length&&!NEGATIVE_REMOTE.test(squash(String(draft.title??'')+'\n'+text))){
    const photoModel=Deno.env.get('GEMINI_PHOTO_MODEL')||model;
-   if(/^gemini-[a-z0-9.-]+$/.test(photoModel))verdict=await judgeByPhotos(photos,String(draft.title??''),key,photoModel,deadline);
+   if(!/^gemini-[a-z0-9.-]+$/.test(photoModel))throw new RequestError(503,'Geminiの写真用モデル設定を確認してください。');
+   verdict=await judgeByPhotos(photos,String(draft.title??''),key,photoModel,deadline);
   }
   const update:Record<string,unknown>={remote_status:verdict.remote,remote_reason:verdict.reason||null,remote_checked_at:new Date().toISOString()};
   const {data:stored,error:storeError}=await service.from('marketplace_purchase_drafts').update(update).eq('id',draftId).eq('state','draft').is('remote_status',null).select('id');

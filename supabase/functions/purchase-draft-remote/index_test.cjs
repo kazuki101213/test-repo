@@ -1,10 +1,10 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test}=require('node:test'),assert=require('node:assert/strict');
 const draftId='00000000-0000-0000-0000-000000000001';
-function setup({attemptFails=false,httpSeq=null,role='admin',active=true,recorder=true,status=null,key=true,remote='あり',http=200,draftState='draft',photoVerdict={remote:'あり',photo:2},image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
+function setup({noRow=false,attemptFails=false,httpSeq=null,role='admin',active=true,recorder=true,status=null,key=true,remote='あり',http=200,draftState='draft',photoVerdict={remote:'あり',photo:2},image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
  const state={calls:[],updates:[],logs:[]};
  const table=name=>{const q={_name:name,_filters:{},select(){return q;},eq(k,v){q._filters[k]=v;return q;},is(){return q;},update(v){state.updates.push(v);q._update=v;return q;},
   maybeSingle:async()=>({data:name==='profiles'?{staff_id:'s'}:name==='staff'?{role,is_active:active}:{id:draftId,state:draftState,title:'SONY BDZ-ZW550 ブルーレイレコーダー',product_id:null,item_description:null,remote_status:status},error:null}),
-  then(resolve){resolve({data:[{id:draftId}],error:null});}};return q;};
+  then(resolve){resolve({data:noRow?[]:[{id:draftId}],error:null});}};return q;};
  const client={auth:{getUser:async()=>({data:{user:{id:'u'}},error:null})},from:table,rpc:async(name)=>name==='purchase_draft_remote_attempt'&&attemptFails?{data:null,error:{message:'x'}}:({data:recorder,error:null})};
  let source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
  const context={exports:{},createClient:()=>client,console:{error:(...a)=>state.logs.push(a.join(' '))},setTimeout:(f)=>setTimeout(f,0),AbortSignal,Response,Request,JSON,Date,URL,btoa,
@@ -38,6 +38,9 @@ test('2026-12-10: the description is kept even when Gemini fails, and the reason
 });
 test('2026-12-10: when the attempt cannot be recorded, Gemini is not called',async()=>{
  const {request,state}=setup({attemptFails:true});assert.equal((await request()).status,503);assert.equal(state.calls.length,0);
+});
+test('2026-12-10: when the description cannot be saved, nothing is attempted',async()=>{
+ const {request,state}=setup({noRow:true});assert.equal((await request()).status,503);assert.equal(state.calls.length,0);
 });
 test('2026-12-10: when no photo can be fetched, nothing is stored as unknown',async()=>{
  const {request,state}=setup({remote:'不明',image:()=>new Response('x',{status:500})});
