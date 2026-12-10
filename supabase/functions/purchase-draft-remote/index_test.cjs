@@ -1,18 +1,19 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test}=require('node:test'),assert=require('node:assert/strict');
 const draftId='00000000-0000-0000-0000-000000000001';
-function setup({role='admin',active=true,recorder=true,status=null,key=true,remote='あり',http=200,draftState='draft',photoVerdict={remote:'あり',photo:2},image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
- const state={calls:[],updates:[]};
+function setup({photoModel=undefined,noRow=false,attemptFails=false,httpSeq=null,role='admin',active=true,recorder=true,status=null,key=true,remote='あり',http=200,draftState='draft',photoVerdict={remote:'あり',photo:2},image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
+ const state={calls:[],updates:[],logs:[]};
  const table=name=>{const q={_name:name,_filters:{},select(){return q;},eq(k,v){q._filters[k]=v;return q;},is(){return q;},update(v){state.updates.push(v);q._update=v;return q;},
   maybeSingle:async()=>({data:name==='profiles'?{staff_id:'s'}:name==='staff'?{role,is_active:active}:{id:draftId,state:draftState,title:'SONY BDZ-ZW550 ブルーレイレコーダー',product_id:null,item_description:null,remote_status:status},error:null}),
-  then(resolve){resolve({data:[{id:draftId}],error:null});}};return q;};
- const client={auth:{getUser:async()=>({data:{user:{id:'u'}},error:null})},from:table,rpc:async()=>({data:recorder,error:null})};
+  then(resolve){resolve({data:noRow?[]:[{id:draftId}],error:null});}};return q;};
+ const client={auth:{getUser:async()=>({data:{user:{id:'u'}},error:null})},from:table,rpc:async(name)=>name==='purchase_draft_remote_attempt'&&attemptFails?{data:null,error:{message:'x'}}:({data:recorder,error:null})};
  let source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
- const context={exports:{},createClient:()=>client,AbortSignal,Response,Request,JSON,Date,URL,btoa,
-  Deno:{env:{get:k=>k==='GEMINI_API_KEY'?(key?'k':undefined):k==='SUPABASE_URL'?'https://x.invalid':k.startsWith('SUPABASE_')?'v':undefined}},
+ const context={exports:{},createClient:()=>client,console:{error:(...a)=>state.logs.push(a.join(' '))},setTimeout:(f)=>setTimeout(f,0),AbortSignal,Response,Request,JSON,Date,URL,btoa,
+  Deno:{env:{get:k=>k==='GEMINI_PHOTO_MODEL'?photoModel:k==='GEMINI_API_KEY'?(key?'k':undefined):k==='SUPABASE_URL'?'https://x.invalid':k.startsWith('SUPABASE_')?'v':undefined}},
   fetch:async(url,init)=>{state.calls.push({url,init});
   if(!String(url).startsWith('https://generativelanguage.'))return image(String(url));
   if(String(init.body).includes('inlineData'))return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(photoVerdict)}]}}]}),{status:http});
-  return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({remote,reason:'付属品は、リモコンと電源コード'})}]}}]}),{status:http});}};
+  const status=httpSeq?httpSeq.shift()??http:http;if(status==='throw')throw new Error('timeout');
+  return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({remote,reason:'付属品は、リモコンと電源コード'})}]}}]}),{status});}};
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
  const request=(body={draftId,description:'付属品は、リモコンと電源コードです。'})=>context.exports.handler(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer t'},body:JSON.stringify(body)}));
  return {state,request,exports:context.exports};
@@ -24,11 +25,40 @@ test('Only active admins can judge, and only Blu-ray recorder drafts',async()=>{
 test('Judges from title and description, stores the verdict and the description',async()=>{
  const {request,state}=setup();const res=await request();assert.equal(res.status,200);assert.equal((await res.json()).remote,'あり');
  assert.equal(state.calls.length,1);const body=JSON.parse(state.calls[0].init.body);assert(body.contents[0].parts[0].text.includes('リモコンと電源コード'));
- const u=state.updates.at(-1);assert.equal(u.remote_status,'あり');assert(u.item_description.includes('リモコン'));
+ const u=state.updates.at(-1);assert.equal(u.remote_status,'あり');assert(state.updates[0].item_description.includes('リモコン'));assert(!('remote_status' in state.updates[0]));
 });
 test('Already judged, missing key, Gemini errors and invalid verdicts do not save',async()=>{
  {const {request,state}=setup({status:'なし'});const r=await request();assert.equal((await r.json()).remote,'なし');assert.equal(state.calls.length,0);}
- for(const opts of [{key:false},{http:429},{http:500},{remote:'たぶんある'}]){const {request,state}=setup(opts);assert.notEqual((await request()).status,200);assert.equal(state.updates.length,0);}
+ for(const opts of [{key:false},{http:429},{http:500},{remote:'たぶんある'}]){const {request,state}=setup(opts);assert.notEqual((await request()).status,200);assert(state.updates.every(u=>!('remote_status' in u)));assert(state.logs.length>0);}
+});
+test('2026-12-10: the description is kept even when Gemini fails, and the reason is logged',async()=>{
+ const {request,state}=setup({http:503});assert.equal((await request()).status,502);
+ assert.equal(state.updates.length,1);assert(state.updates[0].item_description.includes('リモコン'));
+ assert.equal(state.calls.length,2);assert(state.logs.some(l=>l.includes('HTTP 503')));
+});
+test('2026-12-10: when the attempt cannot be recorded, Gemini is not called',async()=>{
+ const {request,state}=setup({attemptFails:true});assert.equal((await request()).status,503);assert.equal(state.calls.length,0);
+});
+test('2026-12-10: when the description cannot be saved, nothing is attempted',async()=>{
+ const {request,state}=setup({noRow:true});assert.equal((await request()).status,503);assert.equal(state.calls.length,0);
+});
+test('2026-12-10: an invalid photo model setting is an error, not a stored unknown',async()=>{
+ const {request,state}=setup({remote:'不明',photoModel:'bad model'});const res=await request({draftId,description:'',photos:['https://auctions.c.yimg.jp/a.jpg']});
+ assert.equal(res.status,503);assert(state.updates.every(u=>!('remote_status' in u)));assert(!state.calls.some(c=>String(c.init?.body).includes('inlineData')));assert.equal(state.calls.filter(c=>!c.url.startsWith('https://generativelanguage.')).length,0);
+});
+test('2026-12-10: a broken or cut-off photo answer is an error, not a stored unknown',async()=>{
+ const {exports}=setup();
+ assert.throws(()=>exports.parsePhotoVerdict('not json',[1]));assert.throws(()=>exports.parsePhotoVerdict('{"remote":"たぶん"}',[1]));
+ for(const bad of ['{"remote":"なし","photo":1}','{"remote":"不明"}','{"remote":"あり","photo":"2"}'])assert.throws(()=>exports.parsePhotoVerdict(bad,[1,2]));
+ assert.equal(exports.parsePhotoVerdict('{"remote":"不明","photo":null}',[1]).remote,'不明');
+});
+test('2026-12-10: when no photo can be fetched, nothing is stored as unknown',async()=>{
+ const {request,state}=setup({remote:'不明',image:()=>new Response('x',{status:500})});
+ const res=await request({draftId,description:'',photos:['https://auctions.c.yimg.jp/a.jpg']});assert.equal(res.status,502);assert(state.updates.every(u=>!('remote_status' in u)));
+});
+test('2026-12-10: a temporary Gemini failure is retried once, 429 and 4xx are not',async()=>{
+ for(const first of [500,503,'throw']){const {request,state}=setup({httpSeq:[first,200]});const res=await request();assert.equal(res.status,200);assert.equal((await res.json()).remote,'あり');assert.equal(state.calls.length,2);}
+ for(const first of [429,400]){const {request,state}=setup({httpSeq:[first,200]});assert.notEqual((await request()).status,200);assert.equal(state.calls.length,1);}
 });
 test('A verdict whose reason is not in the listing text is saved as unknown',async()=>{
  const {exports}=setup();
@@ -44,7 +74,7 @@ test('Unknown from text falls back to the listing photos (only "あり" with a p
   const out=await res.json();assert.equal(out.remote,'あり');assert.match(out.reason,/写真2枚目/);
   const fetched=state.calls.filter(c=>!c.url.startsWith('https://generativelanguage.')).map(c=>c.url);
   assert.deepEqual(fetched,photos.slice(0,2));assert.equal(state.updates.at(-1).remote_status,'あり');}
- for(const photoVerdict of [{remote:'不明',photo:null},{remote:'なし',photo:1},{remote:'あり',photo:9},{remote:'あり',photo:null}]){
+ for(const photoVerdict of [{remote:'不明',photo:null},{remote:'あり',photo:9},{remote:'あり',photo:null}]){
   const {request,state}=setup({remote:'不明',photoVerdict});const out=await (await request({draftId,description:'',photos})).json();
   assert.equal(out.remote,'不明');assert.equal(state.updates.at(-1).remote_status,'不明');}
  {const {request,state}=setup();await request({draftId,description:'付属品は、リモコンと電源コードです。',photos});assert.equal(state.calls.length,1);}
@@ -65,8 +95,8 @@ test('Photo numbers stay the page numbers when a photo cannot be used, and overs
   assert.equal(out.remote,'あり');assert.match(out.reason,/写真4枚目/);
   const body=String(state.calls.at(-1).init.body);assert(body.includes('写真番号 4'));assert(!body.includes('写真番号 1'));assert(!body.includes('写真番号 3'));}
  {const {request}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:3},image});assert.equal((await (await request({draftId,description:'',photos})).json()).remote,'不明');}
- {const {request,state}=setup({remote:'不明',image:()=>new Response('x',{status:500})});const out=await (await request({draftId,description:'',photos})).json();
-  assert.equal(out.remote,'不明');assert.equal(state.calls.filter(c=>c.url.startsWith('https://generativelanguage.')).length,1);}
+ {const {request,state}=setup({remote:'不明',image:()=>new Response('x',{status:500})});const res=await request({draftId,description:'',photos});
+  assert.equal(res.status,502);assert.equal(state.calls.filter(c=>c.url.startsWith('https://generativelanguage.')).length,1);assert(state.updates.every(u=>!('remote_status' in u)));}
 });
 test('A text verdict that is not grounded, or contradicts its reason, falls back to photos',async()=>{
  const {exports}=setup();

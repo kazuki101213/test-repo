@@ -69,14 +69,32 @@ export async function readCapped(r:Response,max:number):Promise<Uint8Array|null>
  const out=new Uint8Array(size);let at=0;for(const c of chunks){out.set(c,at);at+=c.length;}
  return out;
 }
+// 2026-12-10 DMR-2X301・BD-NW1200：1時の判定で Gemini が時間切れ・一時エラーになり、理由も残らず翌日まで判定されなかった。
+// 一時的な失敗（5xx・時間切れ・通信の失敗）は1回だけ少し待って呼び直す。429（利用上限）は呼び直さない。失敗の理由はログに残す。
+// 拡張機能は90秒で待つのをやめるので、全体の締め切り（deadline）を超えて待たない。
+export async function callGemini(url:string,init:RequestInit,timeoutMs:number,label:string,deadline:number,wait=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms))):Promise<Response>{
+ for(let attempt=0;;attempt++){
+  let response:Response|null=null;let failure='';
+  const remaining=deadline-Date.now();
+  if(remaining<3000)throw new RequestError(504,'判定の時間が足りません（'+label+'）。');
+  try{response=await fetch(url,{...init,signal:AbortSignal.timeout(Math.min(timeoutMs,remaining))});}
+  catch(e){failure=e instanceof Error?e.name+': '+e.message:String(e);}
+  if(response&&(response.ok||response.status===429||response.status<500))return response;
+  if(response){failure='HTTP '+response.status+' '+(await response.text().catch(()=>'')).slice(0,300);}
+  console.error('purchase-draft-remote: Gemini '+label+' failed (attempt '+(attempt+1)+')',failure);
+  if(attempt>=1||deadline-Date.now()<12000){if(response)return response;throw new RequestError(502,'Geminiに接続できませんでした（'+label+'）。');}
+  await wait(2000);
+ }
+}
 const base64=(bytes:Uint8Array)=>{let v='';for(let i=0;i<bytes.length;i+=16384)v+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(v);};
-async function judgeByPhotos(urls:string[],title:string,key:string,model:string):Promise<{remote:'あり'|'不明';reason:string}>{
+async function judgeByPhotos(urls:string[],title:string,key:string,model:string,deadline:number):Promise<{remote:'あり'|'不明';reason:string}>{
  const parts:Array<{text:string}|{inlineData:{mimeType:string;data:string}}>=[{text:'商品名：'+title.slice(0,200)}];
  let total=0;const pages:number[]=[];
  // 写真は同時に取りに行く（取れない写真は飛ばす）。順番は商品ページのとおり。
  const images=await Promise.all(urls.map(async url=>{
   try{
-   const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(8000)});
+   const remaining=deadline-Date.now()-15000;if(remaining<1000)return null;
+   const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(Math.min(8000,remaining))});
    const type=(r.headers.get('content-type')??'').split(';')[0].trim();
    if(!r.ok||!['image/jpeg','image/png','image/webp'].includes(type)){await r.body?.cancel();return null;}
    const bytes=await readCapped(r,4*1024*1024);
@@ -89,17 +107,20 @@ async function judgeByPhotos(urls:string[],title:string,key:string,model:string)
   // 写真番号は商品ページの何枚目か（取れなかった写真があっても番号はずらさない）。
   parts.push({text:'写真番号 '+(i+1)},{inlineData:{mimeType:image.type,data:base64(image.bytes)}});
  });
- if(!pages.length)return {remote:'不明',reason:''};
- const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
-  method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(30000),
-  body:JSON.stringify({systemInstruction:{parts:[{text:PHOTO_PROMPT}]},contents:[{role:'user',parts}],generationConfig:{temperature:0,responseMimeType:'application/json'}})});
+ // 写真が1枚も取れなかったのは一時的な失敗とみなし、保存せずにエラーにする（「不明」で保存すると判定し直さない）。
+ if(!pages.length)throw new RequestError(502,'商品写真を取得できませんでした。');
+ const response=await callGemini(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
+  method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+  body:JSON.stringify({systemInstruction:{parts:[{text:PHOTO_PROMPT}]},contents:[{role:'user',parts}],generationConfig:{temperature:0,responseMimeType:'application/json'}})},40000,'写真',deadline);
  if(!response.ok)throw new RequestError(response.status===429?429:502,response.status===429?'Geminiの利用上限に達しました。':'Geminiで写真を判定できませんでした。');
  const result=await response.json();const candidate=result.candidates?.[0];
- if(candidate?.finishReason!=='STOP')return {remote:'不明',reason:''};
+ // 応答が途中で止まった・形式が壊れているのは判定の失敗（保存せず、次回に判定し直す）。
+ if(candidate?.finishReason!=='STOP'){console.error('purchase-draft-remote: photo finishReason',candidate?.finishReason??'none');throw new RequestError(502,'写真の判定結果を確認できません。');}
  return parsePhotoVerdict(candidate.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'',pages);
 }
 export function parsePhotoVerdict(raw:string,pages:number[]):{remote:'あり'|'不明';reason:string}{
- let o;try{o=JSON.parse(raw);}catch{return {remote:'不明',reason:''};}
+ let o;try{o=JSON.parse(raw);}catch{throw new RequestError(502,'写真の判定結果の形式を確認できません。');}
+ if(!o||typeof o!=='object'||!['あり','不明'].includes(o.remote)||!('photo' in o)||!(o.photo===null||typeof o.photo==='number'))throw new RequestError(502,'写真の判定結果を確認できません。');
  const n=o?.photo;
  if(o?.remote!=='あり'||typeof n!=='number'||!Number.isInteger(n)||!pages.includes(n))return {remote:'不明',reason:''};
  return {remote:'あり',reason:'写真'+n+'枚目にリモコン（写真で判定）'};
@@ -107,6 +128,7 @@ export function parsePhotoVerdict(raw:string,pages:number[]):{remote:'あり'|'�
 export async function handler(req:Request):Promise<Response>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return json(405,{error:'POSTのみ利用できます。'});
+ const deadline=Date.now()+80000;
  try {
   const authorization=req.headers.get('authorization')??'';
   if(!/^Bearer\s+\S+$/i.test(authorization))throw new RequestError(401,'ログインが必要です。');
@@ -135,28 +157,40 @@ export async function handler(req:Request):Promise<Response>{
   if(!key)throw new RequestError(503,'Geminiの接続設定が未完了です。');
   const model=Deno.env.get('GEMINI_KEYWORDS_MODEL')||'gemini-3.5-flash-lite';
   if(!/^gemini-[a-z0-9.-]+$/.test(model))throw new RequestError(503,'Geminiのモデル設定を確認してください。');
-  await service.rpc('purchase_draft_remote_attempt',{p_draft_id:draftId});
-  const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
-   method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},signal:AbortSignal.timeout(20000),
+  // 説明文は Gemini を呼ぶ前に残す（判定に失敗しても、読んだ説明文が消えないように）。保存できてから試行を記録する。
+  if(description&&!draft.item_description){
+   const {data:savedDescription,error:descriptionError}=await service.from('marketplace_purchase_drafts').update({item_description:description}).eq('id',draftId).eq('state','draft').is('item_description',null).select('id');
+   if(descriptionError||!savedDescription?.length){console.error('purchase-draft-remote: description not saved',draftId,descriptionError?.message??'no row');throw new RequestError(503,'説明文を保存できません。');}
+  }
+  // 試行を記録できないときは判定しない（回数が増えず、同じ商品を何度も呼ぶのを防ぐ）。
+  const {error:attemptError}=await service.rpc('purchase_draft_remote_attempt',{p_draft_id:draftId});
+  if(attemptError)throw new RequestError(503,'判定の記録を保存できません。');
+  const response=await callGemini(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
+   method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
    body:JSON.stringify({systemInstruction:{parts:[{text:SYSTEM_PROMPT}]},
     contents:[{role:'user',parts:[{text:JSON.stringify({商品名:String(draft.title??'').slice(0,200),説明文:text||'（説明文なし）'})}]}],
-    generationConfig:{temperature:0,responseMimeType:'application/json'}})});
+    generationConfig:{temperature:0,responseMimeType:'application/json'}})},30000,'説明文',deadline);
   if(!response.ok)throw new RequestError(response.status===429?429:502,response.status===429?'Geminiの利用上限に達しました。':'Geminiで判定できませんでした。');
   const result=await response.json();
   const candidate=result.candidates?.[0];
+  if(candidate?.finishReason!=='STOP')console.error('purchase-draft-remote: Gemini finishReason',draftId,candidate?.finishReason??'none');
   if(candidate?.finishReason!=='STOP')throw new RequestError(502,'判定結果を確認できません。');
   let verdict=groundVerdict(parseVerdict(candidate.content?.parts?.filter((part:{thought?:boolean})=>!part.thought).map((part:{text?:string})=>part.text??'').join('')??''),String(draft.title??'')+'\n'+text);
   // 説明文に「リモコンなし」「本体のみ」などがある出品は、写真で「あり」に変えない（食い違いは人が確かめる）。
+  // 写真の判定が一時的に失敗したときは、説明文の判定（不明）も含めて保存せずにエラーにする（「不明」で保存すると二度と判定し直さないため）。
+  // 説明文・写真どちらの失敗でも、次の取り込みで説明文と写真から判定し直す（1時間あけて最大3回）。3回とも失敗した商品は判定なしのまま残り、人が見る。
   if(verdict.remote==='不明'&&photos.length&&!NEGATIVE_REMOTE.test(squash(String(draft.title??'')+'\n'+text))){
    const photoModel=Deno.env.get('GEMINI_PHOTO_MODEL')||model;
-   if(/^gemini-[a-z0-9.-]+$/.test(photoModel))verdict=await judgeByPhotos(photos,String(draft.title??''),key,photoModel);
+   if(!/^gemini-[a-z0-9.-]+$/.test(photoModel))throw new RequestError(503,'Geminiの写真用モデル設定を確認してください。');
+   verdict=await judgeByPhotos(photos,String(draft.title??''),key,photoModel,deadline);
   }
   const update:Record<string,unknown>={remote_status:verdict.remote,remote_reason:verdict.reason||null,remote_checked_at:new Date().toISOString()};
-  if(description&&!draft.item_description)update.item_description=description;
   const {data:stored,error:storeError}=await service.from('marketplace_purchase_drafts').update(update).eq('id',draftId).eq('state','draft').is('remote_status',null).select('id');
   if(storeError)throw new RequestError(502,'判定結果を保存できません。');
   return json(200,{remote:verdict.remote,reason:verdict.reason,stored:!!stored?.length});
  }catch(error){
+  // 失敗の理由をログに残す（2026-12-10：理由が分からず原因を特定できなかった）。
+  console.error('purchase-draft-remote: failed',error instanceof RequestError?error.status+' '+error.message:error instanceof Error?error.name+': '+error.message:String(error));
   return json(error instanceof RequestError?error.status:502,{error:error instanceof RequestError?error.message:'Geminiに接続できませんでした。'});
  }
 }
