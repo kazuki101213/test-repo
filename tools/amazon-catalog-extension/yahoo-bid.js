@@ -30,6 +30,17 @@
     try { return decodeURIComponent(m[1]).replace(/\s+/g, ' ').trim().slice(0, 80); } catch { return ''; }
   }
 
+  // 2026-12-10 ユーザー指示「金額の前に判断した型番を入れてください」：入札シートのC列（判断した型番）を「&model=…」で受け取る。
+  // 型番に使う文字（英数字・ハイフン・スラッシュ・点・空白）だけ、40文字まで。読めなければ出さない（今までどおり金額だけ）。
+  function parseModel(hash) {
+    const m = /(?:^#|&)model=([^&]*)/.exec(String(hash || ''));
+    if (!m) return '';
+    try {
+      const v = decodeURIComponent(m[1]).replace(/\s+/g, ' ').trim();
+      return /^[A-Za-z0-9][A-Za-z0-9\-\/. ]{0,39}$/.test(v) ? v : '';
+    } catch { return ''; }
+  }
+
   // 小窓の「9,500円から入札できます」から、今入札できる最低額を読む
   function minBidFrom(text) {
     const m = /([\d,]+)\s*円から入札できます/.exec(String(text || ''));
@@ -73,7 +84,7 @@
   }
 
   if (globalThis.__YAHOO_BID_TEST__) {
-    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton, surelyOver, pageItem, bidIncrement, nextMinBid };
+    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, parseCheck, parseModel, minBidFrom, isBidOpenButton, surelyOver, pageItem, bidIncrement, nextMinBid };
     return;
   }
 
@@ -82,7 +93,9 @@
   const cond = parseCond(location.hash);
   const check = cond.startsWith('【要確認】') ? parseCheck(location.hash) : '';
 
-  const yen = n => n.toLocaleString('ja-JP') + '円';
+  const model = parseModel(location.hash);
+  // 金額の前に判断した型番（12/10）。型番が無い古いURLは金額だけ。
+  const yen = n => (model ? model + ' ' : '') + n.toLocaleString('ja-JP') + '円';
   let banner;
   let pressButton = false;
   function say(text, tone) {

@@ -6,7 +6,7 @@ const code = await readFile(new URL('./yahoo-bid.js', import.meta.url), 'utf8');
 const context = { __YAHOO_BID_TEST__: true };
 context.globalThis = context;
 vm.runInNewContext(code, context);
-const { parseBidMax, parseCond, parseCheck, minBidFrom, isBidOpenButton, surelyOver, pageItem, bidIncrement, nextMinBid } = context.__YAHOO_BID_TEST__;
+const { parseBidMax, parseCond, parseCheck, parseModel, minBidFrom, isBidOpenButton, surelyOver, pageItem, bidIncrement, nextMinBid } = context.__YAHOO_BID_TEST__;
 
 assert.equal(parseBidMax('#bidmax=7810'), 7810);
 assert.equal(parseBidMax('#x=1&bidmax=24710'), 24710);
@@ -91,3 +91,12 @@ console.log('yahoo-bid tests passed');
 // 12/9 ユーザー指示：上限オーバーのときは「入札」ボタンを出さない（間違えて入札しないように）
 assert.ok(!code.includes("again(`入札NG"), '上限オーバーでボタンを出す経路が残っていない');
 assert.ok(/if \(min > max\) \{\s*over\(\);/.test(code), '小窓で上限オーバーと分かったときもボタンを出さない');
+
+// 12/10 金額の前に判断した型番
+assert.equal(parseModel('#bidmax=7110&cond=x&model=2B-C05CW1'), '2B-C05CW1');
+assert.equal(parseModel('#bidmax=7110&model=' + encodeURIComponent('DMR-2X301')), 'DMR-2X301');
+assert.equal(parseModel('#bidmax=7110'), '');
+assert.equal(parseModel('#bidmax=7110&model=' + encodeURIComponent('<b>x</b>')), '');
+assert.equal(parseModel('#bidmax=7110&model=%E0%A4%A'), '');
+assert.equal(parseModel('#bidmax=7110&model=' + 'A'.repeat(41)), '');
+assert.ok(code.includes("const yen = n => (model ? model + ' ' : '') + n.toLocaleString('ja-JP') + '円';"), '金額の前に型番');
