@@ -175,8 +175,8 @@ export async function handler(req:Request):Promise<Response>{
   if(candidate?.finishReason!=='STOP')throw new RequestError(502,'判定結果を確認できません。');
   let verdict=groundVerdict(parseVerdict(candidate.content?.parts?.filter((part:{thought?:boolean})=>!part.thought).map((part:{text?:string})=>part.text??'').join('')??''),String(draft.title??'')+'\n'+text);
   // 説明文に「リモコンなし」「本体のみ」などがある出品は、写真で「あり」に変えない（食い違いは人が確かめる）。
-  // 写真の判定が一時的に失敗したときは保存せずにエラーにする（「不明」で保存すると二度と判定し直さないため）。
-  // 次の取り込みで、保存済みの説明文と写真から判定し直す（1時間あけて最大3回）。
+  // 写真の判定が一時的に失敗したときは、説明文の判定（不明）も含めて保存せずにエラーにする（「不明」で保存すると二度と判定し直さないため）。
+  // 説明文・写真どちらの失敗でも、次の取り込みで説明文と写真から判定し直す（1時間あけて最大3回）。3回とも失敗した商品は判定なしのまま残り、人が見る。
   if(verdict.remote==='不明'&&photos.length&&!NEGATIVE_REMOTE.test(squash(String(draft.title??'')+'\n'+text))){
    const photoModel=Deno.env.get('GEMINI_PHOTO_MODEL')||model;
    if(!/^gemini-[a-z0-9.-]+$/.test(photoModel))throw new RequestError(503,'Geminiの写真用モデル設定を確認してください。');
