@@ -93,7 +93,8 @@ async function judgeByPhotos(urls:string[],title:string,key:string,model:string,
  // 写真は同時に取りに行く（取れない写真は飛ばす）。順番は商品ページのとおり。
  const images=await Promise.all(urls.map(async url=>{
   try{
-   const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(8000)});
+   const remaining=deadline-Date.now()-15000;if(remaining<1000)return null;
+   const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(Math.min(8000,remaining))});
    const type=(r.headers.get('content-type')??'').split(';')[0].trim();
    if(!r.ok||!['image/jpeg','image/png','image/webp'].includes(type)){await r.body?.cancel();return null;}
    const bytes=await readCapped(r,4*1024*1024);
@@ -159,7 +160,7 @@ export async function handler(req:Request):Promise<Response>{
   // 説明文は Gemini を呼ぶ前に残す（判定に失敗しても、読んだ説明文が消えないように）。
   if(description&&!draft.item_description){
    const {error:descriptionError}=await service.from('marketplace_purchase_drafts').update({item_description:description}).eq('id',draftId).eq('state','draft').is('item_description',null);
-   if(descriptionError)console.error('purchase-draft-remote: description not saved',draftId,descriptionError.message);
+   if(descriptionError){console.error('purchase-draft-remote: description not saved',draftId,descriptionError.message);throw new RequestError(503,'説明文を保存できません。');}
   }
   const response=await callGemini(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
@@ -173,6 +174,8 @@ export async function handler(req:Request):Promise<Response>{
   if(candidate?.finishReason!=='STOP')throw new RequestError(502,'判定結果を確認できません。');
   let verdict=groundVerdict(parseVerdict(candidate.content?.parts?.filter((part:{thought?:boolean})=>!part.thought).map((part:{text?:string})=>part.text??'').join('')??''),String(draft.title??'')+'\n'+text);
   // 説明文に「リモコンなし」「本体のみ」などがある出品は、写真で「あり」に変えない（食い違いは人が確かめる）。
+  // 写真の判定が一時的に失敗したときは保存せずにエラーにする（「不明」で保存すると二度と判定し直さないため）。
+  // 次の取り込みで、保存済みの説明文と写真から判定し直す（1時間あけて最大3回）。
   if(verdict.remote==='不明'&&photos.length&&!NEGATIVE_REMOTE.test(squash(String(draft.title??'')+'\n'+text))){
    const photoModel=Deno.env.get('GEMINI_PHOTO_MODEL')||model;
    if(/^gemini-[a-z0-9.-]+$/.test(photoModel))verdict=await judgeByPhotos(photos,String(draft.title??''),key,photoModel,deadline);
