@@ -114,11 +114,13 @@ async function judgeByPhotos(urls:string[],title:string,key:string,model:string,
   body:JSON.stringify({systemInstruction:{parts:[{text:PHOTO_PROMPT}]},contents:[{role:'user',parts}],generationConfig:{temperature:0,responseMimeType:'application/json'}})},40000,'写真',deadline);
  if(!response.ok)throw new RequestError(response.status===429?429:502,response.status===429?'Geminiの利用上限に達しました。':'Geminiで写真を判定できませんでした。');
  const result=await response.json();const candidate=result.candidates?.[0];
- if(candidate?.finishReason!=='STOP')return {remote:'不明',reason:''};
+ // 応答が途中で止まった・形式が壊れているのは判定の失敗（保存せず、次回に判定し直す）。
+ if(candidate?.finishReason!=='STOP'){console.error('purchase-draft-remote: photo finishReason',candidate?.finishReason??'none');throw new RequestError(502,'写真の判定結果を確認できません。');}
  return parsePhotoVerdict(candidate.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'',pages);
 }
 export function parsePhotoVerdict(raw:string,pages:number[]):{remote:'あり'|'不明';reason:string}{
- let o;try{o=JSON.parse(raw);}catch{return {remote:'不明',reason:''};}
+ let o;try{o=JSON.parse(raw);}catch{throw new RequestError(502,'写真の判定結果の形式を確認できません。');}
+ if(!o||typeof o!=='object'||!['あり','なし','不明'].includes(o.remote))throw new RequestError(502,'写真の判定結果を確認できません。');
  const n=o?.photo;
  if(o?.remote!=='あり'||typeof n!=='number'||!Number.isInteger(n)||!pages.includes(n))return {remote:'不明',reason:''};
  return {remote:'あり',reason:'写真'+n+'枚目にリモコン（写真で判定）'};

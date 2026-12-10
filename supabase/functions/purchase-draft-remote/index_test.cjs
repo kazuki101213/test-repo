@@ -46,6 +46,11 @@ test('2026-12-10: an invalid photo model setting is an error, not a stored unkno
  const {request,state}=setup({remote:'不明',photoModel:'bad model'});const res=await request({draftId,description:'',photos:['https://auctions.c.yimg.jp/a.jpg']});
  assert.equal(res.status,503);assert(state.updates.every(u=>!('remote_status' in u)));assert(!state.calls.some(c=>String(c.init?.body).includes('inlineData')));assert.equal(state.calls.filter(c=>!c.url.startsWith('https://generativelanguage.')).length,0);
 });
+test('2026-12-10: a broken or cut-off photo answer is an error, not a stored unknown',async()=>{
+ const {exports}=setup();
+ assert.throws(()=>exports.parsePhotoVerdict('not json',[1]));assert.throws(()=>exports.parsePhotoVerdict('{"remote":"たぶん"}',[1]));
+ assert.equal(exports.parsePhotoVerdict('{"remote":"不明","photo":null}',[1]).remote,'不明');
+});
 test('2026-12-10: when no photo can be fetched, nothing is stored as unknown',async()=>{
  const {request,state}=setup({remote:'不明',image:()=>new Response('x',{status:500})});
  const res=await request({draftId,description:'',photos:['https://auctions.c.yimg.jp/a.jpg']});assert.equal(res.status,502);assert(state.updates.every(u=>!('remote_status' in u)));
