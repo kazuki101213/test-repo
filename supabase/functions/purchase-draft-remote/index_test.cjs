@@ -49,6 +49,7 @@ test('2026-12-10: an invalid photo model setting is an error, not a stored unkno
 test('2026-12-10: a broken or cut-off photo answer is an error, not a stored unknown',async()=>{
  const {exports}=setup();
  assert.throws(()=>exports.parsePhotoVerdict('not json',[1]));assert.throws(()=>exports.parsePhotoVerdict('{"remote":"たぶん"}',[1]));
+ for(const bad of ['{"remote":"なし","photo":1}','{"remote":"不明"}','{"remote":"あり","photo":"2"}'])assert.throws(()=>exports.parsePhotoVerdict(bad,[1,2]));
  assert.equal(exports.parsePhotoVerdict('{"remote":"不明","photo":null}',[1]).remote,'不明');
 });
 test('2026-12-10: when no photo can be fetched, nothing is stored as unknown',async()=>{
@@ -73,7 +74,7 @@ test('Unknown from text falls back to the listing photos (only "あり" with a p
   const out=await res.json();assert.equal(out.remote,'あり');assert.match(out.reason,/写真2枚目/);
   const fetched=state.calls.filter(c=>!c.url.startsWith('https://generativelanguage.')).map(c=>c.url);
   assert.deepEqual(fetched,photos.slice(0,2));assert.equal(state.updates.at(-1).remote_status,'あり');}
- for(const photoVerdict of [{remote:'不明',photo:null},{remote:'なし',photo:1},{remote:'あり',photo:9},{remote:'あり',photo:null}]){
+ for(const photoVerdict of [{remote:'不明',photo:null},{remote:'あり',photo:9},{remote:'あり',photo:null}]){
   const {request,state}=setup({remote:'不明',photoVerdict});const out=await (await request({draftId,description:'',photos})).json();
   assert.equal(out.remote,'不明');assert.equal(state.updates.at(-1).remote_status,'不明');}
  {const {request,state}=setup();await request({draftId,description:'付属品は、リモコンと電源コードです。',photos});assert.equal(state.calls.length,1);}

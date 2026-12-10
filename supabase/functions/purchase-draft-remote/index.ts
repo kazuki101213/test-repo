@@ -120,7 +120,7 @@ async function judgeByPhotos(urls:string[],title:string,key:string,model:string,
 }
 export function parsePhotoVerdict(raw:string,pages:number[]):{remote:'あり'|'不明';reason:string}{
  let o;try{o=JSON.parse(raw);}catch{throw new RequestError(502,'写真の判定結果の形式を確認できません。');}
- if(!o||typeof o!=='object'||!['あり','なし','不明'].includes(o.remote))throw new RequestError(502,'写真の判定結果を確認できません。');
+ if(!o||typeof o!=='object'||!['あり','不明'].includes(o.remote)||!('photo' in o)||!(o.photo===null||typeof o.photo==='number'))throw new RequestError(502,'写真の判定結果を確認できません。');
  const n=o?.photo;
  if(o?.remote!=='あり'||typeof n!=='number'||!Number.isInteger(n)||!pages.includes(n))return {remote:'不明',reason:''};
  return {remote:'あり',reason:'写真'+n+'枚目にリモコン（写真で判定）'};
