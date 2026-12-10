@@ -37,7 +37,11 @@ test('2026-12-10: the description is kept even when Gemini fails, and the reason
  assert.equal(state.calls.length,2);assert(state.logs.some(l=>l.includes('HTTP 503')));
 });
 test('2026-12-10: when the attempt cannot be recorded, Gemini is not called',async()=>{
- const {request,state}=setup({attemptFails:true});assert.equal((await request()).status,503);assert.equal(state.calls.length,0);assert.equal(state.updates.length,0);
+ const {request,state}=setup({attemptFails:true});assert.equal((await request()).status,503);assert.equal(state.calls.length,0);
+});
+test('2026-12-10: when no photo can be fetched, nothing is stored as unknown',async()=>{
+ const {request,state}=setup({remote:'不明',image:()=>new Response('x',{status:500})});
+ const res=await request({draftId,description:'',photos:['https://auctions.c.yimg.jp/a.jpg']});assert.equal(res.status,502);assert(state.updates.every(u=>!('remote_status' in u)));
 });
 test('2026-12-10: a temporary Gemini failure is retried once, 429 and 4xx are not',async()=>{
  for(const first of [500,503,'throw']){const {request,state}=setup({httpSeq:[first,200]});const res=await request();assert.equal(res.status,200);assert.equal((await res.json()).remote,'あり');assert.equal(state.calls.length,2);}
@@ -78,8 +82,8 @@ test('Photo numbers stay the page numbers when a photo cannot be used, and overs
   assert.equal(out.remote,'あり');assert.match(out.reason,/写真4枚目/);
   const body=String(state.calls.at(-1).init.body);assert(body.includes('写真番号 4'));assert(!body.includes('写真番号 1'));assert(!body.includes('写真番号 3'));}
  {const {request}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:3},image});assert.equal((await (await request({draftId,description:'',photos})).json()).remote,'不明');}
- {const {request,state}=setup({remote:'不明',image:()=>new Response('x',{status:500})});const out=await (await request({draftId,description:'',photos})).json();
-  assert.equal(out.remote,'不明');assert.equal(state.calls.filter(c=>c.url.startsWith('https://generativelanguage.')).length,1);}
+ {const {request,state}=setup({remote:'不明',image:()=>new Response('x',{status:500})});const res=await request({draftId,description:'',photos});
+  assert.equal(res.status,502);assert.equal(state.calls.filter(c=>c.url.startsWith('https://generativelanguage.')).length,1);assert(state.updates.every(u=>!('remote_status' in u)));}
 });
 test('A text verdict that is not grounded, or contradicts its reason, falls back to photos',async()=>{
  const {exports}=setup();

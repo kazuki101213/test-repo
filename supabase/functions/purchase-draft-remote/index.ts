@@ -107,7 +107,8 @@ async function judgeByPhotos(urls:string[],title:string,key:string,model:string,
   // 写真番号は商品ページの何枚目か（取れなかった写真があっても番号はずらさない）。
   parts.push({text:'写真番号 '+(i+1)},{inlineData:{mimeType:image.type,data:base64(image.bytes)}});
  });
- if(!pages.length)return {remote:'不明',reason:''};
+ // 写真が1枚も取れなかったのは一時的な失敗とみなし、保存せずにエラーにする（「不明」で保存すると判定し直さない）。
+ if(!pages.length)throw new RequestError(502,'商品写真を取得できませんでした。');
  const response=await callGemini(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
   method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
   body:JSON.stringify({systemInstruction:{parts:[{text:PHOTO_PROMPT}]},contents:[{role:'user',parts}],generationConfig:{temperature:0,responseMimeType:'application/json'}})},40000,'写真',deadline);
@@ -154,14 +155,14 @@ export async function handler(req:Request):Promise<Response>{
   if(!key)throw new RequestError(503,'Geminiの接続設定が未完了です。');
   const model=Deno.env.get('GEMINI_KEYWORDS_MODEL')||'gemini-3.5-flash-lite';
   if(!/^gemini-[a-z0-9.-]+$/.test(model))throw new RequestError(503,'Geminiのモデル設定を確認してください。');
+  // 説明文は Gemini を呼ぶ前に残す（判定に失敗しても、読んだ説明文が消えないように）。保存できてから試行を記録する。
+  if(description&&!draft.item_description){
+   const {data:savedDescription,error:descriptionError}=await service.from('marketplace_purchase_drafts').update({item_description:description}).eq('id',draftId).eq('state','draft').is('item_description',null).select('id');
+   if(descriptionError||!savedDescription?.length){console.error('purchase-draft-remote: description not saved',draftId,descriptionError?.message??'no row');throw new RequestError(503,'説明文を保存できません。');}
+  }
   // 試行を記録できないときは判定しない（回数が増えず、同じ商品を何度も呼ぶのを防ぐ）。
   const {error:attemptError}=await service.rpc('purchase_draft_remote_attempt',{p_draft_id:draftId});
   if(attemptError)throw new RequestError(503,'判定の記録を保存できません。');
-  // 説明文は Gemini を呼ぶ前に残す（判定に失敗しても、読んだ説明文が消えないように）。
-  if(description&&!draft.item_description){
-   const {error:descriptionError}=await service.from('marketplace_purchase_drafts').update({item_description:description}).eq('id',draftId).eq('state','draft').is('item_description',null);
-   if(descriptionError){console.error('purchase-draft-remote: description not saved',draftId,descriptionError.message);throw new RequestError(503,'説明文を保存できません。');}
-  }
   const response=await callGemini(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
    method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
    body:JSON.stringify({systemInstruction:{parts:[{text:SYSTEM_PROMPT}]},
