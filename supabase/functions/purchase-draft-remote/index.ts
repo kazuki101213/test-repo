@@ -153,7 +153,9 @@ export async function handler(req:Request):Promise<Response>{
   if(!key)throw new RequestError(503,'Geminiの接続設定が未完了です。');
   const model=Deno.env.get('GEMINI_KEYWORDS_MODEL')||'gemini-3.5-flash-lite';
   if(!/^gemini-[a-z0-9.-]+$/.test(model))throw new RequestError(503,'Geminiのモデル設定を確認してください。');
-  await service.rpc('purchase_draft_remote_attempt',{p_draft_id:draftId});
+  // 試行を記録できないときは判定しない（回数が増えず、同じ商品を何度も呼ぶのを防ぐ）。
+  const {error:attemptError}=await service.rpc('purchase_draft_remote_attempt',{p_draft_id:draftId});
+  if(attemptError)throw new RequestError(503,'判定の記録を保存できません。');
   // 説明文は Gemini を呼ぶ前に残す（判定に失敗しても、読んだ説明文が消えないように）。
   if(description&&!draft.item_description){
    const {error:descriptionError}=await service.from('marketplace_purchase_drafts').update({item_description:description}).eq('id',draftId).eq('state','draft').is('item_description',null);
