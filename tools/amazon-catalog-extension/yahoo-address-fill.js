@@ -214,7 +214,9 @@
       if(idUpdateImpossible()||(yid&&!yid.checked))return;
       busy=true;
       try{
-        if(await ensureIdUpdateOff()){banner('「Yahoo! JAPAN ID登録情報を更新する」のチェックが入っていたので外しました。外れていることを確かめてから「変更する」を押してください。','warn');return;}
+        const off=await ensureIdUpdateOff();
+        if(!onShipPage()){clearInterval(timer);return;}  // 待っている間に画面を離れたら何もしない（Codex指摘）
+        if(off){banner('「Yahoo! JAPAN ID登録情報を更新する」のチェックが入っていたので外しました。外れていることを確かめてから「変更する」を押してください。','warn');return;}
         // 外せないときは、入れた住所を消して先へ進めないようにする（Codex指摘）
         clearInterval(timer);
         for(const n of ['lastName','firstName','lastNameKana','firstNameKana','zipCode','city','address1','address2','phoneNumber']){const el=q(n);if(el)setValue(el,'');}

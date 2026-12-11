@@ -7,4 +7,5 @@ assert.ok(code.includes("if(!onShipPage()){clearInterval(timer);return;}"), 'お
 assert.ok(code.includes("if(!onShipPage())return;"), '他の画面の「変更する」は止めない');
 assert.ok(code.includes('void payAfterShip();'), '住所を入れたら、戻ったときの支払い方法の処理を待つ');
 assert.ok(/pending\.store==='ship'\)\{\s*drop\(\);/.test(code), '読み込み直して戻ったときも支払い方法へ');
+assert.ok(code.includes('const off=await ensureIdUpdateOff();\n        if(!onShipPage()){clearInterval(timer);return;}') || /const off=await ensureIdUpdateOff\(\);\r?\n\s+if\(!onShipPage\(\)\)/.test(code), '待っている間に画面を離れたら住所を消さない');
 console.log('yahoo-address-fill ok');
