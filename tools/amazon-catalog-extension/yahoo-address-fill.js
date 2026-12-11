@@ -183,29 +183,32 @@
   }
   async function fill(d,{address,address2,kana}){
     missing=[];
+    const fit=(name,v)=>{const el=q(name);return String(v).slice(0,el&&el.maxLength>0?el.maxLength:200);};
     const put=(name,value,label)=>{const el=q(name);if(!el||!value){missing.push(label);return;}setValue(el,String(value).slice(0,el.maxLength>0?el.maxLength:200));};
     put('lastName',d.last_name,'姓');put('firstName',d.first_name,'名');
-    if(kana)for(const n of kana){const el=q(n);if(el)setValue(el,'');}
+    // フリガナ・建物名は担当者ごとに決めたものを入れる（2026-12-11 ユーザー指示）。無ければ空にして手で入れてもらう
+    if(kana){const [lk,fk]=kana;for(const [n,v] of [[lk,d.last_kana],[fk,d.first_kana]]){const el=q(n);if(el)setValue(el,v?fit(n,v):'');}}
+    // 建物名の欄がある画面では、番地と建物名を分けて入れる
+    const main=address2&&d.building?(d.address_main||d.address):d.address, building=address2?(d.building||''):'';
     put('zipCode',d.zip,'郵便番号');
     const pref=q('prefectureName')||q('prefecture');
     const setPref=()=>{if(!pref||!d.prefecture)return false;const opt=[...pref.options].find(o=>o.value===d.prefecture||o.textContent.trim()===d.prefecture);if(!opt)return false;if(pref.value!==opt.value)setValue(pref,opt.value);return true;};
     if(!setPref())missing.push('都道府県');
-    put('city',d.city,'市区町村');put(address,d.address,'番地・建物');
-    if(address2){const el=q(address2);if(el)setValue(el,'');}
+    put('city',d.city,'市区町村');put(address,main,'番地・建物');
+    if(address2){const el=q(address2);if(el)setValue(el,fit(address2,building));}
     put('phoneNumber',d.phone,'電話番号');
     // 郵便番号を入れるとヤフオクが市区町村・番地を自動で書き換える（2026-12-09 実画面で確認）。落ち着くまで入れ直す
-    const fit=(name,v)=>{const el=q(name);return String(v).slice(0,el&&el.maxLength>0?el.maxLength:200);};
     for(let i=0;i<6;i++){
       await sleep(700);
       let changed=false;
-      for(const [name,v] of [['city',d.city],[address,d.address]]){const el=q(name);if(el&&v&&el.value!==fit(name,v)){setValue(el,fit(name,v));changed=true;}}
-      if(address2){const el=q(address2);if(el&&el.value){setValue(el,'');changed=true;}}
+      for(const [name,v] of [['city',d.city],[address,main]]){const el=q(name);if(el&&v&&el.value!==fit(name,v)){setValue(el,fit(name,v));changed=true;}}
+      if(address2){const el=q(address2);if(el&&el.value!==fit(address2,building)){setValue(el,fit(address2,building));changed=true;}}
       if(pref&&d.prefecture&&pref.value!==d.prefecture&&setPref())changed=true;
       if(!changed&&i>=2)break;
     }
   }
   function finish(d,buttons){
-    const kanaNeeded=!!q('lastNameKana');
+    const kanaNeeded=!!q('lastNameKana')&&!(q('lastNameKana').value&&q('firstNameKana')?.value);
     const yid=q('yid');const idOk=idUpdateImpossible()||(!!yid&&!yid.checked);
     const who=[d.last_name,d.first_name].filter(Boolean).join(' ');
     const lines=[`お届け先に ${who} さんの住所を入れました。`];
