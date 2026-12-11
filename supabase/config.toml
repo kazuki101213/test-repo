@@ -127,3 +127,6 @@ verify_jwt = false
 
 [functions.receipt-overdue-report]
 verify_jwt = false
+
+[functions.malfunction-cause-ai]
+verify_jwt = false

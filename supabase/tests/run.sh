@@ -27,6 +27,7 @@ done
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -c "update app.workflow_flags set enabled=false where key='receive_button'"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/smoke.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receipt_overdue_report.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/malfunction_cause_rule.sql"
 
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/accessory_usage_reassignment.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/accessory_shared_fields.sql"
@@ -202,5 +203,6 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/purchase_draft_model_description.
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/catalog_asin_per_owner.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receive_button.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receive_all_markets.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receipt_malfunction_cause.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/catalog_amazon_price_final_serial.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/catalog_amazon_price_exclude_zero.sql"
