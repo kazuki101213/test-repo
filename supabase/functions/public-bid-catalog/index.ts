@@ -113,7 +113,8 @@ Deno.serve(async (req: Request) => {
       if (!serial) throw new Error("inventory serial missing");
       if (!stockByAsin.has(asin)) stockByAsin.set(asin, new Set());
       stockByAsin.get(asin)!.add(serial);
-      if (amazonIds.has(String(row.id))) {
+      // 2026-12-11 ユーザー指示：取引中（注文が入った）は Amazon在庫に数えない（商品リストの Amazon在庫と合わせる）。
+      if (amazonIds.has(String(row.id)) && row.status !== "取引中") {
         if (!amazonStockByAsin.has(asin)) amazonStockByAsin.set(asin, new Set());
         amazonStockByAsin.get(asin)!.add(serial);
       }
