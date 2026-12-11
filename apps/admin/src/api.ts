@@ -1220,8 +1220,9 @@ export async function fetchFurimaWatchStock(): Promise<Map<string, number>> {
     const { data, error } = await getSupabase().from('items')
       .select('id,asin,sku,lot_seq').eq('is_accessory', false)
       .is('sold_on', null).not('asin', 'is', null)
-      .in('status', ['受取前', '検品中', '商品登録前', '動作不良', '出品中', '取引中'])
-      .or('status.neq.取引中,shipped_on.is.null').order('id').range(from, to);
+      // 2026-12-11 ユーザー指示：フリマウォッチCSVの在庫数に取引中（注文が入った）を数えない（未発送でも）。
+      .in('status', ['受取前', '検品中', '商品登録前', '動作不良', '出品中'])
+      .order('id').range(from, to);
     if (error) throw new Error(error.message);
     return data ?? [];
   });
