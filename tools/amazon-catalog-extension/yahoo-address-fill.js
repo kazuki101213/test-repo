@@ -22,12 +22,22 @@
   const root=document.documentElement;
   if(root.hasAttribute('data-bussan-fill'))return;
   if(fromHash&&UUID.test(fromHash)){try{sessionStorage.setItem(KEY,JSON.stringify({id:fromHash,at:Date.now()}));}catch{}history.replaceState(null,'',location.pathname+location.search);}
+  // 2026-12-11 ユーザー指示「支払い方法もAmexの下4桁1004にして」：ストアの住所を入れたあと、注文画面に戻ったら
+  // 支払い方法の画面でクレジットカード（AMEX 下4桁1004）を選ぶところまで進める。「変更する」「確認し購入を進める」は押さない。
+  const PAYKEY='bussanPay:'+aid, PAY_CARD={brand:/AMEX/i,last4:'1004'};
+  let payState=null,payOnly=false;
+  if(location.origin===BUY&&!sessionStorage.getItem(KEY)){
+    try{payState=JSON.parse(sessionStorage.getItem(PAYKEY)||'null');}catch{payState=null;}
+    const pAge=Date.now()-Number(payState?.at);
+    if(payState&&Number.isFinite(pAge)&&pAge>=0&&pAge<=30*60*1000)payOnly=true;
+    else{payState=null;try{sessionStorage.removeItem(PAYKEY);}catch{}}
+  }
   let pending=null;try{pending=JSON.parse(sessionStorage.getItem(KEY)||'null');}catch{try{sessionStorage.removeItem(KEY);}catch{}return;}
   const age=Date.now()-Number(pending?.at);
   // 時刻が壊れている・未来・30分より前なら使わずに消す（Codex指摘）
-  if(!pending||!UUID.test(pending.id||'')||!Number.isFinite(age)||age<0||age>30*60*1000){if(pending){try{sessionStorage.removeItem(KEY);}catch{}}return;}
+  if(!payOnly&&(!pending||!UUID.test(pending.id||'')||!Number.isFinite(age)||age<0||age>30*60*1000)){if(pending){try{sessionStorage.removeItem(KEY);}catch{}}return;}
   root.setAttribute('data-bussan-fill','1');
-  const draftId=pending.id;
+  const draftId=pending?.id;
   const save=extra=>{try{pending={...pending,...extra};sessionStorage.setItem(KEY,JSON.stringify(pending));}catch{}};
   const drop=()=>{try{sessionStorage.removeItem(KEY);}catch{}};
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -135,7 +145,10 @@
     if(kind&&[...kind.options].some(o=>o.value==='other')&&kind.value!=='other'){setValue(kind,'other');await sleep(500);}
     await fill(d,{address:'address1',address2:'address2',kana:['lastNameKana','firstNameKana']});
     if(!await ensureIdUpdateOff()){banner('住所は入れましたが、「Yahoo! JAPAN ID登録情報を更新する」のチェックを外せません。必ず手で外してから「変更する」を押してください（オンのままだとアカウントの登録住所が書き換わります）。','ng');return;}
-    finish(d,'「変更する」→「確認する」');
+    finish(d,'「変更する」');
+    // 「変更する」を押して注文画面に戻ったら、支払い方法をAMEX 1004に合わせる
+    try{sessionStorage.setItem(PAYKEY,JSON.stringify({at:Date.now()}));}catch{}
+    {const el=document.getElementById('bussan-fill-banner');if(el)el.textContent+=`\n「変更する」を押して注文画面に戻ると、続けて支払い方法を AMEX（下4桁${PAY_CARD.last4}）に合わせます。`;}
     watchIdUpdate();
   }
   const q=n=>document.querySelector(`[name=${n}]`);
@@ -220,8 +233,71 @@
     banner(lines.join('\n'),missing.length||kanaNeeded||!idOk?'warn':'ok');
     (kanaNeeded?q('lastNameKana'):q('lastName'))?.scrollIntoView({block:'center'});
   }
+  const savePay=extra=>{try{payState={...payState,...extra};sessionStorage.setItem(PAYKEY,JSON.stringify(payState));}catch{}};
+  const dropPay=()=>{try{sessionStorage.removeItem(PAYKEY);}catch{}};
+  const isPayCard=t=>PAY_CARD.brand.test(t)&&new RegExp('\\*{4}\\s*'+PAY_CARD.last4+'\\b').test(t);
+  const cardLabel='AMEX（下4桁'+PAY_CARD.last4+'）';
+  function payBanner(text,kind){banner(text,kind);const el=document.getElementById('bussan-fill-banner');if(el)el.textContent=el.textContent.replace(/^住所の自動入力：/,'支払い方法：');}
+  // 注文画面：支払い方法がAMEX 1004ならおしまい。違えば支払い方法の画面へ（1回だけ）
+  async function onPayReview(){
+    // 画面の読み込みが済み、お支払い方法の「変更」が出るまで待つ（2026-12-11 実画面で、早すぎて見つからなかった）
+    const found=await waitFor(()=>{
+      const head=[...document.querySelectorAll('h2,h3')].find(e=>e.textContent.trim()==='お支払い方法');if(!head)return null;
+      const next=[...document.querySelectorAll('h2')].find(e=>head.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING);if(!next)return null;
+      const link=[...document.querySelectorAll('a,button,[role=button]')].find(x=>x.textContent.trim()==='変更'&&(head.compareDocumentPosition(x)&Node.DOCUMENT_POSITION_FOLLOWING)&&(next.compareDocumentPosition(x)&Node.DOCUMENT_POSITION_PRECEDING));
+      return link?{head,next,link}:null;
+    },20000);
+    if(!found){dropPay();payBanner('お支払い方法の「変更」が見つかりません。手で選んでください。','ng');return;}
+    const {head,next,link}=found;
+    await sleep(500);
+    const range=document.createRange();range.setStartBefore(head);range.setEndBefore(next);
+    const text=range.toString();
+    if(isPayCard(text)){dropPay();payBanner(`支払い方法はクレジットカード ${cardLabel} です。内容を確かめてから、ご自身で「確認し購入を進める」を押してください（拡張機能は押しません）。`,'ok');return;}
+    if(payState.tried){dropPay();payBanner(`支払い方法を ${cardLabel} にできませんでした。お支払い方法の「変更」から手で選んでください。`,'ng');return;}
+    savePay({tried:true});
+    payBanner(`支払い方法を ${cardLabel} にするため、支払い方法の画面を開いています…`,'warn');
+    link.click();
+    const moved=await waitFor(()=>location.pathname.replace(/\/$/,'')==='/order/change/pay-method',10000);
+    if(moved){root.setAttribute('data-bussan-fill','pay');void onPayMethod();}
+  }
+  // 支払い方法の画面：「クレジットカード」を選び、カードの選択でAMEX 1004を選ぶ。最後の「変更する」は人が押す
+  async function onPayMethod(){
+    if(root.getAttribute('data-bussan-pay')==='1')return;
+    root.setAttribute('data-bussan-pay','1');
+    // 再読み込みしても選び直しは1回だけ（Codex指摘）
+    if(payState.methodTried){payBanner(`支払い方法の画面です。${cardLabel} になっているか確かめて、ご自身で「変更する」を押してください。`,'warn');return;}
+    savePay({methodTried:true});
+    const radio=await waitFor(()=>document.querySelector('input[type=radio][name=pay_method][value=payment_a1]'));
+    if(!radio){payBanner('「クレジットカード」の選択肢が見つかりません。手で選んでください。','ng');return;}
+    if(!radio.checked){radio.click();await sleep(800);}
+    const opener=await waitFor(()=>[...document.querySelectorAll('a,button,[role=button]')].find(x=>x.textContent.trim()==='変更'&&(radio.compareDocumentPosition(x)&Node.DOCUMENT_POSITION_FOLLOWING)),5000);
+    if(!opener){payBanner('カードの「変更」が見つかりません。手で選んでください。','ng');return;}
+    opener.click();
+    const cards=await waitFor(()=>{const l=[...document.querySelectorAll('input[type=radio][name=selectCard]')];return l.length?l:null;},10000);
+    if(!cards){payBanner('カードの一覧が出ません。手で選んでください。','ng');return;}
+    const labelOf=r=>(r.closest('label')||r.parentElement?.parentElement||r.parentElement)?.innerText.replace(/\s+/g,' ')||'';
+    const want=cards.filter(r=>isPayCard(labelOf(r)));
+    if(want.length!==1){payBanner(`登録カードに ${cardLabel} が${want.length?'複数':'見つかり'}ません。手で選んでください。`,'ng');return;}
+    if(!want[0].checked){want[0].click();await sleep(500);}
+    let modal=want[0];while(modal&&![...modal.querySelectorAll('a,button')].some(x=>x.textContent.trim()==='変更する'))modal=modal.parentElement;
+    // 押すのは「クレジットカードを選択」の小窓の中の「変更する」だけ（Codex指摘）
+    // 題名「クレジットカードを選択」は少し外側にある（2026-12-11 実画面）。3段上までに題名があることを確かめる
+    let dialog=modal;for(let i=0;i<4&&dialog&&!/クレジットカードを選択/.test(dialog.innerText);i++)dialog=dialog.parentElement;
+    const apply=modal&&dialog&&/クレジットカードを選択/.test(dialog.innerText)&&!dialog.contains(document.querySelector('input[name=pay_method]'))&&[...modal.querySelectorAll('a,button')].find(x=>x.textContent.trim()==='変更する');
+    if(!apply||!want[0].checked){payBanner('カードを選べませんでした。手で選んでください。','ng');return;}
+    // カードの選択画面の「変更する」は、この画面でのカードの選び直し（注文の確定ではない）
+    apply.click();
+    const ok=await waitFor(()=>{if(location.pathname.replace(/\/$/,'')!=='/order/change/pay-method')return false;if(dialog.isConnected&&dialog.getClientRects().length&&getComputedStyle(dialog).visibility!=='hidden')return false;const blk=radio.closest('li,section')||radio.parentElement?.parentElement?.parentElement;return blk&&isPayCard(blk.innerText.replace(/\s+/g,' '))&&radio.checked;},8000);
+    if(!ok){payBanner(`${cardLabel} に切り替わったか確かめられません。画面を見て、手で選んでください。`,'ng');return;}
+    payBanner(`支払い方法をクレジットカード ${cardLabel} にしました。内容を確かめてから、ご自身で「変更する」を押してください（拡張機能は押しません）。`,'warn');
+    document.querySelector('input[name=pay_method][value=payment_a1]')?.scrollIntoView({block:'center'});
+  }
   const p=location.pathname.replace(/\/$/,'');
-  if(location.origin===CONTACT){
+  if(payOnly){
+    if(p==='/order/review')void onPayReview();
+    else if(p==='/order/change/pay-method')void onPayMethod();
+    else root.removeAttribute('data-bussan-fill');
+  }else if(location.origin===CONTACT){
     if(p==='/trade/top'||p==='/buyer/top')void onTradeTop();
     else if(p==='/buyer/payment/input')void onPaymentInput();
     else root.removeAttribute('data-bussan-fill');
