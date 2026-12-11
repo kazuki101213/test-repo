@@ -546,6 +546,13 @@ export async function fetchMercariListingCategory(itemId:string):Promise<Mercari
  const value=data as MercariListingCategory|null;
  return value&&Number.isInteger(value.id)&&Array.isArray(value.trail)&&value.trail.length>0&&value.trail.at(-1)?.id===value.id?value:null;
 }
+// 2026-12-11 ユーザー指示：ヤフオクの出品カテゴリも自動で決める（決まらないときは null）。
+export interface YahooListingCategory {id:number;name:string;path:string;trail:{id:number;name:string}[];source:'listing'|'market';}
+export async function fetchYahooListingCategory(itemId:string):Promise<YahooListingCategory|null>{
+ const {data,error}=await getSupabase().rpc('listing_yahoo_category',{p_item_id:itemId});if(error)throw error;
+ const value=data as YahooListingCategory|null;
+ return value&&Number.isSafeInteger(value.id)&&Array.isArray(value.trail)&&value.trail.length>0&&value.trail.at(-1)?.id===value.id&&typeof value.path==='string'?value:null;
+}
 export type MercariShippingHandoffState = 'pending' | 'confirmed' | 'notified';
 export async function mercariShippingHandoff(itemId: string, tradeKey: string, confirm = false): Promise<MercariShippingHandoffState> {
  const {data,error}=await getSupabase().rpc('mercari_shipping_handoff',{

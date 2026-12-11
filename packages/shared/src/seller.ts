@@ -4,7 +4,7 @@ export interface SellerDraft {
  title:string;description:string;price:number;condition:string;shippingMethod:string;shippingPayer:string;dispatchDays:string;origin:string;
  category:'ブルーレイレコーダー'|'テレビ'|'モニター'|'小物';listingCategory?:string;
  /** メルカリの出品カテゴリを自動で決めたときの番号と道筋（上の段から）。手で書き換えたら消す（2026-12-11）。 */
- mercariCategoryId?:number;mercariCategoryTrail?:{id:number;name:string}[];
+ mercariCategoryId?:number;mercariCategoryTrail?:{id:number;name:string}[];yahooCategoryId?:number;yahooCategoryTrail?:{id:number;name:string}[];
 size:string;weightKg?:string;dropoff:string;auctionDays:number;closingHour:number;autoExtend:boolean;autoRelist:boolean;
 }
 export interface YahooListingShipping {

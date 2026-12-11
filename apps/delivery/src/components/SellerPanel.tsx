@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {applyYahooListingShipping,yahooListingSizes,sellerDefaults,sellerListingCategoryError,sellerShippingDraft,sellerShippingPlaces,sellerShippingSizes,sellerShippingError,sellerShippingCodeError,mercariShippingSize,SMALL_PACKAGES,canViewDeliveryAssignee,isAmazonSalesChannel,marketplaceAccountLabel} from '@bussan/shared';
 import type {DeliveryTask,Staff,SellerDraft} from '@bussan/shared';
-import {fetchSellerContext,fetchSellerOperation,fetchTask,fetchPhotoUrls,listingPhotoUrls,fetchProductMaker,queueSellerOperation,retryUncertainShippingCode,requestListingResultCheck,submitAmazonListing,switchAmazonToSelf,fetchAmazonListingPending,fetchListingPhotoAnalysis,mercariShippingHandoff,fetchMercariListingCategory} from '../api';
+import {fetchSellerContext,fetchSellerOperation,fetchTask,fetchPhotoUrls,listingPhotoUrls,fetchProductMaker,queueSellerOperation,retryUncertainShippingCode,requestListingResultCheck,submitAmazonListing,switchAmazonToSelf,fetchAmazonListingPending,fetchListingPhotoAnalysis,mercariShippingHandoff,fetchMercariListingCategory,fetchYahooListingCategory} from '../api';
 import type {SellerContext,ItemPhoto,SellerOperation,MercariShippingHandoffState} from '../api';
 import {listingDraft} from '../listingDraft';
 import {accessoryOptions} from '../description';
@@ -107,7 +107,9 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
    mode==='listing'&&isAmazonSalesChannel(task.sales_channel)?fetchAmazonListingPending(task.id):Promise.resolve(null),
    // 2026-12-11 ユーザー指示：メルカリの出品カテゴリは自動で決める（決まらないときだけ手で入力）。取れなくても出品画面は開く。
    mode==='listing'&&task.sales_channel==='メルカリ'?fetchMercariListingCategory(task.id).catch(()=>null):Promise.resolve(null),
-  ]).then(async([full,info,images,receipt,mercariCategory])=>{
+   // 2026-12-11 ユーザー指示：ヤフオクの出品カテゴリも自動で決める。取れなくても出品画面は開く。
+   mode==='listing'&&task.sales_channel==='ヤフオク'?fetchYahooListingCategory(task.id).catch(()=>null):Promise.resolve(null),
+  ]).then(async([full,info,images,receipt,mercariCategory,yahooCategory])=>{
    if(!active)return;
    if(!full||!info)throw new Error('商品が見つかりません');
    const maker=mode==='listing'?await fetchProductMaker(full.asin).catch(()=>''):'';
@@ -123,6 +125,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
    if(mode==='listing'&&full.sales_channel==='ヤフオク'){
     const rule=info.yahoo_listing_shipping;
     initial=rule?applyYahooListingShipping(defaults,rule):{...defaults,shippingMethod:'',size:'',weightKg:undefined,origin:'',dropoff:''};
+    if(yahooCategory)initial={...initial,listingCategory:yahooCategory.path,yahooCategoryId:yahooCategory.id,yahooCategoryTrail:yahooCategory.trail};
    }
    setDraft(initial);
    setDescriptionSource({task:prepared,maker});setContext(info);setPhotos(images);setSelected(selection);
@@ -299,8 +302,9 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
      <label>配送サイズ<select value={draft.size} disabled={disabled||yahooSizeLocked} onChange={event=>change('size',event.target.value)}><option value="">選択</option>{yahooListingSizes(draft.shippingMethod).map(value=><option key={value} value={value}>{/^\d+$/.test(value)?value+'サイズ':value}</option>)}</select></label>
      {yahooNeedsWeight&&<label>梱包後の重さ<select value={draft.weightKg??''} disabled={disabled||yahooSizeLocked&&!!draft.weightKg} onChange={event=>change('weightKg',event.target.value)}><option value="">選択</option>{yahooWeights.map(value=><option key={value} value={value}>{value}kg以内</option>)}</select></label>}
     </>}
-    <label>出品カテゴリ<input value={draft.listingCategory??''} disabled={disabled} maxLength={200} placeholder="サイトのカテゴリ名" onChange={event=>setDraft(current=>{request.current=crypto.randomUUID();return current?{...current,listingCategory:event.target.value,mercariCategoryId:undefined,mercariCategoryTrail:undefined}:current;})}/></label>
+    <label>出品カテゴリ<input value={draft.listingCategory??''} disabled={disabled} maxLength={200} placeholder="サイトのカテゴリ名" onChange={event=>setDraft(current=>{request.current=crypto.randomUUID();return current?{...current,listingCategory:event.target.value,mercariCategoryId:undefined,mercariCategoryTrail:undefined,yahooCategoryId:undefined,yahooCategoryTrail:undefined}:current;})}/></label>
     {draft.mercariCategoryTrail?.length?<p className="muted">自動で選んだカテゴリ：{draft.mercariCategoryTrail.map(part=>part.name).join(' > ')}</p>:null}
+    {draft.yahooCategoryTrail?.length?<p className="muted">自動で選んだカテゴリ：{draft.yahooCategoryTrail.map(part=>part.name).join(' > ')}</p>:null}
     {task.sales_channel==='ヤフオク'&&<><label className="seller-short">終了までの日数<input type="number" min={1} max={7} value={draft.auctionDays} disabled={disabled} onChange={event=>change('auctionDays',Number(event.target.value))}/></label><label className="seller-short">終了時間帯<select value={draft.closingHour} disabled={disabled} onChange={event=>change('closingHour',Number(event.target.value))}>{Array.from({length:24},(_,hour)=><option key={hour} value={hour}>{hour}時台</option>)}</select></label><div className="seller-auction-options" role="group" aria-label="オークション設定"><label><input type="checkbox" checked={draft.autoExtend} disabled={disabled} onChange={event=>change('autoExtend',event.target.checked)}/>自動延長</label><label><input type="checkbox" checked={draft.autoRelist} disabled={disabled} onChange={event=>change('autoRelist',event.target.checked)}/>自動再出品</label></div></>}
    </div>
    {photoChooser}
