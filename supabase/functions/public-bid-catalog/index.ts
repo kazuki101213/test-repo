@@ -105,7 +105,8 @@ Deno.serve(async (req: Request) => {
     const stockByAsin = new Map<string, Set<string>>();
     for (const row of inventory) {
       if (!Number.isInteger(row.sale_row_count) || typeof row.status !== "string") throw new Error("inventory incomplete");
-      if (row.sale_row_count !== 0 || row.status === "返品処理") continue;
+      // 2026-12-11 ユーザー指示：在庫数（在庫過多の判定）にも取引中（注文が入った）を数えない。
+      if (row.sale_row_count !== 0 || row.status === "返品処理" || row.status === "取引中") continue;
       const asin = String(row.asin ?? "").trim();
       if (!asin) continue;
       const match = String(row.sku ?? "").match(/^([0-9]+[a-z]*)[-_]/i);
@@ -113,8 +114,7 @@ Deno.serve(async (req: Request) => {
       if (!serial) throw new Error("inventory serial missing");
       if (!stockByAsin.has(asin)) stockByAsin.set(asin, new Set());
       stockByAsin.get(asin)!.add(serial);
-      // 2026-12-11 ユーザー指示：取引中（注文が入った）は Amazon在庫に数えない（商品リストの Amazon在庫と合わせる）。
-      if (amazonIds.has(String(row.id)) && row.status !== "取引中") {
+      if (amazonIds.has(String(row.id))) {
         if (!amazonStockByAsin.has(asin)) amazonStockByAsin.set(asin, new Set());
         amazonStockByAsin.get(asin)!.add(serial);
       }

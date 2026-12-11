@@ -755,7 +755,8 @@ function buildBussanCatalog(products,inventory) {
   const counts=new Map();
   for(const row of inventory) {
     if(!Number.isInteger(row.sale_row_count)||typeof row.status!=='string')throw Error('在庫の販売状態が欠けています。');
-    if(row.sale_row_count!==0||row.status==='返品処理')continue;
+    // 2026-12-11 ユーザー指示：在庫数と在庫過多の判定に取引中（注文が入った）を数えない。
+    if(row.sale_row_count!==0||row.status==='返品処理'||row.status==='取引中')continue;
     const asin=String(row.asin??'').trim(); if(!asin)continue;
     const serial=String(row.sku??'').match(/^([0-9]+[a-z]*)[-_]/i)?.[1]?.toLowerCase() ?? (row.lot_seq==null?'':String(row.lot_seq));
     if(!serial)throw Error('在庫の通番号が欠けています。管理アプリで確認してください。');
