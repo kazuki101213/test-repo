@@ -57,6 +57,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
   const [staff, setStaff] = useState<Staff[]>([]);
   const [queryField, setQueryField] = useState<InventorySearchField>('serial');
   const [query, setQuery] = useState('');
+  const [copiedDraft, setCopiedDraft] = useState<string | null>(null);
   useEffect(() => {
     if (!saleItemId) return;
     let active = true;
@@ -209,7 +210,19 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
     const href = `https://contact.auctions.yahoo.co.jp/trade/top?aid=${encodeURIComponent(draft.marketplace_item_id)}#bussan-fill=${draft.id}`;
     // 2026-12-11：落札したYahoo! JAPAN IDでログインしたChromeで開かないと「取引ナビにアクセスできません」になる。アカウント名はマウスを乗せたときの説明にだけ出す（リンクの文字からはユーザー指示で削除）。
     const account = draft.account_label?.trim() || 'ヤフオク';
-    return <a className="purchase-draft-fill purchase-draft-fill-ok" href={href} target="_blank" rel="noreferrer" title={`${account}のIDでログインしているChromeで開いてください（別のIDだと「取引ナビにアクセスできません」になります）。購入手続きの画面を開き、納品担当者の住所を入れます。「確認する」はご自身で押してください。`}>取引画面（住所入力済み）↗</a>;
+    // 2026-12-11 ユーザー指示：管理アプリはChrome1で開いているので、Chrome2・3のアカウントで落札したときに開けるよう、リンクをコピーするボタンを隣に置く。
+    return <>
+      <a className="purchase-draft-fill purchase-draft-fill-ok" href={href} target="_blank" rel="noreferrer" title={`${account}のIDでログインしているChromeで開いてください（別のIDだと「取引ナビにアクセスできません」になります）。購入手続きの画面を開き、納品担当者の住所を入れます。「確認する」はご自身で押してください。`}>取引画面（住所入力済み）↗</a>
+      <button type="button" className="purchase-draft-fill purchase-draft-fill-copy" title={`リンクをコピーします。${account}のIDでログインしているChromeのアドレス欄に貼り付けて開いてください。`} onClick={() => void copyFillLink(draft.id, href)}>{copiedDraft === draft.id ? 'コピーしました' : 'リンクをコピー'}</button>
+    </>;
+  }
+
+  async function copyFillLink(id: string, href: string) {
+    try {
+      await navigator.clipboard.writeText(href);
+      setCopiedDraft(id);
+      window.setTimeout(() => setCopiedDraft(current => current === id ? null : current), 2000);
+    } catch { window.prompt('このリンクをコピーしてください', href); }
   }
 
   async function excludeDraft(id: string) {
