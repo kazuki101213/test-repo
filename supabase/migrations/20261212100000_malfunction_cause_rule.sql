@@ -27,6 +27,7 @@ returns text language sql immutable set search_path = '' as $$
   ), summary as (
     select count(*) as n,
            coalesce(bool_or(not remote and state = 'ng'), false) as body_ng,
+           coalesce(bool_or(not remote and state = 'ok'), false) as body_ok,
            coalesce(bool_or(light and state = 'ng'), false) as light_ng,
            coalesce(bool_or(remote and state = 'ng'), false) as remote_ng,
            coalesce(bool_or(state = 'unsure'), false) as unsure
@@ -36,7 +37,8 @@ returns text language sql immutable set search_path = '' as $$
     when n < 1 then null
     when body_ng and light_ng then 'both'
     when body_ng then 'body'
-    when remote_ng and not unsure then 'remote'
+    -- 「リモコン」は、本体の項目に◯があって本体が動くと分かるときだけ（リモコンの項目しか無いものは Gemini）。
+    when remote_ng and body_ok and not unsure then 'remote'
     else null
   end from summary
 $$;
@@ -75,7 +77,7 @@ $$;
 revoke all on function app.item_malfunction_cause(app.items) from public, anon;
 grant execute on function app.item_malfunction_cause(app.items) to authenticated, service_role;
 
--- Edge関数 malfunction-cause-ai：◯×で決まらず、まだ判断していない動作不良（90日以内の報告）。
+-- Edge関数 malfunction-cause-ai：◯×で決まらず、まだ判断していない動作不良（古い順。期間で切らない＝判断待ちのまま残さない）。
 create or replace function app.malfunction_cause_pending(p_limit integer default 20)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'comment', x.malfunction_comment, 'title', x.title) order by x.malfunction_reported_at), '[]'::jsonb)
@@ -83,7 +85,6 @@ returns jsonb language sql stable security definer set search_path = '' as $$
       select i.id, i.malfunction_comment, i.title, i.malfunction_reported_at
         from app.items i
        where i.malfunction_reported_at is not null
-         and i.malfunction_reported_at >= now() - interval '90 days'
          and app.item_malfunction_cause(i) = 'pending'
        order by i.malfunction_reported_at
        limit least(greatest(coalesce(p_limit, 20), 1), 50)
