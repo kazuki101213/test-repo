@@ -141,7 +141,11 @@
   const q=n=>document.querySelector(`[name=${n}]`);
   let missing=[];
   // ストアのお届け先：「Yahoo! JAPAN ID登録情報を更新する」（name=yid）は必ず外す。見つからない・外せないときは失敗扱い。
+  // 「その他」を選ぶとこのチェック自体が画面から消える（2026-12-11 実画面で確認）。その他でチェックが無ければ安全。
+  const idUpdateImpossible=()=>q('pref')?.value==='other'&&!q('yid');
   async function ensureIdUpdateOff(){
+    // 画面の書き換え中にチェックが一時的に消えているだけのこともあるので、1.5秒たっても無いことを確かめる（Codex指摘）
+    if(idUpdateImpossible()){await sleep(1500);if(idUpdateImpossible())return true;}
     const yid=await waitFor(()=>q('yid'),5000);
     if(!yid||yid.type!=='checkbox')return false;
     for(let i=0;i<3&&yid.checked;i++){yid.click();await sleep(300);}
@@ -155,7 +159,7 @@
       const el=event.target instanceof Element?event.target.closest('a,button,[role=button],input[type=submit]'):null;
       if(!el||(el.textContent||el.value||'').trim()!=='変更する')return;
       const yid=q('yid');
-      if(yid&&yid.type==='checkbox'&&!yid.checked)return;
+      if(idUpdateImpossible()||(yid&&yid.type==='checkbox'&&!yid.checked))return;
       event.preventDefault();event.stopImmediatePropagation();
       if(yid&&yid.checked)yid.click();
       banner('「Yahoo! JAPAN ID登録情報を更新する」のチェックが入っていた（または見つからない）ため、「変更する」を止めました。チェックが外れていることを確かめてから、もう一度押してください。','ng');
@@ -164,7 +168,7 @@
     const timer=setInterval(async()=>{
       if(busy)return;
       const yid=q('yid');
-      if(yid&&!yid.checked)return;
+      if(idUpdateImpossible()||(yid&&!yid.checked))return;
       busy=true;
       try{
         if(await ensureIdUpdateOff()){banner('「Yahoo! JAPAN ID登録情報を更新する」のチェックが入っていたので外しました。外れていることを確かめてから「変更する」を押してください。','warn');return;}
@@ -202,13 +206,13 @@
   }
   function finish(d,buttons){
     const kanaNeeded=!!q('lastNameKana');
-    const yid=q('yid');const idOk=!yid||!yid.checked;
+    const yid=q('yid');const idOk=idUpdateImpossible()||(!!yid&&!yid.checked);
     const who=[d.last_name,d.first_name].filter(Boolean).join(' ');
     const lines=[`お届け先に ${who} さんの住所を入れました。`];
     if(kanaNeeded)lines.push('【要入力】フリガナ（セイ・メイ）は手で入れてください。');
     if(missing.length)lines.push(`【要確認】入っていない欄があります：${missing.join('・')}（手で入れてください）`);
     if(!idOk)lines.push('【注意】「Yahoo! JAPAN ID登録情報を更新する」のチェックを外せませんでした。必ず外してから進めてください。');
-    else if(q('yid'))lines.push('「Yahoo! JAPAN ID登録情報を更新する」のチェックは外しました（アカウントの登録住所は変えません）。');
+    else if(q('pref'))lines.push('お届け先は「その他」にし、「Yahoo! JAPAN ID登録情報を更新する」はオフです（アカウントの登録住所は変えません）。');
     lines.push(`内容を確かめてから、ご自身で${buttons}を押してください（拡張機能は押しません）。`);
     banner(lines.join('\n'),missing.length||kanaNeeded||!idOk?'warn':'ok');
     (kanaNeeded?q('lastNameKana'):q('lastName'))?.scrollIntoView({block:'center'});
