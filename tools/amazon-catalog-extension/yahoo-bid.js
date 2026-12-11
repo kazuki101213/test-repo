@@ -210,11 +210,15 @@
 
   let busy = false;
   async function run() {
+    if (stockFull()) return stockNg();
     busy = true; pressButton = false;
     try { await fill(); } finally { busy = false; }
   }
   // 失敗や上限オーバーのあとも、帯のボタンでもう一度やり直せるようにする
-  function again(text, tone) { pressButton = true; say(text, tone); }
+  // 12/11 ユーザー指示：Amazonの在庫が上限と同じ（以上）なら、落札すると上限を超えるので入札NG。ボタンは出さない。
+  function stockFull() { return !!stockInfo && stockInfo.stock >= stockInfo.limit; }
+  function stockNg() { pressButton = false; say(`入札NG 在庫上限 ${yen(max)}`, 'warn'); }
+  function again(text, tone) { if (stockFull()) return stockNg(); pressButton = true; say(text, tone); }
   // 12/9 ユーザー指示：上限オーバーのときに「入札」ボタンを出すと間違えて入札するおそれがあるので、ボタンは出さない。
   function over() { pressButton = false; say(`入札NG 上限オーバー ${yen(max)}`, 'warn'); }
 
@@ -250,6 +254,7 @@
       over();  // 12/7 ユーザー指示：上がっているときは「上限オーバー 入札の金額」。12/9：先頭に「入札NG」
       return;
     }
+    if (stockFull()) return stockNg();  // 12/11（Codex指摘）：在庫上限が後から分かったら金額を入れない
     setPrice(found.input, max);
     await sleep(300);
     if (found.input.value !== String(max)) {
@@ -261,14 +266,22 @@
 
   // 開いたときは小窓を開かず、上限と条件とボタンだけを出す。
   // 12/9：ページのデータで確実に上限オーバーなら、開いた時点で先頭に「入札NG」。読めないときは今までどおり。
-  if (surelyOver(pageItem(document, location.pathname.split('/').pop()), max)) over();
-  else again(`${LABEL} ${yen(max)}`, 'info');
-
-  if (model) {
-    chrome.runtime.sendMessage({ type: 'bid-stock', model }).then(res => {
-      if (!res?.ok || !res.data) return;
-      stockInfo = res.data;
-      if (last) say(last[0], last[1]);
-    }).catch(() => {});
+  function first() {
+    if (surelyOver(pageItem(document, location.pathname.split('/').pop()), max)) over();
+    else again(`${LABEL} ${yen(max)}`, 'info');
   }
+  if (model) {
+    // 12/11（Codex指摘）：在庫を確かめる前にボタンを出すと、在庫が上限でも押せてしまう。
+    // ボタンは在庫が届いてから出す。5秒たっても届かない・見つからないときは今までどおり出す（型番の無い行・取得失敗で入札できなくならないように）。
+    say(`${LABEL} ${yen(max)}：在庫を確かめています…`, 'info');
+    let ready = false;
+    const go = () => { if (!ready) { ready = true; first(); } };
+    setTimeout(go, 5000);
+    chrome.runtime.sendMessage({ type: 'bid-stock', model }).then(res => {
+      if (res?.ok && res.data) stockInfo = res.data;
+      if (!ready) return go();
+      if (stockFull()) stockNg();
+      else if (last) say(last[0], last[1]);
+    }).catch(go);
+  } else first();
 })();
