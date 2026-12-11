@@ -214,7 +214,10 @@
     try { await fill(); } finally { busy = false; }
   }
   // 失敗や上限オーバーのあとも、帯のボタンでもう一度やり直せるようにする
-  function again(text, tone) { pressButton = true; say(text, tone); }
+  // 12/11 ユーザー指示：Amazonの在庫が上限と同じ（以上）なら、落札すると上限を超えるので入札NG。ボタンは出さない。
+  function stockFull() { return !!stockInfo && stockInfo.stock >= stockInfo.limit; }
+  function stockNg() { pressButton = false; say(`入札NG 在庫上限 ${yen(max)}`, 'warn'); }
+  function again(text, tone) { if (stockFull()) return stockNg(); pressButton = true; say(text, tone); }
   // 12/9 ユーザー指示：上限オーバーのときに「入札」ボタンを出すと間違えて入札するおそれがあるので、ボタンは出さない。
   function over() { pressButton = false; say(`入札NG 上限オーバー ${yen(max)}`, 'warn'); }
 
@@ -268,7 +271,8 @@
     chrome.runtime.sendMessage({ type: 'bid-stock', model }).then(res => {
       if (!res?.ok || !res.data) return;
       stockInfo = res.data;
-      if (last) say(last[0], last[1]);
+      if (stockFull()) stockNg();
+      else if (last) say(last[0], last[1]);
     }).catch(() => {});
   }
 })();

@@ -111,3 +111,12 @@ assert.ok(code.includes("const yen = n => (model ? model + ' ' : '') + n.toLocal
   assert.ok(code.includes("type: 'bid-stock', model"), '型番で問い合わせる');
 }
 console.log('yahoo-bid ok');
+
+// 12/11 ユーザー指示：在庫が上限と同じ（以上）なら入札NG、ボタンは出さない
+{
+  assert.ok(code.includes('stockInfo.stock >= stockInfo.limit; }'), '在庫＝上限も入札NG');
+  assert.ok(code.includes("function stockNg() { pressButton = false; say(`入札NG 在庫上限"), '在庫上限ではボタンを出さない');
+  assert.ok(code.includes('function again(text, tone) { if (stockFull()) return stockNg();'), 'やり直しの時もボタンを出さない');
+  assert.ok(code.includes('if (stockFull()) stockNg();'), '在庫が届いた時点でNGにする');
+  console.log('yahoo-bid stock-ng ok');
+}
