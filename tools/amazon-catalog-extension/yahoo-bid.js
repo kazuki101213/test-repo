@@ -77,6 +77,10 @@
   }
 
   // 開いてよいのは入札の小窓を出すボタンだけ（今すぐ落札・購入・履歴などは対象外）
+  function stockText(info) {
+    return 'Amazon在庫 ' + info.stock + '/' + info.limit;
+  }
+
   function isBidOpenButton(text) {
     const t = String(text || '').replace(/\s+/g, '');
     if (/落札|購入|履歴|評価|制限|取り消|取消/.test(t)) return false;
@@ -84,7 +88,7 @@
   }
 
   if (globalThis.__YAHOO_BID_TEST__) {
-    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, parseCheck, parseModel, minBidFrom, isBidOpenButton, surelyOver, pageItem, bidIncrement, nextMinBid };
+    globalThis.__YAHOO_BID_TEST__ = { parseBidMax, parseCond, parseCheck, parseModel, stockText, minBidFrom, isBidOpenButton, surelyOver, pageItem, bidIncrement, nextMinBid };
     return;
   }
 
@@ -98,7 +102,12 @@
   const yen = n => (model ? model + ' ' : '') + n.toLocaleString('ja-JP') + '円';
   let banner;
   let pressButton = false;
+  // 2026-12-11 ユーザー指示：入札ボタンの左に「販売先がAmazonの在庫／在庫の上限」（例「Amazon在庫 3/5」）。
+  // 商品データを読めたときだけ出す（読めない・型番が合わないときは出さない）。上限に達していれば赤い文字。
+  let stockInfo = null;
+  let last = null;
   function say(text, tone) {
+    last = [text, tone];
     if (!banner) {
       banner = document.createElement('div');
       banner.setAttribute('data-bussan-bidmax', '');
@@ -145,6 +154,14 @@
       }
       if (last < rest.length) line.append(document.createTextNode(rest.slice(last)));
       banner.append(line);
+    }
+    if (stockInfo) {
+      const stock = document.createElement('span');
+      stock.setAttribute('data-bidmax-stock', '');
+      stock.textContent = stockText(stockInfo);
+      stock.style.cssText = 'margin-left:12px;font-weight:bold;font-size:14px;white-space:nowrap;color:' +
+        (stockInfo.stock >= stockInfo.limit ? '#c92a2a' : '#222') + ';';
+      banner.append(stock);
     }
     if (pressButton) {
       const button = document.createElement('button');
@@ -244,4 +261,12 @@
   // 12/9：ページのデータで確実に上限オーバーなら、開いた時点で先頭に「入札NG」。読めないときは今までどおり。
   if (surelyOver(pageItem(document, location.pathname.split('/').pop()), max)) over();
   else again(`${LABEL} ${yen(max)}`, 'info');
+
+  if (model) {
+    chrome.runtime.sendMessage({ type: 'bid-stock', model }).then(res => {
+      if (!res?.ok || !res.data) return;
+      stockInfo = res.data;
+      if (last) say(last[0], last[1]);
+    }).catch(() => {});
+  }
 })();

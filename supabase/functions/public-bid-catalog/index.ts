@@ -14,6 +14,21 @@ const ROTATIONS = new Set(["低", "中", "高", "低回転", "中回転", "高�
 // 2026-11-26 ユーザー指定：商品リストの仕入れ目標金額が8万円以上の商品は在庫2個以上で入札NG。
 // 誰でも読める取得先のため金額そのものは出さず、8万円以上かどうかだけを返す。
 const HIGH_TARGET_COST = 80000;
+// 2026-12-11 ユーザー指示：入札の帯に「販売先がAmazonの在庫／在庫の上限」を出す。
+// Amazonの販売先＝FBA・自己発送（1・2を含む）。上限は在庫過多NGの基準（ヤフオク入札ルール）と同じ数：
+// ブルーレイ 低5・中7・高10、モニター 低2・中3・高3。仕入れ目標金額8万円以上は回転に関係なく2。
+// 今の判定に使う stock（販売先を問わない在庫）は変えない。下の2つは表示用に足すだけ。
+const AMAZON_CHANNELS = ["FBA", "FBA1", "FBA2", "自己発送", "自己発送1", "自己発送2"];
+const STOCK_LIMITS: Record<"bd" | "monitor", Record<string, number>> = {
+  bd: { "低": 5, "中": 7, "高": 10 },
+  monitor: { "低": 2, "中": 3, "高": 3 },
+};
+const HIGH_TARGET_STOCK_LIMIT = 2;
+function stockLimit(kind: "bd" | "monitor", rotation: string, highTargetCost: boolean): number | null {
+  const base = STOCK_LIMITS[kind][rotation.charAt(0)];
+  if (!base) return null;
+  return highTargetCost ? Math.min(base, HIGH_TARGET_STOCK_LIMIT) : base;
+}
 
 function reply(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: CORS });
@@ -77,7 +92,16 @@ Deno.serve(async (req: Request) => {
         .eq("sale_row_count", 0).neq("status", "返品処理").order("id").range(start, end)
     );
 
+    // 販売先がAmazonの行（付属品の行は除く）。同じ通し番号の本体がAmazon向けなら、その在庫はAmazonの在庫として数える。
+    stage = "amazon";
+    const amazonRows = await readAll((start, end) =>
+      db.from("items").select("id").in("sales_channel", AMAZON_CHANNELS).eq("is_accessory", false)
+        .is("sold_on", null).order("id").range(start, end)
+    );
+    const amazonIds = new Set(amazonRows.map((row) => String(row.id)));
+
     stage = "aggregate";
+    const amazonStockByAsin = new Map<string, Set<string>>();
     const stockByAsin = new Map<string, Set<string>>();
     for (const row of inventory) {
       if (!Number.isInteger(row.sale_row_count) || typeof row.status !== "string") throw new Error("inventory incomplete");
@@ -89,6 +113,10 @@ Deno.serve(async (req: Request) => {
       if (!serial) throw new Error("inventory serial missing");
       if (!stockByAsin.has(asin)) stockByAsin.set(asin, new Set());
       stockByAsin.get(asin)!.add(serial);
+      if (amazonIds.has(String(row.id))) {
+        if (!amazonStockByAsin.has(asin)) amazonStockByAsin.set(asin, new Set());
+        amazonStockByAsin.get(asin)!.add(serial);
+      }
     }
 
     const asinCounts = new Map<string, number>();
@@ -126,18 +154,20 @@ Deno.serve(async (req: Request) => {
 
       const productNo = String(product.product_no ?? product.id);
       const selection = model + " 【品番 " + productNo + "／" + maker + "／" + asin + "】";
+      const highTargetCost = product.target_cost != null && Number.isFinite(targetCost) && targetCost >= HIGH_TARGET_COST;
       const item = {
         id: product.id, productNo, asin, model, maker,
         amazonPrice: Number.isFinite(price) ? price : null,
         rotation, stock: stockByAsin.get(asin)?.size ?? 0, errors, selection,
-        highTargetCost: product.target_cost != null && Number.isFinite(targetCost) && targetCost >= HIGH_TARGET_COST,
+        highTargetCost,
+        amazonStock: amazonStockByAsin.get(asin)?.size ?? 0,
       };
       if (errors.length) catalog.issues.push(selection + "：" + errors.join("、"));
-      if (isBd) catalog.bd.push({ ...item });
+      if (isBd) catalog.bd.push({ ...item, stockLimit: stockLimit("bd", rotation, highTargetCost) });
       if (monitorMaker) {
         const extra = maker.replace(monitorMaker, "").trim();
         catalog.monitor.push({
-          ...item, maker: monitorMaker, makerFull: maker,
+          ...item, maker: monitorMaker, makerFull: maker, stockLimit: stockLimit("monitor", rotation, highTargetCost),
           accessories: extra ? extra.split(/\s+/) : [],
           noStand: maker.includes("スタンドなし") || model.includes("スタンドなし"),
         });

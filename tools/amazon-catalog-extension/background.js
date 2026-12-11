@@ -1,6 +1,8 @@
 import { asinFromUrl, readAmazonProduct } from './amazon.js';
 import { catalogInsight, draftFillAddress, catalogLookup, catalogNumberPreview, catalogOwnerPreference, catalogPayout, catalogRegister, moveCatalogNumber, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
 import { lookupKeepa } from './keepa.js';
+import { bidStock } from './bid-stock.js';
+import { API, PUBLIC_KEY } from './public-config.js';
 
 const storage = chrome.storage.local;
 const restrictedStorage = storage.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
@@ -105,6 +107,14 @@ async function handle(message, sender) {
       (page.origin === 'https://buy.auctions.yahoo.co.jp' && path === '/order/change/ship-address' && page.searchParams.get('auctionId') === message.aid));
     if (!okPage) throw new Error('購入手続きの画面から開いてください。');
     return draftFillAddress(message.draftId, message.aid);
+  }
+  if (message?.type === 'bid-stock') {
+    // 2026-12-11：ヤフオクの出品ページの入札の帯から、Amazonの在庫と上限を聞く（読むだけ）。
+    let page; try { page = new URL(sender.tab?.url || sender.url); } catch { throw new Error('画面を確認できません。'); }
+    const okPage = sender.id === chrome.runtime.id && Boolean(sender.tab?.id) &&
+      page.origin === 'https://auctions.yahoo.co.jp' && page.pathname.startsWith('/jp/auction/');
+    if (!okPage) throw new Error('ヤフオクの出品ページから開いてください。');
+    return bidStock(String(message.model ?? '').slice(0, 40), API, PUBLIC_KEY);
   }
   if (sender.url === chrome.runtime.getURL('options.html')) {
     if (message.type === 'settings') {
