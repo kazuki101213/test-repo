@@ -5,15 +5,17 @@
 --   本体＝地上波受信・地上波録画・ディスク開閉・BD再生・DVD再生・初期化
 --   リモコン＝リモコン操作・リモコン（全ボタン）発光
 -- ルール：本体の項目に×が1つでもあれば「本体」（リモコン発光も×なら「両方」）。
+--   本体が動かないとリモコン操作も×になる（例：電源が入らない）ので、「両方」はリモコン自体の発光が×のときだけにする。
 --   本体の項目に×が無く、△や「操作不可」も無く、リモコンの項目に×があれば「リモコン」。それ以外は Gemini。
 
 create or replace function app.malfunction_cause_rule(p_comment text)
 returns text language sql immutable set search_path = '' as $$
   with lines as (
-    select m[1] as item, m[2] as mark
+    -- NFKC で全角のかっこは半角になる。「リモコン（全ボタン）発光」も「リモコン全ボタン発光」と同じに扱う。
+    select replace(replace(m[1], '(', ''), ')', '') as item, m[2] as mark
       from regexp_split_to_table(lower(normalize(coalesce(p_comment, ''), NFKC)), '[\n\r]+') line
       cross join lateral regexp_match(btrim(line),
-        '^(地上波受信|地上波録画|ディスク開閉|bd再生|dvd再生|初期化|リモコン操作|リモコン全ボタン発光|リモコン発光)\s*[:：]?\s*(.*)$') m
+        '^(地上波受信|地上波録画|ディスク開閉|bd再生|dvd再生|初期化|リモコン操作|リモコン\(?全ボタン\)?発光|リモコン発光)\s*[:：]?\s*(.*)$') m
      where m is not null
   ), marks as (
     select item in ('リモコン操作', 'リモコン全ボタン発光', 'リモコン発光') as remote,
