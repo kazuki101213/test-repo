@@ -330,6 +330,7 @@ function appendMobileShippingPresets(containerId,inputId) {
     <div class="adj-list">
       <label class="adj-label"><input type="checkbox" id="adj_box"> <span class="adj-copy"><span class="badge-plus">+500円</span> 外箱がある</span></label>
       <label class="adj-label"><input type="checkbox" id="adj_no_bcas"> <span class="adj-copy"><span class="badge-minus">-1,500円</span> mini B-CASカードがない（TOSHIBA）</span></label>
+      <label class="adj-label"><input type="checkbox" id="adj_no_bcas2"> <span class="adj-copy"><span class="badge-minus">-3,000円</span> mini B-CASカードが2枚ない（TOSHIBA タイムシフトマシン）</span></label>
       <label class="adj-label"><input type="checkbox" id="adj_no_ac"> <span class="adj-copy"><span class="badge-minus">-3,000円</span> ACアダプターがない(DVD　／　BD　プレーヤー　のみ)</span></label>
     </div>
 
@@ -437,7 +438,8 @@ function appendMobileShippingPresets(containerId,inputId) {
         <tr><td style="color:#a34f43">−1,500円</td><td>着払い　／　配送料不明</td></tr>
         <tr><td colspan="2" style="background:#eee8da; font-weight:700; color:#786f61;">② 付属品関連</td></tr>
         <tr><td style="color:#58734f">+500円</td><td>外箱がある</td></tr>
-        <tr><td style="color:#a34f43">−1,500円</td><td>mini B-CASカードがない（TOSHIBA）</td></tr>
+        <tr><td style="color:#a34f43">−1,500円</td><td>mini B-CASカードがない（TOSHIBA）※1枚につき</td></tr>
+        <tr><td style="color:#a34f43">−3,000円</td><td>mini B-CASカードが2枚ない（TOSHIBA タイムシフトマシン：DBR-M○○は2枚付属）</td></tr>
         <tr><td style="color:#a34f43">−3,000円</td><td>ACアダプターがない(DVD　／　BD　プレーヤー　のみ)</td></tr>
         <tr><td colspan="2" style="background:#eee8da; font-weight:700; color:#786f61;">③ リモコン関連</td></tr>
         <tr><td style="color:#a34f43">−800円</td><td>リモコン蓋がない（Panasonic　／　SHARP　のみ）</td></tr>
@@ -925,6 +927,7 @@ function filterByModel(price, maker) {
   const adjRules = {
     'adj_remocon_lid':   ['Panasonic', 'SHARP'],
     'adj_no_bcas':       ['TOSHIBA'],
+    'adj_no_bcas2':      ['TOSHIBA'],
     'adj_pana_wireless': ['Panasonic'],
     'adj_pana_ir':       ['Panasonic'],
     'adj_pana_ir_white': ['Panasonic'],
@@ -943,6 +946,12 @@ function filterByModel(price, maker) {
   });
 }
 
+// 2026-12-11：mini B-CASの「1枚ない」と「2枚ない」は同時に選べない（1枚につき−1,500円）
+document.addEventListener('change', e => {
+  const other = { adj_no_bcas: 'adj_no_bcas2', adj_no_bcas2: 'adj_no_bcas' }[e.target && e.target.id];
+  if (other && e.target.checked) { const el = document.getElementById(other); if (el) el.checked = false; }
+}, true);
+
 // ---- Reset filter (型番未選択時) ----
 function resetFilter() {
   document.querySelectorAll('.rate-label').forEach(el => el.style.display = '');
@@ -950,7 +959,7 @@ function resetFilter() {
   if (halfEl2) halfEl2.innerHTML = '販売想定金額の半額';
   const ng60kEl = document.getElementById('ng_amazon60k');
   if (ng60kEl) ng60kEl.closest('.check-label').style.display = '';
-  ['adj_remocon_lid','adj_no_bcas','adj_pana_wireless','adj_pana_ir','adj_pana_ir_white','adj_sony_rc','adj_sharp_rc','adj_sharp_rc_white','adj_toshiba_rc']
+  ['adj_remocon_lid','adj_no_bcas','adj_no_bcas2','adj_pana_wireless','adj_pana_ir','adj_pana_ir_white','adj_sony_rc','adj_sharp_rc','adj_sharp_rc_white','adj_toshiba_rc']
     .forEach(id => {
       const el = document.getElementById(id);
       if (el) el.closest('.adj-label').style.display = '';
@@ -1029,6 +1038,7 @@ function calculate() {
   const adjList2 = [
     ['adj_cash',         -1500, '着払い/配送料不明'],
     ['adj_no_bcas',      -1500, 'mini B-CASカードなし'],
+    ['adj_no_bcas2',     -3000, 'mini B-CASカードが2枚ない'],
     ['adj_no_ac',        -3000, 'ACアダプターがない(DVD　／　BD　プレーヤー　のみ)'],
     ['adj_remocon_lid',  -800,  'リモコン蓋なし（Panasonic/SHARP）'],
     ['adj_rc_broken',    -1000, 'リモコン使えないボタンあり'],
@@ -1105,7 +1115,7 @@ function resetConditions() {
   document.querySelectorAll('.rate-label').forEach(el => el.classList.remove('selected'));
 
   // ④ 加算・減算
-  ['adj_box','adj_remocon_lid','adj_rc_broken','adj_cash','adj_no_bcas','adj_no_ac',
+  ['adj_box','adj_remocon_lid','adj_rc_broken','adj_cash','adj_no_bcas','adj_no_bcas2','adj_no_ac',
    'adj_pana_wireless','adj_pana_ir','adj_pana_ir_white','adj_sony_rc','adj_sharp_rc','adj_sharp_rc_white','adj_toshiba_rc'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.checked = false;
@@ -1137,7 +1147,7 @@ function resetAll() {
   document.querySelectorAll('.rate-label').forEach(el => el.classList.remove('selected'));
 
   // ④ 加算・減算
-  ['adj_box','adj_remocon_lid','adj_rc_broken','adj_cash','adj_no_bcas','adj_no_ac',
+  ['adj_box','adj_remocon_lid','adj_rc_broken','adj_cash','adj_no_bcas','adj_no_bcas2','adj_no_ac',
    'adj_pana_wireless','adj_pana_ir','adj_pana_ir_white','adj_sony_rc','adj_sharp_rc','adj_sharp_rc_white','adj_toshiba_rc'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.checked = false;
