@@ -32,6 +32,10 @@
     if(payState&&Number.isFinite(pAge)&&pAge>=0&&pAge<=30*60*1000)payOnly=true;
     else{payState=null;try{sessionStorage.removeItem(PAYKEY);}catch{}}
   }
+  // 取引ナビ（個人出品）の購入手続きの画面でも、支払い方法を AMEX 1004 に合わせる（2026-12-11 ユーザー指示「取引ナビもやって」「先に作っておいて」）。
+  // 画面の作りは未確認のため、AMEX と下4桁1004 の選択肢がちょうど1つ見つかったときだけ選び、ボタンは押さない。
+  const contactPayPage=location.origin===CONTACT&&location.pathname.replace(/\/$/,'')==='/buyer/payment/input';
+  if(!payOnly&&contactPayPage&&!sessionStorage.getItem(KEY)){payOnly=true;payState={contact:true};}
   let pending=null;try{pending=JSON.parse(sessionStorage.getItem(KEY)||'null');}catch{try{sessionStorage.removeItem(KEY);}catch{}return;}
   const age=Date.now()-Number(pending?.at);
   // 時刻が壊れている・未来・30分より前なら使わずに消す（Codex指摘）
@@ -104,6 +108,7 @@
     if(!last){banner('お届け先の入力欄が出ないため、住所は入れていません。','ng');return;}
     await fill(d,{address:'address'});
     finish(d,'「確認する」');
+    void onContactPay(true);
   }
   // ストア：注文の状況 → 「購入手続きする」（/order/review?auctionId=…）へ
   async function onStoreStatus(){
@@ -292,8 +297,58 @@
     payBanner(`支払い方法をクレジットカード ${cardLabel} にしました。内容を確かめてから、ご自身で「変更する」を押してください（拡張機能は押しません）。`,'warn');
     document.querySelector('input[name=pay_method][value=payment_a1]')?.scrollIntoView({block:'center'});
   }
+  // 取引ナビの支払い方法（画面の作りは未確認。2026-12-11 仮に作成）
+  const isPayCardLoose=t=>/AMEX|アメリカン・?エキスプレス|American\s*Express/i.test(t)&&new RegExp('(\\*{2,}|＊{2,}|・{2,}|x{2,}|下4桁|末尾)\\s*[-－]?\\s*'+PAY_CARD.last4+'(?![0-9])','i').test(t);
+  // 選択肢の文字は、その選択肢だけを囲む範囲から取る（他の選択肢の文字を混ぜない。Codex指摘）
+  const labelText=el=>{
+    const own=el.closest('label')||(el.id&&document.querySelector(`label[for="${CSS.escape(el.id)}"]`));
+    let t='';
+    if(own&&own.querySelectorAll('input[type=radio]').length<=1)t=own.innerText;
+    else{
+      let box=null;
+      for(let n=el.parentElement;n&&n!==document.body;n=n.parentElement){
+        const rs=[...n.querySelectorAll('input[type=radio]')].filter(r=>!el.name||r.name===el.name);
+        if(rs.length!==1||[...n.querySelectorAll('input[type=radio]')].length!==1)break;
+        box=n;
+      }
+      t=box?.innerText||'';
+    }
+    return t.replace(/\s+/g,' ').trim();
+  };
+  async function onContactPay(afterAddress){
+    if(root.getAttribute('data-bussan-cpay')==='1')return;
+    root.setAttribute('data-bussan-cpay','1');
+    const keep=afterAddress?document.getElementById('bussan-fill-banner')?.textContent||'':'';
+    const say=(text,kind)=>{payBanner(text,kind);if(keep){const el=document.getElementById('bussan-fill-banner');if(el)el.textContent=keep+'\n'+el.textContent;}};
+    await waitFor(()=>/お支払い|支払い方法/.test(document.body?.innerText||''),15000);
+    await sleep(1000);
+    const find=()=>{
+      const radios=[...document.querySelectorAll('input[type=radio]')].filter(r=>isPayCardLoose(labelText(r)));
+      const options=[...document.querySelectorAll('select option')].filter(o=>isPayCardLoose(o.textContent));
+      return [...radios,...options];
+    };
+    let hits=find();
+    if(!hits.length){
+      // クレジットカードの選択肢を開くとカードが出る作りに備えて、「クレジットカード」の選択肢が1つだけなら選んでみる
+      const credit=[...document.querySelectorAll('input[type=radio]')].filter(r=>/^クレジットカード/.test(labelText(r)));
+      if(credit.length===1&&!credit[0].checked){credit[0].click();await sleep(1200);hits=find();}
+    }
+    if(hits.length!==1){
+      say(hits.length?`AMEX（下4桁${PAY_CARD.last4}）らしい選択肢が複数あるため、選んでいません。支払い方法は手で選んでください。`:`この画面では AMEX（下4桁${PAY_CARD.last4}）を自動で選べませんでした。支払い方法は手で選んでください。`,'warn');
+      return;
+    }
+    const hit=hits[0];
+    if(hit.tagName==='OPTION'){const sel=hit.closest('select');if(sel&&sel.value!==hit.value)setValue(sel,hit.value);}
+    else if(!hit.checked)hit.click();
+    await sleep(600);
+    const ok=hit.tagName==='OPTION'?hit.closest('select')?.value===hit.value:hit.checked;
+    if(!ok){say(`AMEX（下4桁${PAY_CARD.last4}）を選べませんでした。支払い方法は手で選んでください。`,'ng');return;}
+    say(`支払い方法に AMEX（下4桁${PAY_CARD.last4}）を選びました。内容を確かめてから、ご自身で次へ進むボタンを押してください（拡張機能は押しません）。`,'warn');
+  }
   const p=location.pathname.replace(/\/$/,'');
-  if(payOnly){
+  if(payOnly&&payState?.contact){
+    void onContactPay(false);
+  }else if(payOnly){
     if(p==='/order/review')void onPayReview();
     else if(p==='/order/change/pay-method')void onPayMethod();
     else root.removeAttribute('data-bussan-fill');
