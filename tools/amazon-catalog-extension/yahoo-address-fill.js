@@ -120,6 +120,14 @@
   }
   // ストア：購入内容の確認 → お届け先の「変更」（/order/change/ship-address へ移る）
   async function onStoreReview(){
+    // 読み込み直して注文画面に戻ったとき（お届け先を入れたあと）は、支払い方法の処理へ引き継ぐ
+    if(pending.store==='ship'){
+      drop();
+      try{payState=JSON.parse(sessionStorage.getItem(PAYKEY)||'null');}catch{payState=null;}
+      const pa=Date.now()-Number(payState?.at);
+      if(payState&&Number.isFinite(pa)&&pa>=0&&pa<=30*60*1000)void onPayReview();
+      return;
+    }
     if(pending.store!=='review'){drop();return;}
     const opener=await waitFor(()=>{
       const heads=[...document.querySelectorAll('h2,h3')];
@@ -155,8 +163,21 @@
     try{sessionStorage.setItem(PAYKEY,JSON.stringify({at:Date.now()}));}catch{}
     {const el=document.getElementById('bussan-fill-banner');if(el)el.textContent+=`\n「変更する」を押して注文画面に戻ると、続けて支払い方法を AMEX（下4桁${PAY_CARD.last4}）に合わせます。`;}
     watchIdUpdate();
+    void payAfterShip();
+  }
+  // 2026-12-11 ユーザー指示「住所は変わってるのに支払い方法が変わってない」：注文画面へは読み込み直しなしで戻るので、
+  // 戻ったのを見て支払い方法の処理を始める（30分まで）。読み込み直して戻った場合は onStoreReview が引き継ぐ。
+  async function payAfterShip(){
+    const back=await waitFor(()=>location.origin===BUY&&location.pathname.replace(/\/$/,'')==='/order/review'&&new URLSearchParams(location.search).get('auctionId')===aid,30*60*1000);
+    if(!back||root.getAttribute('data-bussan-fill')!=='ship')return;
+    drop();
+    try{payState=JSON.parse(sessionStorage.getItem(PAYKEY)||'null');}catch{payState=null;}
+    if(!payState)return;
+    root.setAttribute('data-bussan-fill','payreview');
+    void onPayReview();
   }
   const q=n=>document.querySelector(`[name=${n}]`);
+  const onShipPage=()=>location.origin===BUY&&location.pathname.replace(/\/$/,'')==='/order/change/ship-address';
   let missing=[];
   // ストアのお届け先：「Yahoo! JAPAN ID登録情報を更新する」（name=yid）は必ず外す。見つからない・外せないときは失敗扱い。
   // 「その他」を選ぶとこのチェック自体が画面から消える（2026-12-11 実画面で確認）。その他でチェックが無ければ安全。
@@ -176,6 +197,7 @@
     document.addEventListener('click',event=>{
       const el=event.target instanceof Element?event.target.closest('a,button,[role=button],input[type=submit]'):null;
       if(!el||(el.textContent||el.value||'').trim()!=='変更する')return;
+      if(!onShipPage())return;
       const yid=q('yid');
       if(idUpdateImpossible()||(yid&&yid.type==='checkbox'&&!yid.checked))return;
       event.preventDefault();event.stopImmediatePropagation();
@@ -185,6 +207,9 @@
     let busy=false;
     const timer=setInterval(async()=>{
       if(busy)return;
+      // 2026-12-11：注文画面はページを読み込み直さずに切り替わるので、お届け先の画面を離れたら見張りをやめる
+      //（離れたあとも動いて、注文画面で「入れた住所を消しました」と誤って出ていた）
+      if(!onShipPage()){clearInterval(timer);return;}
       const yid=q('yid');
       if(idUpdateImpossible()||(yid&&!yid.checked))return;
       busy=true;
