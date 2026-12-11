@@ -35,6 +35,9 @@ begin
   if res->>'id' <> '990003' or res->>'name' <> 'バッテリー' or res->>'source' <> 'market'
      or res->'trail' <> '[{"id":990001,"name":"スポーツ"},{"id":990002,"name":"自転車"},{"id":990003,"name":"バッテリー"}]'::jsonb
      or res->>'path' <> 'スポーツ > 自転車 > バッテリー' then raise exception 'market decision %', res; end if;
+  -- 下の段があるカテゴリ（990002 の下に 990003）の票は数えない
+  perform app.watch_report_yahoo_categories(jsonb_build_array(jsonb_build_object('product_id',p,'category_id',990002,'votes',50,'path',jsonb_build_array(jsonb_build_object('id',990001,'name','スポーツ'),jsonb_build_object('id',990002,'name','自転車')))));
+  if app.product_yahoo_listing_category(p)->>'id' <> '990003' then raise exception 'non leaf counted %', app.product_yahoo_listing_category(p); end if;
   -- 数は減らさない
   perform app.watch_report_yahoo_categories(jsonb_build_array(jsonb_build_object('product_id',p,'category_id',990003,'votes',1,'path',jsonb_build_array(jsonb_build_object('id',990001,'name','スポーツ'),jsonb_build_object('id',990002,'name','自転車'),jsonb_build_object('id',990003,'name','バッテリー')))));
   if (select votes from app.product_yahoo_category_votes where product_id=p and category_id=990003) <> 3 then raise exception 'votes decreased'; end if;

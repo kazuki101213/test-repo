@@ -69,9 +69,12 @@ begin
   source := 'listing';
   -- 2. フリマウォッチの検索結果の多数決
   if chosen is null then
-    select sum(v.votes) into total from app.product_yahoo_category_votes v where v.product_id = p_product_id;
+    -- 下の段があるカテゴリ（例：メーカーなしの「ブルーレイレコーダー」）は数えない
+    select sum(v.votes) into total from app.product_yahoo_category_votes v where v.product_id = p_product_id
+       and not exists (select 1 from app.yahoo_categories d where d.parent_id = v.category_id);
     select v.category_id, v.votes into chosen, top_votes from app.product_yahoo_category_votes v
      where v.product_id = p_product_id
+       and not exists (select 1 from app.yahoo_categories d where d.parent_id = v.category_id)
      order by v.votes desc, v.category_id limit 1;
     if chosen is null or top_votes < 2 or top_votes * 2 <= total then return null; end if;
     source := 'market';
