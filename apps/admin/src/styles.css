@@ -381,6 +381,7 @@ input[type='month'] { padding: 4px 5px; border-radius: 8px; border: 1px solid va
 .purchase-draft-fill { display: inline-block; margin-left: 8px; font-size: 0.85em; padding: 1px 8px; border-radius: 4px; white-space: nowrap; text-decoration: none; vertical-align: 1px; }
 .purchase-draft-fill-ok { background: #e6f0e1; color: #3b6d11; border: 1px solid #9fc17c; }
 .purchase-draft-fill-wait { background: #efede6; color: #5f5e5a; border: 1px solid #c9c6bb; }
+.purchase-draft-fill-copy { margin-left: 4px; background: #fff; color: #3b6d11; border: 1px solid #9fc17c; cursor: pointer; font: inherit; font-size: 0.85em; }
 .purchase-draft-deliverer { font-size: inherit; padding: 2px 4px; }
 .purchase-draft-remote { display: inline-block; margin-left: 6px; font-size: 0.85em; padding: 0 6px; border-radius: 4px; white-space: nowrap; }
 .purchase-draft-remote-yes { background: #e6f0e1; color: #3b6d11; border: 1px solid #9fc17c; }
