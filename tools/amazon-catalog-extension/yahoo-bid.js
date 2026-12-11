@@ -254,6 +254,7 @@
       over();  // 12/7 ユーザー指示：上がっているときは「上限オーバー 入札の金額」。12/9：先頭に「入札NG」
       return;
     }
+    if (stockFull()) return stockNg();  // 12/11（Codex指摘）：在庫上限が後から分かったら金額を入れない
     setPrice(found.input, max);
     await sleep(300);
     if (found.input.value !== String(max)) {

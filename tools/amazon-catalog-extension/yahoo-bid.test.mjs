@@ -121,5 +121,6 @@ console.log('yahoo-bid ok');
   assert.ok(code.includes("say(`${LABEL} ${yen(max)}：在庫を確かめています…`"), '在庫が届くまでボタンを出さない');
   assert.ok(code.includes('setTimeout(go, 5000)'), '届かないときは5秒で今までどおり');
   assert.ok(/if \(stockFull\(\)\) return stockNg\(\);\r?\n\s+busy = true/.test(code), '押した時も在庫上限なら止める');
+  assert.ok(/return stockNg\(\);[^\n]*\r?\n\s+setPrice\(found\.input, max\)/.test(code), '金額を入れる直前にも在庫上限を確かめる');
   console.log('yahoo-bid stock-ng ok');
 }
