@@ -100,3 +100,14 @@ assert.equal(parseModel('#bidmax=7110&model=' + encodeURIComponent('<b>x</b>')),
 assert.equal(parseModel('#bidmax=7110&model=%E0%A4%A'), '');
 assert.equal(parseModel('#bidmax=7110&model=' + 'A'.repeat(41)), '');
 assert.ok(code.includes("const yen = n => (model ? model + ' ' : '') + n.toLocaleString('ja-JP') + '円';"), '金額の前に型番');
+
+// 2026-12-11 ユーザー指示：入札ボタンの左に「Amazon在庫 N/上限」
+{
+  const { stockText: st } = context.__YAHOO_BID_TEST__;
+  assert.equal(st({ stock: 3, limit: 5 }), 'Amazon在庫 3/5');
+  const stockAt = code.indexOf("if (stockInfo) {"), buttonAt = code.indexOf("if (pressButton) {");
+  assert.ok(stockAt > 0 && stockAt < buttonAt, '在庫は入札ボタンより前（左）に置く');
+  assert.ok(code.includes("stockInfo.stock >= stockInfo.limit ? '#c92a2a'"), '上限に達したら赤');
+  assert.ok(code.includes("type: 'bid-stock', model"), '型番で問い合わせる');
+}
+console.log('yahoo-bid ok');
