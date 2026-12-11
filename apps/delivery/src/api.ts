@@ -539,6 +539,13 @@ export interface YahooShippingWait {first_at:string;last_at:string;until:string;
 export async function fetchSellerContext(itemId:string):Promise<SellerContext>{
  const {data,error}=await getSupabase().rpc('seller_operation_context',{p_item_id:itemId});if(error)throw error;return data as SellerContext;
 }
+/** メルカリの出品カテゴリの自動判定（2026-12-11）。前に出品したカテゴリ、またはメルカリの同じ型番の出品の多数決。決まらなければ null。 */
+export interface MercariListingCategory {id:number;name:string;path:string;trail:{id:number;name:string}[];source:'listing'|'market';}
+export async function fetchMercariListingCategory(itemId:string):Promise<MercariListingCategory|null>{
+ const {data,error}=await getSupabase().rpc('listing_mercari_category',{p_item_id:itemId});if(error)throw error;
+ const value=data as MercariListingCategory|null;
+ return value&&Number.isInteger(value.id)&&Array.isArray(value.trail)&&value.trail.length>0&&value.trail.at(-1)?.id===value.id?value:null;
+}
 export type MercariShippingHandoffState = 'pending' | 'confirmed' | 'notified';
 export async function mercariShippingHandoff(itemId: string, tradeKey: string, confirm = false): Promise<MercariShippingHandoffState> {
  const {data,error}=await getSupabase().rpc('mercari_shipping_handoff',{
