@@ -112,7 +112,9 @@
       banner = document.createElement('div');
       banner.setAttribute('data-bussan-bidmax', '');
       banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;' +
-        'padding:10px 16px;border-radius:8px;font:bold 15px/1.5 sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);max-width:90vw;' +
+        'padding:10px 16px;border-radius:8px;font:bold 15px/1.5 sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.3);' +
+        // 12/11 ユーザー指示「横幅は少し大きくしても大丈夫」：left:50% だと幅が画面の半分までに縮んで折り返していた。中身の幅に合わせ、画面の96%までは1行で出す。
+        'width:max-content;max-width:96vw;' +
         'box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;';  // 長い条件は折り返して画面からはみ出さない
       document.documentElement.appendChild(banner);
     }
