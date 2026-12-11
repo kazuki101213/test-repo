@@ -1,5 +1,5 @@
 import { asinFromUrl, readAmazonProduct } from './amazon.js';
-import { catalogInsight, catalogLookup, catalogNumberPreview, catalogOwnerPreference, catalogPayout, catalogRegister, moveCatalogNumber, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
+import { catalogInsight, draftFillAddress, catalogLookup, catalogNumberPreview, catalogOwnerPreference, catalogPayout, catalogRegister, moveCatalogNumber, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
 import { lookupKeepa } from './keepa.js';
 
 const storage = chrome.storage.local;
@@ -96,6 +96,16 @@ async function verifySelection(tabId, asin) {
 
 async function handle(message, sender) {
   await restrictedStorage;
+  if (message?.type === 'fm:draftFillAddress') {
+    // 送れるのは、そのオークションの購入手続き（取引ナビ）かストアのお届け先の画面からだけ。
+    let page; try { page = new URL(sender.tab?.url || sender.url); } catch { throw new Error('画面を確認できません。'); }
+    const path = page.pathname.replace(/\/$/, '');
+    const okPage = sender.id === chrome.runtime.id && Boolean(sender.tab?.id) && (
+      (page.origin === 'https://contact.auctions.yahoo.co.jp' && path === '/buyer/payment/input' && page.searchParams.get('aid') === message.aid) ||
+      (page.origin === 'https://buy.auctions.yahoo.co.jp' && path === '/order/change/ship-address' && page.searchParams.get('auctionId') === message.aid));
+    if (!okPage) throw new Error('購入手続きの画面から開いてください。');
+    return draftFillAddress(message.draftId, message.aid);
+  }
   if (sender.url === chrome.runtime.getURL('options.html')) {
     if (message.type === 'settings') {
       return { configured: Boolean((await storage.get('keepaKey')).keepaKey) };
