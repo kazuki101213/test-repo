@@ -1,9 +1,9 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test}=require('node:test'),assert=require('node:assert/strict');
 const draftId='00000000-0000-0000-0000-000000000001';
-function setup({photoModel=undefined,noRow=false,attemptFails=false,httpSeq=null,role='admin',active=true,recorder=true,status=null,key=true,remote='あり',http=200,draftState='draft',photoVerdict={remote:'あり',photo:2},image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
+function setup({title='SONY BDZ-ZW550 ブルーレイレコーダー',reason='付属品は、リモコンと電源コード',photoModel=undefined,noRow=false,attemptFails=false,httpSeq=null,role='admin',active=true,recorder=true,status=null,key=true,remote='あり',http=200,draftState='draft',photoVerdict={remote:'あり',photo:2},image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
  const state={calls:[],updates:[],logs:[]};
  const table=name=>{const q={_name:name,_filters:{},select(){return q;},eq(k,v){q._filters[k]=v;return q;},is(){return q;},update(v){state.updates.push(v);q._update=v;return q;},
-  maybeSingle:async()=>({data:name==='profiles'?{staff_id:'s'}:name==='staff'?{role,is_active:active}:{id:draftId,state:draftState,title:'SONY BDZ-ZW550 ブルーレイレコーダー',product_id:null,item_description:null,remote_status:status},error:null}),
+  maybeSingle:async()=>({data:name==='profiles'?{staff_id:'s'}:name==='staff'?{role,is_active:active}:{id:draftId,state:draftState,title,product_id:null,item_description:null,remote_status:status},error:null}),
   then(resolve){resolve({data:noRow?[]:[{id:draftId}],error:null});}};return q;};
  const client={auth:{getUser:async()=>({data:{user:{id:'u'}},error:null})},from:table,rpc:async(name)=>name==='purchase_draft_remote_attempt'&&attemptFails?{data:null,error:{message:'x'}}:({data:recorder,error:null})};
  let source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
@@ -13,7 +13,7 @@ function setup({photoModel=undefined,noRow=false,attemptFails=false,httpSeq=null
   if(!String(url).startsWith('https://generativelanguage.'))return image(String(url));
   if(String(init.body).includes('inlineData'))return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(photoVerdict)}]}}]}),{status:http});
   const status=httpSeq?httpSeq.shift()??http:http;if(status==='throw')throw new Error('timeout');
-  return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({remote,reason:'付属品は、リモコンと電源コード'})}]}}]}),{status});}};
+  return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({remote,reason})}]}}]}),{status});}};
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
  const request=(body={draftId,description:'付属品は、リモコンと電源コードです。'})=>context.exports.handler(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer t'},body:JSON.stringify(body)}));
  return {state,request,exports:context.exports};
@@ -119,4 +119,25 @@ test('A listing that says the remote is missing is never turned into "あり" (n
  for(const description of ['リモコンなし。付属品は写真で確認','本体のみの出品です','付属品はありません','リモコンは付属していません','リモコンが付いていない状態です','リモコン紛失のため','付属品：リモコン 無し']){
   const {request,state}=setup({remote:'不明'});const out=await (await request({draftId,description,photos:['https://auctions.c.yimg.jp/a/1.jpg']})).json();
   assert.equal(out.remote,'不明');assert(!state.calls.some(c=>String(c.init?.body).includes('inlineData')));}
+});
+test('2026-12-11: a limited accessory list or "buyer prepares" sentence grounds なし, but not when the remote is mentioned elsewhere',()=>{
+ const {exports}=setup();
+ const z='写真1に映っているB-CASカード、電源コードのみとなります。\nその他必要な物は落札者様にてご用意下さい。';
+ assert.equal(exports.groundVerdict({remote:'なし',reason:'B-CASカード、電源コードのみとなります'},z).remote,'なし');
+ assert.equal(exports.groundVerdict({remote:'なし',reason:'その他必要な物は落札者様にてご用意下さい'},z).remote,'なし');
+ const q='付属品はありません。\nB-CASカード、電源コード、リモコン等は落札者様で準備ください。';
+ assert.equal(exports.groundVerdict({remote:'なし',reason:'付属品はありません'},q).remote,'なし');
+ assert.equal(exports.groundVerdict({remote:'なし',reason:'リモコン等は落札者様で準備ください'},q).remote,'なし');
+ assert.equal(exports.groundVerdict({remote:'なし',reason:'電源コードのみ'},'電源コードのみ付属。純正リモコンも付きます。').remote,'不明');
+ assert.equal(exports.groundVerdict({remote:'あり',reason:'電源コードのみ'},'電源コードのみ').remote,'不明');
+ assert.equal(exports.groundVerdict({remote:'なし',reason:'電源コードのみ'},'ケーブル類なし').remote,'不明');
+ assert.equal(exports.groundVerdict({remote:'なし',reason:'HDMIケーブルは落札者様でご用意ください'},'HDMIケーブルは落札者様でご用意ください').remote,'不明');
+ assert.equal(exports.groundVerdict({remote:'なし',reason:'動作確認のみ'},'動作確認のみ').remote,'不明');
+ assert(exports.SYSTEM_PROMPT.includes('プレーヤー')&&exports.PHOTO_PROMPT.includes('プレーヤー'));
+});
+test('2026-12-11: a title that mentions the remote blocks a "only cables" なし (the handler grounds against title + description)',async()=>{
+ {const {request,state}=setup({title:'SONY BDZ-ZW550 ブルーレイレコーダー リモコン付き',remote:'なし',reason:'電源コードのみ'});
+  const r=await request({draftId,description:'付属品は電源コードのみです。'});assert.equal(r.status,200);assert.equal(state.updates.at(-1).remote_status,'不明');}
+ {const {request,state}=setup({remote:'なし',reason:'電源コードのみ'});
+  const r=await request({draftId,description:'付属品は電源コードのみです。'});assert.equal(r.status,200);assert.equal(state.updates.at(-1).remote_status,'なし');}
 });
