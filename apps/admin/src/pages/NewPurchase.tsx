@@ -154,6 +154,11 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     return()=>{active=false;};
   }, [draft?.id]);
 
+  // 2026-12-12 ユーザー指示：仕入れリストで納品担当者を選び直したら、開いている商品登録の納品担当者も同じ人にする。
+  useEffect(() => {
+    if (draft?.deliverer_id) setDelivererId(draft.deliverer_id);
+  }, [draft?.deliverer_id]);
+
   useEffect(() => {
     fetchStaff().then(rows => {
       setStaff(rows);
