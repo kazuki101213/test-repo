@@ -207,7 +207,9 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
     if (savingDeliverer === draft.id) return <span className="purchase-draft-fill purchase-draft-fill-wait">保存中…</span>;
     if (!draft.deliverer_id || !fillStaffIds.includes(draft.deliverer_id)) return null;
     const href = `https://contact.auctions.yahoo.co.jp/trade/top?aid=${encodeURIComponent(draft.marketplace_item_id)}#bussan-fill=${draft.id}`;
-    return <a className="purchase-draft-fill purchase-draft-fill-ok" href={href} target="_blank" rel="noreferrer" title="購入手続きの画面を開き、納品担当者の住所を入れます。「確認する」はご自身で押してください。">取引画面（住所入力済み）↗</a>;
+    // 2026-12-11：落札したYahoo! JAPAN IDでログインしたChromeで開かないと「取引ナビにアクセスできません」になるため、アカウント名を出す。
+    const account = draft.account_label?.trim() || 'ヤフオク';
+    return <a className="purchase-draft-fill purchase-draft-fill-ok" href={href} target="_blank" rel="noreferrer" title={`${account}のIDでログインしているChromeで開いてください（別のIDだと「取引ナビにアクセスできません」になります）。購入手続きの画面を開き、納品担当者の住所を入れます。「確認する」はご自身で押してください。`}>取引画面（住所入力済み・{account}で開く）↗</a>;
   }
 
   async function excludeDraft(id: string) {
