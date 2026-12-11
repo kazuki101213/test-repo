@@ -28,6 +28,13 @@ export async function sharedKeepaKey() {
   return (sharedKeepaKeyCache = key);
 }
 
+// 2026-12-11 ユーザー指示「Macで開けるようにして」：仕入れリストのヤフオクの購入手続きに納品担当者の住所を入れる（yahoo-address-fill.js）。
+export async function draftFillAddress(draftId, aid) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(draftId || ''))) throw new Error('仕入れリストのIDを確認できません。');
+  if (!/^[a-z]?\d{6,12}$/i.test(String(aid || ''))) throw new Error('オークションIDを確認できません。');
+  return request('/rest/v1/rpc/purchase_draft_fill_address', await getSession(), { method: 'POST', body: JSON.stringify({ p_draft_id: draftId, p_marketplace_item_id: aid }) });
+}
+
 export function validateAsin(asin) {
   if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin)) throw new Error('ASINを確認できません。');
   return asin;

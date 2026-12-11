@@ -27,7 +27,7 @@ const bundledContent = ['(() => {', ...scripts, 'mountAmazonCatalog(' + JSON.str
 
 await mkdir(destination, { recursive: true });
 await Promise.all([
-  ...['background.js', 'amazon.js', 'shipping.js', 'catalog.js', 'catalog-markup.js', 'catalog-view.js', 'keepa.js', 'options.html', 'options.js', 'popup.html', 'popup.js', 'style.css', 'yahoo-bid.js']
+  ...['background.js', 'amazon.js', 'shipping.js', 'catalog.js', 'catalog-markup.js', 'catalog-view.js', 'keepa.js', 'options.html', 'options.js', 'popup.html', 'popup.js', 'style.css', 'yahoo-bid.js', 'yahoo-address-fill.js']
     .map(file => copyFile(new URL(file, source), join(destination, file))),
   writeFile(join(destination, 'content.js'), bundledContent),
   writeFile(join(destination, 'build-version.js'), 'export const buildVersion = ' + JSON.stringify(manifest.version) + ';\n'),
