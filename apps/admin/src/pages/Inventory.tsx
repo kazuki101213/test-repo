@@ -213,7 +213,12 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
     // 2026-12-11 ユーザー指示：管理アプリはChrome1で開いているので、Chrome2・3のアカウントで落札したときに開けるよう、リンクをコピーするボタンを隣に置く。
     return <>
       <a className="purchase-draft-fill purchase-draft-fill-ok" href={href} target="_blank" rel="noreferrer" title={`${account}のIDでログインしているChromeで開いてください（別のIDだと「取引ナビにアクセスできません」になります）。購入手続きの画面を開き、納品担当者の住所を入れます。「確認する」はご自身で押してください。`}>取引画面（住所入力済み）↗</a>
-      <button type="button" className="purchase-draft-fill purchase-draft-fill-copy" title={`リンクをコピーします。${account}のIDでログインしているChromeのアドレス欄に貼り付けて開いてください。`} onClick={() => void copyFillLink(draft.id, href)}>{copiedDraft === draft.id ? 'コピーしました' : 'リンクをコピー'}</button>
+      <button type="button" className="purchase-draft-fill purchase-draft-fill-copy" title={`リンクをコピーします。${account}のIDでログインしているChromeのアドレス欄に貼り付けて開いてください。`} aria-label={copiedDraft === draft.id ? 'コピーしました' : 'リンクをコピー'} onClick={() => void copyFillLink(draft.id, href)}>
+        {/* 2026-12-11 ユーザー指示「リンクをコピーではなくてアイコンで」。押したあとは2秒だけ ✓ */}
+        {copiedDraft === draft.id
+          ? <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          : <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>}
+      </button>
     </>;
   }
 
