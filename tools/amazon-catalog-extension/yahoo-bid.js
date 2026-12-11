@@ -210,6 +210,7 @@
 
   let busy = false;
   async function run() {
+    if (stockFull()) return stockNg();
     busy = true; pressButton = false;
     try { await fill(); } finally { busy = false; }
   }
@@ -264,15 +265,22 @@
 
   // 開いたときは小窓を開かず、上限と条件とボタンだけを出す。
   // 12/9：ページのデータで確実に上限オーバーなら、開いた時点で先頭に「入札NG」。読めないときは今までどおり。
-  if (surelyOver(pageItem(document, location.pathname.split('/').pop()), max)) over();
-  else again(`${LABEL} ${yen(max)}`, 'info');
-
+  function first() {
+    if (surelyOver(pageItem(document, location.pathname.split('/').pop()), max)) over();
+    else again(`${LABEL} ${yen(max)}`, 'info');
+  }
   if (model) {
+    // 12/11（Codex指摘）：在庫を確かめる前にボタンを出すと、在庫が上限でも押せてしまう。
+    // ボタンは在庫が届いてから出す。5秒たっても届かない・見つからないときは今までどおり出す（型番の無い行・取得失敗で入札できなくならないように）。
+    say(`${LABEL} ${yen(max)}：在庫を確かめています…`, 'info');
+    let ready = false;
+    const go = () => { if (!ready) { ready = true; first(); } };
+    setTimeout(go, 5000);
     chrome.runtime.sendMessage({ type: 'bid-stock', model }).then(res => {
-      if (!res?.ok || !res.data) return;
-      stockInfo = res.data;
+      if (res?.ok && res.data) stockInfo = res.data;
+      if (!ready) return go();
       if (stockFull()) stockNg();
       else if (last) say(last[0], last[1]);
-    }).catch(() => {});
-  }
+    }).catch(go);
+  } else first();
 })();

@@ -118,5 +118,8 @@ console.log('yahoo-bid ok');
   assert.ok(code.includes("function stockNg() { pressButton = false; say(`入札NG 在庫上限"), '在庫上限ではボタンを出さない');
   assert.ok(code.includes('function again(text, tone) { if (stockFull()) return stockNg();'), 'やり直しの時もボタンを出さない');
   assert.ok(code.includes('if (stockFull()) stockNg();'), '在庫が届いた時点でNGにする');
+  assert.ok(code.includes("say(`${LABEL} ${yen(max)}：在庫を確かめています…`"), '在庫が届くまでボタンを出さない');
+  assert.ok(code.includes('setTimeout(go, 5000)'), '届かないときは5秒で今までどおり');
+  assert.ok(/if \(stockFull\(\)\) return stockNg\(\);\r?\n\s+busy = true/.test(code), '押した時も在庫上限なら止める');
   console.log('yahoo-bid stock-ng ok');
 }
