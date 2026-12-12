@@ -156,6 +156,10 @@ test('2026-12-12: no remote in the title, the description or any photo is なし
   assert.equal((await (await request({draftId,description,photos})).json()).remote,'不明');}
  {const many=Array.from({length:12},(_,i)=>'https://static.mercdn.net/item/detail/orig/photos/m1_'+(i+1)+'.jpg');
   const {request}=setup({remote:'不明',photoVerdict:{remote:'不明',photo:null}});assert.equal((await (await request({draftId,description,photos:many})).json()).remote,'不明');}
+ // Gemini が あり と答えたのに写真番号が合わない → 不明のまま（なし にしない）
+ {const {request}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:9}});assert.equal((await (await request({draftId,description,photos})).json()).remote,'不明');}
+ {const {exports}=setup();assert.equal(exports.noMentionVerdict({remote:'不明',reason:'',allSeen:true,saidNotShown:false},description,'DMR-BRG1030',false).remote,'不明');
+  assert.equal(exports.noMentionVerdict({remote:'不明',reason:'',allSeen:true,saidNotShown:true},description,'DMR-BRG1030',false).remote,'なし');}
  // 写真に写っていれば これまでどおり あり
  {const {request}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:2}});assert.equal((await (await request({draftId,description,photos})).json()).remote,'あり');}
 });

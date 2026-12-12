@@ -103,7 +103,7 @@ export async function callGemini(url:string,init:RequestInit,timeoutMs:number,la
  }
 }
 const base64=(bytes:Uint8Array)=>{let v='';for(let i=0;i<bytes.length;i+=16384)v+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(v);};
-async function judgeByPhotos(urls:string[],title:string,key:string,model:string,deadline:number):Promise<{remote:'あり'|'不明';reason:string;allSeen:boolean}>{
+async function judgeByPhotos(urls:string[],title:string,key:string,model:string,deadline:number):Promise<{remote:'あり'|'不明';reason:string;allSeen:boolean;saidNotShown:boolean}>{
  const parts:Array<{text:string}|{inlineData:{mimeType:string;data:string}}>=[{text:'商品名：'+title.slice(0,200)}];
  let total=0;const pages:number[]=[];
  // 写真は同時に取りに行く（取れない写真は飛ばす）。順番は商品ページのとおり。
@@ -132,13 +132,16 @@ async function judgeByPhotos(urls:string[],title:string,key:string,model:string,
  const result=await response.json();const candidate=result.candidates?.[0];
  // 応答が途中で止まった・形式が壊れているのは判定の失敗（保存せず、次回に判定し直す）。
  if(candidate?.finishReason!=='STOP'){console.error('purchase-draft-remote: photo finishReason',candidate?.finishReason??'none');throw new RequestError(502,'写真の判定結果を確認できません。');}
- return {...parsePhotoVerdict(candidate.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'',pages),allSeen:pages.length===urls.length};
+ const raw=candidate.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'';
+ // Codex指摘（12/12）：Gemini が「あり」と答えたのに写真番号が合わず不明になったものは、写っていないとは言えないので なし にしない。
+ let saidNotShown=false;try{saidNotShown=JSON.parse(raw)?.remote==='不明';}catch{saidNotShown=false;}
+ return {...parsePhotoVerdict(raw,pages),allSeen:pages.length===urls.length,saidNotShown};
 }
 // 説明文にも写真にもリモコンが無いときの なし（説明文を読めて、写真を全部見て、商品名・説明文のどこにもリモコンの記載が無いときだけ）。
 export const NO_MENTION_REASON='説明文に記載なし・写真にも写っていない';
-export function noMentionVerdict(photo:{remote:'あり'|'不明';reason:string;allSeen:boolean},description:string,title:string,photosTruncated:boolean):{remote:'あり'|'なし'|'不明';reason:string}{
+export function noMentionVerdict(photo:{remote:'あり'|'不明';reason:string;allSeen:boolean;saidNotShown:boolean},description:string,title:string,photosTruncated:boolean):{remote:'あり'|'なし'|'不明';reason:string}{
  if(photo.remote!=='不明')return {remote:photo.remote,reason:photo.reason};
- if(!photo.allSeen||photosTruncated||!description.trim())return {remote:'不明',reason:''};
+ if(!photo.saidNotShown||!photo.allSeen||photosTruncated||!description.trim())return {remote:'不明',reason:''};
  if(/リモコン|remote/i.test((title+'\n'+description).normalize('NFKC')))return {remote:'不明',reason:''};
  return {remote:'なし',reason:NO_MENTION_REASON};
 }
