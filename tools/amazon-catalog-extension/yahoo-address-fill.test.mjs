@@ -13,4 +13,7 @@ assert.ok(code.includes("if(idUpdateImpossible()||!yid||!yid.checked)return;"), 
 assert.ok(code.includes("if(!off){const now=q('yid');if(!now||now.type!=='checkbox'||!now.checked)return;}"), '今チェックがオンのまま残っているときだけ住所を消す');
 assert.ok(code.includes("if(!back||!shipFilled)return;"), '支払い方法へ進むかは画面の中の印ではなく変数で決める');
 assert.ok(/finish\(d,'「変更する」'\);\r?\n\s+shipFilled=true;/.test(code), '住所を入れ終えたら印を立てる');
+// 2026-12-12：取引ナビの購入手続きでは「クレジットカード払い」が「その他の支払い方法を選択する」の中に隠れている
+assert.ok(code.includes("e.textContent.trim()==='その他の支払い方法を選択する'"), '隠れた支払い方法を開いてから探す');
+assert.ok(code.includes("hits=(await waitFor(()=>{const h=find();return h.length?h:null;},5000))||[];"), 'カードの選択が出るまで待つ');
 console.log('yahoo-address-fill ok');
