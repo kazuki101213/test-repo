@@ -13,13 +13,14 @@ self.addEventListener('push', event => {
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   const data = event.notification.data || {}, url = new URL(self.registration.scope);
-  if (['malfunction','action','photo_review','packing_photo','invoice','receipts','sale'].includes(data.kind)) url.searchParams.set('taskKind', data.kind);
+  if (['malfunction','action','photo_review','packing_photo','invoice','receipts','sale','buyer_message'].includes(data.kind)) url.searchParams.set('taskKind', data.kind);
   for (const key of ['itemId','taskId','invoiceStaffId']) {
     if (/^[0-9a-f-]{36}$/i.test(data[key] || '')) url.searchParams.set(key, data[key]);
   }
   if (/^\d{4}-(0[1-9]|1[0-2])-01$/.test(data.billingMonth || '')) url.searchParams.set('billingMonth', data.billingMonth);
   if (data.kind === 'malfunction' && url.searchParams.has('itemId')) url.hash = `admin-malfunction-${data.itemId}`;
   if (data.kind === 'action' && url.searchParams.has('taskId')) url.hash = `admin-action-${data.taskId}`;
+  if (data.kind === 'buyer_message' && url.searchParams.has('taskId')) url.hash = `admin-buyer-message-${data.taskId}`;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const existing = windows.find(client => client.url.startsWith(self.registration.scope));

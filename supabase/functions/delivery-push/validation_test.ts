@@ -53,3 +53,12 @@ Deno.test('VAPID import and real encrypted push request', async () => {
   finally { globalThis.fetch=originalFetch; }
   assertEquals(requests,1);
 });
+
+Deno.test('Amazonの購入者からの連絡の通知文', () => {
+  const id='11111111-1111-4111-8111-111111111111';
+  const withItem=notificationPayload({app_kind:'admin',kind:'buyer_message',lot_seq:2499,task_id:id,task_name:'米田',item_id:id});
+  assertEquals(withItem.body,'【2499】Amazonの購入者（米田様）から連絡がありました。');
+  assertEquals(withItem.tag,`admin-buyer-message-${id}`);
+  assertEquals(withItem.taskId,id);
+  assertEquals(notificationPayload({app_kind:'admin',kind:'buyer_message',lot_seq:null as unknown as number,task_id:id,task_name:'MIO'}).body,'Amazonの購入者（MIO様）から連絡がありました。');
+});

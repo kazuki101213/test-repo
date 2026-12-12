@@ -133,3 +133,6 @@ verify_jwt = false
 
 [functions.extension-report]
 verify_jwt = false
+
+[functions.amazon-buyer-message]
+verify_jwt = false
