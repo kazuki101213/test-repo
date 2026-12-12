@@ -25,7 +25,7 @@
   // 2026-12-11 ユーザー指示「支払い方法もAmexの下4桁1004にして」：ストアの住所を入れたあと、注文画面に戻ったら
   // 支払い方法の画面でクレジットカード（AMEX 下4桁1004）を選ぶところまで進める。「変更する」「確認し購入を進める」は押さない。
   const PAYKEY='bussanPay:'+aid, PAY_CARD={brand:/AMEX/i,last4:'1004'};
-  let payState=null,payOnly=false;
+  let payState=null,payOnly=false,shipFilled=false;
   if(location.origin===BUY&&!sessionStorage.getItem(KEY)){
     try{payState=JSON.parse(sessionStorage.getItem(PAYKEY)||'null');}catch{payState=null;}
     const pAge=Date.now()-Number(payState?.at);
@@ -159,6 +159,7 @@
     await fill(d,{address:'address1',address2:'address2',kana:['lastNameKana','firstNameKana']});
     if(!await ensureIdUpdateOff()){banner('住所は入れましたが、「Yahoo! JAPAN ID登録情報を更新する」のチェックを外せません。必ず手で外してから「変更する」を押してください（オンのままだとアカウントの登録住所が書き換わります）。','ng');return;}
     finish(d,'「変更する」');
+    shipFilled=true;
     // 「変更する」を押して注文画面に戻ったら、支払い方法をAMEX 1004に合わせる
     try{sessionStorage.setItem(PAYKEY,JSON.stringify({at:Date.now()}));}catch{}
     {const el=document.getElementById('bussan-fill-banner');if(el)el.textContent+=`\n「変更する」を押して注文画面に戻ると、続けて支払い方法を AMEX（下4桁${PAY_CARD.last4}）に合わせます。`;}
@@ -169,7 +170,10 @@
   // 戻ったのを見て支払い方法の処理を始める（30分まで）。読み込み直して戻った場合は onStoreReview が引き継ぐ。
   async function payAfterShip(){
     const back=await waitFor(()=>location.origin===BUY&&location.pathname.replace(/\/$/,'')==='/order/review'&&new URLSearchParams(location.search).get('auctionId')===aid,30*60*1000);
-    if(!back||root.getAttribute('data-bussan-fill')!=='ship')return;
+    // 2026-12-12：画面の切り替えで <html> の印（data-bussan-fill）が消されることがあり、支払い方法の処理が黙って止まっていた。
+    // 印ではなく、この画面の中で住所を入れ終えたかどうか（shipFilled）で判断する。
+    if(!back||!shipFilled)return;
+    shipFilled=false;
     drop();
     try{payState=JSON.parse(sessionStorage.getItem(PAYKEY)||'null');}catch{payState=null;}
     if(!payState)return;
@@ -211,11 +215,16 @@
       //（離れたあとも動いて、注文画面で「入れた住所を消しました」と誤って出ていた）
       if(!onShipPage()){clearInterval(timer);return;}
       const yid=q('yid');
-      if(idUpdateImpossible()||(yid&&!yid.checked))return;
+      // 2026-12-12：「変更する」を押したあと注文画面に切り替わるまで、入力欄（チェックも）が一度消える。
+      // チェックが無いのを「外せない」と取り違えて住所を消し、注文画面に誤った知らせが残っていた（Macで実際に発生）。
+      // チェックが画面にあってオンのときだけ外しにいく（チェックが無いときに「変更する」を押すのは、押した瞬間の見張りが止める）。
+      if(idUpdateImpossible()||!yid||!yid.checked)return;
       busy=true;
       try{
         const off=await ensureIdUpdateOff();
-        if(!onShipPage()){clearInterval(timer);return;}  // 待っている間に画面を離れたら何もしない（Codex指摘）
+        if(!onShipPage()){clearInterval(timer);return;}
+        // 外せなかったときも、今そのチェックが画面にあってオンのままでなければ（消えた・作り直された・外れた）住所は消さない（Codex指摘）
+        if(!off){const now=q('yid');if(!now||now.type!=='checkbox'||!now.checked)return;}
         if(off){banner('「Yahoo! JAPAN ID登録情報を更新する」のチェックが入っていたので外しました。外れていることを確かめてから「変更する」を押してください。','warn');return;}
         // 外せないときは、入れた住所を消して先へ進めないようにする（Codex指摘）
         clearInterval(timer);
