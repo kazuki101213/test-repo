@@ -3,6 +3,7 @@ import { catalogInsight, draftFillAddress, catalogLookup, catalogNumberPreview, 
 import { lookupKeepa } from './keepa.js';
 import { bidStock } from './bid-stock.js';
 import { API, PUBLIC_KEY } from './public-config.js';
+import { filesReady } from './update-files.js';
 
 const storage = chrome.storage.local;
 const restrictedStorage = storage.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
@@ -22,26 +23,54 @@ function busy(now = Date.now()) {
   return false;
 }
 
+// 2026-12-12：OneDriveはファイルを順番どおりに届けない。Macで manifest.json（新しい版の番号）だけが先に届き、
+// yahoo-address-fill.js が4分遅れたため、古い中身のまま読み込み直して「新しい版」になっていた。
+// 配置するときに全部のファイルの指紋（SHA-256）の一覧 build-files.json を作り、一覧の版が新しい版と同じで、
+// しかも全部のファイルが一覧どおりに届いたのを確かめてから読み込み直す。
+// 一覧が届かないまま30分たったら、今までどおり読み込み直す（止まり続けないように）。その場合は「揃っていない」印を残し、
+// あとで全部揃ったのを確かめたら、もう一度読み込み直す。
+const WAIT_LIMIT_MS = 30 * 60 * 1000;
+
 async function checkLocalUpdate() {
   const current = chrome.runtime.getManifest().version;
   let found = null;
   let result = 'same';
+  let ready = null;
+  const { localUpdateWait: wait = null, localUpdateIncomplete: incomplete = null } = await storage.get(['localUpdateWait', 'localUpdateIncomplete']).catch(() => ({}));
+  let nextWait = null;
+  let nextIncomplete = incomplete === current ? current : null;
   try {
     const response = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' });
     if (!response.ok) throw new Error('manifest.json を読めません（' + response.status + '）');
-    found = (await response.json()).version;
+    const manifest = await response.json();
+    found = manifest.version;
     if (typeof found !== 'string' || !/^\d+(\.\d+){0,3}$/.test(found)) throw new Error('版の数字を読めません');
-    if (found !== current) result = busy() ? 'waiting' : 'reloading';
+    if (found !== current) {
+      ready = await filesReady(found, undefined, manifest);
+      if (ready === 'ok') result = 'reloading';
+      else {
+        const since = wait?.version === found && Number.isFinite(wait.at) ? wait.at : Date.now();
+        nextWait = { version: found, at: since };
+        if (Date.now() - since >= WAIT_LIMIT_MS) { result = 'reloading'; nextIncomplete = found; }
+        else result = 'waiting-files';
+      }
+    } else if (nextIncomplete) {
+      // 前回、揃わないまま読み込み直した版：全部揃ったら、もう一度読み込み直す
+      ready = await filesReady(current, undefined, manifest);
+      if (ready === 'ok') { result = 'reloading'; nextIncomplete = null; }
+    }
+    if (result === 'reloading' && busy()) result = 'waiting';
   } catch (error) {
     result = 'error: ' + (error?.message || error);
+    nextWait = wait;
   }
+  if (result === 'reloading') nextWait = null;
   // 最後に確かめた時刻と結果を残す（ボタンの画面に出す）
-  await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result, pending: pending.size } }).catch(() => {});
-  // 保存している間に新しい処理が始まっていたら、今回は切り替えない（Codex指摘）
+  await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result, files: ready, pending: pending.size }, localUpdateWait: nextWait, localUpdateIncomplete: nextIncomplete }).catch(() => {});
   if (result !== 'reloading') return;
   if (busy()) {
     // 保存している間に新しい処理が始まっていたら、今回は切り替えず「待機中」に直しておく（Codex指摘）
-    await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result: 'waiting', pending: pending.size } }).catch(() => {});
+    await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result: 'waiting', files: ready, pending: pending.size } }).catch(() => {});
     return;
   }
   chrome.runtime.reload();

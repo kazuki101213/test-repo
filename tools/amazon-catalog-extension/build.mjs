@@ -27,13 +27,27 @@ const bundledContent = ['(() => {', ...scripts, 'mountAmazonCatalog(' + JSON.str
 
 await mkdir(destination, { recursive: true });
 await Promise.all([
-  ...['background.js', 'amazon.js', 'shipping.js', 'catalog.js', 'catalog-markup.js', 'catalog-view.js', 'keepa.js', 'options.html', 'options.js', 'popup.html', 'popup.js', 'style.css', 'yahoo-bid.js', 'yahoo-address-fill.js', 'bid-stock.js']
+  ...['background.js', 'amazon.js', 'shipping.js', 'catalog.js', 'catalog-markup.js', 'catalog-view.js', 'keepa.js', 'options.html', 'options.js', 'popup.html', 'popup.js', 'style.css', 'yahoo-bid.js', 'yahoo-address-fill.js', 'bid-stock.js', 'update-files.js']
     .map(file => copyFile(new URL(file, source), join(destination, file))),
   writeFile(join(destination, 'content.js'), bundledContent),
   writeFile(join(destination, 'build-version.js'), 'export const buildVersion = ' + JSON.stringify(manifest.version) + ';\n'),
   writeFile(join(destination, 'public-config.js'), config.join('\n') + '\n'),
   writeFile(join(destination, 'product-estimates.js'), estimates),
 ]);
+// 2026-12-12：OneDriveはファイルを順番どおりに届けないので、全部のファイルの指紋の一覧を作る。
+// 拡張機能は、新しい版の一覧どおりに全部が届いたのを確かめてから読み込み直す（background.js の filesReady）。
+{
+  const { readdir } = await import('node:fs/promises');
+  const { createHash } = await import('node:crypto');
+  const files = {};
+  for (const name of (await readdir(destination)).sort()) {
+    if (name === 'manifest.json' || name === 'build-files.json' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || /\.(?:pending|tmp)$/.test(name)) continue;
+    files[name] = createHash('sha256').update(await readFile(join(destination, name))).digest('hex');
+  }
+  const pendingList = join(destination, 'build-files.json.pending');
+  await writeFile(pendingList, JSON.stringify({ version: manifest.version, count: Object.keys(files).length, files }, null, 2) + '\n');
+  await rename(pendingList, join(destination, 'build-files.json'));
+}
 // Publish the version only after all of its files are ready.
 const pendingManifest = join(destination, 'manifest.json.pending');
 await writeFile(pendingManifest, JSON.stringify(manifest, null, 2) + '\n');
