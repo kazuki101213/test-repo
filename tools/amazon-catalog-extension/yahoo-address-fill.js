@@ -365,9 +365,16 @@
     };
     let hits=find();
     if(!hits.length){
-      // クレジットカードの選択肢を開くとカードが出る作りに備えて、「クレジットカード」の選択肢が1つだけなら選んでみる
-      const credit=[...document.querySelectorAll('input[type=radio]')].filter(r=>/^クレジットカード/.test(labelText(r)));
-      if(credit.length===1&&!credit[0].checked){credit[0].click();await sleep(1200);hits=find();}
+      // 2026-12-12 実画面（ユーザー指摘「AMEXを自動で選択できなかった」）：「クレジットカード払い」は
+      // 「その他の支払い方法を選択する」を開くまで画面に無い。無ければ開いてから探す（開くだけで、確定はしない）
+      const creditRadios=()=>[...document.querySelectorAll('input[type=radio]')].filter(r=>/^クレジットカード/.test(labelText(r)));
+      if(!creditRadios().length){
+        const more=[...document.querySelectorAll('[role=button]')].filter(e=>e.textContent.trim()==='その他の支払い方法を選択する');
+        if(more.length===1){more[0].click();await waitFor(()=>creditRadios().length,5000);}
+      }
+      // クレジットカードを選ぶとカードの選択（下4桁 1004 American Express など）が出る
+      const credit=creditRadios();
+      if(credit.length===1){if(!credit[0].checked)credit[0].click();hits=(await waitFor(()=>{const h=find();return h.length?h:null;},5000))||[];}
     }
     if(hits.length!==1){
       say(hits.length?`AMEX（下4桁${PAY_CARD.last4}）らしい選択肢が複数あるため、選んでいません。支払い方法は手で選んでください。`:`この画面では AMEX（下4桁${PAY_CARD.last4}）を自動で選べませんでした。支払い方法は手で選んでください。`,'warn');
