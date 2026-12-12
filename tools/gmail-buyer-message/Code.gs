@@ -30,7 +30,7 @@ function sendBuyerMessages() {
         headers: { 'x-buyer-message-token': TOKEN },
         payload: JSON.stringify({
           sourceId: 'gmail:' + id, account: ACCOUNT, subject: message.getSubject(),
-          body: message.getPlainBody().slice(0, 50000), receivedAt: message.getDate().toISOString(),
+          body: message.getPlainBody().slice(0, 15000), receivedAt: message.getDate().toISOString(),
         }),
       });
       const code = response.getResponseCode();

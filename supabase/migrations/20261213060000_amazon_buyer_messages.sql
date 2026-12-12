@@ -22,6 +22,11 @@ create index if not exists buyer_messages_open_idx on app.buyer_messages(receive
 alter table app.buyer_messages enable row level security;
 revoke all on app.buyer_messages from public, anon, authenticated;
 grant all on app.buyer_messages to service_role;
+-- 管理アプリは read_resource_snapshot（呼び出した人の権限で読む）で読むので、有効な管理者だけ読めるようにする（Codex指摘）
+grant select on app.buyer_messages to authenticated;
+drop policy if exists buyer_messages_admin_read on app.buyer_messages;
+create policy buyer_messages_admin_read on app.buyer_messages for select to authenticated
+  using (app.is_admin() and exists (select 1 from app.staff where id = app.current_staff_id() and is_active));
 
 create or replace function app.record_buyer_message(
   p_token text, p_source_id text, p_account_label text, p_buyer_name text, p_subject text, p_message text,
@@ -45,12 +50,16 @@ begin
   v_order := case when p_order_id ~ '^\d{3}-\d{7}-\d{7}$' then p_order_id end;
   v_asin := case when p_asin ~ '^[A-Z0-9]{10}$' then p_asin end;
   if v_order is not null then
-    select x.sku into v_sku from (
-      select b->>'sku' sku, t.posted_at at from app.amazon_payment_transactions t, jsonb_array_elements(coalesce(t.item_breakdowns, '[]'::jsonb)) b
+    -- 1つの注文に商品が複数あるときは、メールのASINと合う商品だけを結ぶ。決められなければ結ばない（別の商品を出さない。Codex指摘）
+    with x as (
+      select distinct b->>'sku' sku, b->>'asin' asin from app.amazon_payment_transactions t, jsonb_array_elements(coalesce(t.item_breakdowns, '[]'::jsonb)) b
        where t.order_id = v_order and coalesce(b->>'sku', '') <> ''
-      union all
-      select h.sku, h.ordered_at from app.amazon_order_history h where h.order_id = v_order and coalesce(h.sku, '') <> ''
-    ) x order by x.at desc nulls last limit 1;
+      union
+      select h.sku, h.asin from app.amazon_order_history h where h.order_id = v_order and coalesce(h.sku, '') <> ''
+    ), pick as (
+      select distinct sku from x where v_asin is null or x.asin = v_asin
+    )
+    select case when (select count(*) from pick) = 1 then (select sku from pick) end into v_sku;
     if v_sku is not null then
       select i.id into v_item from app.items i where i.sku = v_sku order by i.parent_item_id nulls first, i.created_at desc limit 1;
     end if;

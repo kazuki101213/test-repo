@@ -13,6 +13,7 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return reply({ error: "POSTだけです" }, 405);
   const token = request.headers.get("x-buyer-message-token") ?? "";
   if (!token || token.length > 200) return reply({ error: "合言葉がありません" }, 401);
+  if (Number(request.headers.get("content-length") ?? "0") > 60000) return reply({ error: "大きすぎます" }, 413);
   const raw = await request.text();
   if (raw.length > 60000) return reply({ error: "大きすぎます" }, 413);
   let body: Record<string, unknown>;
