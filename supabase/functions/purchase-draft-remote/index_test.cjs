@@ -141,3 +141,25 @@ test('2026-12-11: a title that mentions the remote blocks a "only cables" なし
  {const {request,state}=setup({remote:'なし',reason:'電源コードのみ'});
   const r=await request({draftId,description:'付属品は電源コードのみです。'});assert.equal(r.status,200);assert.equal(state.updates.at(-1).remote_status,'なし');}
 });
+
+test('2026-12-12: no remote in the title, the description or any photo is なし (m77279279057)',async()=>{
+ const photos=['https://static.mercdn.net/item/detail/orig/photos/m1_1.jpg','https://static.mercdn.net/item/detail/orig/photos/m1_2.jpg'];
+ const description='多チャンネル同時録画に対応したブルーレイレコーダーです。\n本体やコードは綺麗な状態です。';
+ {const {request,state}=setup({title:'動作確認済Panasonic ブルーレイレコーダー DMR-BRG1030 本体',remote:'不明',photoVerdict:{remote:'不明',photo:null}});
+  const out=await (await request({draftId,description,photos})).json();assert.equal(out.remote,'なし');assert.equal(out.reason,'説明文に記載なし・写真にも写っていない');
+  assert.equal(state.updates.at(-1).remote_status,'なし');assert.equal(state.updates.at(-1).remote_reason,'説明文に記載なし・写真にも写っていない');}
+ // 説明文が読めていない、商品名か説明文にリモコンの話がある、写真が一部取れない、写真が10枚を超える → 不明のまま
+ {const {request}=setup({remote:'不明',photoVerdict:{remote:'不明',photo:null}});assert.equal((await (await request({draftId,description:'',photos})).json()).remote,'不明');}
+ {const {request}=setup({remote:'不明',photoVerdict:{remote:'不明',photo:null}});assert.equal((await (await request({draftId,description:description+'\nリモコンについては写真をご覧ください',photos})).json()).remote,'不明');}
+ {const {request}=setup({title:'DMR-BRG1030 リモコン付',remote:'不明',photoVerdict:{remote:'不明',photo:null}});assert.equal((await (await request({draftId,description,photos})).json()).remote,'不明');}
+ {const {request}=setup({remote:'不明',photoVerdict:{remote:'不明',photo:null},image:url=>url.endsWith('_2.jpg')?new Response('x',{status:404}):new Response(new Uint8Array([1]),{headers:{'content-type':'image/jpeg'}})});
+  assert.equal((await (await request({draftId,description,photos})).json()).remote,'不明');}
+ {const many=Array.from({length:12},(_,i)=>'https://static.mercdn.net/item/detail/orig/photos/m1_'+(i+1)+'.jpg');
+  const {request}=setup({remote:'不明',photoVerdict:{remote:'不明',photo:null}});assert.equal((await (await request({draftId,description,photos:many})).json()).remote,'不明');}
+ // Gemini が あり と答えたのに写真番号が合わない → 不明のまま（なし にしない）
+ {const {request}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:9}});assert.equal((await (await request({draftId,description,photos})).json()).remote,'不明');}
+ {const {exports}=setup();assert.equal(exports.noMentionVerdict({remote:'不明',reason:'',allSeen:true,saidNotShown:false},description,'DMR-BRG1030',false).remote,'不明');
+  assert.equal(exports.noMentionVerdict({remote:'不明',reason:'',allSeen:true,saidNotShown:true},description,'DMR-BRG1030',false).remote,'なし');}
+ // 写真に写っていれば これまでどおり あり
+ {const {request}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:2}});assert.equal((await (await request({draftId,description,photos})).json()).remote,'あり');}
+});
