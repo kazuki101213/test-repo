@@ -397,3 +397,8 @@
 /* 点数・利益率・はけ率は金額の2/3の大きさ（2026-11-24 ユーザー指定。半分から変更）。 */
 .dashboard-comparison-panel .dashboard-sales-line .dashboard-sub { font-size:0.667em; }
 .payout-card-charge { font-size:0.6em; font-weight:600; color:var(--muted); }
+
+/* 2026-12-12: 拡張機能の版（PCごと）は月次推移の下に全幅で置く（グリッドで自動配置されると細い列に押し込まれていた）。 */
+@media screen and (min-width:1024px) {
+ .layout .management-dashboard > .extension-installs-card { grid-column:1 / -1; grid-row:7; margin-top:0 !important; }
+}
