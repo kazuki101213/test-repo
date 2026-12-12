@@ -9,6 +9,7 @@ import WorkloadDetail from '../components/WorkloadDetail';
 import InvoiceTasks from '../components/InvoiceTasks';
 import MalfunctionTasks from '../components/MalfunctionTasks';
 import SpareShippingTasks from '../components/SpareShippingTasks';
+import ExtensionInstalls from '../components/ExtensionInstalls';
 import PushSettings from '../components/PushSettings';
 import AmazonPayoutCard from '../components/AmazonPayoutCard';
 import { errorMessage } from '../errorMessage';
@@ -254,6 +255,8 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
             </table></div>
           </div>
         </div>
+
+        {isAdmin && <ExtensionInstalls />}
 
         <div className="card monthly-trend-card" style={{ marginTop: 16 }}>
           <h3>月次推移</h3>

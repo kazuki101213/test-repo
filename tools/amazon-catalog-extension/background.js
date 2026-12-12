@@ -1,5 +1,5 @@
 import { asinFromUrl, readAmazonProduct } from './amazon.js';
-import { catalogInsight, draftFillAddress, catalogLookup, catalogNumberPreview, catalogOwnerPreference, catalogPayout, catalogRegister, moveCatalogNumber, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
+import { catalogInsight, draftFillAddress, openAdminToken, catalogLookup, catalogNumberPreview, catalogOwnerPreference, catalogPayout, catalogRegister, moveCatalogNumber, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
 import { lookupKeepa } from './keepa.js';
 import { bidStock } from './bid-stock.js';
 import { API, PUBLIC_KEY } from './public-config.js';
@@ -30,6 +30,35 @@ function busy(now = Date.now()) {
 // 一覧が届かないまま30分たったら、今までどおり読み込み直す（止まり続けないように）。その場合は「揃っていない」印を残し、
 // あとで全部揃ったのを確かめたら、もう一度読み込み直す。
 const WAIT_LIMIT_MS = 30 * 60 * 1000;
+
+// 2026-12-12 ユーザー指示：どのPCで・どの版で動いているかを管理アプリに知らせる（石嶋さんのPCなど、中を見られないPCの確認用）。
+// このPCのChromeに初回だけ作る番号（installId）で区別する。新しいPCに入れれば、自動で管理アプリの一覧に加わる。
+// 版・結果が変わったときはすぐ、同じなら1時間に1回だけ送る。失敗しても何も止めない。
+const REPORT_EVERY_MS = 60 * 60 * 1000;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function reportInstall(state) {
+  const saved = await storage.get(['installId', 'lastInstallReport']);
+  let installId = saved.installId;
+  if (typeof installId !== 'string' || !UUID_PATTERN.test(installId)) {
+    installId = crypto.randomUUID();
+    await storage.set({ installId });
+  }
+  const key = [state.running, state.result, state.files ?? ''].join('|');
+  const last = saved.lastInstallReport;
+  if (last?.key === key && Date.now() - last.at < REPORT_EVERY_MS) return;
+  const token = await openAdminToken().catch(() => null);
+  const response = await fetch(API + '/functions/v1/extension-report', {
+    method: 'POST',
+    headers: { apikey: PUBLIC_KEY, 'Content-Type': 'application/json', ...(token ? { 'x-user-token': token } : {}) },
+    body: JSON.stringify({
+      installId, extension: 'amazon-catalog', version: state.running,
+      result: String(state.result ?? '').slice(0, 120), files: state.files ? String(state.files).slice(0, 120) : null,
+      platform: String(navigator.userAgentData?.platform || '').slice(0, 40),
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (response.ok) await storage.set({ lastInstallReport: { key, at: Date.now() } });
+}
 
 async function checkLocalUpdate() {
   const current = chrome.runtime.getManifest().version;
@@ -67,7 +96,11 @@ async function checkLocalUpdate() {
   if (result === 'reloading') nextWait = null;
   // 最後に確かめた時刻と結果を残す（ボタンの画面に出す）
   await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result, files: ready, pending: pending.size }, localUpdateWait: nextWait, localUpdateIncomplete: nextIncomplete }).catch(() => {});
-  if (result !== 'reloading') return;
+  if (result !== 'reloading') {
+    // 待たずに送る（通信が遅くても更新の確認を遅らせない。Codex指摘）
+    void reportInstall({ running: current, result, files: ready }).catch(() => {});
+    return;
+  }
   if (busy()) {
     // 保存している間に新しい処理が始まっていたら、今回は切り替えず「待機中」に直しておく（Codex指摘）
     await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result: 'waiting', files: ready, pending: pending.size } }).catch(() => {});
