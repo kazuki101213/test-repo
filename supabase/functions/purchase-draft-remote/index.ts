@@ -4,6 +4,9 @@
 // 書いていないことは推測しない（不明）。出品者の公開している商品名・説明文だけを Gemini に送る。
 // 2026-12-09 ユーザー指示「写真も見るようにする」：説明文で「不明」なら、商品ページの写真（出品者が公開している画像）も Gemini に見せる。
 // 写真で分かるのは「リモコンが写っている＝あり」だけ。写っていなくても付かないとは限らないので「なし」にはしない（不明のまま）。
+// 2026-12-12 ユーザー指示「写真でも映ってないし、説明文でもリモコンの記載ないんだったら、なしなんじゃないの？」：
+// 商品名・説明文のどこにもリモコンの記載がなく、写真を全部見てもリモコンが写っていなければ なし にする（m77279279057 DMR-BRG1030 が不明になっていた）。
+// 説明文を読めていない・写真が一部しか見られていない・写真が多くて全部を見ていないときは、これまでどおり不明。
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 const headers = { 'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods':'POST, OPTIONS', 'Content-Type':'application/json', 'Cache-Control':'no-store' };
 const json = (status:number, body:unknown) => new Response(JSON.stringify(body),{status,headers});
@@ -100,7 +103,7 @@ export async function callGemini(url:string,init:RequestInit,timeoutMs:number,la
  }
 }
 const base64=(bytes:Uint8Array)=>{let v='';for(let i=0;i<bytes.length;i+=16384)v+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(v);};
-async function judgeByPhotos(urls:string[],title:string,key:string,model:string,deadline:number):Promise<{remote:'あり'|'不明';reason:string}>{
+async function judgeByPhotos(urls:string[],title:string,key:string,model:string,deadline:number):Promise<{remote:'あり'|'不明';reason:string;allSeen:boolean}>{
  const parts:Array<{text:string}|{inlineData:{mimeType:string;data:string}}>=[{text:'商品名：'+title.slice(0,200)}];
  let total=0;const pages:number[]=[];
  // 写真は同時に取りに行く（取れない写真は飛ばす）。順番は商品ページのとおり。
@@ -129,7 +132,15 @@ async function judgeByPhotos(urls:string[],title:string,key:string,model:string,
  const result=await response.json();const candidate=result.candidates?.[0];
  // 応答が途中で止まった・形式が壊れているのは判定の失敗（保存せず、次回に判定し直す）。
  if(candidate?.finishReason!=='STOP'){console.error('purchase-draft-remote: photo finishReason',candidate?.finishReason??'none');throw new RequestError(502,'写真の判定結果を確認できません。');}
- return parsePhotoVerdict(candidate.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'',pages);
+ return {...parsePhotoVerdict(candidate.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text??'').join('')??'',pages),allSeen:pages.length===urls.length};
+}
+// 説明文にも写真にもリモコンが無いときの なし（説明文を読めて、写真を全部見て、商品名・説明文のどこにもリモコンの記載が無いときだけ）。
+export const NO_MENTION_REASON='説明文に記載なし・写真にも写っていない';
+export function noMentionVerdict(photo:{remote:'あり'|'不明';reason:string;allSeen:boolean},description:string,title:string,photosTruncated:boolean):{remote:'あり'|'なし'|'不明';reason:string}{
+ if(photo.remote!=='不明')return {remote:photo.remote,reason:photo.reason};
+ if(!photo.allSeen||photosTruncated||!description.trim())return {remote:'不明',reason:''};
+ if(/リモコン|remote/i.test((title+'\n'+description).normalize('NFKC')))return {remote:'不明',reason:''};
+ return {remote:'なし',reason:NO_MENTION_REASON};
 }
 export function parsePhotoVerdict(raw:string,pages:number[]):{remote:'あり'|'不明';reason:string}{
  let o;try{o=JSON.parse(raw);}catch{throw new RequestError(502,'写真の判定結果の形式を確認できません。');}
@@ -156,6 +167,8 @@ export async function handler(req:Request):Promise<Response>{
   if(!UUID.test(draftId))throw new RequestError(400,'仕入れリストのIDが不正です。');
   const description=typeof input?.description==='string'?input.description.trim().slice(0,10000):'';
   const photos=photoUrls(input?.photos);
+  // 写真が10枚を超えると全部は見ないので、なし にはしない。
+  const photosTruncated=Array.isArray(input?.photos)&&input.photos.length>photos.length;
   const service=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false},db:{schema:'app'}});
   const {data:profile}=await service.from('profiles').select('staff_id').eq('user_id',auth.user.id).maybeSingle();
   const {data:staff}=profile?await service.from('staff').select('role,is_active').eq('id',profile.staff_id).maybeSingle():{data:null};
@@ -195,7 +208,7 @@ export async function handler(req:Request):Promise<Response>{
   if(verdict.remote==='不明'&&photos.length&&!NEGATIVE_REMOTE.test(squash(String(draft.title??'')+'\n'+text))){
    const photoModel=Deno.env.get('GEMINI_PHOTO_MODEL')||model;
    if(!/^gemini-[a-z0-9.-]+$/.test(photoModel))throw new RequestError(503,'Geminiの写真用モデル設定を確認してください。');
-   verdict=await judgeByPhotos(photos,String(draft.title??''),key,photoModel,deadline);
+   verdict=noMentionVerdict(await judgeByPhotos(photos,String(draft.title??''),key,photoModel,deadline),text,String(draft.title??''),photosTruncated);
   }
   const update:Record<string,unknown>={remote_status:verdict.remote,remote_reason:verdict.reason||null,remote_checked_at:new Date().toISOString()};
   const {data:stored,error:storeError}=await service.from('marketplace_purchase_drafts').update(update).eq('id',draftId).eq('state','draft').is('remote_status',null).select('id');
