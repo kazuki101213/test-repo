@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { filesReady } from './update-files.js';
+const h = t => createHash('sha256').update(t).digest('hex');
+const site = files => async name => name in files ? { ok: true, json: async () => JSON.parse(files[name]), arrayBuffer: async () => new TextEncoder().encode(files[name]).buffer } : { ok: false };
+const list = (version, files) => JSON.stringify({ version, count: Object.keys(files).length, files: Object.fromEntries(Object.entries(files).map(([n, t]) => [n, h(t)])) });
+const newer = { 'a.js': 'new a', 'b.js': 'new b' };
+assert.equal(await filesReady('2', site({ 'build-files.json': list('2', newer), 'a.js': 'new a', 'b.js': 'new b' })), 'ok');
+assert.equal(await filesReady('2', site({ 'build-files.json': list('2', newer), 'a.js': 'new a', 'b.js': 'old b' })), '古いまま: b.js', '中身が遅れて届いたら待つ');
+assert.equal(await filesReady('2', site({ 'build-files.json': list('1', newer), 'a.js': 'new a', 'b.js': 'new b' })), '一覧が古い', '一覧が前の版なら待つ');
+assert.equal(await filesReady('2', site({ 'a.js': 'new a' })), '一覧なし');
+assert.equal(await filesReady('2', site({ 'build-files.json': list('2', newer), 'a.js': 'new a' })), '届いていない: b.js');
+assert.equal(await filesReady('2', site({ 'build-files.json': JSON.stringify({ version: '2', count: 1, files: { '../x.js': h('x') } }) })), '一覧が壊れている');
+const man = { background: { service_worker: 'a.js' }, content_scripts: [{ js: ['c.js'] }] };
+assert.equal(await filesReady('2', site({ 'build-files.json': list('2', newer), 'a.js': 'new a', 'b.js': 'new b' }), man), '一覧に無い: c.js', 'manifest が使うファイルが一覧に無ければ待つ');
+assert.equal(await filesReady('2', site({ 'build-files.json': JSON.stringify({ version: '2', count: 3, files: JSON.parse(list('2', newer)).files }), 'a.js': 'new a', 'b.js': 'new b' })), '一覧の件数が合わない');
+console.log('update-files ok');
