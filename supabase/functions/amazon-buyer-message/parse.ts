@@ -11,7 +11,8 @@ export function parseBuyerMessage(subject: string, body: string): ParsedBuyerMes
   const text = body.replace(/\r\n?/g, '\n');
   let message = text;
   const start = text.search(/メッセージ\s*[:：]/);
-  if (start >= 0) message = text.slice(start).replace(/^メッセージ\s*[:：]/, '');
+  // 実際のメールは「------------- メッセージ： -------------」本文「------------- メッセージはここまで」の形（2026-12-13）
+  if (start >= 0) message = text.slice(start).replace(/^メッセージ\s*[:：][\s-]*/, '');
   let end = message.length;
   for (const mark of ENDS) {
     const at = message.indexOf(mark);
