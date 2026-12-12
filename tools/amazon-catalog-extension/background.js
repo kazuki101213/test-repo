@@ -43,10 +43,11 @@ async function reportInstall(state) {
     installId = crypto.randomUUID();
     await storage.set({ installId });
   }
-  const key = [state.running, state.result, state.files ?? ''].join('|');
+  // 管理アプリのタブが開いてログインが分かるようになったら、1時間待たずにすぐ送る（誰のPCかを早く記録する）
+  const token = await openAdminToken().catch(() => null);
+  const key = [state.running, state.result, state.files ?? '', token ? 'login' : ''].join('|');
   const last = saved.lastInstallReport;
   if (last?.key === key && Date.now() - last.at < REPORT_EVERY_MS) return;
-  const token = await openAdminToken().catch(() => null);
   const response = await fetch(API + '/functions/v1/extension-report', {
     method: 'POST',
     headers: { apikey: PUBLIC_KEY, 'Content-Type': 'application/json', ...(token ? { 'x-user-token': token } : {}) },
