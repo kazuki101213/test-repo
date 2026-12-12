@@ -100,6 +100,15 @@ async function findSession() {
   return valid.sort((left, right) => right.expiresAt - left.expiresAt)[0];
 }
 
+// 2026-12-12：拡張機能の版の報告に「誰のPCか」を付けるため、もう開いている管理アプリのタブのログインだけを読む
+// （裏でタブを開いたりはしない。分からなければ null）。
+export async function openAdminToken() {
+  const tabs = await chrome.tabs.query({ url: adminPatterns });
+  const valid = (await Promise.all(tabs.map(tab => readTabSession(tab.id)))).filter(session => session?.token);
+  if (!valid.length || new Set(valid.map(session => session.userId)).size > 1) return null;
+  return valid.sort((left, right) => right.expiresAt - left.expiresAt)[0].token;
+}
+
 function getSession() {
   sessionLookup ??= findSession().finally(() => { sessionLookup = undefined; });
   return sessionLookup;
