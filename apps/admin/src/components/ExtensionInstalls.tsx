@@ -60,7 +60,7 @@ export default function ExtensionInstalls() {
           <td>{editing === row.install_id
             ? <><input value={label} maxLength={40} onChange={e => setLabel(e.target.value)} style={{ width: 120 }} /> <button type="button" className="btn" onClick={() => void saveLabel(row.install_id)}>保存</button></>
             : <button type="button" className="btn" title="PCの名前を付ける" onClick={() => { setEditing(row.install_id); setLabel(row.label ?? ''); }}>{row.label || `名前なし（${row.platform || '不明'}・${row.install_id.slice(0, 4)}）`}</button>}</td>
-          <td>{row.staff ? <>{staffDisplayName(row.staff)}{row.verified_at && <div className="sub">最後にログインを確認：{ago(row.verified_at)}</div>}</> : '不明（そのPCで管理アプリを開くと分かります）'}</td>
+          <td>{row.staff ? <>{staffDisplayName({ name: row.staff.name, code: row.staff.code ?? undefined })}{row.verified_at && <div className="sub">最後にログインを確認：{ago(row.verified_at)}</div>}</> : '不明（そのPCで管理アプリを開くと分かります）'}</td>
           <td>{row.version}<div className="sub">{ago(row.version_since)}から</div></td>
           <td style={{ color: old ? '#c62828' : undefined, fontWeight: old ? 600 : undefined }}>{state}</td>
           <td>{ago(row.last_seen_at)}</td>
