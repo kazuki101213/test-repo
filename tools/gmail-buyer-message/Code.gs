@@ -8,7 +8,7 @@
 const ENDPOINT = 'https://xgoppuqoqeppckyunnvx.supabase.co/functions/v1/amazon-buyer-message';
 const TOKEN = 'ここに合言葉';
 const ACCOUNT = '';  // 例：'Amazon1'。空でもよい
-const QUERY = 'from:marketplace.amazon.co.jp subject:(様からのお問い合わせ) newer_than:3d';
+const QUERY = 'from:marketplace.amazon.co.jp subject:(様からのお問い合わせ) newer_than:4d';
 
 function setup() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'sendBuyerMessages').forEach(t => ScriptApp.deleteTrigger(t));
