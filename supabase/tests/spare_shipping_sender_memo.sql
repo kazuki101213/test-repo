@@ -27,6 +27,9 @@ begin
   if app.staff_sender_label(hh)<>'株式会社グレイス' then raise exception 'label company null: %',app.staff_sender_label(hh); end if;
   update app.staff set display_name='HH 株式会社 コエル', name='株式会社コエル', is_company=true where id=hh;
   if app.staff_sender_label(hh)<>'株式会社コエル' then raise exception 'label company space: %',app.staff_sender_label(hh); end if;
+  -- 会社の語が無い会社（is_company）は、名字の重なりの相手に数えない。
+  update app.staff set display_name='HH 長部 商店', name='長部商店', is_company=true where id=hh;
+  if app.staff_sender_label(aa)<>'長部' then raise exception 'company counted as same family: %',app.staff_sender_label(aa); end if;
   update app.staff set display_name='HH 新川 水紀', name='新川水紀', is_company=false where id=hh;
   if mm is not null and app.staff_sender_label(mm)<>'株式会社吉光' then raise exception 'label MM: %',app.staff_sender_label(mm); end if;
 

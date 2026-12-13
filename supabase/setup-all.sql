@@ -41468,7 +41468,6 @@ begin
     select 1 from app.staff o
     where o.id<>s.id and o.is_active and not coalesce(o.is_company,false)
       and coalesce(o.display_name,o.name,'') !~ '(株式会社|有限会社|合同会社)'
-      and coalesce(o.name,'')<>coalesce(s.name,'')
       and regexp_replace(coalesce(nullif(btrim(regexp_replace(coalesce(o.display_name,''),'^'||coalesce(o.code,'')||'\s+','')),''),o.name,''),'\s+','','g') like v_family||'%'
   ) then
     return regexp_replace(v_name,'\s+','','g');
