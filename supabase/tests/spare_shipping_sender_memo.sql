@@ -22,6 +22,12 @@ begin
   update app.staff set display_name=null, name='和田知佳' where id=hh;
   if app.staff_sender_label(hh)<>'和田知佳' then raise exception 'label null display: %',app.staff_sender_label(hh); end if;
   update app.staff set display_name='HH 新川 水紀' where id=hh;
+  -- 会社：表示名が空でも、空白入りでも会社名のまま（空白は除く）。
+  update app.staff set display_name=null, name='株式会社グレイス', is_company=true where id=hh;
+  if app.staff_sender_label(hh)<>'株式会社グレイス' then raise exception 'label company null: %',app.staff_sender_label(hh); end if;
+  update app.staff set display_name='HH 株式会社 コエル', name='株式会社コエル', is_company=true where id=hh;
+  if app.staff_sender_label(hh)<>'株式会社コエル' then raise exception 'label company space: %',app.staff_sender_label(hh); end if;
+  update app.staff set display_name='HH 新川 水紀', name='新川水紀', is_company=false where id=hh;
   if mm is not null and app.staff_sender_label(mm)<>'株式会社吉光' then raise exception 'label MM: %',app.staff_sender_label(mm); end if;
 
   insert into app.spare_accessories(owner_staff_id,title,cost_amount,purchased_at,marketplace,marketplace_item_id,usage_note)
