@@ -9,15 +9,19 @@ begin
   select id into hh from app.staff where code='HH';
   select id into ii from app.staff where code='II';
   select id into mm from app.staff where code='MM';
-  update app.staff set display_name='AA 長部 一輝' where id=aa;
-  update app.staff set display_name='DD 久保田 ゆかり' where id=dd;
-  update app.staff set display_name='II 久保田 真由' where id=ii;
+  update app.staff set display_name='AA 長部 一輝', name='長部一輝' where id=aa;
+  update app.staff set display_name='DD 久保田 ゆかり', name='久保田ゆかり', is_active=true where id=dd;
+  update app.staff set display_name='II 久保田 真由', name='久保田真由', is_active=true where id=ii;
   update app.staff set display_name='HH 新川 水紀' where id=hh;
   if mm is not null then update app.staff set display_name='MM 株式会社 吉光' where id=mm; end if;
 
   -- 名前の決まり：名字。名字が同じ人がいればフルネーム。会社は会社名。
   if app.staff_sender_label(aa)<>'長部' then raise exception 'label AA: %',app.staff_sender_label(aa); end if;
   if app.staff_sender_label(dd)<>'久保田ゆかり' then raise exception 'label DD: %',app.staff_sender_label(dd); end if;
+  -- 表示名が空なら登録名。
+  update app.staff set display_name=null, name='和田知佳' where id=hh;
+  if app.staff_sender_label(hh)<>'和田知佳' then raise exception 'label null display: %',app.staff_sender_label(hh); end if;
+  update app.staff set display_name='HH 新川 水紀' where id=hh;
   if mm is not null and app.staff_sender_label(mm)<>'株式会社吉光' then raise exception 'label MM: %',app.staff_sender_label(mm); end if;
 
   insert into app.spare_accessories(owner_staff_id,title,cost_amount,purchased_at,marketplace,marketplace_item_id,usage_note)

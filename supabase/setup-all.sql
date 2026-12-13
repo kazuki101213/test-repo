@@ -41438,8 +41438,8 @@ notify pgrst, 'reload schema';
 -- メモに仕入れ担当者からのコメントに。例えばこれだったら『長部から発送。』とつけて」
 -- ルール：予備の付属品を持っている人が納品担当者へ発送したとき（send_spare_shipping で追跡番号を送信したとき）、
 -- 発送先の付属品の「仕入担当者からのコメント」（items.memo）に「〇〇から発送。」を足す。
--- ・〇〇は発送した人（spare_shipping_tasks.owner_staff_id）の名字。名字が同じ人が他にいるときはフルネーム、
---   会社は会社名のまま。名前が無いときは担当者コード。
+-- ・〇〇は発送した人（spare_shipping_tasks.owner_staff_id）の名字。在籍中で名字が同じ人が他にいるときはフルネーム、
+--   会社は会社名のまま。表示名が空なら登録名（空白が無いのでフルネーム）、それも無ければ担当者コード。
 -- ・既にコメントがあれば消さずに改行して後ろに足す。同じ文言が既にあれば足さない。
 
 create or replace function app.staff_sender_label(p_staff_id uuid)
@@ -41453,14 +41453,22 @@ declare s app.staff; v_name text; v_family text;
 begin
   select * into s from app.staff where id=p_staff_id;
   if s.id is null then return null; end if;
+  -- 表示名（先頭の担当者コードを除く）→ 登録名 → 担当者コードの順に使う（Codex 指摘：表示名が空の人がいる）。
   v_name:=btrim(regexp_replace(coalesce(s.display_name,''),'^'||coalesce(s.code,'')||'\s+',''));
+  if v_name='' then v_name:=btrim(coalesce(s.name,'')); end if;
   if v_name='' then return s.code; end if;
-  if v_name ~ '(株式会社|有限会社|合同会社)' then return regexp_replace(v_name,'\s+','','g'); end if;
+  if coalesce(s.is_company,false) or v_name ~ '(株式会社|有限会社|合同会社)' then
+    return regexp_replace(v_name,'\s+','','g');
+  end if;
+  -- 名字と名前の間に空白が無ければ区切れないので、そのまま使う。
+  if v_name !~ '\s' then return v_name; end if;
   v_family:=split_part(regexp_replace(v_name,'\s+',' ','g'),' ',1);
-  if v_family<>v_name and exists(
+  -- 在籍中の別の人に同じ名字の人がいればフルネーム。
+  if exists(
     select 1 from app.staff o
-    where o.id<>s.id
-      and split_part(regexp_replace(btrim(regexp_replace(coalesce(o.display_name,''),'^'||coalesce(o.code,'')||'\s+','')),'\s+',' ','g'),' ',1)=v_family
+    where o.id<>s.id and o.is_active
+      and coalesce(o.name,'')<>coalesce(s.name,'')
+      and regexp_replace(coalesce(nullif(btrim(regexp_replace(coalesce(o.display_name,''),'^'||coalesce(o.code,'')||'\s+','')),''),o.name,''),'\s+','','g') like v_family||'%'
   ) then
     return regexp_replace(v_name,'\s+','','g');
   end if;
