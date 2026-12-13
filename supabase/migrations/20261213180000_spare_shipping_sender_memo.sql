@@ -32,7 +32,14 @@ begin
     select 1 from app.staff o
     where o.id<>s.id and o.is_active and not coalesce(o.is_company,false)
       and coalesce(o.display_name,o.name,'') !~ '(株式会社|有限会社|合同会社)'
-      and regexp_replace(coalesce(nullif(btrim(regexp_replace(coalesce(o.display_name,''),'^'||coalesce(o.code,'')||'\s+','')),''),o.name,''),'\s+','','g') like v_family||'%'
+      and (
+        -- 相手の名前に空白があれば、名字（最初の区切り）がぴったり同じときだけ（Codex 指摘：長部と長部田は別）。
+        split_part(regexp_replace(coalesce(nullif(btrim(regexp_replace(coalesce(o.display_name,''),'^'||coalesce(o.code,'')||'\s+','')),''),btrim(coalesce(o.name,''))),'\s+',' ','g'),' ',1)=v_family
+        and coalesce(nullif(btrim(regexp_replace(coalesce(o.display_name,''),'^'||coalesce(o.code,'')||'\s+','')),''),btrim(coalesce(o.name,''))) ~ '\s'
+        -- 空白が無い名前は名字と名前の境目が分からないので、先頭が同じなら同じ名字とみる（間違えてもフルネームになるだけ）。
+        or (coalesce(nullif(btrim(regexp_replace(coalesce(o.display_name,''),'^'||coalesce(o.code,'')||'\s+','')),''),btrim(coalesce(o.name,''))) !~ '\s'
+            and coalesce(nullif(btrim(regexp_replace(coalesce(o.display_name,''),'^'||coalesce(o.code,'')||'\s+','')),''),btrim(coalesce(o.name,''))) like v_family||'%')
+      )
   ) then
     return regexp_replace(v_name,'\s+','','g');
   end if;
