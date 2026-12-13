@@ -1,0 +1,45 @@
+-- 2026-12-13 予備の付属品を発送したら、付属品のコメントに「〇〇から発送。」を足す。fixtures は残さない。
+begin;
+set local request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
+do $test$
+declare aa uuid; dd uuid; hh uuid; ii uuid; mm uuid; spare uuid; body uuid; accessory uuid; task uuid; result jsonb; v text;
+begin
+  select id into aa from app.staff where code='AA';
+  select id into dd from app.staff where code='DD';
+  select id into hh from app.staff where code='HH';
+  select id into ii from app.staff where code='II';
+  select id into mm from app.staff where code='MM';
+  update app.staff set display_name='AA 長部 一輝' where id=aa;
+  update app.staff set display_name='DD 久保田 ゆかり' where id=dd;
+  update app.staff set display_name='II 久保田 真由' where id=ii;
+  update app.staff set display_name='HH 新川 水紀' where id=hh;
+  if mm is not null then update app.staff set display_name='MM 株式会社 吉光' where id=mm; end if;
+
+  -- 名前の決まり：名字。名字が同じ人がいればフルネーム。会社は会社名。
+  if app.staff_sender_label(aa)<>'長部' then raise exception 'label AA: %',app.staff_sender_label(aa); end if;
+  if app.staff_sender_label(dd)<>'久保田ゆかり' then raise exception 'label DD: %',app.staff_sender_label(dd); end if;
+  if mm is not null and app.staff_sender_label(mm)<>'株式会社吉光' then raise exception 'label MM: %',app.staff_sender_label(mm); end if;
+
+  insert into app.spare_accessories(owner_staff_id,title,cost_amount,purchased_at,marketplace,marketplace_item_id,usage_note)
+  values(aa,'sender memo remote',500,'2026-11-15','ヤフオク','sender-memo-spare','2498') returning id into spare;
+  set local role authenticated;
+  result:=app.register_item_with_spare(jsonb_build_object('lot_seq',899994,'purchaser_id',aa,'deliverer_id',hh,
+    'purchased_at','2026-12-07','title','sender memo body','cost_amount',5000,'marketplace','メルカリ',
+    'sales_channel','FBA','work_stream','ブルーレイ'),spare);
+  body:=(result->>'id')::uuid;
+  select id into strict accessory from app.items where parent_item_id=body;
+  select id into strict task from app.spare_shipping_tasks where spare_id=spare;
+  update app.items set memo='利用記録:2498' where id=accessory;
+
+  perform app.send_spare_shipping(task,'sender-memo-tracking');
+  select memo into v from app.items where id=accessory;
+  if v<>E'利用記録:2498\n長部から発送。' then raise exception 'memo after send: %',v; end if;
+  if exists(select 1 from app.items where id=body and coalesce(memo,'') like '%から発送%')
+  then raise exception 'body memo was changed'; end if;
+
+  -- 同じ追跡番号で送り直しても二重に足さない。
+  perform app.send_spare_shipping(task,'sender-memo-tracking');
+  select memo into v from app.items where id=accessory;
+  if v<>E'利用記録:2498\n長部から発送。' then raise exception 'memo duplicated: %',v; end if;
+end $test$;
+rollback;
