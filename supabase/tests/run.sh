@@ -69,6 +69,7 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/draft_accessory_with_spare.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/accessory_spare_usage_note.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/malfunction_yahoo_receipt.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/spare_shipping_recipient.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/spare_shipping_sender_memo.sql"
 
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/packing_photos.sql"
 
