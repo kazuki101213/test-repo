@@ -82,8 +82,8 @@ test('Unknown from text falls back to the listing photos (only "あり" with a p
 });
 test('Photo URLs are limited to the marketplaces image hosts',async()=>{
  const {exports}=setup();
- assert.deepEqual([...exports.photoUrls(['https://static.mercdn.net/item/detail/orig/photos/m1_1.jpg','https://auc-pctr.c.yimg.jp/i/x.jpg','https://img.fril.jp/img/870997107/l/3027970438.jpg','https://img.fril.jp.evil.com/a.jpg','https://x.c.yimg.jp.evil.com/a.jpg','https://user:p@auctions.c.yimg.jp/a.jpg','javascript:alert(1)',5])],
-  ['https://static.mercdn.net/item/detail/orig/photos/m1_1.jpg','https://auc-pctr.c.yimg.jp/i/x.jpg','https://img.fril.jp/img/870997107/l/3027970438.jpg']);
+ assert.deepEqual([...exports.photoUrls(['https://static.mercdn.net/item/detail/orig/photos/m1_1.jpg','https://auc-pctr.c.yimg.jp/i/x.jpg','https://img.fril.jp/img/870997107/l/3027970438.jpg','https://assets.mercari-shops-static.com/-/large/plain/2JaB9JAo2fCpiVvGNVzN2N.jpg@jpg','https://img.fril.jp.evil.com/a.jpg','https://assets.mercari-shops-static.com.evil.com/a.jpg','https://x.c.yimg.jp.evil.com/a.jpg','https://user:p@auctions.c.yimg.jp/a.jpg','javascript:alert(1)',5])],
+  ['https://static.mercdn.net/item/detail/orig/photos/m1_1.jpg','https://auc-pctr.c.yimg.jp/i/x.jpg','https://img.fril.jp/img/870997107/l/3027970438.jpg','https://assets.mercari-shops-static.com/-/large/plain/2JaB9JAo2fCpiVvGNVzN2N.jpg@jpg']);
  assert.equal(exports.photoUrls(Array.from({length:20},(_,i)=>'https://auctions.c.yimg.jp/'+i+'.jpg')).length,10);
 });
 

@@ -53,7 +53,8 @@ export function groundVerdict(v:{remote:'あり'|'なし'|'不明';reason:string
 // 写真は各サイトの画像配信の URL だけ受け付ける（それ以外の宛先には取りに行かない）。
 // ドットは必ずエスケープする（.c.yimg.jp は Yahoo! の画像配信、static.mercdn.net はメルカリの画像配信、img.fril.jp はラクマの画像配信）。
 // 2026-12-14 ユーザー指示「直して」：ラクマの仕入れもリモコンの有無を写真で判定する。
-const PHOTO_HOSTS=/^(?:[a-z0-9-]+\.c\.yimg\.jp|static\.mercdn\.net|img\.fril\.jp)$/;
+// 2026-12-14 ユーザー指示「ちゃんと直して」：メルカリShopsの商品写真（assets.mercari-shops-static.com）も受け付ける。
+const PHOTO_HOSTS=/^(?:[a-z0-9-]+\.c\.yimg\.jp|static\.mercdn\.net|img\.fril\.jp|assets\.mercari-shops-static\.com)$/;
 export function photoUrls(value:unknown):string[]{
  if(!Array.isArray(value))return [];
  const out:string[]=[];
