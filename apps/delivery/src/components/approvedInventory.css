@@ -271,3 +271,11 @@
 .tracking-link-line > .copyable-text { display:inline; min-width:0; overflow-wrap:anywhere; }
 .delivery-accessory-details > .tracking-link-line { display:flex; }
 .delivery-independent-record .delivery-accessory-details > .tracking-link-line { grid-column:1; }
+
+/* 2026-12-15 追跡番号・コンディションの「変更」 */
+.inline-field-editor{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-width:0}
+.inline-field-edit-button{font-size:12px;line-height:1;padding:3px 8px;border-radius:999px;border:1px solid var(--border,#cfc8b8);background:var(--surface,#fff);color:var(--text,#333);cursor:pointer}
+.inline-field-editor.editing input,.inline-field-editor.editing select{font-size:14px;padding:4px 6px;min-width:0;max-width:180px}
+.inline-field-editor.editing .inline-field-editor-label{font-size:13px;white-space:nowrap}
+.inline-field-save,.inline-field-cancel{font-size:12px;padding:4px 10px;border-radius:999px;cursor:pointer}
+.inline-field-error{flex-basis:100%;font-size:12px}
