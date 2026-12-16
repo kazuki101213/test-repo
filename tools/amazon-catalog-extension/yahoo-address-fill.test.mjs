@@ -16,6 +16,23 @@ assert.ok(/finish\(d,'「変更する」'\);\r?\n\s+shipFilled=true;/.test(code)
 // 2026-12-12：取引ナビの購入手続きでは「クレジットカード払い」が「その他の支払い方法を選択する」の中に隠れている
 assert.ok(code.includes("e.textContent.trim()==='その他の支払い方法を選択する'"), '隠れた支払い方法を開いてから探す');
 assert.ok(code.includes("hits=(await waitFor(()=>{const h=find();return h.length?h:null;},5000))||[];"), 'カードの選択が出るまで待つ');
+// 2026-12-16：開いている取引画面にリンクを貼った（# だけ変わった）ときは、読み込み直して始める
+{
+  const run = (hash, pathname = '/trade/top') => {
+    const on = {}; let reloads = 0;
+    const location = { origin: 'https://contact.auctions.yahoo.co.jp', pathname, search: '?aid=d1234567890', hash, reload: () => { reloads += 1; } };
+    const store = new Map();
+    const sessionStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
+    const document = { documentElement: { hasAttribute: () => false, getAttribute: () => '1', setAttribute() {}, removeAttribute() {} }, querySelectorAll: () => [], querySelector: () => null };
+    new Function('window', 'location', 'sessionStorage', 'document', 'history', code)({ addEventListener: (n, f) => { on[n] = f; } }, location, sessionStorage, document, { replaceState() {} });
+    return { location, fire: h => { location.hash = h; on.hashchange(); return reloads; } };
+  };
+  const link = '#bussan-fill=12345678-1234-1234-1234-123456789abc';
+  assert.equal(run('').fire(link), 1, '同じタブに貼ったら1回読み込み直す');
+  assert.equal(run('', '/buyer/payment/input').fire(link), 0, '入力中の画面では読み込み直さない');
+  assert.equal(run('').fire('#other'), 0, '関係ない # では読み込み直さない');
+  assert.equal(run('').fire('#bussan-fill=------------------------------------'), 0, '壊れたリンクでは読み込み直さない');
+}
 // 2026-12-16：送料の連絡がある取引（/buyer/edit）でも「その他の住所」に入れる。実際に動かして確かめる
 async function runEdit({ formAid = 'h1250846912', result = {}, zip = '4500002' } = {}) {
   const events = [], store = new Map(), banners = {};
@@ -39,8 +56,8 @@ async function runEdit({ formAid = 'h1250846912', result = {}, zip = '4500002' }
   const value = { result: 'ok', last_name: '姓', first_name: '名', zip, prefecture: '愛知県', city: '名古屋市', address: '1-2-3 ビル', phone: '0520000000', ...result };
   const chrome = { runtime: { sendMessage: async m => { events.push(m.type); return { ok: true, value }; } } };
   const sessionStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
-  new Function('location', 'document', 'chrome', 'sessionStorage', 'history', 'HTMLInputElement', 'HTMLSelectElement', 'Node', 'setTimeout', code)(
-    location, document, chrome, sessionStorage, { replaceState() {} }, El, El, {}, (f) => setImmediate(f));
+  new Function('window', 'location', 'document', 'chrome', 'sessionStorage', 'history', 'HTMLInputElement', 'HTMLSelectElement', 'Node', 'setTimeout', code)(
+    { addEventListener() {} }, location, document, chrome, sessionStorage, { replaceState() {} }, El, El, {}, (f) => setImmediate(f));
   await new Promise(r => setTimeout(r, 150));
   return { events, fields, radio, text: banners.el?.textContent || '', left: store.size };
 }
