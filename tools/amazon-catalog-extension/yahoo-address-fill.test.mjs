@@ -75,4 +75,16 @@ async function runEdit({ formAid = 'h1250846912', result = {}, zip = '4500002' }
   const no = await runEdit({ result: { result: 'no_deliverer' } });
   assert.ok(!no.radio.checked); assert.equal(no.fields.shipCity0.value, '前の値');
 }
+// 2026-12-16：「登録情報を更新する」の欄が無い取引ナビでは注意を出さない。ストアの画面と、欄がオンのままのときは出す
+{
+  const expr = code.match(/const idOk=(.+?);\r?\n/)[1];
+  const CONTACT = 'https://contact.auctions.yahoo.co.jp', BUY = 'https://buy.auctions.yahoo.co.jp';
+  const idOk = (origin, yid, other = false) => new Function('idUpdateImpossible', 'yid', 'location', 'CONTACT', 'return ' + expr)(() => other, yid, { origin }, CONTACT);
+  assert.equal(idOk(CONTACT, null), true, '取引ナビ：欄が無ければ注意なし');
+  assert.equal(idOk(CONTACT, { checked: true }), false, '取引ナビ：もし欄がオンなら注意');
+  assert.equal(idOk(BUY, null), false, 'ストア：欄が見つからなければ注意');
+  assert.equal(idOk(BUY, { checked: true }), false, 'ストア：オンのままなら注意');
+  assert.equal(idOk(BUY, { checked: false }), true, 'ストア：オフなら注意なし');
+  assert.equal(idOk(BUY, null, true), true, 'ストア：その他で欄が消えていれば注意なし');
+}
 console.log('yahoo-address-fill ok');

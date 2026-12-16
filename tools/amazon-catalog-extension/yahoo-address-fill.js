@@ -300,7 +300,8 @@
   }
   function finish(d,buttons){
     const kanaNeeded=!!q('lastNameKana')&&!(q('lastNameKana').value&&q('firstNameKana')?.value);
-    const yid=q('yid');const idOk=idUpdateImpossible()||(!!yid&&!yid.checked);
+    // 2026-12-16：「登録情報を更新する」の欄はストアの注文画面にだけある。取引ナビでは無いのが普通なので、無くても注意を出さない。
+    const yid=q('yid');const idOk=idUpdateImpossible()||(yid?!yid.checked:location.origin===CONTACT);
     const who=[d.last_name,d.first_name].filter(Boolean).join(' ');
     const lines=[`お届け先に ${who} さんの住所を入れました。`];
     if(kanaNeeded)lines.push('【要入力】フリガナ（セイ・メイ）は手で入れてください。');
