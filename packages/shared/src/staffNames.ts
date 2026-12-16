@@ -11,9 +11,18 @@ const labelsByName = new Map([
   ['株式会社吉光', STAFF_DISPLAY_NAMES.MM],
 ]);
 export const DELIVERY_STAFF_CODES = ['AA', 'DD', 'EE', 'HH', 'II', 'KK', 'LL', 'MM'] as const;
+// 辞めた人。選択肢には出さない（過去の商品・予備・請求書に残る名前はそのまま表示する）。石川秀樹（EE）：2026-12-16 ユーザー指示。
+const RETIRED_STAFF_CODES = new Set(['EE']);
+export function isRetiredStaff(row: { code?: string }): boolean {
+  return RETIRED_STAFF_CODES.has(row.code ?? '');
+}
+/** 仕入担当者の選択肢。今その人が入っている記録を開いたときだけ、辞めた人も残す（別の人に変わってしまわないように）。 */
+export function purchaserChoices<T extends { id: string; code?: string; role?: Staff['role'] }>(rows: T[], currentId?: string | null): T[] {
+  return rows.filter(row => row.role !== 'deliverer' && (!isRetiredStaff(row) || row.id === currentId));
+}
 // 長部一輝（AA）も納品担当者に選べる（2026-11-23 ユーザー指定）。
-const EXCLUDED_DELIVERY_ASSIGNEE_CODES = new Set(['EE', 'KK', 'OO']);
-const INVENTORY_PURCHASER_CODES = ['AA', 'EE', 'OO'] as const;
+const EXCLUDED_DELIVERY_ASSIGNEE_CODES = new Set(['KK', 'OO']);
+const INVENTORY_PURCHASER_CODES = ['AA', 'OO'] as const;
 /** The same purchaser choices in the management and delivery inventory filters. */
 export function inventoryPurchaserOptions(rows: readonly (Pick<Staff, 'id' | 'code' | 'name' | 'display_name'> & Partial<Pick<Staff, 'is_active'>>)[]) {
   return INVENTORY_PURCHASER_CODES.flatMap(code => {
@@ -26,7 +35,7 @@ export function deliveryStaffOptions<T extends { name: string; code?: string; is
   rows: T[], purpose: 'roster' | 'assignee' = 'roster',
 ): T[] {
   const codeOf = (row: T) => row.code || DELIVERY_STAFF_CODES.find(code => STAFF_DISPLAY_NAMES[code] === staffDisplayName(row.name));
-  const active = rows.filter(row => row.is_active !== false);
+  const active = rows.filter(row => row.is_active !== false && !RETIRED_STAFF_CODES.has(codeOf(row) ?? ''));
   const roster = DELIVERY_STAFF_CODES.flatMap(code => active.filter(row => codeOf(row) === code));
   const staff = [...roster, ...active.filter(row => row.role === 'admin' && !roster.includes(row))];
   return purpose === 'assignee' ? staff.filter(row => !EXCLUDED_DELIVERY_ASSIGNEE_CODES.has(codeOf(row) ?? '')) : staff;

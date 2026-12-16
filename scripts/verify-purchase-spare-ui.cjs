@@ -6,7 +6,11 @@ const codes=['AA','DD','EE','HH','II','KK','LL','MM'];
 const staff=[...codes,'FF','GG','JJ','NN'].reverse().map(code=>({id:code,code,name:code==='AA'?'長部一輝':code,role:code==='AA'?'admin':'deliverer',is_active:code!=='NN'}));
 staff.push({id:'OO',code:'OO',name:'石嶋俊紀',role:'admin',is_active:true});
 const assigneeCodes=['AA','DD','HH','II','LL','MM'];
-assert.deepEqual(Array.from(names.exports.deliveryStaffOptions(staff),s=>s.code),[...codes,'OO']);
+assert.deepEqual(Array.from(names.exports.deliveryStaffOptions(staff),s=>s.code),[...codes.filter(code=>code!=='EE'),'OO'],'辞めた石川（EE）は選択肢に出さない');
+assert.deepEqual(Array.from(names.exports.inventoryPurchaserOptions(staff),s=>s.id),['AA','OO'],'仕入担当者の絞り込みにも出さない');
+{const buyers=[{id:'AA',code:'AA',role:'admin'},{id:'EE',code:'EE',role:'purchaser'},{id:'DD',code:'DD',role:'deliverer'}];
+ assert.deepEqual(Array.from(names.exports.purchaserChoices(buyers),s=>s.id),['AA']);
+ assert.deepEqual(Array.from(names.exports.purchaserChoices(buyers,'EE'),s=>s.id),['AA','EE'],'石川の記録を開いたときは今の担当者を残す');}
 assert.deepEqual(Array.from(names.exports.deliveryStaffOptions(staff,'assignee'),s=>s.code),assigneeCodes);
 assert.equal(names.exports.staffDisplayName({name:'old',code:'AA',display_name:'old'}),'AA 長部 一輝');
 assert.equal(names.exports.staffDisplayName({name:'石川秀樹',code:'EE',display_name:'EE 石川 秀櫢'}),'EE 石川 秀樹');

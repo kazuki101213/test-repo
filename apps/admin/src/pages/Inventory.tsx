@@ -1,7 +1,7 @@
 import { SALES_DESTINATIONS, PURCHASE_SOURCES, accountLabelFor, marketplaceSelectOptions, purchaseSourceFields, salesDestinationFields, salesChannelLabel, siteDisplayName } from '@bussan/shared';
 import InventoryOverview from '../components/InventoryOverview';
 import {usePurchaseSync} from '../hooks/usePurchaseSync';
-import { staffDisplayName, deliveryStaffOptions, inventoryPurchaserOptions, inventorySiteStyle } from '@bussan/shared';
+import { staffDisplayName, deliveryStaffOptions, inventoryPurchaserOptions, purchaserChoices, inventorySiteStyle } from '@bussan/shared';
 import {useInventoryPage} from '../hooks/useInventoryPage';
 import { usePurchaseDrafts } from '../hooks/usePurchaseDrafts';
 import ColoredSelect from '../components/ColoredSelect';
@@ -457,7 +457,7 @@ function InventoryFullEditDialog({ item, staff, canDelete, onClose, onSaved }: {
     if (field === 'marketplace') return marketplaceSelectOptions(PURCHASE_SOURCES, purchaseSource).map(value => ({ value, label: value }));
     if (field === 'sales_channel') return marketplaceSelectOptions(SALES_DESTINATIONS, salesDestination).map(value => ({ value, label: value }));
     if (field === 'condition') return CONDITIONS.map(value => ({ value, label: value }));
-    if (field === 'purchaser_id') return staff.filter(person => person.role !== 'deliverer').map(person => ({ value: person.id, label: staffDisplayName(person) }));
+    if (field === 'purchaser_id') return purchaserChoices(staff, item.purchaser_id).map(person => ({ value: person.id, label: staffDisplayName(person) }));
     if (field === 'deliverer_id') return deliveryAssignmentOptions(staff, item);
     return null;
   }
@@ -578,7 +578,7 @@ function InventoryFieldDialog({ item, field, staff, onClose, onSaved, onFullEdit
     : field === 'marketplace' ? marketplaceSelectOptions(PURCHASE_SOURCES, String(initial)).map(v => ({ value: v, label: v }))
     : field === 'sales_channel' ? marketplaceSelectOptions(SALES_DESTINATIONS, String(initial)).map(v => ({ value: v, label: v }))
     : field === 'condition' ? CONDITIONS.map(v => ({ value: v, label: v }))
-    : field === 'purchaser_id' ? staff.filter(s => s.role !== 'deliverer').map(s => ({ value: s.id, label: staffDisplayName(s) }))
+    : field === 'purchaser_id' ? purchaserChoices(staff, item.purchaser_id).map(s => ({ value: s.id, label: staffDisplayName(s) }))
     : field === 'deliverer_id' ? deliveryAssignmentOptions(staff, item) : null;
   async function save() {
     if (!canSave || saving.current) return;
