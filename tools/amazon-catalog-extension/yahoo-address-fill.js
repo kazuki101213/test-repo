@@ -13,6 +13,9 @@
   const CONTACT='https://contact.auctions.yahoo.co.jp',BUY='https://buy.auctions.yahoo.co.jp';
   if(location.origin!==CONTACT&&location.origin!==BUY)return;
   const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  // 2026-12-16：同じ取引画面を開いているタブにリンクを貼ると # から後ろしか変わらず、Chromeはページを読み込み直さないため、
+  // 自動入力が始まらなかった。リンクの印が付いたら、自分で読み込み直して最初から始める（印は読み込み後に消すので繰り返さない。入力中の画面では読み込み直さない）。
+  window.addEventListener('hashchange',()=>{const id=(location.hash.match(/^#bussan-fill=([0-9a-f-]{36})$/)||[])[1]||'';if(UUID.test(id)&&/^\/(trade\/top|buyer\/top|order\/status)\/?$/.test(location.pathname))location.reload();});
   const params=new URLSearchParams(location.search);
   const aid=(location.origin===CONTACT?params.get('aid'):params.get('auctionId'))||'';
   if(!/^[a-z]?\d{6,12}$/i.test(aid))return;
