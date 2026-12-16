@@ -23,7 +23,7 @@ assert.ok(code.includes("hits=(await waitFor(()=>{const h=find();return h.length
     const location = { origin: 'https://contact.auctions.yahoo.co.jp', pathname, search: '?aid=d1234567890', hash, reload: () => { reloads += 1; } };
     const store = new Map();
     const sessionStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
-    const document = { documentElement: { hasAttribute: () => false, setAttribute() {}, removeAttribute() {} }, querySelectorAll: () => [], querySelector: () => null };
+    const document = { documentElement: { hasAttribute: () => false, getAttribute: () => '1', setAttribute() {}, removeAttribute() {} }, querySelectorAll: () => [], querySelector: () => null };
     new Function('window', 'location', 'sessionStorage', 'document', 'history', code)({ addEventListener: (n, f) => { on[n] = f; } }, location, sessionStorage, document, { replaceState() {} });
     return { location, fire: h => { location.hash = h; on.hashchange(); return reloads; } };
   };
