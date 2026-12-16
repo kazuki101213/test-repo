@@ -19,7 +19,7 @@ async function testScope(staff,expectedTarget,canSelect){
   staff_id:person.id, details:{issuer_name:person.name}, unit_price:400
  }));
  const view=mount('apps/delivery/src/pages/Invoices.tsx',{staff,onNavigationChange(){}},{
-  '@bussan/shared':{...staffNames.exports,invoiceReceiptDetails:()=>[],deliveryStaffOptions:rows=>rows},
+  '@bussan/shared':{...staffNames.exports,invoiceReceiptDetails:()=>[],purchaserChoices:rows=>rows.filter(row=>row.role!=='deliverer'),deliveryStaffOptions:rows=>rows},
   '../invoices':{japanToday:()=> '2026-10-15',invoiceProfiles:async()=>profiles,findInvoice:async()=>null,
    prepareInvoice:async()=>({profile:profiles[0].details,lines:[],tax_percent:0}),
    monthlyGrossProfit:async()=>({rows:[],total:0})},
@@ -77,7 +77,7 @@ async function testScope(staff,expectedTarget,canSelect){
 async function testSubmission(receipts,expectedReceipts){
  const staff={id:'worker',code:'DD',name:'担当者',role:'deliverer'};let sent;
  const profile={staff_id:'worker',details:{issuer_name:'担当者'},unit_price:400};
- const view=mount('apps/delivery/src/pages/Invoices.tsx',{staff,onNavigationChange(){}},{'@bussan/shared':{...staffNames.exports,invoiceReceiptDetails:rows=>rows.filter(row=>row.include_in_invoice),deliveryStaffOptions:rows=>rows},'../invoices':{japanToday:()=> '2026-10-15',invoiceProfiles:async()=>[profile],findInvoice:async()=>null,prepareInvoice:async()=>({profile:profile.details,lines:[{quantity:1,unit_price:400}],tax_percent:0}),submitDocuments:async(...args)=>{sent=args;return null}}});
+ const view=mount('apps/delivery/src/pages/Invoices.tsx',{staff,onNavigationChange(){}},{'@bussan/shared':{...staffNames.exports,invoiceReceiptDetails:rows=>rows.filter(row=>row.include_in_invoice),purchaserChoices:rows=>rows.filter(row=>row.role!=='deliverer'),deliveryStaffOptions:rows=>rows},'../invoices':{japanToday:()=> '2026-10-15',invoiceProfiles:async()=>[profile],findInvoice:async()=>null,prepareInvoice:async()=>({profile:profile.details,lines:[{quantity:1,unit_price:400}],tax_percent:0}),submitDocuments:async(...args)=>{sent=args;return null}}});
  await view.settle();all(view.tree).find(n=>n.type==='InvoiceReceipts').props.onRowsChange(receipts);await view.settle();
  all(view.tree).find(n=>n.type==='form'&&n.props.id==='invoice-submit-form').props.onSubmit({preventDefault(){}});await view.settle();
  assert.equal(sent[0],'worker');assert.equal(sent[6],true);assert.equal(sent[7],expectedReceipts,'Invoice send includes registered receipts and skips an empty receipt submission');

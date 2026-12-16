@@ -1,5 +1,5 @@
 import { SALES_DESTINATIONS, PURCHASE_SOURCES, accountLabelFor, marketplaceSelectOptions, purchaseSourceFields, salesDestinationFields, salesChannelLabel, siteDisplayName } from '@bussan/shared';
-import { staffDisplayName, deliveryStaffOptions, accessoryTitleFor } from '@bussan/shared';
+import { staffDisplayName, deliveryStaffOptions, purchaserChoices, accessoryTitleFor } from '@bussan/shared';
 import ColoredSelect from '../components/ColoredSelect';
 import DateInput from '../components/DateInput';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
@@ -162,7 +162,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   useEffect(() => {
     fetchStaff().then(rows => {
       setStaff(rows);
-      const purchasers = rows.filter(canAssignPurchase);
+      const purchasers = purchaserChoices(rows.filter(canAssignPurchase));
       setPurchaserId(current => purchasers.some(s => s.id === current) ? current : purchasers[0]?.id ?? '');
     }).catch((e) => setError(errorMessage(e)));
     fetchCards().then(rows => {
@@ -467,7 +467,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
             <div className="grid inventory-registration-fields">
               <label className="field"><span>仕入担当者</span>
                 <select value={assignedPurchaserId} onChange={(e) => setPurchaserId(e.target.value)} disabled={!!sparePurchaserId} required>
-                  {staff.filter(canAssignPurchase).map(s => <option key={s.id} value={s.id}>{staffDisplayName(s)}</option>)}
+                  {purchaserChoices(staff.filter(canAssignPurchase), assignedPurchaserId).map(s => <option key={s.id} value={s.id}>{staffDisplayName(s)}</option>)}
                 </select>
               </label>
               <label className="field"><span>納品担当者</span>

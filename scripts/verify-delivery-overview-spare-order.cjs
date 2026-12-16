@@ -34,7 +34,7 @@ async function settle(){for(let n=0;n<12;n++){if(dirty){cursor=0;dirty=false;tre
  assert.equal(input().props.placeholder,'検索');assert.equal(selector().props.value,'serial');
  assert.deepEqual(all(selector()).filter(n=>n.type==='option').map(n=>text(n)),['納品担当者','通番号','SKU','型番','付属品名','ASIN','商品ID','追跡番号']);
  const stateFilter=()=>all(tree).find(n=>n.type==='state-filter');assert(stateFilter());
- assert.deepEqual(Array.from(stateFilter().props.purchaser.options,p=>p.id),['osabe','ishikawa','ishijima']);
+ assert.deepEqual(Array.from(stateFilter().props.purchaser.options,p=>p.id),['osabe','ishijima']);
  stateFilter().props.onChange({marketplace:['Amazon返品'],sales_channel:['FBA'],status:['受取前']});await settle();assert.deepEqual(all(tree).filter(n=>n.props?.task).map(n=>n.props.task.id),['II-item']);assert(input());
  stateFilter().props.onChange({marketplace:['Amazon返品','動作品Amazon返品'],sales_channel:['FBA','自己発送']});await settle();assert.equal(all(tree).filter(n=>n.props?.task).length,2);
  stateFilter().props.onChange({marketplace:['Amazon返品'],sales_channel:['自己発送']});await settle();assert.equal(all(tree).filter(n=>n.props?.task).length,0);
