@@ -33,4 +33,46 @@ assert.ok(code.includes("hits=(await waitFor(()=>{const h=find();return h.length
   assert.equal(run('').fire('#other'), 0, '関係ない # では読み込み直さない');
   assert.equal(run('').fire('#bussan-fill=------------------------------------'), 0, '壊れたリンクでは読み込み直さない');
 }
+// 2026-12-16：送料の連絡がある取引（/buyer/edit）でも「その他の住所」に入れる。実際に動かして確かめる
+async function runEdit({ formAid = 'h1250846912', result = {}, zip = '4500002' } = {}) {
+  const events = [], store = new Map(), banners = {};
+  class El {
+    constructor(name, value = '') { this.name = name; this._v = value; this.tagName = 'INPUT'; this.checked = false; }
+    get value() { return this._v; } set value(v) { this._v = v; }
+    dispatchEvent() {} getClientRects() { return radio.checked ? [1] : []; } scrollIntoView() {}
+    click() { this.checked = true; events.push('click:' + this.name); }
+  }
+  const radio = new El('SendInfo1', '2');
+  const fields = Object.fromEntries(['shipLastName0', 'shipFirstName0', 'shipZipCode0', 'shipPrefecture0', 'shipCity0', 'shipAddress10', 'shipPhoneNumber0', 'last_name', 'city'].map(n => [n, new El(n, '前の値')]));
+  fields.aid = new El('aid', formAid); fields.oid = new El('oid', 'o-1');
+  const form = { querySelector: s => s === '#SendAddress2' ? radio : fields[(s.match(/name="?(\w+)"?/) || [])[1]] || null };
+  const attrs = new Map();
+  const location = { origin: 'https://contact.auctions.yahoo.co.jp', pathname: '/buyer/edit', search: '?aid=h1250846912&oid=o-1', hash: '#bussan-fill=def9f6d0-a574-495f-b2c3-ef1ebe4630d7' };
+  const document = {
+    documentElement: { hasAttribute: n => attrs.has(n), setAttribute: (n, v) => attrs.set(n, v), getAttribute: n => attrs.get(n), removeAttribute: n => attrs.delete(n) },
+    body: { prepend: e => { banners.el = e; }, innerText: '' }, getElementById: () => banners.el || null,
+    createElement: () => ({ setAttribute() {}, textContent: '' }), querySelector: s => s === 'form[name=tradeForm]' ? form : null, querySelectorAll: () => [],
+  };
+  const value = { result: 'ok', last_name: '姓', first_name: '名', zip, prefecture: '愛知県', city: '名古屋市', address: '1-2-3 ビル', phone: '0520000000', ...result };
+  const chrome = { runtime: { sendMessage: async m => { events.push(m.type); return { ok: true, value }; } } };
+  const sessionStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
+  new Function('window', 'location', 'document', 'chrome', 'sessionStorage', 'history', 'HTMLInputElement', 'HTMLSelectElement', 'Node', 'setTimeout', code)(
+    { addEventListener() {} }, location, document, chrome, sessionStorage, { replaceState() {} }, El, El, {}, (f) => setImmediate(f));
+  await new Promise(r => setTimeout(r, 150));
+  return { events, fields, radio, text: banners.el?.textContent || '', left: store.size };
+}
+{
+  const r = await runEdit();
+  assert.ok(r.radio.checked, '「その他の住所」を選ぶ');
+  assert.deepEqual(['shipLastName0', 'shipFirstName0', 'shipZipCode0', 'shipPrefecture0', 'shipCity0', 'shipAddress10', 'shipPhoneNumber0'].map(n => r.fields[n].value), ['姓', '名', '4500002', '愛知県', '名古屋市', '1-2-3 ビル', '0520000000']);
+  assert.equal(r.fields.last_name.value, '前の値', '落札者情報は触らない'); assert.equal(r.fields.city.value, '前の値');
+  assert.deepEqual(r.events, ['fm:draftFillAddress', 'click:SendInfo1'], '押すのは「その他の住所」だけ');
+  assert.equal(r.left, 0, '1回入れたら覚えを消す');
+  const none = await runEdit({ zip: null });
+  assert.equal(none.fields.shipZipCode0.value, ''); assert.ok(none.text.includes('郵便番号'), '入っていない欄を知らせる');
+  const diff = await runEdit({ formAid: 'x1000000000' });
+  assert.deepEqual(diff.events, [], '違う取引なら住所を取りに行かない'); assert.ok(!diff.radio.checked);
+  const no = await runEdit({ result: { result: 'no_deliverer' } });
+  assert.ok(!no.radio.checked); assert.equal(no.fields.shipCity0.value, '前の値');
+}
 console.log('yahoo-address-fill ok');
