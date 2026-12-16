@@ -110,6 +110,40 @@
     finish(d,'「確認する」');
     void onContactPay(true);
   }
+  // 2026-12-16 ユーザー指摘「BDZ-ZT1500の取引画面のリンク押しても住所入力されない」：送料の連絡がある取引は、取引ナビから
+  // 「取引情報の入力」（/buyer/edit）へ進み、お届け先の欄の作りが違う（都道府県も文字の欄、番地と建物は1つの欄）。
+  // 「その他の住所」を選んで入れるだけで、落札者情報（アカウントの情報）は触らず、「決定する」も押さない。
+  async function onTradeEdit(){
+    const oid=new URLSearchParams(location.search).get('oid')||'';
+    const f=await waitFor(()=>{const x=document.querySelector('form[name=tradeForm]');return x&&x.querySelector('#SendAddress2')&&x.querySelector('[name=shipPhoneNumber0]')?x:null;});
+    if(!f){drop();banner('お届け先の欄が見つからないため、住所は入れていません。','ng');return;}
+    const el=n=>f.querySelector(`[name="${n}"]`);
+    if(!oid||el('aid')?.value!==aid||el('oid')?.value!==oid||(pending.oid&&pending.oid!==oid)){drop();banner('管理アプリのリンクから開いた取引と違うため、住所は入れていません。','ng');return;}
+    const d=await loadAddress();if(!d)return;
+    const other=f.querySelector('#SendAddress2');
+    if(!other.checked)other.click();
+    const shown=await waitFor(()=>other.checked&&el('shipLastName0')?.getClientRects().length,5000);
+    if(!shown){banner('「その他の住所」の入力欄が出ないため、住所は入れていません。','ng');return;}
+    const rows=[['shipLastName0',d.last_name,'姓'],['shipFirstName0',d.first_name,'名'],['shipZipCode0',d.zip,'郵便番号'],['shipPrefecture0',d.prefecture,'都道府県'],['shipCity0',d.city,'市区町村'],['shipAddress10',d.address,'番地・建物'],['shipPhoneNumber0',d.phone,'電話番号']];
+    // 前に入っていた別の人の住所が混ざらないよう、値が無い欄は空にする
+    for(const [n,v] of rows){const x=el(n);if(x)setValue(x,String(v||''));}
+    // ページが欄を書き換えることがあるので、落ち着くまで入れ直す
+    for(let i=0;i<4;i++){
+      await sleep(600);
+      let changed=false;
+      for(const [n,v] of rows){const x=el(n);if(x&&x.value!==String(v||'')){setValue(x,String(v||''));changed=true;}}
+      if(!changed&&i>=1)break;
+    }
+    const bad=rows.filter(([n,v])=>!v||el(n)?.value!==String(v)).map(r=>r[2]);
+    if(!other.checked){banner('お届け先が「その他の住所」になっていません。手で「その他の住所」を選び、住所を確かめてください。','ng');return;}
+    const who=[d.last_name,d.first_name].filter(Boolean).join(' ');
+    const lines=[`お届け先の「その他の住所」に ${who} さんの住所を入れました。`];
+    if(bad.length)lines.push(`【要確認】入っていない欄があります：${bad.join('・')}（手で入れてください）`);
+    lines.push('内容を確かめてから、ご自身で「決定する」を押してください（拡張機能は押しません。決定したあとは変更できません）。');
+    lines.push('支払い方法は、出品者から送料の連絡が来たあとの画面で選びます。');
+    banner(lines.join('\n'),bad.length?'warn':'ok');
+    other.scrollIntoView({block:'center'});
+  }
   // ストア：注文の状況 → 「購入手続きする」（/order/review?auctionId=…）へ
   async function onStoreStatus(){
     const link=await waitFor(()=>[...document.querySelectorAll('a[href]')].find(a=>{try{const u=new URL(a.href);return u.origin===BUY&&u.pathname==='/order/review'&&u.searchParams.get('auctionId')===aid;}catch{return false;}}),10000);
@@ -398,6 +432,7 @@
   }else if(location.origin===CONTACT){
     if(p==='/trade/top'||p==='/buyer/top')void onTradeTop();
     else if(p==='/buyer/payment/input')void onPaymentInput();
+    else if(p==='/buyer/edit')void onTradeEdit();
     else root.removeAttribute('data-bussan-fill');
   }else{
     if(p==='/order/status')void onStoreStatus();
