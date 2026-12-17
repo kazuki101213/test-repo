@@ -93,8 +93,9 @@ begin
   for f in select p.oid::regprocedure from pg_proc p join pg_namespace s on s.oid = p.pronamespace
             where s.nspname = 'app' and p.proname = 'send_spare_shipping' loop
     def := pg_get_functiondef(f);
-    if position('code=''AA'' and is_active' in def) = 0 then
-      raise exception '予備の発送の関数に、置き換える場所が見つかりません：%', f;
+    -- 置き換える場所がちょうど1か所であることを確かめる（0か所・2か所以上なら止める）
+    if (length(def) - length(replace(def, 'code=''AA'' and is_active', ''))) / length('code=''AA'' and is_active') <> 1 then
+      raise exception '予備の発送の関数で、置き換える場所がちょうど1か所ではありません：%', f;
     end if;
     execute replace(def, 'code=''AA'' and is_active', 'is_owner and is_active');
     n := n + 1;

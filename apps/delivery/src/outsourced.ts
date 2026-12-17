@@ -104,7 +104,7 @@ export async function hasVisibleOutsourcedAccount(): Promise<boolean> {
 }
 export interface StaffOption { id: string; code: string; name: string; display_name: string | null; is_owner?: boolean | null }
 export async function staffOptions(): Promise<StaffOption[]> {
-  const { data, error } = await getSupabase().from('staff').select('*').eq('is_active', true).order('code');
+  const { data, error } = await getSupabase().from('staff').select('id,code,name,display_name,is_owner').eq('is_active', true).order('code');
   fail(error);
   return (data ?? []) as StaffOption[];
 }
