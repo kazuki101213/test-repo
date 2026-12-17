@@ -71,6 +71,18 @@ jobs:
           cp _site/serve/admin/release.json _site/serve/delivery/release.json
           touch _site/.nojekyll
           printf '<!doctype html><html lang="ja"><meta charset="utf-8"><title>管理・納品アプリ</title><a href="./admin/">管理アプリ</a><br><a href="./delivery/">納品アプリ</a></html>' > _site/index.html
+      # 3アプリ化 第2段階（2026-12-17）：久保田真由さん・久保田ゆかりさんのアプリを、同じプログラムから作って同じ場所に置く。
+      # それぞれのSupabaseの接続先（URL と公開キー）が GitHub の Secrets に入っている人の分だけ作る。入っていなければ飛ばす。
+      # 置き場所：<GitHub Pages の住所>/mayu/admin/ ・ /mayu/delivery/ ・ /yukari/admin/ ・ /yukari/delivery/
+      - name: Build the Kubota apps from the same code
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+          MAYU_SUPABASE_URL: ${{ secrets.MAYU_SUPABASE_URL }}
+          MAYU_SUPABASE_ANON_KEY: ${{ secrets.MAYU_SUPABASE_ANON_KEY }}
+          YUKARI_SUPABASE_URL: ${{ secrets.YUKARI_SUPABASE_URL }}
+          YUKARI_SUPABASE_ANON_KEY: ${{ secrets.YUKARI_SUPABASE_ANON_KEY }}
+          OSABE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+        run: bash scripts/build-tenant-apps.sh
       - uses: actions/upload-pages-artifact@v3
         with:
           name: github-pages-${{ github.run_attempt }}
