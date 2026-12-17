@@ -20,6 +20,7 @@ import StalledItemsPreview, { type LineTextState } from './StalledItemsPreview';
 import ReceiptEvaluationTasks from './ReceiptEvaluationTasks';
 // 2026-12-13：Amazonの購入者からの連絡（返信が要るので、やることのいちばん上に出す）。
 import BuyerMessageTasks from './BuyerMessageTasks';
+import AmazonRemovalTasks from './AmazonRemovalTasks';
 
 
 interface Approval { approved_at:string; expense_id:string }
@@ -119,7 +120,7 @@ export default function InvoiceTasks({onApproved,staff}:{onApproved:()=>void;sta
  const filtered=rows.filter(row=>!approval(row.invoice));
  return <section className="card invoice-tasks" aria-label="やること">
  {error&&<div className="error" role="alert">{error}<button className="btn" onClick={()=>setRevision(n=>n+1)}>再読み込み</button></div>}{message&&<p className="ok" role="status">{message}</p>}
- {loading?<p>読み込み中…</p>:<ul className="invoice-task-rows">{staff.role==='admin'&&<BuyerMessageTasks/>}{filtered.map(row=><li key={row.id} className="admin-task-card admin-simple-task admin-invoice-task"><div className="task-action-details"><strong>{row.invoice?'請求書':'領収書'}</strong><span>【{staffDisplayName(row.name)}】</span><span>【{row.month.slice(0,7)}】</span><small>{row.invoice?yen(row.invoice.total):'領収書のみ'}</small>{staff.role==='admin'&&<ReceiptAiBadge staffId={row.staff_id} month={row.month.slice(0,7)} revision={row.updated} onRenamed={()=>setRevision(n=>n+1)}/>}</div><button type="button" className="btn" onClick={()=>setSelected(row)}>確認</button></li>)}<PhotoReviewTasks mode="photos" onReviewed={()=>setPhotoRevision(value=>value+1)}/>{staff.role==='admin'&&<PackingPhotoTasks/>}<MalfunctionTasks staff={staff} /><ShippingReminderTasks kind="inspection"/><PhotoReviewTasks mode="listing" refreshRevision={photoRevision}/><ShippingReminderTasks /><SpareShippingTasks staff={staff} management />{staff.role==='admin'&&<ReceiptEvaluationTasks spareOnly/>}</ul>}
+ {loading?<p>読み込み中…</p>:<ul className="invoice-task-rows">{staff.role==='admin'&&<><BuyerMessageTasks/><AmazonRemovalTasks/></>}{filtered.map(row=><li key={row.id} className="admin-task-card admin-simple-task admin-invoice-task"><div className="task-action-details"><strong>{row.invoice?'請求書':'領収書'}</strong><span>【{staffDisplayName(row.name)}】</span><span>【{row.month.slice(0,7)}】</span><small>{row.invoice?yen(row.invoice.total):'領収書のみ'}</small>{staff.role==='admin'&&<ReceiptAiBadge staffId={row.staff_id} month={row.month.slice(0,7)} revision={row.updated} onRenamed={()=>setRevision(n=>n+1)}/>}</div><button type="button" className="btn" onClick={()=>setSelected(row)}>確認</button></li>)}<PhotoReviewTasks mode="photos" onReviewed={()=>setPhotoRevision(value=>value+1)}/>{staff.role==='admin'&&<PackingPhotoTasks/>}<MalfunctionTasks staff={staff} /><ShippingReminderTasks kind="inspection"/><PhotoReviewTasks mode="listing" refreshRevision={photoRevision}/><ShippingReminderTasks /><SpareShippingTasks staff={staff} management />{staff.role==='admin'&&<ReceiptEvaluationTasks spareOnly/>}</ul>}
  {selected&&<InvoiceReview key={selected.id+'|'+reviewKey} task={selected} staff={staff} onClose={()=>setSelected(null)} onSaved={()=>setRevision(n=>n+1)} onRenamed={()=>{setReviewKey(n=>n+1);setRevision(n=>n+1);}} onApproved={lineNotice=>{setSelected(null);setRevision(n=>n+1);setMessage('承認し、経費の外注費に追加しました。'+lineNotice);onApproved();}}/>}
  </section>;
 }

@@ -27,6 +27,7 @@ done
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -c "update app.workflow_flags set enabled=false where key='receive_button'"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/smoke.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/fba_registration_task_title.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/amazon_fba_auto_removal.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/app_owner_flag.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/staff_roster_settings.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receipt_overdue_report.sql"
