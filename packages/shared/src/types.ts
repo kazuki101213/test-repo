@@ -35,6 +35,10 @@ export interface Staff {
   can_use_bid_calculator?: boolean;
   /** このアプリの持ち主（長部のアプリは長部、お二人のアプリは本人）。3アプリ化 第3段階（2026-12-17）。古いDBでは無いことがある。 */
   is_owner?: boolean;
+  /** 3アプリ化 第4段階：担当者一覧の並び順（空なら出さない）・納品担当者に選べるか・在庫の仕入担当の絞り込みに出すか。 */
+  roster_order?: number | null;
+  assignable?: boolean;
+  inventory_purchaser?: boolean;
 }
 
 export interface Product {

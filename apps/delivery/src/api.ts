@@ -460,10 +460,10 @@ export async function addPhotosToDrive(itemId: string, purpose: 'product'|'packi
   } finally {invalidatePhotoReads();}
 }
 
-export type InventoryStaff = Pick<Staff, 'id' | 'code' | 'name' | 'display_name' | 'role'>;
+export type InventoryStaff = Pick<Staff, 'id' | 'code' | 'name' | 'display_name' | 'role' | 'roster_order' | 'assignable' | 'inventory_purchaser'>;
 
 export async function fetchInventoryStaff(): Promise<InventoryStaff[]> {
-  const { data, error } = await getSupabase().from('staff').select('id,code,name,display_name,role')
+  const { data, error } = await getSupabase().from('staff').select('id,code,name,display_name,role,roster_order,assignable,inventory_purchaser')
     .eq('is_active', true).order('code');
   if (error) throw error;
   return data ?? [];

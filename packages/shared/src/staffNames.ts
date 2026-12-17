@@ -23,17 +23,31 @@ export function purchaserChoices<T extends { id: string; code?: string; role?: S
 // 長部一輝（AA）も納品担当者に選べる（2026-11-23 ユーザー指定）。
 const EXCLUDED_DELIVERY_ASSIGNEE_CODES = new Set(['KK', 'OO']);
 const INVENTORY_PURCHASER_CODES = ['AA', 'OO'] as const;
+// 3アプリ化 第4段階（2026-12-17）：担当者の並び・選択肢をDBの担当者の表で決める。
+// roster_order（並び順。空なら一覧に出さない）・assignable（納品担当者に選べる）・inventory_purchaser（在庫の仕入担当の絞り込みに出す）。
+// これらの列を読んでいない行（古いDB・列を選んでいない読み込み）は、今までのコードの一覧で決める。
+export interface StaffRosterFields { roster_order?: number | null; assignable?: boolean | null; inventory_purchaser?: boolean | null }
+function usesRoster(rows: readonly StaffRosterFields[]): boolean { return rows.some(row => row.roster_order !== undefined); }
 /** The same purchaser choices in the management and delivery inventory filters. */
-export function inventoryPurchaserOptions(rows: readonly (Pick<Staff, 'id' | 'code' | 'name' | 'display_name'> & Partial<Pick<Staff, 'is_active'>>)[]) {
+export function inventoryPurchaserOptions(rows: readonly (Pick<Staff, 'id' | 'code' | 'name' | 'display_name'> & Partial<Pick<Staff, 'is_active'>> & StaffRosterFields)[]) {
+  if (usesRoster(rows)) return rows.filter(row => row.inventory_purchaser === true && row.is_active !== false)
+    .sort((a, b) => a.code.localeCompare(b.code)).map(person => ({ id: person.id, name: staffDisplayName(person) }));
   return INVENTORY_PURCHASER_CODES.flatMap(code => {
     const person = rows.find(row => row.code === code && row.is_active !== false);
     return person ? [{ id: person.id, name: staffDisplayName(person) }] : [];
   });
 }
 /** Keep assignment choices and the full roster in the same display order. */
-export function deliveryStaffOptions<T extends { name: string; code?: string; is_active?: boolean; role?: Staff['role'] }>(
+export function deliveryStaffOptions<T extends { name: string; code?: string; is_active?: boolean; role?: Staff['role'] } & StaffRosterFields>(
   rows: T[], purpose: 'roster' | 'assignee' = 'roster',
 ): T[] {
+  if (usesRoster(rows)) {
+    const active = rows.filter(row => row.is_active !== false && !RETIRED_STAFF_CODES.has(row.code ?? ''));
+    const roster = active.filter(row => row.roster_order != null)
+      .sort((a, b) => (a.roster_order! - b.roster_order!) || (a.code ?? '').localeCompare(b.code ?? ''));
+    const staff = [...roster, ...active.filter(row => row.role === 'admin' && !roster.includes(row))];
+    return purpose === 'assignee' ? staff.filter(row => row.assignable !== false) : staff;
+  }
   const codeOf = (row: T) => row.code || DELIVERY_STAFF_CODES.find(code => STAFF_DISPLAY_NAMES[code] === staffDisplayName(row.name));
   const active = rows.filter(row => row.is_active !== false && !RETIRED_STAFF_CODES.has(codeOf(row) ?? ''));
   const roster = DELIVERY_STAFF_CODES.flatMap(code => active.filter(row => codeOf(row) === code));
