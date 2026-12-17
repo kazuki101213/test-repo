@@ -31,6 +31,8 @@ export interface Staff {
   is_company: boolean;
   email: string | null;
   is_active: boolean;
+  /** 納品担当者でも入札計算ツールを使える（2026-12-17 吉光）。古いDBでは無いことがある。 */
+  can_use_bid_calculator?: boolean;
 }
 
 export interface Product {

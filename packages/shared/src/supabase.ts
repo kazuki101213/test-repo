@@ -77,7 +77,8 @@ export async function loadSession(): Promise<Session | null> {
 
   const { data: staff, error: staffError } = await sb
     .from('staff')
-    .select('id, code, name, display_name, role, is_company, email, is_active')
+    // 2026-12-17：can_use_bid_calculator（入札計算ツールの印）がまだ無いDBでも読めるよう、列を並べず全部読む。
+    .select('*')
     .eq('id', staffId)
     .maybeSingle();
 
