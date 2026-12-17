@@ -1,7 +1,8 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.45.4';
 import {AmazonAccountError} from '../_shared/amazonAccounts.ts';
 import {AmazonError,amazonClient,amazonPdfUrl,amazonProblem,charge,charges,enc,inbound,marketplace,planPath,type Amazon} from './amazon.ts';
-import {canPublish,canResizeBoxes,dangerousFnskus,expired,invalid,needsWindow,senderFor,senders,transportSelection,unknownPrecondition,uuid,validateBoxes,withoutDraftItems,WorkflowError,
+import {canPublish,canResizeBoxes,dangerousFnskus,expired,invalid,needsWindow,senders,transportSelection,unknownPrecondition,uuid,validateBoxes,withoutDraftItems,WorkflowError,
+import {accountSenders,senderFor} from './senders.ts';
  type Box,type Item,type Owner,type Pending,type Plan,type Shipment,type Stage,type Work} from './workflow.ts';
 
 const headers={
@@ -10,7 +11,7 @@ const headers={
 };
 const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers});
 const select='id,account,staff_id,name,stage,revision,amazon_id,pending,work,created_at,received_at,fba_inbound_items(item_id,sku,asin,title,condition,sales_channel,published_at,released_at)';
-const planSelect=(plan:Plan)=>({...plan,sender:senders[plan.account]});
+const planSelect=(plan:Plan)=>({...plan,sender:accountSenders[plan.account]});
 const lookup=(item:Item)=>({msku:item.sku,quantity:1});
 const shipmentPath=(plan:Plan,id:string)=>planPath(plan.amazon_id!)+'/shipments/'+enc(id);
 const shipped=['SHIPPED','IN_TRANSIT','DELIVERED','CHECKED_IN','RECEIVING','CLOSED'];
