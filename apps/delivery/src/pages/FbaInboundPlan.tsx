@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {stampFbaBoxLabels} from '@bussan/shared';
 import DateInput from '../components/DateInput';
 import FbaLabelControls from './FbaLabelControls';
 import {amount,fbaCarrierGroups,fbaCarrierName,InboundRequestError,inboundRequest,preferredFbaCarrier,tokyoDate,type Box,type InboundPlan,type Shipment} from './fbaInboundApi';
@@ -16,11 +17,22 @@ const sellerCentralShipments='https://sellercentral.amazon.co.jp/gp/ssof/shippin
 type PrepReview={owners:Record<string,{prepOwner:string;labelOwner:string}>;requirements:Record<string,string[]>};
 type PlanResult={plan:InboundPlan;prepReview?:PrepReview};
 
-function confirmedBoxName(plan:InboundPlan,remoteBox:NonNullable<Shipment['boxes']>[number]) {
+// Amazonの箱が、納品アプリの何番目の箱か（中身の商品がそろって同じ箱）。分からなければ null。
+function appBoxNumber(plan:InboundPlan,remoteBox:NonNullable<Shipment['boxes']>[number]):number|null {
  const itemIds=new Set(plan.fba_inbound_items.filter(item=>remoteBox.skus.includes(item.sku)).map(item=>item.item_id));
- if(!itemIds.size||itemIds.size!==remoteBox.skus.length)return 'Amazon箱ID '+remoteBox.id;
+ if(!itemIds.size||itemIds.size!==remoteBox.skus.length)return null;
  const index=(plan.work.boxes??[]).findIndex(box=>box.items.length===itemIds.size&&box.items.every(id=>itemIds.has(id)));
- return index===-1?'Amazon箱ID '+remoteBox.id:'箱 '+(index+1);
+ return index===-1?null:index+1;
+}
+function confirmedBoxName(plan:InboundPlan,remoteBox:NonNullable<Shipment['boxes']>[number]) {
+ const number=appBoxNumber(plan,remoteBox);
+ return number===null?'Amazon箱ID '+remoteBox.id:'箱 '+number;
+}
+// 2026-12-17 ユーザー指示：納品先の選択に「箱2 ／ XJE2 ／ FBA15GN6KJ77」の形で箱の番号を出す。
+function shipmentBoxNumbers(plan:InboundPlan,shipment:Shipment|undefined):number[]|null {
+ const numbers=(shipment?.boxes??[]).map(box=>appBoxNumber(plan,box));
+ // 番号が分からない箱や、同じ番号に2つの箱が当たるときは番号を出さない（取り違えを防ぐ）。
+ return numbers.length&&numbers.every(n=>n!==null)&&new Set(numbers).size===numbers.length?numbers as number[]:null;
 }
 
 function shippingApprovalKey(work:InboundPlan['work'],options:Transport[]){
@@ -133,9 +145,25 @@ export default function FbaInboundPlan({plan,onUpdate}:{plan:InboundPlan;onUpdat
     pdfTab.document.body.style.fontFamily=window.getComputedStyle(document.body).fontFamily;
     pdfTab.document.body.textContent='配送ラベルを読み込んでいます…';
    }
-   const response=await inboundRequest<Blob>('label',{...requestBody,shipment});
+   // 2026-12-17 ユーザー指示：配送ラベルの右下に「箱1」「箱2」を入れる。箱ごとにラベルを取り、番号を書き足してまとめる。
+   // 番号が分からない箱があるときは、今までどおりAmazonのラベルをそのまま開く。
+   const target=work.shipments?.find(s=>s.id===shipment);
+   const numbers=shipmentBoxNumbers(plan,target);
+   let pdf:Blob;
+   if(target?.boxes&&numbers){
+    const parts:{bytes:ArrayBuffer;text:string}[]=[];
+    for(const [index,box] of target.boxes.entries()){
+     const part=await inboundRequest<Blob>('label',{...requestBody,shipment,box:box.id});
+     parts.push({bytes:await new Blob([part]).arrayBuffer(),text:'箱'+numbers[index]});
+    }
+    const stamped=await stampFbaBoxLabels(parts);
+    pdf=new Blob([new Uint8Array(stamped).buffer],{type:'application/pdf'});
+   }else{
+    const response=await inboundRequest<Blob>('label',{...requestBody,shipment});
+    pdf=new Blob([response],{type:'application/pdf'});
+   }
    if(pdfTab?.closed)return;
-   const url=URL.createObjectURL(new Blob([response],{type:'application/pdf'}));
+   const url=URL.createObjectURL(pdf);
    window.setTimeout(()=>URL.revokeObjectURL(url),60_000);
    if(pdfTab)pdfTab.location.replace(url);
    else window.location.assign(url);
@@ -309,7 +337,8 @@ export default function FbaInboundPlan({plan,onUpdate}:{plan:InboundPlan;onUpdat
     {labelDestinations.map((id,index)=>{
      const shipment=work.shipments?.find(s=>s.id===id);
      const destination=shipment?.warehouse||'納品先 '+(index+1);
-     return <option value={id} key={id}>{destination}{shipment?.confirmationId?' ／ '+shipment.confirmationId:''}</option>;
+     const numbers=shipmentBoxNumbers(plan,shipment);
+     return <option value={id} key={id}>{numbers?numbers.map(n=>'箱'+n).join('・')+' ／ ':''}{destination}{shipment?.confirmationId?' ／ '+shipment.confirmationId:''}</option>;
     })}
    </select></label>}
    <FbaLabelControls productOnly
