@@ -27,7 +27,7 @@ export interface MonthlyGrossProfit { rows: MonthlyGrossProfitRow[]; total: numb
 export async function invoiceProfiles(): Promise<InvoiceProfile[]> {
   const { data, error } = await getSupabase().from('delivery_invoice_profiles').select('staff_id,details,unit_price,enabled,staff(code,roster_order,is_active)').order('staff_id');
   if (error) throw error;
-  return data as InvoiceProfile[];
+  return data as unknown as InvoiceProfile[];
 }
 export async function findInvoice(staff: string, month: string): Promise<Invoice | null> {
   const { data, error } = await getSupabase().from('delivery_invoices').select('*').eq('staff_id', staff).eq('billing_month', month + '-01').maybeSingle();
