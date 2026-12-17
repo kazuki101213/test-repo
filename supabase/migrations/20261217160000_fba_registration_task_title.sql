@@ -116,7 +116,7 @@ $function$;
 
 -- 10分おき：アプリから登録していない（受付が無い・最新の受付が失敗・3日以上確認できていない）FBA・商品登録前の商品を、
 -- 1回に最大10件（AmazonのAPIの回数制限に余裕を持たせる）、前回から9分以上たったものだけAmazonで確かめる。見つかった商品は以後確かめない。
-select cron.unschedule('fba-external-listing-check') where exists (select 1 from cron.job where jobname='fba-external-listing-check');
+-- 同じ名前の cron.schedule は上書きされる。
 select cron.schedule('fba-external-listing-check', '*/10 * * * *', $job$
   with config as (
     select

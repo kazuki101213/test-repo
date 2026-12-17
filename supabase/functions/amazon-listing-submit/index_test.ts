@@ -639,12 +639,12 @@ Deno.test('Amazon rejection reason is saved on the pending receipt without chang
 Deno.test('external FBA listing is found only for the same Japan SKU, ASIN and Amazon fulfillment',()=>{
  const item={id:'i',sku:'2600-BDZ',asin:'B000TEST01',condition:'中古 - 非常に良い',description:'',planned_price:30000,sales_channel:'FBA2',status:'商品登録前',is_accessory:false,deliverer_id:'d',purchased_at:null};
  const listing=(o:Record<string,unknown>={})=>({sku:'2600-BDZ',summaries:[{marketplaceId:'A1VC38T7YXB528',asin:'B000TEST01'}],attributes:{fulfillment_availability:[{fulfillment_channel_code:'AMAZON_JP'}]},issues:[],...o});
- assertEquals(externalFbaListingFound(listing(),item),true);
- assertEquals(externalFbaListingFound(null,item),false);
- assertEquals(externalFbaListingFound(listing({sku:'2600-OTHER'}),item),false);
- assertEquals(externalFbaListingFound(listing({summaries:[{marketplaceId:'A1VC38T7YXB528',asin:'B000OTHER1'}]}),item),false);
- assertEquals(externalFbaListingFound(listing({summaries:[{marketplaceId:'ATVPDKIKX0DER',asin:'B000TEST01'}]}),item),false);
- assertEquals(externalFbaListingFound(listing({attributes:{fulfillment_availability:[{fulfillment_channel_code:'DEFAULT'}]}}),item),false);
- assertEquals(externalFbaListingFound(listing({attributes:{},fulfillmentAvailability:[{fulfillmentChannelCode:'AMAZON_JP'}]}),item),true);
- assertEquals(externalFbaListingFound(listing({issues:[{severity:'ERROR',code:'8541',message:'x',attributeNames:['purchasable_offer']}]}),item),false);
+ assert(externalFbaListingFound(listing(),item));
+ assert(!externalFbaListingFound(null,item));
+ assert(!externalFbaListingFound(listing({sku:'2600-OTHER'}),item));
+ assert(!externalFbaListingFound(listing({summaries:[{marketplaceId:'A1VC38T7YXB528',asin:'B000OTHER1'}]}),item));
+ assert(!externalFbaListingFound(listing({summaries:[{marketplaceId:'ATVPDKIKX0DER',asin:'B000TEST01'}]}),item));
+ assert(!externalFbaListingFound(listing({attributes:{fulfillment_availability:[{fulfillment_channel_code:'DEFAULT'}]}}),item));
+ assert(externalFbaListingFound(listing({attributes:{},fulfillmentAvailability:[{fulfillmentChannelCode:'AMAZON_JP'}]}),item));
+ assert(!externalFbaListingFound(listing({issues:[{severity:'ERROR',code:'8541',message:'x',attributeNames:['purchasable_offer']}]}),item));
 });
