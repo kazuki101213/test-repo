@@ -752,6 +752,12 @@ async function readAllBussan(table,select,filters={}) {
   }
   throw Error('取得上限を超えました。管理者に確認してください。');
 }
+function preferOwnerProducts(products,ownerId) {
+  const preferred=new Map();
+  for(const p of products){const a=String(p.asin??'').trim();if(!a)continue;const cur=preferred.get(a);
+    if(!cur||(cur.owner_staff_id!==ownerId&&p.owner_staff_id===ownerId))preferred.set(a,p);}
+  return products.filter(p=>{const a=String(p.asin??'').trim();return !a||preferred.get(a)===p;});
+}
 function buildBussanCatalog(products,inventory) {
   const counts=new Map();
   for(const row of inventory) {
@@ -825,12 +831,17 @@ async function loadBussanData() {
   try {
     await verifyStockAccess();
     const [products,inventory]=await Promise.all([
-      readAllBussan('products','id,product_no,asin,model_no,maker,list_price,turnover',{is_active:'eq.true'}),
+      readAllBussan('products','id,product_no,asin,model_no,maker,list_price,turnover,owner_staff_id',{is_active:'eq.true'}),
       readAllBussan('v_inventory_display','id,asin,sku,lot_seq,status,sale_row_count',{sale_row_count:'eq.0',status:'neq.返品処理'})
     ]);
     if(generation!==bussanGeneration)return;
     if(!products.length)throw Error('商品データが0件でした。閲覧権限と商品登録を確認してください。');
-    installCatalog(buildBussanCatalog(products,inventory));sourceStatus('');
+    // 2026-12-17 同じASINを管理者ごとに持てる（2026-12-05〜）。公開用の public-bid-catalog と同じく、
+    // 長部一輝（AA）の商品を使い、同じASINのほかの管理者の行は重ねない（AAに無いASINはそのまま）。
+    const owners=await bussanRequest('/rest/v1/staff?select=id&code=eq.AA',{headers:authHeaders()});
+    if(generation!==bussanGeneration)return;
+    if(!Array.isArray(owners)||owners.length!==1||!owners[0].id)throw Error('商品リストの管理者（AA）を確認できませんでした。');
+    installCatalog(buildBussanCatalog(preferOwnerProducts(products,owners[0].id),inventory));sourceStatus('');
   } catch(e) {if(generation===bussanGeneration){invalidateSource('取得失敗：'+e.message);sourceStatus(e.message,true);}}
   finally{bussanBusy=false;setBussanLoading(false);}
 }
