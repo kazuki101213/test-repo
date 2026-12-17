@@ -15,8 +15,12 @@ export function validSubscription(value: unknown): value is { endpoint: string; 
 }
 
 // 3アプリ化（2026-12-17）：アプリごとに許可する配信元を環境変数で足せる。未設定なら今までの値だけ。
-const envList = (name: string): string[] => ((globalThis as { Deno?: { env: { get(key: string): string | undefined } } }).Deno?.env.get(name) ?? '')
-  .split(',').map(value => value.trim()).filter(Boolean);
+const envList = (name: string): string[] => {
+  let raw = '';
+  try { raw = (globalThis as { Deno?: { env: { get(key: string): string | undefined } } }).Deno?.env.get(name) ?? ''; }
+  catch { raw = ''; } // 環境変数を読む許可がない所（テストなど）は、設定なしとして扱う。
+  return raw.split(',').map(value => value.trim()).filter(Boolean);
+};
 const deliveryHosts = ['https://test-repo-delivery.vercel.app/', 'https://bussan-delivery.vercel.app/', ...envList('DELIVERY_APP_URLS')];
 export const pushContact = envList('PUSH_CONTACT_URL')[0] ?? 'https://test-repo-delivery.vercel.app/';
 
