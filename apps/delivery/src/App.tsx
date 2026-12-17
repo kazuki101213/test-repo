@@ -1,4 +1,4 @@
-import { applicationModeKey, canOpenManagement, opensManagementByDefault, switchApplication, staffDisplayName } from '@bussan/shared';
+import { applicationModeKey, canOpenManagement, canUseBidCalculator, opensManagementByDefault, switchApplication, staffDisplayName } from '@bussan/shared';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { loadSession, signOut } from '@bussan/shared';
 import type { Session } from '@bussan/shared';
@@ -149,7 +149,7 @@ export default function App() {
         <nav className="row invoice-tabs delivery-navigation" aria-label="納品アプリのメニュー">
           <button type="button" className="btn ghost" data-tab="tasks" disabled={invoiceNavigation === 'busy'} aria-current={inventoryTab ? 'page' : undefined} onClick={() => navigate('tasks')}><AppTabIcon name="tasks" />在庫</button>
           <button type="button" className="btn ghost" data-tab="invoices" disabled={invoiceNavigation === 'busy'} aria-current={tab === 'invoices' ? 'page' : undefined} onClick={() => navigate('invoices')}><AppTabIcon name="invoices" />請求書・領収書</button>
-          {['admin','purchaser'].includes(session.staff.role) && <button type="button" className="btn ghost" data-tab="bid-calculator" disabled={invoiceNavigation === 'busy'} aria-current={tab === 'bid-calculator' ? 'page' : undefined} onClick={() => navigate('bid-calculator')}><AppTabIcon name="bid-calculator" />入札計算ツール</button>}
+          {canUseBidCalculator(session.staff) && <button type="button" className="btn ghost" data-tab="bid-calculator" disabled={invoiceNavigation === 'busy'} aria-current={tab === 'bid-calculator' ? 'page' : undefined} onClick={() => navigate('bid-calculator')}><AppTabIcon name="bid-calculator" />入札計算ツール</button>}
           <button type="button" className="btn ghost" data-tab="notifications" disabled={invoiceNavigation === 'busy'} aria-current={tab === 'notifications' ? 'page' : undefined} aria-controls="notification-settings" onClick={() => navigate('notifications')}><AppTabIcon name="notifications" />通知設定</button>
         </nav>
         <div className="app-session-actions">
@@ -184,7 +184,7 @@ export default function App() {
         fba: () => <Suspense fallback={<p>納品する商品を読み込み中…</p>}><FbaDelivery key={session.user.id} staff={session.staff} itemIds={fbaSelectedIds} createSelectedDrafts={createFbaDrafts} onSelectionChange={setFbaSelectedIds} /></Suspense>,
         spares: () => <Spares staff={session.staff} />,
         invoices: () => invoiceSub==='outsourced'&&outsourcedVisible&&!invoiceTarget ? <Suspense fallback={<p>委託業務報酬を読み込み中…</p>}><OutsourcedSettlement /></Suspense> : invoiceTarget ? <ApprovedInvoiceLink key={session.user.id} staff={session.staff} target={invoiceTarget} onNavigationChange={setInvoiceNavigation} /> : <Invoices key={session.user.id} staff={session.staff} onNavigationChange={setInvoiceNavigation} />,
-        'bid-calculator': () => ['admin','purchaser'].includes(session.staff.role) ? <Suspense fallback={<p>計算ツールを読み込み中…</p>}><BidCalculator /></Suspense> : <p className="error" role="alert">入札計算ツールは管理者・仕入担当者向けです。全在庫を確認できる権限が必要です。</p>,
+        'bid-calculator': () => canUseBidCalculator(session.staff) ? <Suspense fallback={<p>計算ツールを読み込み中…</p>}><BidCalculator /></Suspense> : <p className="error" role="alert">入札計算ツールは管理者・仕入担当者と、使える設定の担当者向けです。管理者に確認してください。</p>,
         notifications: () => <div id="notification-settings">
           <PushSettings key={session.user.id} userId={session.user.id} />
           <LineSettings key={`line-${session.user.id}`} userId={session.user.id} />

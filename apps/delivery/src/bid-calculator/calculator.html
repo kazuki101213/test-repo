@@ -720,9 +720,22 @@ async function verifyStockAccess() {
   const h=authHeaders();
   const profiles=await bussanRequest('/rest/v1/profiles?select=staff_id&user_id=eq.'+encodeURIComponent(bussanSession.userId),{headers:h});
   if(!Array.isArray(profiles)||profiles.length!==1||!profiles[0].staff_id)throw Error('担当者のログイン設定を確認してください。');
-  const staff=await bussanRequest('/rest/v1/staff?select=role,is_active&id=eq.'+encodeURIComponent(profiles[0].staff_id),{headers:h});
-  if(!Array.isArray(staff)||staff.length!==1||staff[0].is_active!==true||!['admin','purchaser'].includes(staff[0].role))
-    throw Error('全在庫を確認できる管理者／仕入れ担当者の権限が必要です。一部の在庫だけで計算することはできません。');
+  const staff=await bussanRequest('/rest/v1/staff?select=*&id=eq.'+encodeURIComponent(profiles[0].staff_id),{headers:h});
+  if(!Array.isArray(staff)||staff.length!==1||staff[0].is_active!==true)throw Error('担当者のログイン設定を確認してください。');
+  if(['admin','purchaser'].includes(staff[0].role))return 'stock';
+  // 2026-12-17 ユーザー指示（吉光）：印のある納品担当者は全在庫を読めないので、03時精査と同じ商品データ（public-bid-catalog）で計算する。
+  if(staff[0].can_use_bid_calculator===true)return 'catalog';
+  throw Error('全在庫を確認できる管理者／仕入れ担当者の権限が必要です。一部の在庫だけで計算することはできません。');
+}
+async function readPublicCatalog() {
+  const data=await bussanRequest('/functions/v1/public-bid-catalog',{headers:{}});
+  if(!data||!Array.isArray(data.bd)||!Array.isArray(data.monitor)||!Array.isArray(data.issues))throw Error('商品・在庫の応答形式が不正です。');
+  for(const row of [...data.bd,...data.monitor]){
+    if(!row||typeof row.selection!=='string'||typeof row.model!=='string'||!Array.isArray(row.errors)||!Number.isInteger(row.stock))throw Error('商品・在庫の応答形式が不正です。');
+    if(row.accessories!==undefined&&!Array.isArray(row.accessories))throw Error('商品・在庫の応答形式が不正です。');
+  }
+  // 画面で作るカタログと同じく、付属品はSetにそろえる。
+  return {bd:data.bd,monitor:data.monitor.map(row=>({...row,accessories:new Set(row.accessories||[])})),issues:data.issues.map(String)};
 }
 // The host owns login and token refresh. This document never stores credentials.
 window.setBussanHostSession = function(session) {
@@ -829,7 +842,13 @@ async function loadBussanData() {
   if(bussanBusy){sourceStatus('取得中です。完了までお待ちください。');return;}
   bussanBusy=true;setBussanLoading(true);const generation=++bussanGeneration;invalidateSource('商品・在庫を取得中…');
   try {
-    await verifyStockAccess();
+    const access=await verifyStockAccess();
+    if(access==='catalog'){
+      const catalog=await readPublicCatalog();
+      if(generation!==bussanGeneration)return;
+      if(!catalog.bd.length&&!catalog.monitor.length)throw Error('商品データが0件でした。管理者に確認してください。');
+      installCatalog(catalog);sourceStatus('');return;
+    }
     const [products,inventory]=await Promise.all([
       readAllBussan('products','id,product_no,asin,model_no,maker,list_price,turnover,owner_staff_id',{is_active:'eq.true'}),
       readAllBussan('v_inventory_display','id,asin,sku,lot_seq,status,sale_row_count',{sale_row_count:'eq.0',status:'neq.返品処理'})

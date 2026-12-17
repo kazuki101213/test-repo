@@ -1,6 +1,8 @@
 import type { Staff } from './types';
 export type ApplicationMode = 'delivery' | 'management';
 export const applicationModeKey = 'bussan:application-mode';
+// 2026-12-17：入札計算ツールは管理者・仕入担当者と、印（can_use_bid_calculator）のある担当者（吉光）。
+export function canUseBidCalculator(staff: Pick<Staff, 'role' | 'can_use_bid_calculator'>) { return staff.role === 'admin' || staff.role === 'purchaser' || staff.can_use_bid_calculator === true; }
 export function canOpenManagement(staff: Pick<Staff, 'role'>) { return staff.role === 'admin' || staff.role === 'purchaser'; }
 export function canOpenManagementPage(staff: Pick<Staff, 'role'>, page: string) {
   return staff.role === 'admin' || (staff.role === 'purchaser' && ['inventory', 'spares'].includes(page));
