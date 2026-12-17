@@ -282,7 +282,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
             <tbody>{weeks.map(week => <tr key={week.monday}>
               <th scope="row">{shortDate(week.monday)}〜</th>
               {week.days.map((date, slot) => {
-                if (!date) return <td key={slot} className="invoice-auction-cell empty" />;
+                if (!date) return <td key={slot} className="invoice-auction-cell invoice-auction-blank" />;
                 const line = workdays.find(row => row.date === date);
                 return <td key={date} className={`invoice-auction-cell${line ? ' checked' : ''}`}>
                   <label><input type="checkbox" aria-label={`${date}を作業日にする`} checked={!!line} disabled={busy || receiptBusy || pdfBusy} onChange={e => toggleWorkday(date, e.target.checked)} /><span>{shortDate(date)}（{auctionWeekdays[slot]?.label}）</span></label>
