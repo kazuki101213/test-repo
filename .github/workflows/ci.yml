@@ -82,7 +82,6 @@ jobs:
       - name: お二人のアプリを同じプログラムから作る
         env:
           PAGES_BASE_URL: https://example.invalid/test-repo
-          GITHUB_REPOSITORY: owner/test-repo
           MAYU_SUPABASE_URL: https://mayu-fixture.supabase.co
           MAYU_SUPABASE_ANON_KEY: sb_publishable_mayu_fixture
           OSABE_SUPABASE_URL: https://xgoppuqoqeppckyunnvx.supabase.co
