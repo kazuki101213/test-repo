@@ -1,14 +1,15 @@
 @import './invoice-document.css';
 .invoice-tabs { margin:16px 0; }
-.invoice-auction-calendar { border-collapse:collapse; margin:4px 0; }
+.invoice-auction-calendar { border-collapse:collapse; table-layout:fixed; margin:4px 0; }
+.invoice-auction-calendar th:first-child { width:56px; }
 .invoice-auction-calendar th { font-size:12px; font-weight:600; color:var(--muted); text-align:left; padding:0 14px 2px 0; }
-.invoice-auction-calendar tbody th { text-align:right; white-space:nowrap; padding-right:10px; }
-.invoice-auction-cell { width:170px; height:28px; padding:1px 14px 1px 0; vertical-align:middle; white-space:nowrap; }
+.invoice-auction-calendar tbody th { text-align:right; white-space:nowrap; padding-right:10px; vertical-align:middle; font-weight:400; }
+.invoice-auction-cell { width:180px; height:26px; padding:1px 14px 1px 0; vertical-align:middle; white-space:nowrap; }
 .invoices .invoice-auction-cell > label { display:inline-flex; align-items:center; gap:5px; font-size:13px; cursor:pointer; vertical-align:middle; }
 .invoices .invoice-auction-cell > label > input { width:15px; height:15px; flex:0 0 15px; margin:0; padding:0; accent-color:var(--accent); }
 .invoice-auction-cell.checked > label { font-weight:600; }
 .invoice-auction-price { display:inline-flex; align-items:center; gap:2px; margin-left:6px; font-size:12px; vertical-align:middle; }
-.invoices .invoice-auction-price > input { width:54px; box-sizing:border-box; padding:1px 4px; min-height:22px; height:22px; font-size:12px; }
+.app .invoices .invoice-auction-price > input { width:52px; box-sizing:border-box; padding:0 4px; min-height:0 !important; height:22px; font-size:12px; }
 .invoice-auction-add { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; }
 .invoices .invoice-auction-add > .calendar-control { flex:0 0 170px; width:170px; max-width:100%; }
 .invoice-auction-workday-list { display:grid; gap:6px; margin:8px 0; max-width:930px; }
