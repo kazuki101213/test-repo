@@ -26,6 +26,7 @@ done
 # 受取ボタンの決まりは receive_button.sql（最後）で切り替えを入れて確かめる。
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -c "update app.workflow_flags set enabled=false where key='receive_button'"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/smoke.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/fba_registration_task_title.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/receipt_overdue_report.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/malfunction_cause_rule.sql"
 

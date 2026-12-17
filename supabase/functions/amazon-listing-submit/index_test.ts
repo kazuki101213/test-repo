@@ -1,4 +1,4 @@
-import {recordRejection,photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
+import {externalFbaListingFound,recordRejection,photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -635,4 +635,16 @@ Deno.test('Amazon rejection reason is saved on the pending receipt without chang
  for(const e of [new SafeError(409,'確認対象の出品内容が変更されています。'),new SafeError(502,'Amazonの商品登録にエラーがあります。x'),new Error('boom')])
   if(await recordRejection(svc,'req-1',e))throw new Error('other errors must not be recorded');
  if(calls.length)throw new Error('nothing written for other errors');
+});
+Deno.test('external FBA listing is found only for the same Japan SKU, ASIN and Amazon fulfillment',()=>{
+ const item={id:'i',sku:'2600-BDZ',asin:'B000TEST01',condition:'中古 - 非常に良い',description:'',planned_price:30000,sales_channel:'FBA2',status:'商品登録前',is_accessory:false,deliverer_id:'d',purchased_at:null};
+ const listing=(o:Record<string,unknown>={})=>({sku:'2600-BDZ',summaries:[{marketplaceId:'A1VC38T7YXB528',asin:'B000TEST01'}],attributes:{fulfillment_availability:[{fulfillment_channel_code:'AMAZON_JP'}]},issues:[],...o});
+ assertEquals(externalFbaListingFound(listing(),item),true);
+ assertEquals(externalFbaListingFound(null,item),false);
+ assertEquals(externalFbaListingFound(listing({sku:'2600-OTHER'}),item),false);
+ assertEquals(externalFbaListingFound(listing({summaries:[{marketplaceId:'A1VC38T7YXB528',asin:'B000OTHER1'}]}),item),false);
+ assertEquals(externalFbaListingFound(listing({summaries:[{marketplaceId:'ATVPDKIKX0DER',asin:'B000TEST01'}]}),item),false);
+ assertEquals(externalFbaListingFound(listing({attributes:{fulfillment_availability:[{fulfillment_channel_code:'DEFAULT'}]}}),item),false);
+ assertEquals(externalFbaListingFound(listing({attributes:{},fulfillmentAvailability:[{fulfillmentChannelCode:'AMAZON_JP'}]}),item),true);
+ assertEquals(externalFbaListingFound(listing({issues:[{severity:'ERROR',code:'8541',message:'x',attributeNames:['purchasable_offer']}]}),item),false);
 });

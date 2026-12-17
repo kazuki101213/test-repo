@@ -336,6 +336,39 @@ export async function recordRejection(svc:any,requestId:string,e:unknown){
  if(error)console.error('amazon-listing-submit: rejection note not saved',requestId,error.message);
  return !error;
 }
+// 2026-12-17 ユーザー指示：FBAは写真承認後「商品登録お願いします。」、商品登録が済んだら「FBA納品お願いします。」。
+// アプリから登録していない（セラーセントラルで直接出品した）商品は、10分おきにAmazonでSKUの出品を確かめる。
+// 見つかった印は amazon_external_listing_checks.found_at（そのSKUのとき）。在庫やAmazonの出品は変えない。
+export function externalFbaListingFound(listing:Obj|null,item:ListingItem):boolean{
+ if(!listing||listing.sku!==item.sku)return false;
+ const summary=listing.summaries?.find((s:Obj)=>s.marketplaceId===marketplace);
+ if(!summary||(item.asin&&summary.asin!==item.asin))return false;
+ const fba=(listing.attributes?.fulfillment_availability??[]).some((v:Obj)=>v.fulfillment_channel_code==='AMAZON_JP')
+  ||(Array.isArray(listing.fulfillmentAvailability)&&listing.fulfillmentAvailability.some((v:Obj)=>v.fulfillmentChannelCode==='AMAZON_JP'));
+ return fba&&(issues(listing).length===0||onlyInheritedCatalogIssues(listing));
+}
+export async function checkExternalListing(svc:any,itemId:string,connect=amazon){
+ const {data:item,error}=await svc.from('items').select(columns).eq('id',itemId).maybeSingle();
+ if(error||!item)return{itemId,result:'skip'};
+ if(!/^FBA[12]?$/.test(item.sales_channel??'')||item.status!=='商品登録前'||!item.sku)return{itemId,result:'skip'};
+ const now=new Date().toISOString();
+ try{
+  const api=await connect(accountFor(item.sales_channel));
+  const found=externalFbaListingFound(await api.get(item.sku),item);
+  // 見つからなければ前の結果（別のSKU・取り下げ前）を消す。Amazonへの問い合わせが失敗したときは下の catch で前の結果を残す。
+  const row:Obj={item_id:item.id,checked_at:now,sku:item.sku,note:null,found_at:found?now:null};
+  const {error:saveError}=await svc.from('amazon_external_listing_checks').upsert(row,{onConflict:'item_id'});
+  if(saveError)throw new SafeError(503,'確認結果を保存できません。');
+  return{itemId,result:found?'found':'not-found'};
+ }catch(e){
+  const note=e instanceof SafeError||e instanceof AmazonAccountError?e.message:'Amazonの出品を確認できませんでした。';
+  // 失敗したときは「見つかった」を付け足さない。前の結果が同じSKUのものなら残し、別のSKUのものなら消す。
+  // 同じSKUの行だけを1回の更新で書き換える（SKUの一致はDBが判定する）。無ければ found_at なしで作り直す。
+  const {data:kept}=await svc.from('amazon_external_listing_checks').update({checked_at:now,note:note.slice(0,300)}).eq('item_id',item.id).eq('sku',item.sku).select('item_id');
+  if(!kept?.length)await svc.from('amazon_external_listing_checks').upsert({item_id:item.id,checked_at:now,sku:item.sku,note:note.slice(0,300),found_at:null},{onConflict:'item_id'});
+  return{itemId,result:'error',note};
+ }
+}
 export async function reconcilePending(svc:any,requestId:string,connect=amazon){
  const {data:r,error}=await svc.from('amazon_listing_submissions').select('request_id,item_id,state').eq('request_id',requestId).maybeSingle();
  if(error||!r||!['accepted','uncertain','submitting'].includes(r.state))return{requestId,result:'skip'};
@@ -603,6 +636,7 @@ export async function handler(req:Request):Promise<Response>{
    if(error||data!==true)throw new SafeError(401,'定期処理の認証が必要です。');
    const body=await req.json().catch(()=>null);
    if(body?.action==='reconcile-pending'&&uuid(body.requestId))return respond(200,await reconcilePending(svc,body.requestId));
+   if(body?.action==='check-external-listing'&&uuid(body.itemId))return respond(200,await checkExternalListing(svc,body.itemId));
    if(body?.action!=='sync-status'||!uuid(body.requestId))throw new SafeError(400,'定期処理の照合対象を指定してください。');
    return respond(200,await syncSelfListingStatus(svc,body));
   }
