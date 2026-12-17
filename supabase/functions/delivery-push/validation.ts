@@ -14,10 +14,18 @@ export function validSubscription(value: unknown): value is { endpoint: string; 
   } catch { return false; }
 }
 
-const deliveryHosts = ['https://test-repo-delivery.vercel.app/', 'https://bussan-delivery.vercel.app/'];
+// 3アプリ化（2026-12-17）：アプリごとに許可する配信元を環境変数で足せる。未設定なら今までの値だけ。
+const envList = (name: string): string[] => {
+  let raw = '';
+  try { raw = (globalThis as { Deno?: { env: { get(key: string): string | undefined } } }).Deno?.env.get(name) ?? ''; }
+  catch { raw = ''; } // 環境変数を読む許可がない所（テストなど）は、設定なしとして扱う。
+  return raw.split(',').map(value => value.trim()).filter(Boolean);
+};
+const deliveryHosts = ['https://test-repo-delivery.vercel.app/', 'https://bussan-delivery.vercel.app/', ...envList('DELIVERY_APP_URLS')];
+export const pushContact = envList('PUSH_CONTACT_URL')[0] ?? 'https://test-repo-delivery.vercel.app/';
 
 export const appBaseUrls: Record<'admin' | 'delivery', readonly string[]> = {
-  admin: ['https://bussan-admin.vercel.app/', ...deliveryHosts, 'https://kazuki101213.github.io/test-repo/admin/', 'http://localhost:5173/'],
+  admin: ['https://bussan-admin.vercel.app/', ...deliveryHosts, 'https://kazuki101213.github.io/test-repo/admin/', 'http://localhost:5173/', ...envList('ADMIN_APP_URLS')],
   delivery: [...deliveryHosts, 'https://kazuki101213.github.io/test-repo/delivery/', 'http://localhost:5174/'],
 };
 

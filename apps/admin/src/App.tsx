@@ -1,3 +1,4 @@
+import { deliveryAppUrl } from './appUrls';
 import { canOpenManagementPage, switchApplication, staffDisplayName } from '@bussan/shared';
 import { useEffect, useState } from 'react';
 import { loadSession, signOut } from '@bussan/shared';
@@ -89,7 +90,7 @@ export default function App() {
         <div className="error">
           このアプリは管理者・仕入担当者向けです。納品アプリをお使いください。
         </div>
-        <button className="btn" onClick={() => switchApplication('delivery')}>納品アプリへ</button>
+        <button className="btn" onClick={() => switchApplication('delivery', deliveryAppUrl)}>納品アプリへ</button>
         <button className="btn" onClick={() => void signOut().then(refresh)}>ログアウト</button>
       </div>
     );
@@ -106,7 +107,7 @@ export default function App() {
           ))}
         </nav>
         <div className="app-session-actions">
-          <button type="button" className="btn ghost" onClick={() => switchApplication('delivery')}>納品アプリへ</button>
+          <button type="button" className="btn ghost" onClick={() => switchApplication('delivery', deliveryAppUrl)}>納品アプリへ</button>
           {/* 2026-12-03 ユーザー指示：ログアウトの上に「更新」。押すとアプリを読み直して新しい情報（と新しい版）を出す。 */}
           <button type="button" className="btn ghost" onClick={() => window.location.reload()}>更新</button>
           <button type="button" className="btn ghost" onClick={() => void logout()}>ログアウト</button>

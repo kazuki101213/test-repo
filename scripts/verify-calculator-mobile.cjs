@@ -23,3 +23,6 @@ for(const suffix of ['', '_m']){
 }
 assert.equal((html.match(/class="adj-copy"/g)||[]).length,(html.match(/class="adj-label"/g)||[]).length,'Every adjustment description has its own horizontal text container');
 console.log('PASS: both mobile calculators use 2/5/5/5 shipping rows, every button sets its amount, desktop amounts and adjustment text remain available');
+
+// 3アプリ化（2026-12-17）：接続先は直書きせず、アプリの設定から差し込む。
+{const assert2=require('node:assert/strict');assert2.ok(html.includes("const BUSSAN_API = '__BUSSAN_SUPABASE_URL__';"));assert2.ok(html.includes("const BUSSAN_PUBLIC_KEY = '__BUSSAN_SUPABASE_KEY__';"));assert2.ok(!/xgoppuqoqeppckyunnvx|sb_publishable_/.test(html));}

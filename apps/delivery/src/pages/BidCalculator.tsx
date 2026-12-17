@@ -3,6 +3,13 @@ import { getSupabase } from '@bussan/shared';
 import type { Session } from '@supabase/supabase-js';
 import calculatorHtml from '../bid-calculator/calculator.html?raw';
 // 画面を縮めて表示しているとき（@bussan/shared/appFit）の縮小率。測った位置を CSS の px に直すときに割る。
+// 3アプリ化（2026-12-17）：入札計算の画面にも、アプリと同じ接続先を差し込む。
+export function calculatorDocument(html: string, url: string, key: string): string {
+  if (!url || !key) throw new Error('VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY が未設定です。');
+  return html.replace("'__BUSSAN_SUPABASE_URL__'", () => JSON.stringify(url.replace(/\/+$/, '')))
+    .replace("'__BUSSAN_SUPABASE_KEY__'", () => JSON.stringify(key));
+}
+const calculatorSource = calculatorDocument(calculatorHtml, import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
 const appFitScale = (): number => Number(globalThis.document?.documentElement?.style?.getPropertyValue?.('--app-fit')) || 1;
 
 type HostSession = { token: string; userId: string; expiresAt: number } | null;
@@ -67,7 +74,7 @@ export default function BidCalculator() {
 
   return <section className="bid-calculator-page" aria-label="入札計算ツール">
     {error && <p role="alert" className="error">{error}</p>}
-    <iframe ref={frame} title="ブルーレイ・モニター入札計算ツール" srcDoc={calculatorHtml}
+    <iframe ref={frame} title="ブルーレイ・モニター入札計算ツール" srcDoc={calculatorSource}
       onLoad={deliver} onError={() => setError('計算ツールを開けませんでした。ページを再読み込みしてください。')}
       className="bid-calculator-frame" />
   </section>;

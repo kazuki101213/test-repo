@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ApplicationServer, exportApplicationServerKey, exportVapidKeys, generateVapidKeys, importVapidKeys, PushMessageError } from 'jsr:@negrel/webpush@0.5.0';
-import { validSubscription, notificationPayload, appBaseUrls } from './validation.ts';
+import { validSubscription, notificationPayload, appBaseUrls, pushContact } from './validation.ts';
 
 const baseUrls = new Set([...appBaseUrls.admin, ...appBaseUrls.delivery]);
 const origins = new Set([...baseUrls].map(url => new URL(url).origin));
@@ -22,7 +22,7 @@ async function config() {
 }
 async function sender(settings: Record<string, string>) {
   return ApplicationServer.new({
-    contactInformation: 'https://test-repo-delivery.vercel.app/',
+    contactInformation: pushContact,
     vapidKeys: await importVapidKeys(JSON.parse(settings.delivery_push_vapid)),
   });
 }

@@ -22,7 +22,7 @@ export function resetApplicationChoiceForLogin() {
     if (window.sessionStorage.getItem(applicationModeKey) === 'delivery') window.sessionStorage.removeItem(applicationModeKey);
   } catch { /* The default route also works without a saved application choice. */ }
 }
-export function switchApplication(mode: ApplicationMode) {
+export function switchApplication(mode: ApplicationMode, deliveryUrl = 'https://test-repo-delivery.vercel.app/') {
   if (document.documentElement.dataset.appHost === 'unified') {
     window.sessionStorage.setItem(applicationModeKey, mode);
     const url = new URL(window.location.href);
@@ -30,5 +30,5 @@ export function switchApplication(mode: ApplicationMode) {
     if (url.hash === '#bid-calculator' || url.hash.startsWith('#admin-')) url.hash = '';
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     window.location.reload();
-  } else window.location.assign('https://test-repo-delivery.vercel.app/');
+  } else window.location.assign(deliveryUrl);
 }

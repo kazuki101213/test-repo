@@ -1,5 +1,12 @@
-export const deliveryOrigin = 'https://test-repo-delivery.vercel.app';
-export const deliveryOrigins = new Set([deliveryOrigin, 'https://bussan-delivery.vercel.app']);
+// 3アプリ化（2026-12-17）：アプリごとに許可する配信元を環境変数で足せる。未設定なら今までの値だけ。
+const envList = (name: string): string[] => {
+  let raw = '';
+  try { raw = (globalThis as { Deno?: { env: { get(key: string): string | undefined } } }).Deno?.env.get(name) ?? ''; }
+  catch { raw = ''; } // 環境変数を読む許可がない所（テストなど）は、設定なしとして扱う。
+  return raw.split(',').map(value => value.trim()).filter(Boolean);
+};
+export const deliveryOrigin = envList('DELIVERY_APP_ORIGIN')[0] ?? 'https://test-repo-delivery.vercel.app';
+export const deliveryOrigins = new Set([deliveryOrigin, 'https://bussan-delivery.vercel.app', ...envList('ALLOWED_ORIGINS')]);
 export function friendUrl(value: string | undefined): string | null {
   try {
     const url = new URL(value || '');
