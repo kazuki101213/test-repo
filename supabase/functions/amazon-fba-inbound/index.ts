@@ -1,8 +1,9 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.45.4';
 import {AmazonAccountError} from '../_shared/amazonAccounts.ts';
 import {AmazonError,amazonClient,amazonPdfUrl,amazonProblem,charge,charges,enc,inbound,marketplace,planPath,type Amazon} from './amazon.ts';
-import {canPublish,canResizeBoxes,dangerousFnskus,expired,invalid,needsWindow,senders,transportSelection,unknownPrecondition,uuid,validateBoxes,withoutDraftItems,WorkflowError,
+import {canPublish,canResizeBoxes,dangerousFnskus,expired,invalid,needsWindow,transportSelection,unknownPrecondition,uuid,validateBoxes,withoutDraftItems,WorkflowError,
  type Box,type Item,type Owner,type Pending,type Plan,type Shipment,type Stage,type Work} from './workflow.ts';
+import {accountSenders,senderFor} from './senders.ts';
 
 const headers={
  'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type',
@@ -10,7 +11,7 @@ const headers={
 };
 const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers});
 const select='id,account,staff_id,name,stage,revision,amazon_id,pending,work,created_at,received_at,fba_inbound_items(item_id,sku,asin,title,condition,sales_channel,published_at,released_at)';
-const planSelect=(plan:Plan)=>({...plan,sender:senders[plan.account]});
+const planSelect=(plan:Plan)=>({...plan,sender:accountSenders[plan.account]});
 const lookup=(item:Item)=>({msku:item.sku,quantity:1});
 const shipmentPath=(plan:Plan,id:string)=>planPath(plan.amazon_id!)+'/shipments/'+enc(id);
 const shipped=['SHIPPED','IN_TRANSIT','DELIVERED','CHECKED_IN','RECEIVING','CLOSED'];
@@ -359,7 +360,7 @@ export async function handler(req:Request):Promise<Response>{
     {action:'setupPrep',...(createAfterPrep?{createAfterPrep}:{})});
   }
   function startCreate(owners:PrepDetails['owners']){
-   return start({...plan.work,owners},inbound+'/inboundPlans','POST',{name:plan.name,sourceAddress:senders[plan.account],
+   return start({...plan.work,owners},inbound+'/inboundPlans','POST',{name:plan.name,sourceAddress:senderFor(plan.account),
     destinationMarketplaces:[marketplace],items:items.map(i=>lineItem(i,owners))},{action:'create'});
   }
   const reviewPrep=(details:PrepDetails)=>reply(200,{plan:planSelect(plan),prepReview:details});
@@ -547,7 +548,7 @@ export async function handler(req:Request):Promise<Response>{
    const placement=plan.work.placements?.find(option=>option.id===input.option);
    if(!placement||!placement.shipmentIds.length||expired(placement.expiration))return invalid('有効な納品先を選択してください。');
    const startAt=dateWindow(input.shipDate);
-   const {name,phoneNumber}=senders[plan.account];
+   const {name,phoneNumber}=senderFor(plan.account);
    await start({...plan.work,placement,shipDate:input.shipDate,transport:undefined,windows:undefined,selectedWindows:undefined},path+'/transportationOptions','POST',
     {placementOptionId:placement.id,shipmentTransportationConfigurations:placement.shipmentIds.map(shipmentId=>({shipmentId,readyToShipWindow:{start:startAt},contactInformation:{name,phoneNumber}}))});
   }else if(action==='confirmPlacement'){
@@ -576,7 +577,7 @@ export async function handler(req:Request):Promise<Response>{
    const selections=plan.work.selections??[];
    if(input.confirmed!==true||!selections.length||selections.some(s=>expired(s.expiration)||(needsWindow(s)&&!plan.work.selectedWindows?.[s.shipmentId])))
     return invalid('有効な配送方法と到着期間を確認してください。');
-   const {name,phoneNumber}=senders[plan.account];
+   const {name,phoneNumber}=senderFor(plan.account);
    await start(plan.work,path+'/transportationOptions/confirmation','POST',{transportationSelections:selections.map(s=>
     ({shipmentId:s.shipmentId,transportationOptionId:s.id,contactInformation:{name,phoneNumber}}))},{at:requestedAt});
   }else if(action==='refresh'){
