@@ -1,4 +1,4 @@
-import { applicationModeKey, canOpenManagement, canUseBidCalculator, opensManagementByDefault, switchApplication, staffDisplayName } from '@bussan/shared';
+import { applicationModeKey, canOpenManagement, canUseBidCalculator, isAppOwner, opensManagementByDefault, switchApplication, staffDisplayName } from '@bussan/shared';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { loadSession, signOut } from '@bussan/shared';
 import type { Session } from '@bussan/shared';
@@ -126,7 +126,7 @@ export default function App() {
     let active = true;
     setOutsourcedVisible(false); setInvoiceSub('documents');
     if (!session) return;
-    if (session.staff.code === 'AA') { setOutsourcedVisible(true); return; }
+    if (isAppOwner(session.staff)) { setOutsourcedVisible(true); return; }
     void hasVisibleOutsourcedAccount().then(visible => { if (active) setOutsourcedVisible(visible); });
     return () => { active = false; };
   }, [session?.user.id]);

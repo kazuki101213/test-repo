@@ -33,6 +33,8 @@ export interface Staff {
   is_active: boolean;
   /** 納品担当者でも入札計算ツールを使える（2026-12-17 吉光）。古いDBでは無いことがある。 */
   can_use_bid_calculator?: boolean;
+  /** このアプリの持ち主（長部のアプリは長部、お二人のアプリは本人）。3アプリ化 第3段階（2026-12-17）。古いDBでは無いことがある。 */
+  is_owner?: boolean;
 }
 
 export interface Product {
