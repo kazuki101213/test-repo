@@ -41660,8 +41660,8 @@ grant execute on function app.update_delivery_fields(uuid,text,app.item_conditio
 -- ほかの定期実行と同じ組み立て方。呼び出す時刻・中身は変えない。
 select cron.schedule('amazon-daily-inventory-sync', '0 16 * * *', $job$
   with config as (
-    select (select decrypted_secret from vault.decrypted_secrets where name='delivery_push_project_url') project_url,
-           (select decrypted_secret from vault.decrypted_secrets where name='amazon_daily_sync_token') token
+    select nullif(btrim((select decrypted_secret from vault.decrypted_secrets where name='delivery_push_project_url')),'') project_url,
+           nullif(btrim((select decrypted_secret from vault.decrypted_secrets where name='amazon_daily_sync_token')),'') token
   )
   select net.http_post(
     url := rtrim(project_url,'/') || '/functions/v1/amazon-payments',
