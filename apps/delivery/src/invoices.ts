@@ -6,7 +6,7 @@ export interface InvoiceDetails {
   recipient: string; bank: string; bank_code: string; branch: string; branch_code: string;
   account_type: string; account_number: string; holder: string; holder_kana: string; source_month: string;
 }
-export interface InvoiceProfile { staff_id: string; details: InvoiceDetails; unit_price: number; enabled: boolean }
+export interface InvoiceProfile { staff_id: string; details: InvoiceDetails; unit_price: number; enabled: boolean; staff?: { code: string; roster_order: number | null; is_active: boolean } | null }
 export interface InvoiceLine {
   date: string | null; description: string; quantity: number; unit_price: number; amount?: number;
   lot_seq?: number; serial?: string; item_id?: string; title?: string; packed_on?: string;
@@ -25,7 +25,7 @@ export interface MonthlyGrossProfitRow { sku: string; sold_on: string; purchaser
 export interface MonthlyGrossProfit { rows: MonthlyGrossProfitRow[]; total: number }
 
 export async function invoiceProfiles(): Promise<InvoiceProfile[]> {
-  const { data, error } = await getSupabase().from('delivery_invoice_profiles').select('staff_id,details,unit_price,enabled').order('staff_id');
+  const { data, error } = await getSupabase().from('delivery_invoice_profiles').select('staff_id,details,unit_price,enabled,staff(code,roster_order,is_active)').order('staff_id');
   if (error) throw error;
   return data as InvoiceProfile[];
 }

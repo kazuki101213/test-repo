@@ -148,7 +148,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
     void invoiceProfiles().then(allRows => {
       if (cancelled) return;
       const rows = staff.role === 'admin'
-        ? deliveryStaffOptions(allRows.map(row => ({ ...row, name: row.details.issuer_name }))) : allRows;
+        ? deliveryStaffOptions(allRows.map(row => ({ ...row, name: row.details.issuer_name, ...(row.staff ? { code: row.staff.code, roster_order: row.staff.roster_order, is_active: row.staff.is_active } : {}) }))) : allRows;
       setProfiles(rows);
       if (!review && !rows.some(p => p.staff_id === staff.id) && staff.role === 'admin' && rows[0]) setStaffId(rows[0].staff_id);
     }).catch(e => { if (!cancelled) setError(errorText(e)); }).finally(() => { if (!cancelled) setProfileLoading(false); });
