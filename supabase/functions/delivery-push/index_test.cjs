@@ -3,7 +3,7 @@ function fixture({rows=[],token='fixture-token',appBaseUrls={admin:['https://fix
  const calls=[];let handler;
  const source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/^import .*\r?\n/gm,'');
  const client={rpc:async(name,args)=>{calls.push({name,args});return {data:name==='delivery_push_config'?{delivery_push_dispatch_token:'fixture-token',delivery_push_vapid:'{}'}:name==='claim_admin_push'?rows:name==='claim_delivery_push'?[]:null,error:null};}};
- const context={exports:{},Request,Response,URL,console,Deno:{env:{get:()=>''},serve:fn=>handler=fn},createClient:()=>client,ApplicationServer:{new:async()=>({})},importVapidKeys:async()=>({}),appBaseUrls};
+ const context={exports:{},Request,Response,URL,console,Deno:{env:{get:()=>''},serve:fn=>handler=fn},createClient:()=>client,ApplicationServer:{new:async()=>({})},importVapidKeys:async()=>({}),appBaseUrls,pushContact:'https://fixture.invalid/'};
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
  return {calls,request:handler,run:()=>handler(new Request('https://fixture.invalid',{method:'POST',headers:{'x-delivery-dispatch':token},body:JSON.stringify({action:'dispatch'})}))};
 }
