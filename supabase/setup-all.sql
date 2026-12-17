@@ -41996,9 +41996,9 @@ select cron.schedule('fba-external-listing-check', '*/10 * * * *', $job$
     limit 10
   )
   select net.http_post(
-    url := rtrim(config.project_url, '/') || '/functions/v1/amazon-listing-submit',
+    url := rtrim(config.project_url, '/') || '/functions/v1/fba-external-listing-check',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-amazon-cron-token', config.token),
-    body := jsonb_build_object('action', 'check-external-listing', 'itemId', due.id),
+    body := jsonb_build_object('itemId', due.id),
     timeout_milliseconds := 60000
   )
   from due cross join config

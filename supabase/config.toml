@@ -136,3 +136,7 @@ verify_jwt = false
 
 [functions.amazon-buyer-message]
 verify_jwt = false
+
+# 2026-12-17 FBAの商品登録の確認（定期処理だけが呼ぶ。中で verify_amazon_cron_token を確かめる）
+[functions.fba-external-listing-check]
+verify_jwt = false
