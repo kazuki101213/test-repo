@@ -30,7 +30,16 @@ const defaultAuctionDays = (month: string) => {
     .filter(date => date <= japanToday());
 };
 // 入札作業の変更カレンダー（ユーザーと石川さんの取り決め）：2026-11-21までは従来の方法（11/8〜21はCodex方式と併用）で4,500円、2026-11-22からはCodex方式のみで2,500円。
-const auctionWorkdayLine = (date: string): InvoiceLine => ({ date, description: 'ヤフオク入札作業日', quantity: 1, unit_price: date < '2026-11-22' ? 4500 : 2500 });
+// 2026-12-17 ユーザー指示：ヤフオク入札作業（月水金）を株式会社吉光にも任せる。単価は1日2,000円、初期値は2026-12-18以降の日だけ。粗利益連動調整は石川さんだけ。
+const ISHIKAWA = '石川秀樹';
+const YOSHIMITSU = '株式会社吉光';
+const YOSHIMITSU_AUCTION_START = '2026-12-18';
+const hasAuctionWork = (issuer?: string) => issuer === ISHIKAWA || issuer === YOSHIMITSU;
+const auctionWorkdayLine = (date: string, issuer?: string): InvoiceLine => ({ date, description: 'ヤフオク入札作業日', quantity: 1,
+  unit_price: issuer === YOSHIMITSU ? 2000 : date < '2026-11-22' ? 4500 : 2500 });
+const defaultAuctionLines = (month: string, issuer?: string) => !hasAuctionWork(issuer) ? [] : defaultAuctionDays(month)
+  .filter(date => issuer !== YOSHIMITSU || date >= YOSHIMITSU_AUCTION_START)
+  .map(date => auctionWorkdayLine(date, issuer));
 const workdaysPerRow = 8;
 
 function ProfileEditor({ profile, onSave }: { profile: InvoiceProfile; onSave: (p: InvoiceProfile) => void }) {
@@ -103,7 +112,8 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
   }, [invoice,receiptVersion,busy,receiptSaving,pdfBusy,dirty,snapshot,loading,profileLoading,receiptBusy,error,settings,review?.onStateChange]);
   const reviewPage = (label: string) => (page: ReactNode, index: number) => <section className="invoice-review-page" aria-label={`${label} ${index + 1}ページ`} key={`${label}-${index}`}><h3>{label}</h3><DocumentPreview>{page}</DocumentPreview></section>;
   const profile = profiles.find(p => p.staff_id === staffId);
-  const isIshikawa = profile?.details.issuer_name === '石川秀樹';
+  const isIshikawa = profile?.details.issuer_name === ISHIKAWA;
+  const showAuctionWork = hasAuctionWork(profile?.details.issuer_name);
   const canSeeGrossProfit = staff.role !== 'deliverer';
   const historyMonths = recentInvoiceMonths();
 
@@ -139,7 +149,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
       const savedWorkdays = savedExtras.filter(line => line.description === 'ヤフオク入札作業日');
       setInvoice(saved); setSnapshot(preview);
       setExtras(savedExtras.filter(line => line.description !== 'ヤフオク入札作業日' && line.description !== '粗利益連動調整'));
-      setWorkdays(profile.details.issuer_name === '石川秀樹' ? (saved ? savedWorkdays : defaultAuctionDays(month).map(auctionWorkdayLine)) : []);
+      setWorkdays(hasAuctionWork(profile.details.issuer_name) ? (saved ? savedWorkdays : defaultAuctionLines(month, profile.details.issuer_name)) : []);
       setNote(saved?.note ?? ''); setIssued(saved?.issued_on ?? japanToday());
     })().catch(e => { if (!cancelled) setError(errorText(e)); }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -166,13 +176,13 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
   const leave = () => !dirty || window.confirm('保存していない変更を破棄しますか？');
   const addWorkday = () => {
     if (!newWorkday || !newWorkday.startsWith(`${month}-`) || workdays.some(row => row.date === newWorkday)) return;
-    setWorkdays(rows => [...rows, auctionWorkdayLine(newWorkday)].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))); setNewWorkday(''); setDirty(true); setMessage('');
+    setWorkdays(rows => [...rows, auctionWorkdayLine(newWorkday, profile?.details.issuer_name)].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))); setNewWorkday(''); setDirty(true); setMessage('');
   };
   const editableExtras: InvoiceLine[] = [...extras, ...workdays];
   const workdayRows = Array.from({ length: Math.ceil(workdays.length / workdaysPerRow) }, (_, row) =>
     workdays.slice(row * workdaysPerRow, (row + 1) * workdaysPerRow));
   const auctionBasePay = workdays.reduce((sum, row) => sum + (Number.isFinite(row.unit_price) ? row.quantity * row.unit_price : 0), 0);
-  const auctionProfitPay = Math.floor(Math.max(grossProfit ?? 0, 0) * 0.1);
+  const auctionProfitPay = isIshikawa ? Math.floor(Math.max(grossProfit ?? 0, 0) * 0.1) : 0;
   const auctionAdjustment = Math.max(0, auctionProfitPay - auctionBasePay);
   const previewExtras: InvoiceLine[] = [...editableExtras, ...(auctionAdjustment > 0 ? [{ date: null, description: '粗利益連動調整', quantity: 1, unit_price: auctionAdjustment }] : [])];
   const claimedReceipts = invoice?.approved_at
@@ -233,7 +243,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
       <div className="invoice-documents">
       {!invoice?.approved_at && <div className="invoice-section">
       <form id="invoice-submit-form" className="no-print invoice-editor" onSubmit={e => { e.preventDefault(); void save(); }}>
-        {isIshikawa && <section className="invoice-auction-workdays">
+        {showAuctionWork && <section className="invoice-auction-workdays">
           <h3>ヤフオク入札作業</h3>
           <div className="invoice-auction-add"><DateInput aria-label="作業日を追加" min={`${month}-01`} max={`${month}-${String(new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5,7)), 0)).getUTCDate()).padStart(2, '0')}`} value={newWorkday} onChange={e => setNewWorkday(e.target.value)} /><button type="button" className="btn ghost" disabled={busy || !newWorkday || workdays.some(row => row.date === newWorkday)} onClick={addWorkday}>作業日を追加</button></div>
           {workdays.length > 0 && <div className="invoice-auction-workday-list">
@@ -249,7 +259,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
               })}
             </div>)}
           </div>}
-          <p>作業日分：¥{auctionBasePay.toLocaleString('ja-JP')}　粗利益の10%：{grossProfitLoading ? '計算中…' : `¥${auctionProfitPay.toLocaleString('ja-JP')}`}</p>
+          <p>作業日分：¥{auctionBasePay.toLocaleString('ja-JP')}{isIshikawa && <>　粗利益の10%：{grossProfitLoading ? '計算中…' : `¥${auctionProfitPay.toLocaleString('ja-JP')}`}</>}</p>
           {auctionAdjustment > 0 && <p className="error" role="alert">注意：粗利益の10%が作業日分を上回るため、粗利益連動調整 ¥{auctionAdjustment.toLocaleString('ja-JP')} を加算します。</p>}
         </section>}
         <InvoiceExtraRows key={`${staffId}/${month}`} lines={extras} disabled={busy || receiptBusy || pdfBusy} onChange={lines => { setExtras(lines); setDirty(true); setMessage(''); }} onDraftChange={() => setDirty(true)} />
