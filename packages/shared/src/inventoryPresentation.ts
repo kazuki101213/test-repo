@@ -27,7 +27,8 @@ export function inventoryStatusStyle(status:string):InventoryLabelStyle {
   if(['Amazon返品依頼','Amazon返送依頼','Amazon補填申請中'].includes(status))return tone('#eadcec','#78507d');
   return tone('#e6e4df','#63615b');
 }
-export const inventoryStatusText=(status:string)=>status==='Amazon返送依頼'?'Amazon返品依頼':status;
+// 2026-12-17 ユーザー指示「Amazon返送依頼に統一してください」：DBの名前（Amazon返送依頼）のまま表示する。
+export const inventoryStatusText=(status:string)=>status==='Amazon返品依頼'?'Amazon返送依頼':status;
 export const INVENTORY_ACCESSORY_STYLE=tone('#dce7f1','#3c6085');
 export function inventoryStaffStyle(value:string|null|undefined):InventoryLabelStyle {
   const name=(value??'').replace(/\s/g,'').replace(/^[A-Z]{2}/,'');

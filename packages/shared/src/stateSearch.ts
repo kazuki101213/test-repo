@@ -3,7 +3,7 @@ import { PURCHASE_SOURCES, SELECTABLE_MARKETPLACES, SALES_DESTINATIONS, accountL
 import { isFbaChannel, isSelfShippingChannel, salesChannelLabel, siteDisplayName, YAHOO_FLEA_LABEL } from './salesChannels';
 // 2026-12-02 ユーザー指定：フィルターの表示順は 販売状態→販売先→仕入先（その後に仕入担当者→納品担当者）
 // 2026-12-03 ユーザー指示（管理・納品アプリ共通）：
-// - 販売状態は STATUSES の順（Amazon返品依頼は販売済の下、Amazon補填申請中はその下）。
+// - 販売状態は STATUSES の順（Amazon返送依頼は販売済の下、Amazon補填申請中はその下）。
 // - 販売先は FBA1 の上に「FBA」、自己発送1 の上に「自己発送」（アカウントを問わずまとめて絞り込む。メルカリ・ヤフオクと同じ形）。
 // - Yahoo!フリマ・ヤフフリ・PayPayフリマは「Yahoo!フリマ」に統一。販売先・仕入先の「その他」はなくす。
 // 末尾が 1・2 のアカウントの前に、数字を除いた名前（FBA・自己発送・メルカリ・ヤフオク）を置く。
