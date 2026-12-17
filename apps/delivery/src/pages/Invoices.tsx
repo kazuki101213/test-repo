@@ -195,7 +195,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
 
   const leave = () => !dirty || window.confirm('保存していない変更を破棄しますか？');
   const addWorkday = () => {
-    if (!newWorkday || !newWorkday.startsWith(`${month}-`) || workdays.some(row => row.date === newWorkday)) return;
+    if (!newWorkday || !newWorkday.startsWith(`${month}-`) || calendarDates.has(newWorkday) || workdays.some(row => row.date === newWorkday)) return;
     setWorkdays(rows => [...rows, auctionWorkdayLine(newWorkday, profile?.details.issuer_name)].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))); setNewWorkday(''); setDirty(true); setMessage('');
   };
   const editableExtras: InvoiceLine[] = [...extras, ...workdays];
@@ -291,14 +291,14 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
               })}
             </tr>)}</tbody>
           </table>
-          <div className="invoice-auction-add"><DateInput aria-label="月水金以外の作業日を追加" min={`${month}-01`} max={`${month}-${String(new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5,7)), 0)).getUTCDate()).padStart(2, '0')}`} value={newWorkday} onChange={e => setNewWorkday(e.target.value)} /><button type="button" className="btn ghost" disabled={busy || !newWorkday || workdays.some(row => row.date === newWorkday)} onClick={addWorkday}>月水金以外の日を追加</button></div>
+          <div className="invoice-auction-add"><DateInput aria-label="月水金以外の作業日を追加" min={`${month}-01`} max={`${month}-${String(new Date(Date.UTC(Number(month.slice(0,4)), Number(month.slice(5,7)), 0)).getUTCDate()).padStart(2, '0')}`} value={newWorkday} onChange={e => setNewWorkday(e.target.value)} /><button type="button" className="btn ghost" disabled={busy || !newWorkday || calendarDates.has(newWorkday) || workdays.some(row => row.date === newWorkday)} onClick={addWorkday}>月水金以外の日を追加</button></div>
           {otherWorkdays.length > 0 && <div className="invoice-auction-workday-list">
             {workdayRows.map((row, rowIndex) => <div className="invoice-auction-row" key={rowIndex}>
               {row.map((line, columnIndex) => {
                 const dateLabel = line.date ? shortDate(line.date) : '—';
                 return <div className="invoice-auction-day" key={line.date ?? `${rowIndex}-${columnIndex}`}>
                   <span>{dateLabel}</span>
-                  <input aria-label={`${line.date ?? '日付未設定'}の料金(円)`} required type="number" min="0" max="10000000" step="1" value={Number.isFinite(line.unit_price) ? line.unit_price : ''} disabled={busy || receiptBusy || pdfBusy} onChange={e => setWorkdayPrice(line.date ?? null, e.target.valueAsNumber)} />
+                  <input aria-label={`${line.date ?? '日付未設定'}の料金(円)`} required type="number" min="0" max="10000000" step="1" value={Number.isFinite(line.unit_price) ? line.unit_price : ''} disabled={busy || receiptBusy || pdfBusy} onChange={e => { const price = e.target.valueAsNumber; setWorkdays(rows => rows.map(r => r === line ? { ...r, unit_price: price } : r)); setDirty(true); setMessage(''); }} />
                   <button type="button" className="invoice-auction-day-remove" aria-label={`${line.date ?? '日付未設定'}の作業日を削除`} disabled={busy} onClick={() => { setWorkdays(rows => rows.filter(r => r !== line)); setDirty(true); }}>×</button>
                 </div>;
               })}
