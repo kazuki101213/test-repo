@@ -401,6 +401,7 @@ function appendMobileShippingPresets(containerId,inputId) {
       <li>低回転：現在庫が5個以上</li>
       <li>中回転：現在庫が7個以上</li>
       <li>高回転：現在庫が10個以上</li>
+      <li>仕入れ目標金額8万円以上の商品：回転に関係なく現在庫が2個以上</li>
     </ul>
     <h3>ジャンク品で入札NG出品者</h3>
     <ul class="ng-ul">
@@ -600,6 +601,7 @@ function appendMobileShippingPresets(containerId,inputId) {
       <li>低回転：現在庫が2個以上</li>
       <li>中回転：現在庫が3個以上</li>
       <li>高回転：現在庫が3個以上</li>
+      <li>仕入れ目標金額8万円以上の商品：回転に関係なく現在庫が2個以上</li>
     </ul>
   </div>
 
@@ -675,6 +677,9 @@ function showTab(tab, btn) {
 // 接続先はアプリの設定（VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY）から BidCalculator.tsx が差し込む（2026-12-17 3アプリ化）。
 const BUSSAN_API = '__BUSSAN_SUPABASE_URL__';
 const BUSSAN_PUBLIC_KEY = '__BUSSAN_SUPABASE_KEY__';
+// 2026-12-17 ユーザー指示：仕入れ目標金額8万円以上は回転に関係なく在庫2個以上で入札NG。
+const HIGH_TARGET_COST = 80000;
+const HIGH_TARGET_STOCK_LIMIT = 2;
 let bussanSession = null;
 let bussanBusy = false;
 let bussanGeneration = 0;
@@ -796,7 +801,9 @@ function buildBussanCatalog(products,inventory) {
     if(p.list_price===null||p.list_price===''||!Number.isSafeInteger(Number(p.list_price))||Number(p.list_price)<=0)errors.push('販売想定金額未設定／不正');
     const rotation=String(p.turnover??'').trim();
     if(!['低','中','高','低回転','中回転','高回転'].includes(rotation))errors.push('回転未設定／不正');
-    const item={id:p.id,productNo:p.product_no,asin,model,maker,amazonPrice:Number(p.list_price),rotation,stock:counts.get(asin)?.size??0,errors};
+    // 2026-12-17 ユーザー指示：仕入れ目標金額8万円以上は回転に関係なく在庫2個以上で入札NG（03時精査・public-bid-catalog と同じ）。
+    const highTargetCost=p.target_cost!=null&&Number.isFinite(Number(p.target_cost))&&Number(p.target_cost)>=HIGH_TARGET_COST;
+    const item={id:p.id,productNo:p.product_no,asin,model,maker,amazonPrice:Number(p.list_price),rotation,stock:counts.get(asin)?.size??0,highTargetCost,errors};
     item.selection=model+' 【品番 '+(p.product_no??p.id)+'／'+maker+'／'+asin+'】';
     if(errors.length)catalog.issues.push(item.selection+'：'+errors.join('、'));
     if(isBd)catalog.bd.push({...item});
@@ -850,7 +857,7 @@ async function loadBussanData() {
       installCatalog(catalog);sourceStatus('');return;
     }
     const [products,inventory]=await Promise.all([
-      readAllBussan('products','id,product_no,asin,model_no,maker,list_price,turnover,owner_staff_id',{is_active:'eq.true'}),
+      readAllBussan('products','id,product_no,asin,model_no,maker,list_price,turnover,target_cost,owner_staff_id',{is_active:'eq.true'}),
       readAllBussan('v_inventory_display','id,asin,sku,lot_seq,status,sale_row_count',{sale_row_count:'eq.0',status:'neq.返品処理'})
     ]);
     if(generation!==bussanGeneration)return;
@@ -900,7 +907,7 @@ function onModelSelect() {
   // Stock NG
   const rot = data.rotation;
   const stk = data.stock;
-  const threshold  = getThreshold(rot);
+  const threshold  = getThreshold(rot, data.highTargetCost);
   const isOverStock = threshold !== null && stk >= threshold;
   const stockColor  = isOverStock ? '#a34f43' : '#58734f';
   const stockStatus = isOverStock
@@ -919,7 +926,7 @@ function onModelSelect() {
   content.innerHTML =
     `<div style="font-size:12px;margin-bottom:8px;">${escapeText(data.model)}／${escapeText(data.makerFull||data.maker)}／品番 ${escapeText(data.productNo)}／ASIN ${escapeText(data.asin)}</div><div>販売想定金額　<span class="amazon-price">¥${fmt(price)}</span></div>` +
     `<div class="stock-info" style="color:${stockColor}; margin-top:6px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">` +
-      `回転：${rot || '不明'}　／　在庫数：${stk}個${stockStatus}` +
+      `回転：${rot || '不明'}　／　在庫数：${stk}個${data.highTargetCost===true?'　／　仕入れ目標8万円以上（在庫2個でNG）':''}${stockStatus}` +
     `</div>` +
     `<div class="price-tags">${tags}</div>`;
 
@@ -1023,9 +1030,9 @@ function calculate() {
   if (currentProduct) {
     const rot = currentProduct.rotation;
     const stk = currentProduct.stock;
-    const threshold = getThreshold(rot);
+    const threshold = getThreshold(rot, currentProduct.highTargetCost);
     if (threshold !== null && stk >= threshold) {
-      ngReasons.push(`在庫過多：${rot} ${stk}個（${threshold}個以上）`);
+      ngReasons.push(stockNgReason(rot, stk, threshold, currentProduct.highTargetCost, getThreshold(rot)));
     }
   }
 
@@ -1193,12 +1200,25 @@ function resetAll() {
   resetFilter();
 }
 
-function getThreshold(rot) {
-  if (!rot) return null;
-  if (rot === '低' || rot === '低回転') return 5;
-  if (rot === '中' || rot === '中回転') return 7;
-  if (rot === '高' || rot === '高回転') return 10;
-  return null;
+// 仕入れ目標金額8万円以上なら、回転の基準と2個の小さいほう（回転が不明でも2個）。
+function withHighTarget(base, highTargetCost) {
+  if (highTargetCost !== true) return base;
+  return base === null ? HIGH_TARGET_STOCK_LIMIT : Math.min(base, HIGH_TARGET_STOCK_LIMIT);
+}
+function stockNgReason(rot, stk, threshold, highTargetCost, rotationThreshold) {
+  const reasons = [];
+  if (highTargetCost === true && stk >= HIGH_TARGET_STOCK_LIMIT)
+    reasons.push(`在庫過多（高額）：仕入れ目標金額8万円以上・在庫${stk}個（基準${HIGH_TARGET_STOCK_LIMIT}）`);
+  if (rotationThreshold !== null && stk >= rotationThreshold)
+    reasons.push(`在庫過多：${rot} ${stk}個（${rotationThreshold}個以上）`);
+  return reasons.length ? reasons.join('／') : `在庫過多：${rot} ${stk}個（${threshold}個以上）`;
+}
+function getThreshold(rot, highTargetCost) {
+  let base = null;
+  if (rot === '低' || rot === '低回転') base = 5;
+  else if (rot === '中' || rot === '中回転') base = 7;
+  else if (rot === '高' || rot === '高回転') base = 10;
+  return withHighTarget(base, highTargetCost);
 }
 
 // ============================================================
@@ -1229,7 +1249,7 @@ function onModelSelect_m() {
   const price = data.amazonPrice;
   const rot = data.rotation;
   const stk = data.stock;
-  const threshold   = getThreshold_m(rot);
+  const threshold   = getThreshold_m(rot, data.highTargetCost);
   const isOverStock = threshold !== null && stk >= threshold;
   const stockColor  = isOverStock ? '#a34f43' : '#58734f';
   const stockStatus = isOverStock
@@ -1246,7 +1266,7 @@ function onModelSelect_m() {
     : '';
   content.innerHTML =
     `<div style="font-size:12px;margin-bottom:8px;">${escapeText(data.model)}／${escapeText(data.makerFull||data.maker)}／品番 ${escapeText(data.productNo)}／ASIN ${escapeText(data.asin)}</div><div>販売想定金額　<span class="amazon-price">¥${fmt(price)}</span></div>` +
-    `<div class="stock-info" style="color:${stockColor}; margin-top:6px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">回転：${rot || '不明'}　／　在庫数：${stk}個${stockStatus}</div>` +
+    `<div class="stock-info" style="color:${stockColor}; margin-top:6px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">回転：${rot || '不明'}　／　在庫数：${stk}個${data.highTargetCost===true?'　／　仕入れ目標8万円以上（在庫2個でNG）':''}${stockStatus}</div>` +
     accHtml +
     `<div class="price-tags">${tags}</div>`;
   filterByModel_m(price);
@@ -1282,9 +1302,9 @@ function calculate_m() {
     if (flag.checked) ngReasons.push(flag.closest('label').textContent.trim());
   });
   if (currentProduct_m) {
-    const threshold = getThreshold_m(currentProduct_m.rotation);
+    const threshold = getThreshold_m(currentProduct_m.rotation, currentProduct_m.highTargetCost);
     if (threshold !== null && currentProduct_m.stock >= threshold)
-      ngReasons.push(`在庫過多：${currentProduct_m.rotation} ${currentProduct_m.stock}個（${threshold}個以上）`);
+      ngReasons.push(stockNgReason(currentProduct_m.rotation, currentProduct_m.stock, threshold, currentProduct_m.highTargetCost, getThreshold_m(currentProduct_m.rotation)));
   }
   const ngBlock = ngReasons.length > 0
     ? '<div class="result-ng-title">❌ 入札NG</div><div class="result-ng-reasons"><strong>NG理由：</strong><br>' +
@@ -1361,12 +1381,12 @@ function resetAll_m() {
   resetFilter_m();
 }
 
-function getThreshold_m(rot) {
-  if (!rot) return null;
-  if (rot === '低' || rot === '低回転') return 2;
-  if (rot === '中' || rot === '中回転') return 3;
-  if (rot === '高' || rot === '高回転') return 3;
-  return null;
+function getThreshold_m(rot, highTargetCost) {
+  let base = null;
+  if (rot === '低' || rot === '低回転') base = 2;
+  else if (rot === '中' || rot === '中回転') base = 3;
+  else if (rot === '高' || rot === '高回転') base = 3;
+  return withHighTarget(base, highTargetCost);
 }
 </script>
 </body>
