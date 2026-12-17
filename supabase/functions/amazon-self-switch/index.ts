@@ -2,17 +2,19 @@
 // Amazonの出品の配送方式を自己発送（在庫1）に変え、在庫の販売先と出品受付の販売先を合わせる。
 import {createClient} from 'npm:@supabase/supabase-js@2.45.4';
 import {amazonCredentials,AmazonAccountError,type AmazonAccountId} from '../_shared/amazonAccounts.ts';
+import {expectedSellerIds} from '../_shared/amazonTenant.ts';
 const marketplace='A1VC38T7YXB528',endpoint='https://sellingpartnerapi-fe.amazon.com';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
 type Obj=Record<string,any>;
 export class SafeError extends Error{constructor(public status:number,message:string){super(message)}}
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-const sellers:Record<AmazonAccountId,string>={'amazon-1':'A1WI3OGPE43N2T','amazon-2':'A3E7BXJWH9TP11'};
+// 3アプリ化 第5段階：出品者IDはアプリごとの設定から。設定が無いアプリは今までの値。
+const sellers:Record<AmazonAccountId,string>=expectedSellerIds({'amazon-1':'A1WI3OGPE43N2T','amazon-2':'A3E7BXJWH9TP11'});
 export type SwitchApi={inspectFba:(sku:string)=>Promise<{httpStatus:number;rows:Obj[]}>;get:(sku:string)=>Promise<Obj|null>;patch:(sku:string,body:Obj)=>Promise<Obj>};
 function issues(data:Obj|null):string[]{return(Array.isArray(data?.issues)?data!.issues:[]).filter((v:Obj)=>v.severity==='ERROR').slice(0,5).map((v:Obj)=>{const code=/^[\w.-]{1,80}$/.test(v.code??'')?v.code:'ERROR';const message=typeof v.message==='string'&&!/token|secret|authorization|password|Bearer/i.test(v.message)?v.message.slice(0,450):'';return code+(message?'：'+message:'');});}
 function productType(listing:Obj){const type=listing.summaries?.find((v:Obj)=>v.marketplaceId===marketplace)?.productType;return typeof type==='string'&&/^[A-Z][A-Z0-9_]{0,199}$/.test(type)?type:'PRODUCT';}
 async function amazon(id:AmazonAccountId):Promise<SwitchApi>{
- const c=amazonCredentials(id);if(c.sellerId!==sellers[id])throw new SafeError(503,'販売先とAmazon出品者IDの設定が一致しません。');
+ const c=amazonCredentials(id);if(!sellers[id]||c.sellerId!==sellers[id])throw new SafeError(503,'販売先とAmazon出品者IDの設定が一致しません。');
  const r=await fetch('https://api.amazon.com/auth/o2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:c.clientId,client_secret:c.clientSecret,refresh_token:c.refreshToken}),signal:AbortSignal.timeout(15000)});
  const token=await r.json().catch(()=>null);if(!r.ok||!token?.access_token)throw new SafeError(502,'Amazonの認証に失敗しました。');
  const h={'x-amz-access-token':token.access_token,'x-amz-date':new Date().toISOString().replace(/[:-]|\.\d{3}/g,''),'Content-Type':'application/json','user-agent':'BussanDelivery/1.0 (Language=TypeScript; Platform=Supabase)'};

@@ -2,6 +2,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, AmazonAccountError, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
 import { downloadReport, marketplace } from '../amazon-fba-returns/report.ts';
 import { parseSellerInventory } from './report.ts';
+import { expectedSellerIds } from '../_shared/amazonTenant.ts';
+// 3アプリ化 第5段階：出品者IDはアプリごとの設定から。設定が無いアプリは今までの値。
+const inventorySellerIds = expectedSellerIds({ 'amazon-1': 'A1WI3OGPE43N2T', 'amazon-2': 'A3E7BXJWH9TP11' });
 
 const reportType = 'GET_MERCHANT_LISTINGS_ALL_DATA';
 const reportEndpoint = 'https://sellingpartnerapi-fe.amazon.com/reports/2021-06-30';
@@ -19,8 +22,8 @@ type Db = ReturnType<typeof serviceClient>;
 
 async function tokenFor(accountId: AmazonAccountId) {
   const credentials = amazonCredentials(accountId);
-  const expectedSeller = accountId === 'amazon-2' ? 'A3E7BXJWH9TP11' : 'A1WI3OGPE43N2T';
-  if (credentials.sellerId !== expectedSeller) throw new InventoryReportError('出品アカウントの設定が一致しません。');
+  const expectedSeller = inventorySellerIds[accountId === 'amazon-2' ? 'amazon-2' : 'amazon-1'];
+  if (!expectedSeller || credentials.sellerId !== expectedSeller) throw new InventoryReportError('出品アカウントの設定が一致しません。');
   const response = await fetch('https://api.amazon.com/auth/o2/token', {
     method: 'POST',
     body: new URLSearchParams({

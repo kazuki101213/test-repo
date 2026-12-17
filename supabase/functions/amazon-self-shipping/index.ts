@@ -1,9 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonCredentials, AmazonAccountError, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
+import { expectedSellerIds } from '../_shared/amazonTenant.ts';
 
 const marketplace = 'A1VC38T7YXB528';
 const orderUrl = 'https://sellingpartnerapi-fe.amazon.com/orders/2026-01-01/orders';
-const expectedSeller = { 'amazon-1': 'A1WI3OGPE43N2T', 'amazon-2': 'A3E7BXJWH9TP11' };
+// 3アプリ化 第5段階：出品者IDはアプリごとの設定から。設定が無いアプリは今までの値。
+const expectedSeller = expectedSellerIds({ 'amazon-1': 'A1WI3OGPE43N2T', 'amazon-2': 'A3E7BXJWH9TP11' });
 const headers = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info, content-type',
@@ -46,7 +48,7 @@ export function matchOpenOrder(value: unknown, skus: Set<string>, asin: string, 
 
 async function findOrder(account: AmazonAccountId, skus: Set<string>, asin: string, purchased: number) {
   const { clientId, clientSecret, refreshToken, sellerId } = amazonCredentials(account);
-  if (sellerId !== expectedSeller[account]) throw new ShippingError(503, 'Amazonの販売アカウント設定を確認してください。');
+  if (!expectedSeller[account] || sellerId !== expectedSeller[account]) throw new ShippingError(503, 'Amazonの販売アカウント設定を確認してください。');
   const authentication = await fetch('https://api.amazon.com/auth/o2/token', {
     method: 'POST', signal: AbortSignal.timeout(8000),
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

@@ -318,7 +318,7 @@ export default function FbaInboundPlan({plan,onUpdate}:{plan:InboundPlan;onUpdat
     {canSendBoxes&&(autoSendBoxes&&!problem?<p role="status">箱情報をAmazonに送信しています…</p>:act('送信','boxes',{boxes},false,'primary'))}
    </section>
    <div className="fba-work-sidebar">
-   <section className="fba-work-box"><h4>発送元</h4><p>{sender.name}<br/>〒{sender.postalCode}<br/>{sender.stateOrProvinceCode}{sender.city}{sender.addressLine1}{sender.addressLine2}<br/>{sender.phoneNumber}</p>
+   <section className="fba-work-box"><h4>発送元</h4>{sender?<p>{sender.name}<br/>〒{sender.postalCode}<br/>{sender.stateOrProvinceCode}{sender.city}{sender.addressLine1}{sender.addressLine2}<br/>{sender.phoneNumber}</p>:<p>発送元が設定されていません。</p>}
    <dl className="fba-work-settings">
     <dt>ワークフロー名</dt><dd>{plan.name}</dd>
     <dt>商品数</dt><dd>{items.length}点（各1点）</dd>

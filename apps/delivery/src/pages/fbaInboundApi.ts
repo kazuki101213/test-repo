@@ -2,7 +2,7 @@ import {getSupabase} from '@bussan/shared';
 import type {Box,Plan,Shipment,Transport} from '../../../../supabase/functions/amazon-fba-inbound/workflow';
 
 export type {Box,Shipment};
-export type InboundPlan=Plan & {sender:{name:string;postalCode:string;stateOrProvinceCode:string;city:string;addressLine1:string;addressLine2?:string;phoneNumber:string}};
+export type InboundPlan=Plan & {sender:{name:string;postalCode:string;stateOrProvinceCode:string;city:string;addressLine1:string;addressLine2?:string;phoneNumber:string}|null};
 export const amount=(charges:{amount:number;code:string}[]=[])=>charges.length
  ? charges.map(x=>new Intl.NumberFormat('ja-JP',{style:'currency',currency:x.code}).format(x.amount)).join(' ＋ ')
  : 'Amazonからの請求なし';
