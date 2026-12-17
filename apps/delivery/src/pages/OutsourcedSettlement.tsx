@@ -2,7 +2,7 @@
 // パソコンは表、スマホはカード（在庫・予備と同じ出し方）。
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { downloadInvoicePdf } from '@bussan/shared';
+import { downloadInvoicePdf, isAppOwner } from '@bussan/shared';
 import MonthInput from '../components/MonthInput';
 import DateInput from '../components/DateInput';
 import DocumentPreview from '../components/DocumentPreview';
@@ -178,7 +178,7 @@ export default function OutsourcedSettlement() {
         <label>発行日<DateInput required value={issued} onChange={e => setIssued(e.target.value)} /></label>
         <div className="invoice-toolbar-actions">
           {manager && <button type="button" className="btn" disabled={!account} onClick={() => account && setEditing(account)}>アカウント情報</button>}
-          {manager && <button type="button" className="btn" onClick={() => setEditing({ ...newAccountDraft(accounts ?? []), viewer_staff_ids: staff.filter(row => row.code === 'AA').map(row => row.id) })}>アカウントを追加</button>}
+          {manager && <button type="button" className="btn" onClick={() => setEditing({ ...newAccountDraft(accounts ?? []), viewer_staff_ids: staff.filter(row => isAppOwner(row)).map(row => row.id) })}>アカウントを追加</button>}
           <button type="button" className="btn" disabled={!settlement} onClick={() => window.print()}>印刷</button>
           <button type="button" className="btn primary" disabled={!settlement || pdfBusy} onClick={() => void savePdf()}>{pdfBusy ? 'PDFを作成中…' : 'PDF保存'}</button>
         </div>

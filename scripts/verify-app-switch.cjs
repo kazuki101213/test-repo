@@ -16,6 +16,10 @@ assert(access.opensManagementByDefault(osabe,'','',null));
 assert(!access.opensManagementByDefault(osabe,'?itemId=product','',null));
 assert(!access.opensManagementByDefault(osabe,'','','delivery'));
 assert(!access.opensManagementByDefault({code:'ZZ',role:'admin'},'','',null));
+// 3アプリ化 第3段階：持ち主の印で決める。印の列が無いDBでは今までどおり AA。
+assert(access.opensManagementByDefault({code:'II',role:'admin',is_owner:true},'','',null),'お二人のアプリでは本人が持ち主');
+assert(!access.opensManagementByDefault({code:'AA',role:'admin',is_owner:false},'','',null),'印が外れていればAAでも持ち主ではない');
+assert(access.isAppOwner({code:'AA'}) && !access.isAppOwner({code:'II'}),'印の列が無いときはAAだけ');
 storage.set(access.applicationModeKey,'delivery');
 access.resetApplicationChoiceForLogin();
 assert.equal(storage.get(access.applicationModeKey),undefined);
