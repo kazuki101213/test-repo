@@ -1,5 +1,15 @@
 @import './invoice-document.css';
 .invoice-tabs { margin:16px 0; }
+.invoice-auction-calendar { border-collapse:separate; border-spacing:4px; margin:8px 0 4px -4px; }
+.invoice-auction-calendar th { font-size:13px; font-weight:600; color:var(--muted); text-align:center; padding:2px 6px; }
+.invoice-auction-calendar tbody th { text-align:right; white-space:nowrap; }
+.invoice-auction-cell { width:150px; height:40px; padding:4px 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); vertical-align:middle; }
+.invoice-auction-cell.empty { border:0; background:transparent; }
+.invoice-auction-cell.checked { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, transparent); }
+.invoice-auction-cell > label { display:flex; align-items:center; gap:6px; font-size:14px; cursor:pointer; white-space:nowrap; }
+.invoice-auction-cell > label > input { width:18px; height:18px; margin:0; accent-color:var(--accent); }
+.invoice-auction-price { display:flex; align-items:center; gap:3px; margin-top:4px; font-size:13px; }
+.invoices .invoice-auction-price > input { width:72px; box-sizing:border-box; padding:2px 4px; min-height:28px; height:28px; }
 .invoice-auction-add { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; }
 .invoices .invoice-auction-add > .calendar-control { flex:0 0 170px; width:170px; max-width:100%; }
 .invoice-auction-workday-list { display:grid; gap:6px; margin:8px 0; max-width:930px; }
@@ -116,9 +126,9 @@
 .receipt-entry-actions { display:contents; }
 .invoice-extra button,.receipt-entry-row button { padding:8px; }
 .invoice-extra label > span > button,.receipt-entry-row label > span > button { width:30px; display:inline-flex; align-items:center; justify-content:center; padding:4px; }
-:is(.invoice-extra,.receipt-entry-row,.invoice-auction-day) input[type=number] { appearance:textfield; -moz-appearance:textfield; }
-:is(.invoice-extra,.receipt-entry-row,.invoice-auction-day) input[type=number]::-webkit-inner-spin-button,
-:is(.invoice-extra,.receipt-entry-row,.invoice-auction-day) input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+:is(.invoice-extra,.receipt-entry-row,.invoice-auction-day,.invoice-auction-price) input[type=number] { appearance:textfield; -moz-appearance:textfield; }
+:is(.invoice-extra,.receipt-entry-row,.invoice-auction-day,.invoice-auction-price) input[type=number]::-webkit-inner-spin-button,
+:is(.invoice-extra,.receipt-entry-row,.invoice-auction-day,.invoice-auction-price) input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
 .receipt-attachment { display:grid; gap:5px; font-size:13px; }
 .receipt-entry-row .receipt-camera-btn { width:100%; }
 .receipt-attachment-options { display:flex; flex-wrap:wrap; gap:8px; }
