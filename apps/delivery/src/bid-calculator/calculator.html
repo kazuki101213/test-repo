@@ -672,8 +672,9 @@ function showTab(tab, btn) {
 
 
 // Management app catalogue: read-only, per-user session held in memory only.
-const BUSSAN_API = 'https://xgoppuqoqeppckyunnvx.supabase.co';
-const BUSSAN_PUBLIC_KEY = 'sb_publishable_OU4Hc6ayg0m8Xe8bhV7Ofw_SKjj7bTx';
+// 接続先はアプリの設定（VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY）から BidCalculator.tsx が差し込む（2026-12-17 3アプリ化）。
+const BUSSAN_API = '__BUSSAN_SUPABASE_URL__';
+const BUSSAN_PUBLIC_KEY = '__BUSSAN_SUPABASE_KEY__';
 let bussanSession = null;
 let bussanBusy = false;
 let bussanGeneration = 0;

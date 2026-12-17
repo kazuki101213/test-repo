@@ -7,6 +7,8 @@ const allowedOrigins = new Set([
   'https://bussan-delivery.vercel.app',
   'http://localhost:5173',
   'http://localhost:5174',
+  // 3アプリ化（2026-12-17）：アプリごとの配信元を環境変数 ALLOWED_ORIGINS（カンマ区切り）で足せる。
+  ...(Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',').map(value => value.trim()).filter(Boolean),
 ]);
 
 function response(status: number, body: unknown, origin: string | null) {
