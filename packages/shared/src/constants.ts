@@ -16,7 +16,7 @@ export const CONDITIONS: ItemCondition[] = [
 
 export const WORK_STREAMS: WorkStream[] = ['テレビ', 'ブルーレイ', '付属品', 'その他'];
 
-// 2026-12-03 ユーザー指示（管理・納品アプリ共通）：Amazon返品依頼（Amazon返送依頼）は販売済の下、Amazon補填申請中はその下。
+// 2026-12-03 ユーザー指示（管理・納品アプリ共通）：Amazon返送依頼は販売済の下、Amazon補填申請中はその下。
 export const STATUSES: ItemStatus[] = ["受取前","検品中","商品登録前","出品中","取引中","販売済","Amazon返送依頼","Amazon補填申請中","返品処理","動作不良"];
 
 export const HELD_STATUSES: ItemStatus[] = ["受取前","検品中","Amazon返送依頼","Amazon補填申請中","商品登録前","動作不良"];
