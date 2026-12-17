@@ -12,7 +12,8 @@ const codes=rows=>rows.map(r=>r.code).join(',');
 for(const purpose of ['roster','assignee']){
   assert.equal(codes(s.deliveryStaffOptions(withDb,purpose)),codes(s.deliveryStaffOptions(base,purpose)),purpose+' が今までと同じ');
 }
-assert.deepEqual(s.inventoryPurchaserOptions(withDb).map(o=>o.id),s.inventoryPurchaserOptions(base).map(o=>o.id),'仕入担当の絞り込みが今までと同じ');
+assert.equal(s.inventoryPurchaserOptions(withDb).map(o=>o.id).join(','),s.inventoryPurchaserOptions(base).map(o=>o.id).join(','),'仕入担当の絞り込みが今までと同じ');
+assert.equal(s.inventoryPurchaserOptions(withDb).map(o=>o.id).join(','),'AA,OO');
 assert.equal(codes(s.deliveryStaffOptions(withDb,'assignee')),'AA,DD,HH,II,LL,MM','長部のアプリの納品担当者の選択肢');
 // お二人のアプリ：本人（II）が管理者、新しい担当者 PP・QQ
 const tenant=[{id:'II',code:'II',name:'久保田真由',display_name:null,role:'admin',is_active:true,roster_order:1,assignable:true,inventory_purchaser:true},
@@ -21,5 +22,5 @@ const tenant=[{id:'II',code:'II',name:'久保田真由',display_name:null,role:'
   {id:'AA',code:'AA',name:'長部一輝',display_name:null,role:'admin',is_active:true,roster_order:null,assignable:false,inventory_purchaser:false}];
 assert.equal(codes(s.deliveryStaffOptions(tenant)),'II,PP,QQ,AA','一覧に無いコードの人も並び順で出る');
 assert.equal(codes(s.deliveryStaffOptions(tenant,'assignee')),'II,PP','選べない人は出ない');
-assert.deepEqual(s.inventoryPurchaserOptions(tenant).map(o=>o.id),['II']);
+assert.equal(s.inventoryPurchaserOptions(tenant).map(o=>o.id).join(','),'II');
 console.log('担当者の並び・選択肢：OK');
