@@ -1,7 +1,9 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { japanMarketplace } from '../amazon-sale-notices/orders.ts';
+import { expectedSellerIds } from '../_shared/amazonTenant.ts';
 
-export const amazon2Seller = 'A3E7BXJWH9TP11';
+// 3アプリ化 第5段階：出品者IDはアプリごとの設定から。設定が無いアプリは今までの値。
+export const amazon2Seller = expectedSellerIds({ 'amazon-1': 'A1WI3OGPE43N2T', 'amazon-2': 'A3E7BXJWH9TP11' })['amazon-2'];
 type Get = (path: string, params: URLSearchParams) => Promise<unknown>;
 type Db = SupabaseClient<any, 'app', any>;
 type Obj = Record<string, unknown>;

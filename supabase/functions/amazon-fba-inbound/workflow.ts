@@ -1,3 +1,4 @@
+import {fbaSenders,type FbaSender} from '../_shared/amazonTenant.ts';
 export type Account = 'FBA1' | 'FBA2';
 export type Item = {item_id:string; sku:string; asin:string; title:string; condition:string; sales_channel: 'FBA'|Account; published_at?:string; released_at?:string|null};
 export type Box = {length:number; width:number; height:number; weight:number; items:string[]};
@@ -31,10 +32,17 @@ export function withoutDraftItems(work:Work,removed:string[]):Work {
 export const canResizeBoxes = (stage:Stage) => stage==='packed' || stage==='placement-options' || stage==='transport-options';
 export type Pending = {action:string; at:string; op?:string; boxes?:Box[]; createAfterPrep?:boolean; shipmentId?:string; windowId?:string; tracking?:Record<string,string>; remote?:string};
 export type Plan = {id:string; account:Account; name:string; staff_id:string; stage:Stage; revision:number; amazon_id:string|null; pending:Pending|null; work:Work; created_at:string; received_at?:string|null; fba_inbound_items:Item[]};
-export const senders = {
- FBA1:{name:'長部一輝',postalCode:'224-0057',stateOrProvinceCode:'神奈川県',city:'横浜市都筑区',addressLine1:'川和町1249-1',addressLine2:'メルヴェイユ2番館204',countryCode:'JP',phoneNumber:'08022407916'},
- FBA2:{name:'石嶋俊紀',postalCode:'333-0861',stateOrProvinceCode:'埼玉県',city:'川口市',addressLine1:'柳崎5-15-24',countryCode:'JP',phoneNumber:'08090332197'},
-} as const;
+// 3アプリ化 第5段階：発送元はアプリごとの設定（AMAZON_FBA_SENDERS）から。設定が無いアプリは今までの値。
+const configuredSenders = fbaSenders({
+ 'amazon-1':{name:'長部一輝',postalCode:'224-0057',stateOrProvinceCode:'神奈川県',city:'横浜市都筑区',addressLine1:'川和町1249-1',addressLine2:'メルヴェイユ2番館204',countryCode:'JP',phoneNumber:'08022407916'},
+ 'amazon-2':{name:'石嶋俊紀',postalCode:'333-0861',stateOrProvinceCode:'埼玉県',city:'川口市',addressLine1:'柳崎5-15-24',countryCode:'JP',phoneNumber:'08090332197'},
+});
+export const senders = {FBA1:configuredSenders['amazon-1'],FBA2:configuredSenders['amazon-2']} as Record<'FBA1'|'FBA2',FbaSender|null>;
+export function senderFor(account:'FBA1'|'FBA2'):FbaSender {
+ const sender=senders[account];
+ if(!sender) throw new WorkflowError(503,`${account}の発送元が設定されていません。`);
+ return sender;
+}
 export class WorkflowError extends Error {
  constructor(public status:number,message:string){super(message);}
 }

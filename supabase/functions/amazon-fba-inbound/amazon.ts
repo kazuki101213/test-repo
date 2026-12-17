@@ -1,10 +1,13 @@
 import {amazonCredentials} from '../_shared/amazonAccounts.ts';
+import {expectedSellerIds} from '../_shared/amazonTenant.ts';
 import {type Account,WorkflowError,type Charge} from './workflow.ts';
 
 export const marketplace='A1VC38T7YXB528';
 const endpoint='https://sellingpartnerapi-fe.amazon.com';
 export const inbound='/inbound/fba/2024-03-20';
-export const expectedSeller={FBA1:'A1WI3OGPE43N2T',FBA2:'A3E7BXJWH9TP11'};
+// 3アプリ化 第5段階：出品者IDはアプリごとの設定（AMAZON_EXPECTED_SELLERS）から。設定が無いアプリは今までの値。
+const sellerIds=expectedSellerIds({'amazon-1':'A1WI3OGPE43N2T','amazon-2':'A3E7BXJWH9TP11'});
+export const expectedSeller={FBA1:sellerIds['amazon-1'],FBA2:sellerIds['amazon-2']};
 export class AmazonError extends WorkflowError {
  constructor(public remoteStatus:number,message:string,public requestId?:string,public code?:string){super(remoteStatus===429?429:502,message);}
 }
@@ -15,7 +18,7 @@ export function amazonProblem(value:any) {
 }
 export async function amazonClient(account:Account) {
  const {clientId,clientSecret,refreshToken,sellerId}=amazonCredentials(account==='FBA1'?'amazon-1':'amazon-2');
- if(sellerId!==expectedSeller[account]) throw new WorkflowError(503,`${account}のAmazonアカウント設定を確認してください。`);
+ if(!expectedSeller[account]||sellerId!==expectedSeller[account]) throw new WorkflowError(503,`${account}のAmazonアカウント設定を確認してください。`);
  const lwa=await fetch('https://api.amazon.com/auth/o2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
   body:new URLSearchParams({grant_type:'refresh_token',client_id:clientId,client_secret:clientSecret,refresh_token:refreshToken}),signal:AbortSignal.timeout(8000)});
  const accessToken=lwa.ok?(await lwa.json()).access_token:null;

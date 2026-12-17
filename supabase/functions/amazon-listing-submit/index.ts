@@ -1,6 +1,9 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.45.4';
 import {amazonCredentials,AmazonAccountError,type AmazonAccountId} from '../_shared/amazonAccounts.ts';
 import {verifyAmazonPhotoCopies,type SignatureStore} from '../_shared/amazonImageVerification.ts';
+import {expectedSellerIds} from '../_shared/amazonTenant.ts';
+// 3アプリ化 第5段階：出品者IDはアプリごとの設定から。設定が無いアプリは今までの値。
+const listingSellerIds=expectedSellerIds({'amazon-1':'A1WI3OGPE43N2T','amazon-2':'A3E7BXJWH9TP11'});
 const marketplace='A1VC38T7YXB528',endpoint='https://sellingpartnerapi-fe.amazon.com';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
 export class SafeError extends Error{constructor(public status:number,message:string){super(message)}}
@@ -347,7 +350,7 @@ export async function reconcilePending(svc:any,requestId:string,connect=amazon){
   return{requestId,result:'error',status:e instanceof SafeError||e instanceof AmazonAccountError?e.status:502,note:e instanceof SafeError||e instanceof AmazonAccountError?e.message:'Amazonの照合に失敗しました。'};}
 }
 async function amazon(id:AmazonAccountId){
- const credentials=amazonCredentials(id),expected=id==='amazon-2'?'A3E7BXJWH9TP11':'A1WI3OGPE43N2T';if(credentials.sellerId!==expected)throw new SafeError(503,'販売先とAmazon出品者IDの設定が一致しません。');
+ const credentials=amazonCredentials(id),expected=listingSellerIds[id];if(!expected||credentials.sellerId!==expected)throw new SafeError(503,'販売先とAmazon出品者IDの設定が一致しません。');
  const r=await amazonFetch('https://api.amazon.com/auth/o2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:credentials.clientId,client_secret:credentials.clientSecret,refresh_token:credentials.refreshToken}),timeoutMs:15000});
  const token=await r.json().catch(()=>null);if(!r.ok||!token?.access_token)throw new SafeError(502,'Amazonの認証に失敗しました。');
  const path='/listings/2021-08-01/items/'+encodeURIComponent(credentials.sellerId)+'/';
