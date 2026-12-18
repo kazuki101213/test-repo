@@ -61,9 +61,11 @@ export default function InventoryOverview({items,canPrice,openPhotosFor,heading,
    return <div key={i.id} className={`approved-inventory-row approved-record${accessory?' approved-accessory':''}${separate?' approved-separate':''}${rowClass?.(i.id)??''}`} role="row" data-item-id={i.id} data-item-status={i.status} data-kind={accessory?(separate?'separate':'bundled'):'body'} style={{backgroundColor:bg}}>
     <div className="approved-identity" role="cell">
      {!accessory&&<button type="button" className="inventory-photo approved-photo" onClick={()=>onFullEdit(saleItem)} title="商品情報編集" aria-label={`${i.sku}の商品情報編集`}>{i.amazon_image_url?<img src={i.amazon_image_url} alt={`${i.title}の商品画像`} loading="lazy"/>:<span>写真なし</span>}</button>}
+     {/* 2026-12-18 ユーザー指示：付属品も本体と同じく、写真の場所（左の空き）を押すと商品情報編集を開く。「付属品」の札を押して開く作りはやめた。 */}
+     {accessory&&<button type="button" className="approved-accessory-edit-area" onClick={()=>onFullEdit(saleItem)} title="商品情報編集" aria-label={`${i.sku}の商品情報編集`}/>}
      <div className="approved-identity-text">
       {statusActions}
-      <div className="approved-serial-line"><strong>{button('lot_seq',serial)}</strong>{!accessory&&<span className="approved-product-number"> / {button('product_no',i.product_no??'—')}</span>}{accessory&&button('title',i.title)}{accessory?<button type="button" className="inventory-cell-edit" onClick={()=>onFullEdit(saleItem)} title="商品情報編集" aria-label={`${i.sku}の商品情報編集`}><span className="inventory-label inventory-accessory-label">{badge}</span></button>:<span className="inventory-label inventory-accessory-label">{badge}</span>}</div>
+      <div className="approved-serial-line"><strong>{button('lot_seq',serial)}</strong>{!accessory&&<span className="approved-product-number"> / {button('product_no',i.product_no??'—')}</span>}{accessory&&button('title',i.title)}<span className="inventory-label inventory-accessory-label">{badge}</span></div>
       {!accessory&&<div className="approved-model">{button(i.model_no?'model_no':'title',productModelText(i))}</div>}
       {button('sku',i.sku,'sku approved-sku')}
       {!accessory&&<div className="approved-asin">{button('asin',i.asin??'—')}{amazonProductUrl&&<a className="inline-reference-link inventory-inline-link" href={amazonProductUrl} target="_blank" rel="noopener noreferrer" aria-label={`${i.asin}をAmazonで開く`}><span className="external-link-arrow" aria-hidden="true" /></a>}<span> / {i.is_accessory?'付属品':'本体'}</span></div>}
