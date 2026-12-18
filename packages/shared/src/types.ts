@@ -14,7 +14,8 @@ export type ItemCondition =
 
 export type ItemStatus = '受取前' | '検品中' | 'Amazon返送依頼' | 'Amazon補填申請中' | '商品登録前' | '出品中' | '取引中' | '販売済' | '返品処理' | '動作不良';
 
-export type WorkStream = 'テレビ' | 'ブルーレイ' | '付属品' | 'その他';
+// 2026-12-18：その他（小物）は過去の記録のためだけに残す。今は小型・標準・大型・特大型（Amazonの区分）。
+export type WorkStream = 'テレビ' | 'ブルーレイ' | '付属品' | 'その他' | '小型' | '標準' | '大型' | '特大型';
 
 export type TurnoverClass = '高' | '中' | '低';
 
@@ -48,6 +49,8 @@ export interface Product {
   asin: string;
   model_no: string | null;
   shipping_category: 'モ' | 'ブ' | '小' | null;
+  // 2026-12-18：Amazonのサイズ区分（梱包の大きさ・重さから DB が決める）
+  amazon_size_tier?: '小型' | '標準' | '大型' | '特大型' | null;
   // 2026-12-18：作業ラインの指定（空ならサイズ区分で決める）
   work_stream?: WorkStream | null;
   shipping_size: string | null;
