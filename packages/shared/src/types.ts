@@ -48,6 +48,8 @@ export interface Product {
   asin: string;
   model_no: string | null;
   shipping_category: 'モ' | 'ブ' | '小' | null;
+  // 2026-12-18：作業ラインの指定（空ならサイズ区分で決める）
+  work_stream?: WorkStream | null;
   shipping_size: string | null;
   /** 通知しない（フリマウォッチの見張りから外す）。2026-12-04 */
   notify_muted?: boolean;
