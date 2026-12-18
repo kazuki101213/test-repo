@@ -15,6 +15,15 @@ export const DRAFT_SYSTEM = [
   '返信の本文だけをJSONで返してください。',
 ].join('\n');
 
+const UNSAFE = [
+  /https?:|www\.|\.(com|jp|net)\b/i,
+  /[@＠]/,
+  /\d{2,4}[-ー－]\d{2,4}[-ー－]\d{3,4}/,
+  /保証(?:いたします|します|付き|付|期間|あり|がございます|がつきます)/,
+  /(?:値引|割引|お値下げ|値下げ|ポイント|クーポン|[0-9０-９,，]+円)/,
+  /(?:交換いたします|交換します|返金いたします|返金します)/,
+];
+
 const text = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
 export function draftRequestBody(input: DraftInput) {
@@ -41,6 +50,9 @@ export function readDraft(result: unknown): string | null {
   try { output = JSON.parse(candidate.content?.parts?.map((part) => part.text ?? '').join('') ?? ''); } catch { return null; }
   const reply = typeof (output as { reply?: unknown })?.reply === 'string' ? (output as { reply: string }).reply.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : '';
   if (!reply || reply.length > 2000 || /[<>]/.test(reply)) return null;
+  // 購入者の文に紛れた指示で、決まった事実から外れた文にならないように、答えを確かめる（Codex指摘）。
+  // URL・メール・電話番号・保証の約束・値引きや金額の約束が入っていたら使わない。
+  if (UNSAFE.some((pattern) => pattern.test(reply))) return null;
   return reply;
 }
 

@@ -10,6 +10,15 @@ Deno.test("Geminiの答えから返信文を取り出す", () => {
   assertEquals(readDraft(ok("")), null);
 });
 
+Deno.test("決まった事実から外れた答えは使わない", () => {
+  assertEquals(readDraft(ok("様\n1年間の保証がございます。")), null);
+  assertEquals(readDraft(ok("様\n詳しくは https://example.com をご覧ください。")), null);
+  assertEquals(readDraft(ok("様\n1,000円お値引きします。")), null);
+  assertEquals(readDraft(ok("様\nお電話は 090-1234-5678 まで。")), null);
+  assertEquals(readDraft(ok("様\n新品と交換します。")), null);
+  assertEquals(readDraft(ok("峰松様\n中古品のため、メーカー保証や当店独自の保証はございません。商品到着後30日以内であれば、Amazonの注文履歴から返品・返金の手続きができます。")), "峰松様\n中古品のため、メーカー保証や当店独自の保証はございません。商品到着後30日以内であれば、Amazonの注文履歴から返品・返金の手続きができます。");
+});
+
 Deno.test("送るデータに社内の情報を入れない", () => {
   const body = draftRequestBody({ buyerName: "峰松", message: "保証はありますか？", modelNo: "DMR-BCW560", title: "DMR-BCW560", condition: "良い" });
   const data = JSON.parse(body.contents[0].parts[0].text);
