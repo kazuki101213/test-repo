@@ -1,0 +1,48 @@
+-- 2026-12-18：仕入れリストの作業ラインを、商品リストのサイズ区分（ブ・モ・小）と題名で決める。
+begin;
+do $test$
+declare aa uuid; today date := (now() at time zone 'Asia/Tokyo')::date; r record; row_of jsonb; result jsonb; p_small uuid;
+begin
+ select id into aa from app.staff where code='AA';
+ perform set_config('request.jwt.claim.sub',(select user_id::text from app.profiles where staff_id=aa limit 1),true);
+ insert into app.products(asin, model_no, maker, list_price, payout_estimate, shipping_category) values
+  ('BZZWS00001','ZZWS-BD1','SHARP',20000,16000,'ブ'),
+  ('BZZWS00002','ZZWS-MON1','LG',20000,16000,'モ'),
+  ('BZZWS00003','ZZWS-WALK1','SONY',6000,4800,'小');
+ select id into p_small from app.products where asin='BZZWS00003';
+
+ if app.work_stream_for_shipping_category('ブ')<>'ブルーレイ' or app.work_stream_for_shipping_category('モ')<>'テレビ'
+  or app.work_stream_for_shipping_category('小')<>'その他' or app.work_stream_for_shipping_category(null) is not null
+ then raise exception 'shipping category mapping is wrong'; end if;
+
+ set local role authenticated;
+ row_of := jsonb_build_object('purchased_at',today,'cost_amount',1000);
+ result := app.extension_sync_purchase_drafts('メルカリ','fixture',jsonb_build_array(
+  row_of||jsonb_build_object('marketplace_item_id','zzws-bd','marketplace_url','https://jp.mercari.com/item/zzws-bd','title','SHARP ZZWS-BD1 本体'),
+  row_of||jsonb_build_object('marketplace_item_id','zzws-mon','marketplace_url','https://jp.mercari.com/item/zzws-mon','title','LG ZZWS-MON1 モニター'),
+  row_of||jsonb_build_object('marketplace_item_id','zzws-walk','marketplace_url','https://jp.mercari.com/item/zzws-walk','title','SONY ウォークマン ZZWS-WALK1'),
+  row_of||jsonb_build_object('marketplace_item_id','zzws-rec','marketplace_url','https://jp.mercari.com/item/zzws-rec','title','パナソニック ブルーレイレコーダー DMR-ZZ999'),
+  row_of||jsonb_build_object('marketplace_item_id','zzws-remote','marketplace_url','https://jp.mercari.com/item/zzws-remote','title','ブルーレイレコーダー用リモコン N2QAYB000000'),
+  row_of||jsonb_build_object('marketplace_item_id','zzws-unknown','marketplace_url','https://jp.mercari.com/item/zzws-unknown','title','よく分からない道具 ZZQQ-1')),false);
+ if (result->>'inserted')::int<>6 then raise exception 'fixture drafts were not inserted: %',result; end if;
+ reset role;
+
+ for r in select marketplace_item_id id, work_stream::text ws, product_id from app.marketplace_purchase_drafts where marketplace_item_id like 'zzws-%' loop
+  if (r.id='zzws-bd' and r.ws is distinct from 'ブルーレイ') or (r.id='zzws-mon' and r.ws is distinct from 'テレビ')
+   or (r.id='zzws-walk' and r.ws is distinct from 'その他') or (r.id='zzws-rec' and r.ws is distinct from 'ブルーレイ')
+   or (r.id='zzws-remote' and r.ws is not null) or (r.id='zzws-unknown' and r.ws is not null)
+  then raise exception 'wrong work stream: % %', r.id, r.ws; end if;
+ end loop;
+
+ -- 商品リストのサイズ区分を直すと、仕入れリストの行も直る。
+ update app.products set shipping_category='ブ' where id=p_small;
+ select work_stream::text ws into r from app.marketplace_purchase_drafts where marketplace_item_id='zzws-walk';
+ if r.ws is distinct from 'ブルーレイ' then raise exception 'draft did not follow the shipping category change: %', r.ws; end if;
+
+ -- 商品が外れたら（未特定に戻ったら）、題名だけで決め直す。
+ update app.marketplace_purchase_drafts set product_id=null where marketplace_item_id='zzws-walk';
+ select work_stream::text ws into r from app.marketplace_purchase_drafts where marketplace_item_id='zzws-walk';
+ if r.ws is not null then raise exception 'unidentified walkman must be undetermined: %', r.ws; end if;
+end;
+$test$;
+rollback;

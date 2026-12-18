@@ -147,7 +147,9 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setTrackingNo(draft.tracking_no ?? '');
     // 2026-12-03：仕入れリストの商品がリモコン・電源ケーブルなら、作業区分を付属品にし、商品名を「リモコン」「電源ケーブル」にする。
     const accessoryTitle = accessoryTitleFor(draft);
-    if (accessoryTitle) { setWorkStream('付属品'); setTitle(accessoryTitle); }
+    // 2026-12-18 ユーザー指示：作業ラインは仕入れリストで決めたもの（商品リストのサイズ区分・題名）を入れる。決まらなければ空にして人が選ぶ。
+    setWorkStream(accessoryTitle ? '付属品' : draft.work_stream ?? '');
+    if (accessoryTitle) setTitle(accessoryTitle);
     if (draft.deliverer_id) setDelivererId(draft.deliverer_id);
     let active=true;
     if (draft.product_id) fetchProduct(draft.product_id).then(product=>{if(active && product)setProducts(current=>current.some(row=>row.id===product.id)?current:[...current,product]);}).catch(()=>undefined);
@@ -477,7 +479,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                 </select>
               </label>
               <label className="field"><span>作業ライン</span>
-                <select value={workStream} onChange={(e) => changeWorkStream(e.target.value as WorkStream | '')}>
+                <select value={workStream} onChange={(e) => changeWorkStream(e.target.value as WorkStream | '')} required={!!draft}>
                   <option value="">—</option>
                   {WORK_STREAMS.map((w) => <option key={w} value={w}>{workStreamLabels[w]}</option>)}
                 </select>
