@@ -596,6 +596,18 @@ export async function generateListingKeywords(input: { itemId:string; target:'me
   return {keywords:data.keywords,previous:Array.isArray(data.previous)?data.previous.filter((v:unknown)=>typeof v==='string'):[],cached:data.cached===true};
 }
 
+/** 2026-12-18：仕入担当者からのコメントを Gemini で読み、購入者向けの説明文に入れる文（0〜3文）を返す。コメントはサーバーで読む。 */
+export async function generateListingMemoNotes(input: { itemId:string; category:string }): Promise<{lines:string[];previous:string[];cached:boolean}> {
+  const {data,error}=await getSupabase().functions.invoke('listing-memo-notes',{body:input});
+  if(error){
+    const message=await error.context?.json?.().then((body:{error?:string})=>body.error).catch(()=>null);
+    throw new Error(message||'コメントの読み取りに接続できませんでした。説明文はそのまま保存できます。');
+  }
+  if(!Array.isArray(data?.lines))throw new Error('コメントの読み取り結果を確認できません。');
+  const strings=(value:unknown)=>Array.isArray(value)?value.filter((v:unknown):v is string=>typeof v==='string'):[];
+  return {lines:strings(data.lines),previous:strings(data.previous),cached:data.cached===true};
+}
+
 /** 動作不良の報告と取引メッセージから、出品者への返品・返金のお願い文をAI（Gemini）で下書きする。送信はしない。 */
 export async function generateReturnMessage(itemId: string): Promise<string> {
   const {data,error}=await getSupabase().functions.invoke('marketplace-return-message',{body:{itemId}});
