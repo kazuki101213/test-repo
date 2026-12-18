@@ -47,9 +47,8 @@
 .approved-accessory .approved-purchase > .approved-field:nth-last-child(n+3) { grid-column:1/-1; }
 .approved-accessory .approved-profits .approved-actual { font-size:13px; line-height:14px; }
 .approved-accessory .approved-identity { align-items:stretch; padding-left:8px; }
-/* 付属品の写真の場所：本体の写真と同じ幅の空き。押すと商品情報編集 */
+/* 付属品の写真の場所：本体の写真と同じ幅の空き。押すと商品情報編集。写真・色・枠は付けない（2026-12-18 ユーザー指示） */
 .approved-accessory-edit-area { flex:0 0 112px; width:112px; min-height:40px; margin:0; padding:0; background:transparent; border:0; border-radius:4px; cursor:pointer; }
-.approved-accessory-edit-area:hover,.approved-accessory-edit-area:focus-visible { background:color-mix(in srgb,var(--surface-2) 70%,transparent); }
 .approved-accessory .approved-identity-text { align-self:center; }
 .approved-accessory .approved-serial-line strong { font-size:16px; line-height:20px; }
 .approved-accessory .approved-serial-line { gap:5px; }
@@ -127,7 +126,7 @@
  .approved-comments .approved-field+.approved-field { margin-top:0; }
  .approved-record .inventory-comment { display:block; overflow:visible; -webkit-line-clamp:unset; }
  .approved-accessory .approved-identity { padding:0; }
- .approved-accessory-edit-area { flex-basis:40px; width:40px; background:var(--surface-2); }
+ .approved-accessory-edit-area { flex-basis:40px; width:40px; }
  .approved-accessory .approved-purchase { display:block; }
  .with-purchase .approved-accessory .approved-purchase { order:3; }
  .with-purchase .approved-accessory .approved-amazon-price { order:4; }
