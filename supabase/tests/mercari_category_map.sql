@@ -27,6 +27,9 @@ begin
   if not (res->'missing_in_map') @> '[3906]' then raise exception 'missing not reported %', res; end if;
   select app.mercari_category_ids(x) into ids from app.products x where x.id=p;
   if ids <> '{3888}' then raise exception 'after removal %', ids; end if;
+  -- 2026-12-18：箱の大きさをまだ読んでいない商品は、カテゴリが新しくても先に読む
+  if not exists (select 1 from app.amazon_category_refresh_targets(100) t where t.id=p) then raise exception 'package-unchecked product not targeted'; end if;
+  update app.products set amazon_package_checked_at = now() where id=p;
   -- 取り直し対象：今取り直した商品は30日たつまで出ない
   if exists (select 1 from app.amazon_category_refresh_targets(100) t where t.id=p) then raise exception 'fresh product targeted'; end if;
   update app.products set amazon_category_checked_at = now() - interval '31 days' where id=p;
