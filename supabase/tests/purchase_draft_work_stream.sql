@@ -93,9 +93,9 @@ begin
  if r.ws is distinct from '標準' then raise exception 'draft must follow package size: %', r.ws; end if;
  -- 在庫の「その他（旧小物）」も区分に直る
  insert into app.items(sku, lot_seq, purchased_at, title, cost_amount, product_id, work_stream, purchaser_id, marketplace)
-  values ('ZZWS-ITEM-1', 999901, today, 'ZZWS-RADIO1', 1000, p, 'その他', aa, 'メルカリ');
+  values ('999901-AA-20261218-1000', 999901, today, 'ZZWS-RADIO1', 1000, p, 'その他', aa, 'メルカリ');
  perform app.save_amazon_package(p, 300, 200, 100, 800);
- if (select work_stream::text from app.items where sku='ZZWS-ITEM-1') is distinct from '標準' then raise exception 'legacy item must follow size tier'; end if;
+ if (select work_stream::text from app.items where sku='999901-AA-20261218-1000') is distinct from '標準' then raise exception 'legacy item must follow size tier'; end if;
 end;
 $test$;
 rollback;
