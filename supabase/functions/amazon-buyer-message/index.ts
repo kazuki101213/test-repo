@@ -4,6 +4,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parseBuyerMessage } from "./parse.ts";
+import { makeDraft } from "./draft.ts";
 
 const HEADERS = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: HEADERS });
@@ -33,5 +34,27 @@ Deno.serve(async (request) => {
     const status = error.code === "42501" ? 401 : 400;
     return reply({ error: status === 401 ? "合言葉が違います" : "記録できませんでした" }, status);
   }
+  // 2026-12-18 新しく記録した連絡には、Geminiで返信文の下書きを付ける。作れなくても記録・通知はそのまま。
+  if (data) await attachDraft(admin, String(data), parsed.buyerName, parsed.message);
   return reply({ ok: true, created: !!data });
 });
+
+// deno-lint-ignore no-explicit-any
+async function attachDraft(admin: any, id: string, buyerName: string | null, message: string) {
+  try {
+    const { data: row } = await admin.schema("app").from("buyer_messages").select("item_id").eq("id", id).maybeSingle();
+    let item: { title?: string | null; condition?: string | null; products?: { model_no?: string | null } | Array<{ model_no?: string | null }> | null } | null = null;
+    if (row?.item_id) {
+      const { data } = await admin.schema("app").from("items").select("title,condition,products(model_no)").eq("id", row.item_id).maybeSingle();
+      item = data;
+    }
+    const product = Array.isArray(item?.products) ? item?.products[0] : item?.products;
+    const draft = await makeDraft(
+      { buyerName, message, modelNo: product?.model_no ?? null, title: item?.title?.replace(/【[^】]*】/g, "").trim() ?? null, condition: item?.condition ?? null },
+      { key: Deno.env.get("GEMINI_API_KEY"), model: Deno.env.get("GEMINI_MESSAGE_MODEL") || Deno.env.get("GEMINI_KEYWORDS_MODEL") },
+    );
+    if (draft) await admin.schema("app").from("buyer_messages").update({ reply_draft: draft, reply_draft_at: new Date().toISOString() }).eq("id", id).is("reply_draft", null);
+  } catch {
+    // 下書きは無くても困らない（管理者が自分で書く）
+  }
+}
