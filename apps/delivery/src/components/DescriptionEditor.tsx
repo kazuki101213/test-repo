@@ -1,5 +1,6 @@
 import ColoredSelect from './ColoredSelect';
 import { useListingKeywords } from '../useListingKeywords';
+import { useListingMemoNotes } from '../useListingMemoNotes';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { productListingName, type DeliveryTask, type SellerDraft } from '@bussan/shared';
 import { fetchPhotoManufactureYear, fetchProductMaker, saveDeliveryDescription } from '../api';
@@ -122,13 +123,16 @@ export default function DescriptionEditor({ task, listingSkus, onSaved, embedded
   const selected = accessories.split(/[、,\n]+/).map(value => value.trim()).filter(Boolean);
   const [regenerate,setRegenerate] = useState(false);
   useEffect(()=>{if(!embedded||!regenerate)return;const next=splitMarketplaceListing(generated);embedded.onChange({title:target==='amazon'?embedded.value.title:next.title,description:target==='amazon'?generated:next.body,condition,...(PRODUCT_TYPES.includes(product as typeof PRODUCT_TYPES[number])?{category:product as SellerDraft['category']}:{})});setRegenerate(false);},[generated,regenerate]);
-  const updateSelection = () => { setManual(null); setSaved(false); setNotice('');if(embedded)setRegenerate(true); };
+  const updateSelection = () => { memoNotes.reset(); setManual(null); setSaved(false); setNotice('');if(embedded)setRegenerate(true); };
 
   function updateListing(title: string, body: string) {
     embedded?.onChange({title,description:body});
     setManual(joinMarketplaceListing(target, title, body)); setSaved(false); setNotice('');
   }
 
+  // 2026-12-18 ユーザー指示：説明文を作るとき、仕入担当者からのコメントも見る（コメントから作った文を説明文に入れる）
+  const memoNotes = useListingMemoNotes({itemId:task.id,target,category:product,memo:task.memo??'',body:target==='amazon'?description:listing.body,disabled:busy||!!embedded?.disabled,
+    apply:next=>{ if(target==='amazon'){ embedded?.onChange({description:next}); setManual(next); setSaved(false); setNotice(''); } else updateListing(listingTitle,next); }});
   const ai = useListingKeywords({itemId:task.id,target,title:listingTitle,body:listing.body,category:product,manufacturer,sku:task.sku,disabled:busy||!!embedded?.disabled,apply:body=>updateListing(listingTitle,body)});
 
   async function copyField(field: 'title' | 'body', value: string) {
@@ -229,11 +233,13 @@ export default function DescriptionEditor({ task, listingSkus, onSaved, embedded
       <div className={`description-actions${embedded?.actions?' description-listing-actions':''}`}>
       {manual !== null && description && <button type="button" className="btn" disabled={!generated} onClick={updateSelection}>選択内容から再生成</button>}
       {target !== 'amazon' && <button className="btn primary" type="button" disabled={ai.busy||!listingTitle.trim()||!product} onClick={()=>void ai.generate(true)}>{ai.busy?'生成中…':'関連キーワードを生成'}</button>}
+      {!!task.memo?.trim() && <button className="btn" type="button" disabled={memoNotes.busy||!memoNotes.lines.length||!(target==='amazon'?description:listing.body).trim()} title="仕入担当者からのコメントの内容を説明文に入れ直します" onClick={memoNotes.applyNow}>{memoNotes.busy?'コメント確認中…':'コメントを反映'}</button>}
       <button className="btn primary" type="submit" disabled={readingYear}>{busy ? '保存中…' : saved ? '上書き保存' : '説明文を保存'}</button>
       {typeof embedded?.actions==='function'?embedded.actions(persistDetails,readingYear):embedded?.actions}
       </div>
       {embedded?.afterActions}
       {target !== 'amazon' && ai.message && <p className="description-ai-message muted" role="status">{ai.message}</p>}
+      {memoNotes.message && <p className="description-ai-message muted" role="status">{memoNotes.message}</p>}
       {listingLayout && options}
     </fieldset>
     {notice && <p role="status">{notice}</p>}{error && <div className="error" role="alert">{error}</div>}
