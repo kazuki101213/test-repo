@@ -313,7 +313,7 @@ export default function Products({ me }: { me: Staff }) {
                 {/* 2026-12-09 ユーザー指示：仕入れ目標金額の右に、販売先がAmazonの今の在庫数 */}
                 <td className="num">{summaries[p.id] ? (summaries[p.id]?.amazon_stock ?? 0) + '点' : '—'}</td>
                 <td>{cell(p, 'has_sold_before', p.has_sold_before ? '有' : '無')}</td>
-                <td><button type="button" className="inventory-cell-edit" title="クリックしてサイズ区分・配送サイズを変更" onClick={() => startSizeEdit(p)}>{p.shipping_category ? `${p.shipping_category} ${p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}` : p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}</button></td>
+                <td><button type="button" className="inventory-cell-edit" title="クリックしてサイズ区分・配送サイズを変更" onClick={() => startSizeEdit(p)}>{p.shipping_category ? `${p.shipping_category === '小' ? (p.amazon_size_tier ?? 'Amazonの区分（未取得）') : p.shipping_category} ${p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}` : p.shipping_size ? shippingSizeLabel(p.shipping_size) : '未設定'}</button></td>
                 {/* 2026-12-07 ユーザー指示：サイズの右にメモ。押すと変更できる。 */}
                 <td className="product-note"><button type="button" className={'inventory-cell-edit' + (p.note ? '' : ' note-empty')} title={p.note ? p.note + '\n（クリックで全文・変更）' : 'クリックしてメモを書く'} onClick={() => startEdit(p, 'note')}>{p.note ? p.note.replace(/\s+/g, ' ') : '未記入'}</button></td>
                 <td><label className="expense-selection" title="チェックを付けるとフリマウォッチで通知しません"><input type="checkbox" aria-label={`${p.model_no || p.asin}（${p.asin}）を通知しない`} checked={Boolean(p.notify_muted)} disabled={loading || busy || deleting || confirmation.pending} onChange={event => void toggleNotifyMuted(p, event.target.checked)} /></label></td>

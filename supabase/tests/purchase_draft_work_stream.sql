@@ -9,10 +9,12 @@ begin
   ('BZZWS00001','ZZWS-BD1','SHARP',20000,16000,'ブ'),
   ('BZZWS00002','ZZWS-MON1','LG',20000,16000,'モ'),
   ('BZZWS00003','ZZWS-WALK1','SONY',6000,4800,'小');
+ -- 小の商品は Amazon の区分（梱包の大きさ）で決める。ウォークマンは 12×8×1.5cm・120g → 小型
+ update app.products set package_length_mm=120, package_width_mm=80, package_height_mm=15, package_weight_g=120 where asin='BZZWS00003';
  select id into p_small from app.products where asin='BZZWS00003';
 
  if app.work_stream_for_shipping_category('ブ')<>'ブルーレイ' or app.work_stream_for_shipping_category('モ')<>'テレビ'
-  or app.work_stream_for_shipping_category('小')<>'その他' or app.work_stream_for_shipping_category(null) is not null
+  or app.work_stream_for_shipping_category(null) is not null
  then raise exception 'shipping category mapping is wrong'; end if;
 
  set local role authenticated;
@@ -29,7 +31,7 @@ begin
 
  for r in select marketplace_item_id id, work_stream::text ws, product_id from app.marketplace_purchase_drafts where marketplace_item_id like 'zzws-%' loop
   if (r.id='zzws-bd' and r.ws is distinct from 'ブルーレイ') or (r.id='zzws-mon' and r.ws is distinct from 'テレビ')
-   or (r.id='zzws-walk' and r.ws is distinct from 'その他') or (r.id='zzws-rec' and r.ws is distinct from 'ブルーレイ')
+   or (r.id='zzws-walk' and r.ws is distinct from '小型') or (r.id='zzws-rec' and r.ws is distinct from 'ブルーレイ')
    or (r.id='zzws-remote' and r.ws is not null) or (r.id='zzws-unknown' and r.ws is not null)
   then raise exception 'wrong work stream: % %', r.id, r.ws; end if;
  end loop;
@@ -71,3 +73,23 @@ begin
 end;
 $test$;
 rollback;
+
+-- 2026-12-18：Amazon のサイズ区分（小型・標準・大型・特大型）の境目
+do $test$
+begin
+ if app.amazon_size_tier_of(250,180,20,250) is distinct from '小型' then raise exception 'small edge'; end if;
+ if app.amazon_size_tier_of(20,250,180,250) is distinct from '小型' then raise exception 'small edge any order'; end if;
+ if app.amazon_size_tier_of(250,180,21,250) is distinct from '標準' then raise exception 'standard by height'; end if;
+ if app.amazon_size_tier_of(250,180,20,251) is distinct from '標準' then raise exception 'standard by weight'; end if;
+ if app.amazon_size_tier_of(450,350,200,9000) is distinct from '標準' then raise exception 'standard edge'; end if;
+ if app.amazon_size_tier_of(500,50,30,500) is distinct from '大型' then raise exception 'large by longest side'; end if;
+ if app.amazon_size_tier_of(450,350,200,9001) is distinct from '大型' then raise exception 'large by weight'; end if;
+ if app.amazon_size_tier_of(1000,600,399,39999) is distinct from '大型' then raise exception 'large edge'; end if;
+ if app.amazon_size_tier_of(1000,600,400,1000) is distinct from '特大型' then raise exception 'xl by total'; end if;
+ if app.amazon_size_tier_of(500,400,300,40000) is distinct from '特大型' then raise exception 'xl by weight'; end if;
+ if app.amazon_size_tier_of(null,1,1,1) is not null then raise exception 'missing must be null'; end if;
+ if app.product_work_stream(null,'小',null) is not null then raise exception 'unknown tier must be undetermined'; end if;
+ if app.product_work_stream(null,'小','標準') is distinct from '標準' then raise exception 'tier work stream'; end if;
+ if app.product_work_stream('ブルーレイ','小','標準') is distinct from 'ブルーレイ' then raise exception 'override wins'; end if;
+end;
+$test$;

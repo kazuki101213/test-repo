@@ -43,7 +43,8 @@ export const PRODUCT_TURNOVER = ['高', '中', '低'];
 export const PRODUCT_SHIPPING_CATEGORIES = [
   { value: 'モ', label: 'モニター（モ）', defaultSize: '140' },
   { value: 'ブ', label: 'ブルーレイレコーダー（ブ）', defaultSize: '100' },
-  { value: '小', label: '小物（小）', defaultSize: '' },
+  // 2026-12-18 ユーザー指示：「小物」はなくし、Amazonの区分（小型・標準・大型・特大型）を箱の大きさから自動で決める。
+  { value: '小', label: 'Amazonの区分（小型・標準・大型・特大型）', defaultSize: '' },
 ];
 export const PRODUCT_SHIPPING_SIZES = [
   '60', '80', '100', '120', '140', '160', '180', '200', 'ネコポス',

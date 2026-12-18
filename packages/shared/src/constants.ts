@@ -14,7 +14,9 @@ export const CONDITIONS: ItemCondition[] = [
   '新品', '再生品', 'ほぼ新品', '非常に良い', '良い', '可', 'ジャンク',
 ];
 
-export const WORK_STREAMS: WorkStream[] = ['テレビ', 'ブルーレイ', '付属品', 'その他'];
+// 2026-12-18 ユーザー指示：小物（その他）は選べなくし、Amazonの区分で分ける。
+export const WORK_STREAMS: WorkStream[] = ['テレビ', 'ブルーレイ', '付属品', '小型', '標準', '大型', '特大型'];
+export const WORK_STREAM_LABELS: Record<WorkStream, string> = { 'テレビ': 'モニター・テレビ', 'ブルーレイ': 'ブルーレイレコーダー', '付属品': '付属品', 'その他': '小物（旧）', '小型': '小型', '標準': '標準', '大型': '大型', '特大型': '特大型' };
 
 // 2026-12-03 ユーザー指示（管理・納品アプリ共通）：Amazon返送依頼は販売済の下、Amazon補填申請中はその下。
 export const STATUSES: ItemStatus[] = ["受取前","検品中","商品登録前","出品中","取引中","販売済","Amazon返送依頼","Amazon補填申請中","返品処理","動作不良"];

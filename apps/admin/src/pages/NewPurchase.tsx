@@ -4,7 +4,7 @@ import ColoredSelect from '../components/ColoredSelect';
 import DateInput from '../components/DateInput';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  CONDITIONS, MARKETPLACES, WORK_STREAMS, yen, buildSku,
+  CONDITIONS, MARKETPLACES, WORK_STREAMS, WORK_STREAM_LABELS, yen, buildSku,
   fetchSpareAccessories,
 } from '@bussan/shared';
 import type {
@@ -17,7 +17,7 @@ import { buildPurchaseUrl, parsePurchaseUrl } from '../purchaseUrl';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const canAssignPurchase = (staff: Staff) => staff.is_active && (staff.role === 'admin' || staff.role === 'purchaser');
-const workStreamLabels: Record<WorkStream, string> = { 'テレビ': 'モニター・テレビ', 'ブルーレイ': 'ブルーレイレコーダー', '付属品': '付属品', 'その他': '小物' };
+const workStreamLabels = WORK_STREAM_LABELS;
 const handoffTemplates = [
   '着払いです。',
   '動作確認は出来る環境があればやってください。\nできなければ大丈夫です。',
