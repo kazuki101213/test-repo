@@ -77,7 +77,7 @@ rollback;
 -- 大きさが後から読めたら、仕入れリストの行も区分に決まる（Codex指摘）。
 begin;
 do $test$
-declare aa uuid; today date := (now() at time zone 'Asia/Tokyo')::date; r record; p uuid;
+declare aa uuid; today date := (now() at time zone 'Asia/Tokyo')::date; r record; p uuid; iid uuid;
 begin
  select id into aa from app.staff where code='AA';
  perform set_config('request.jwt.claim.sub',(select user_id::text from app.profiles where staff_id=aa limit 1),true);
@@ -91,6 +91,11 @@ begin
  perform app.save_amazon_package(p, 300, 200, 100, 800);
  select work_stream::text ws into r from app.marketplace_purchase_drafts where marketplace_item_id='zzws-radio';
  if r.ws is distinct from '標準' then raise exception 'draft must follow package size: %', r.ws; end if;
+ -- 在庫の「その他（旧小物）」も区分に直る
+ insert into app.items(sku, lot_seq, purchased_at, title, cost_amount, product_id, work_stream, purchaser_id, deliverer_id, marketplace, sales_channel)
+  values ('999901-AAAA-20261218-1000', 999901, today, 'ZZWS-RADIO1', 1000, p, 'その他', aa, aa, 'メルカリ', 'FBA') returning id into iid;
+ perform app.save_amazon_package(p, 300, 200, 100, 800);
+ if (select work_stream::text from app.items where id=iid) is distinct from '標準' then raise exception 'legacy item must follow size tier'; end if;
 end;
 $test$;
 rollback;
