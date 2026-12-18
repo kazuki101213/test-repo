@@ -153,6 +153,8 @@ export interface PurchaseDraft {
   /** 2026-12-09: 仕入れリストのうちに追跡番号の巡回で読んだ番号（在庫・予備に登録するとき引き継ぐ） */
   tracking_no?: string | null;
   remote_status?: 'あり' | 'なし' | '不明' | null;
+  // 2026-12-18：色違い・種類違いを題名の色や写真で選んだ根拠（選べなかった理由）。
+  variant_reason?: string | null;
   remote_reason?: string | null;
   state: 'draft' | 'registered' | 'dismissed';
   registered_item_id: string | null;

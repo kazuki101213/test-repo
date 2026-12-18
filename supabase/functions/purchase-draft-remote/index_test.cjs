@@ -162,4 +162,50 @@ test('2026-12-12: no remote in the title, the description or any photo is なし
   assert.equal(exports.noMentionVerdict({remote:'不明',reason:'',allSeen:true,saidNotShown:true},description,'DMR-BRG1030',false).remote,'なし');}
  // 写真に写っていれば これまでどおり あり
  {const {request}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:2}});assert.equal((await (await request({draftId,description,photos})).json()).remote,'あり');}
+});// 2026-12-18 ユーザー指示「写真でも判断して」：同じ型番の色違いを、写真と説明文で候補から選ぶ（mode:'variant'）。
+function setupVariant({candidates=[{id:'00000000-0000-0000-0000-0000000000a1',label:'SONY 黒 本体',model_no:'NW-S313'},{id:'00000000-0000-0000-0000-0000000000a2',label:'SONY 青 本体',model_no:'NW-S313'}],verdict={choice:2,reason:'写真1枚目が青'},role='admin',productId=null,checked=null,http=200,image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
+ const state={calls:[],rpcs:[],updates:[],logs:[]};
+ const table=name=>{const q={select(){return q;},eq(){return q;},is(){return q;},update(v){state.updates.push(v);return q;},
+  maybeSingle:async()=>({data:name==='profiles'?{staff_id:'s'}:name==='staff'?{role,is_active:true}:{id:draftId,state:'draft',title:'SONY ウォークマン NW-S313 動作確認済み',product_id:productId,item_description:null,variant_checked_at:checked},error:null}),
+  then(resolve){resolve({data:[{id:draftId}],error:null});}};return q;};
+ const client={auth:{getUser:async()=>({data:{user:{id:'u'}},error:null})},from:table,rpc:async(name,args)=>{state.rpcs.push({name,args});
+  if(name==='purchase_draft_variant_candidates')return {data:candidates,error:null};
+  if(name==='purchase_draft_variant_apply')return {data:true,error:null};
+  return {data:null,error:null};}};
+ let source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
+ const context={exports:{},createClient:()=>client,console:{error:(...a)=>state.logs.push(a.join(' '))},setTimeout:(f)=>setTimeout(f,0),AbortSignal,Response,Request,JSON,Date,URL,btoa,
+  Deno:{env:{get:k=>k==='GEMINI_API_KEY'?'k':k==='SUPABASE_URL'?'https://x.invalid':k.startsWith('SUPABASE_')?'v':undefined}},
+  fetch:async(url,init)=>{state.calls.push({url,init});
+   if(!String(url).startsWith('https://generativelanguage.'))return image(String(url));
+   return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(verdict)}]}}]}),{status:http});}};
+ vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
+ const request=(body)=>context.exports.handler(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer t'},body:JSON.stringify(body)}));
+ return {state,request,exports:context.exports};
+}
+const variantPhotos=['https://static.mercdn.net/item/detail/orig/photos/m1_1.jpg','https://static.mercdn.net/item/detail/orig/photos/m1_2.jpg'];
+test('2026-12-18: variant mode picks a candidate from photos and lets the DB check and store it',async()=>{
+ const {request,state}=setupVariant();
+ const res=await request({draftId,mode:'variant',description:'動作確認済みです',photos:variantPhotos});assert.equal(res.status,200);
+ const body=await res.json();assert.equal(body.choice,2);assert.equal(body.productId,'00000000-0000-0000-0000-0000000000a2');
+ const gemini=state.calls.find(c=>String(c.url).startsWith('https://generativelanguage.'));const sent=JSON.parse(gemini.init.body);
+ assert(JSON.stringify(sent).includes('候補2：NW-S313 SONY 青 本体'));assert(JSON.stringify(sent).includes('inlineData'));
+ const apply=state.rpcs.find(r=>r.name==='purchase_draft_variant_apply');assert.equal(apply.args.p_product_id,'00000000-0000-0000-0000-0000000000a2');assert(apply.args.p_reason.includes('写真1枚目が青'));
+ assert(state.rpcs.findIndex(r=>r.name==='purchase_draft_variant_attempt')<state.rpcs.findIndex(r=>r.name==='purchase_draft_variant_apply'));
+ // 説明文の判定（リモコン）は呼ばない
+ assert(!state.rpcs.some(r=>r.name==='purchase_draft_is_recorder'));
+});
+test('2026-12-18: variant mode stores "could not decide" when Gemini returns null, and rejects bad numbers',async()=>{
+ {const {request,state}=setupVariant({verdict:{choice:null,reason:'色が分からない'}});const body=await (await request({draftId,mode:'variant',photos:variantPhotos})).json();
+  assert.equal(body.productId,null);const apply=state.rpcs.find(r=>r.name==='purchase_draft_variant_apply');assert.equal(apply.args.p_product_id,null);assert(apply.args.p_reason.startsWith('写真でも判定できず'));}
+ for(const verdict of [{choice:3},{choice:0},{choice:1.5},{reason:'x'},{choice:'2'}]){
+  const {request,state}=setupVariant({verdict});assert.equal((await request({draftId,mode:'variant',photos:variantPhotos})).status,502);
+  assert(!state.rpcs.some(r=>r.name==='purchase_draft_variant_apply'));}
+});
+test('2026-12-18: variant mode does nothing for non-admins, decided drafts, single candidates or unreachable photos',async()=>{
+ {const {request,state}=setupVariant({role:'deliverer'});assert.equal((await request({draftId,mode:'variant',photos:variantPhotos})).status,403);assert.equal(state.calls.length,0);}
+ {const {request,state}=setupVariant({productId:'00000000-0000-0000-0000-0000000000a1'});assert.equal((await (await request({draftId,mode:'variant',photos:variantPhotos})).json()).cached,true);assert.equal(state.calls.length,0);}
+ {const {request,state}=setupVariant({candidates:[{id:'00000000-0000-0000-0000-0000000000a1',label:'x'}]});assert.equal((await request({draftId,mode:'variant',photos:variantPhotos})).status,400);assert.equal(state.calls.length,0);}
+ {const {request,state}=setupVariant({image:()=>new Response('no',{status:404,headers:{'content-type':'text/plain'}})});assert.equal((await request({draftId,mode:'variant',photos:variantPhotos})).status,502);
+  assert(!state.rpcs.some(r=>r.name==='purchase_draft_variant_attempt'));assert(!state.calls.some(c=>String(c.url).startsWith('https://generativelanguage.')));}
+ {const {request,state}=setupVariant({http:429});assert.equal((await request({draftId,mode:'variant',photos:variantPhotos})).status,429);assert(!state.rpcs.some(r=>r.name==='purchase_draft_variant_apply'));}
 });
