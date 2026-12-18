@@ -24,7 +24,7 @@ const react={
  useEffect(fn,deps){const i=cursor++,old=hooks[i];if(!old||deps.some((v,j)=>v!==old.deps[j])){old?.cleanup?.();const h=hooks[i]={deps};pending.push(()=>{h.cleanup=fn();});}},
 };
 const jsx=(type,props)=>({type,props});
-const shared={...require('./marketplace-account-modules.cjs'),...names.exports,...skus.exports,CONDITIONS:['非常に良い'],MARKETPLACES:['メルカリ','ヤフオク','その他','Amazon返品','動作品Amazon返品'],SALES_CHANNELS:['FBA'],WORK_STREAMS:['ブルーレイ','付属品'],WORK_STREAM_LABELS:{'テレビ':'モニター・テレビ','ブルーレイ':'ブルーレイレコーダー','付属品':'付属品','その他':'小物（旧）','小型':'小型','標準':'標準','大型':'大型','特大型':'特大型'},yen:v=>String(v),fetchSpareAccessories:async()=>currentSpares};
+const shared={...require('./marketplace-account-modules.cjs'),...names.exports,...skus.exports,CONDITIONS:['非常に良い'],MARKETPLACES:['メルカリ','ヤフオク','その他','Amazon返品','動作品Amazon返品'],SALES_CHANNELS:['FBA'],WORK_STREAMS:['ブルーレイ','付属品'],WORK_STREAM_LABELS:{'テレビ':'モニター・テレビ','ブルーレイ':'ブルーレイレコーダー','付属品':'付属品','その他':'その他（旧）','小型':'小型','標準':'標準','大型':'大型','特大型':'特大型'},yen:v=>String(v),fetchSpareAccessories:async()=>currentSpares};
 const channels={exports:{}};vm.runInNewContext(compile('packages/shared/src/salesChannels.ts'),channels);Object.assign(shared,channels.exports);
 const purchaseKind={exports:{}};vm.runInNewContext(compile('packages/shared/src/purchaseKind.ts'),purchaseKind);Object.assign(shared,purchaseKind.exports);
 let currentSpares=[spare];

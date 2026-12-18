@@ -4,7 +4,7 @@ import { useListingMemoNotes } from '../useListingMemoNotes';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { productListingName, type DeliveryTask, type SellerDraft } from '@bussan/shared';
 import { fetchPhotoManufactureYear, fetchProductMaker, saveDeliveryDescription } from '../api';
-import { accessoryOptions, buildDescription, CONDITIONS_BY_TARGET, conditionForTarget, PRODUCT_TYPES, storedCondition, withReportedDamage, type DescriptionTarget } from '../description';
+import { accessoryOptions, buildDescription, CONDITIONS_BY_TARGET, conditionForTarget, PRODUCT_TYPES, productLabel, SIZE_TIERS, storedCondition, withReportedDamage, type DescriptionTarget } from '../description';
 
 function initialTarget(task: DeliveryTask): DescriptionTarget {
   if (task.sales_channel === 'メルカリ') return 'mercari';
@@ -49,7 +49,7 @@ function withManufactureYear(description: string, year: string) {
 }
 
 export default function DescriptionEditor({ task, listingSkus, onSaved, embedded }: { task: DeliveryTask; listingSkus: string[]; onSaved: () => Promise<void>; embedded?: {beforeActions?:ReactNode;actions?:ReactNode | ((persistDetails:()=>Promise<void>,readingYear:boolean)=>ReactNode);afterActions?:ReactNode;value:SellerDraft;manufacturer:string;disabled:boolean;onSaving:(busy:boolean)=>void;onChange:(value:Partial<SellerDraft>)=>void;yearPhotoKey?:string;suggestedAccessories?:string[]} }) {
-  const [product, setProduct] = useState(embedded?.value.category??task.description_template ?? (task.work_stream === 'テレビ' ? 'テレビ' : task.work_stream === 'ブルーレイ' ? 'ブルーレイレコーダー' : ''));
+  const [product, setProduct] = useState(embedded?.value.category??task.description_template ?? (task.work_stream === 'テレビ' ? 'テレビ' : task.work_stream === 'ブルーレイ' ? 'ブルーレイレコーダー' : task.work_stream && SIZE_TIERS.includes(task.work_stream) ? '小物' : ''));
   const [target, setTarget] = useState<DescriptionTarget>(() => embedded?(task.sales_channel==='メルカリ'?'mercari':task.sales_channel==='ヤフオク'?'yahoo-auction':'amazon'):initialTarget(task));
   const [condition, setCondition] = useState(() => embedded?.value.condition??conditionForTarget(initialTarget(task), task.condition));
   const [manualAccessories, setAccessories] = useState<string|null>(null);
@@ -203,7 +203,7 @@ export default function DescriptionEditor({ task, listingSkus, onSaved, embedded
           if (!CONDITIONS_BY_TARGET[nextTarget].includes(condition)) setCondition(conditionForTarget(nextTarget, storedCondition(target, condition)) || CONDITIONS_BY_TARGET[nextTarget][0] || '');
           updateSelection();
         }}><option value="amazon">Amazon</option><option value="mercari">メルカリ</option><option value="yahoo-auction">ヤフオク</option></ColoredSelect></label>}
-        <label>商品<select value={product} onChange={e => { setProduct(e.target.value); updateSelection(); }}><option value="">選択してください</option>{PRODUCT_TYPES.map(value => <option key={value}>{value}</option>)}</select></label>
+        <label>商品<select value={product} onChange={e => { setProduct(e.target.value); updateSelection(); }}><option value="">選択してください</option>{PRODUCT_TYPES.map(value => <option key={value} value={value}>{productLabel(value, task.work_stream)}</option>)}</select></label>
         <label>コンディション<ColoredSelect value={condition} onChange={e => { setCondition(e.target.value); updateSelection(); }}><option value="">選択してください</option>{CONDITIONS_BY_TARGET[target].map(value => <option key={value}>{value}</option>)}</ColoredSelect></label>
         {target !== 'amazon' && <label>メーカー<input value={manufacturer} onChange={e => { setManufacturer(e.target.value); updateSelection(); }} placeholder="商品リストから取得・必要に応じて修正" /></label>}
         {target === 'amazon' && <label>製造年（任意）<input type="number" min={1900} max={2100} step={1} value={year} onChange={e => {

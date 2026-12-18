@@ -3,6 +3,13 @@ import { sourceTemplates } from './descriptionTemplates';
 
 export const PRODUCT_TYPES = ['小物', 'ブルーレイレコーダー', 'モニター', 'テレビ'] as const;
 export type DescriptionProduct = typeof PRODUCT_TYPES[number];
+// 2026-12-18 ユーザー指示：「小物」という言い方はなくし、Amazonの区分（小型・標準・大型・特大型）で表示する。
+// 説明文のひな形・配送の選び方は今までの小物のまま（中の値は '小物'）。区分は在庫の作業ライン（箱の大きさから自動）。
+export const SIZE_TIERS: readonly string[] = ['小型', '標準', '大型', '特大型'];
+export function productLabel(product: string, workStream?: string | null): string {
+  if (product !== '小物') return product;
+  return workStream && SIZE_TIERS.includes(workStream) ? `${workStream}（Amazonの区分）` : 'Amazonの区分（未取得）';
+}
 export type DescriptionTarget = 'amazon' | 'mercari' | 'yahoo-auction';
 
 export const CONDITIONS_BY_TARGET: Record<DescriptionTarget, string[]> = {
