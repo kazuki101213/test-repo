@@ -46,3 +46,28 @@ begin
 end;
 $test$;
 rollback;
+
+-- 2026-12-18：商品ごとの作業ラインの指定は、サイズ区分より優先する。
+begin;
+do $test$
+declare aa uuid; today date := (now() at time zone 'Asia/Tokyo')::date; r record; p uuid;
+begin
+ select id into aa from app.staff where code='AA';
+ perform set_config('request.jwt.claim.sub',(select user_id::text from app.profiles where staff_id=aa limit 1),true);
+ insert into app.products(asin, model_no, maker, list_price, payout_estimate, shipping_category) values ('BZZWS00009','ZZWS-PLAY9','LG',20000,16000,'モ') returning id into p;
+ set local role authenticated;
+ perform app.extension_sync_purchase_drafts('メルカリ','fixture',jsonb_build_array(jsonb_build_object('purchased_at',today,'cost_amount',1000,
+  'marketplace_item_id','zzws-play','marketplace_url','https://jp.mercari.com/item/zzws-play','title','LG ZZWS-PLAY9 プレーヤー')),false);
+ reset role;
+ select work_stream::text ws into r from app.marketplace_purchase_drafts where marketplace_item_id='zzws-play';
+ if r.ws is distinct from 'テレビ' then raise exception 'without override it follows shipping: %', r.ws; end if;
+ update app.products set work_stream='ブルーレイ' where id=p;
+ select work_stream::text ws into r from app.marketplace_purchase_drafts where marketplace_item_id='zzws-play';
+ if r.ws is distinct from 'ブルーレイ' then raise exception 'override must win: %', r.ws; end if;
+ update app.products set shipping_category='小' where id=p;
+ select work_stream::text ws into r from app.marketplace_purchase_drafts where marketplace_item_id='zzws-play';
+ if r.ws is distinct from 'ブルーレイ' then raise exception 'override must survive shipping change: %', r.ws; end if;
+ if (select work_stream::text from app.products where asin='B07C1VLDGQ') is distinct from 'ブルーレイ' and exists(select 1 from app.products where asin='B07C1VLDGQ') then raise exception 'UBK90 override missing'; end if;
+end;
+$test$;
+rollback;
