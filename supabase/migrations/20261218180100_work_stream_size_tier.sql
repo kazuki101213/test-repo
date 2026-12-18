@@ -33,7 +33,8 @@ $$;
 
 drop trigger if exists products_refresh_draft_work_stream on app.products;
 create trigger products_refresh_draft_work_stream
-  after update of shipping_category, work_stream, amazon_size_tier on app.products
+  -- 区分は梱包の大きさから BEFORE トリガーで決まるため、大きさの列の更新でも動かす（Codex指摘）。
+  after update of shipping_category, work_stream, amazon_size_tier, package_length_mm, package_width_mm, package_height_mm, package_weight_g on app.products
   for each row when (old.shipping_category is distinct from new.shipping_category or old.work_stream is distinct from new.work_stream
     or old.amazon_size_tier is distinct from new.amazon_size_tier)
   execute function app.products_refresh_draft_work_stream();

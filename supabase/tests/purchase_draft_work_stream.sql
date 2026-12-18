@@ -74,6 +74,27 @@ end;
 $test$;
 rollback;
 
+-- 大きさが後から読めたら、仕入れリストの行も区分に決まる（Codex指摘）。
+begin;
+do $test$
+declare aa uuid; today date := (now() at time zone 'Asia/Tokyo')::date; r record; p uuid;
+begin
+ select id into aa from app.staff where code='AA';
+ perform set_config('request.jwt.claim.sub',(select user_id::text from app.profiles where staff_id=aa limit 1),true);
+ insert into app.products(asin, model_no, maker, list_price, payout_estimate, shipping_category) values ('BZZWS00010','ZZWS-RADIO1','SONY',6000,4800,'小') returning id into p;
+ set local role authenticated;
+ perform app.extension_sync_purchase_drafts('メルカリ','fixture',jsonb_build_array(jsonb_build_object('purchased_at',today,'cost_amount',1000,
+  'marketplace_item_id','zzws-radio','marketplace_url','https://jp.mercari.com/item/zzws-radio','title','SONY ラジオ ZZWS-RADIO1')),false);
+ reset role;
+ select work_stream::text ws into r from app.marketplace_purchase_drafts where marketplace_item_id='zzws-radio';
+ if r.ws is not null then raise exception 'unknown size must be undetermined: %', r.ws; end if;
+ perform app.save_amazon_package(p, 300, 200, 100, 800);
+ select work_stream::text ws into r from app.marketplace_purchase_drafts where marketplace_item_id='zzws-radio';
+ if r.ws is distinct from '標準' then raise exception 'draft must follow package size: %', r.ws; end if;
+end;
+$test$;
+rollback;
+
 -- 2026-12-18：Amazon のサイズ区分（小型・標準・大型・特大型）の境目
 do $test$
 begin
