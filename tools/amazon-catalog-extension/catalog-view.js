@@ -645,7 +645,7 @@ export function mountCatalogView(root) {
       return;
     }
     // 通りの追加は、本体の型番・メーカー・ジャンルを引き継ぐので、回転と金額だけを確かめる
-    const optionMissing = missingCatalogFields({ ...values, model_no: '-', maker: '-', genre: '-' });
+    const optionMissing = missingCatalogFields({ ...values, model_no: '-', maker: '-', genre: '-', shipping_category: '-' });
     if (optionMissing.length) {
       $('#option-status').textContent = optionMissing.join('・') + 'を入れてください（入札計算ツールで計算できないため追加できません）。';
       return;

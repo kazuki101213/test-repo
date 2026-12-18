@@ -155,6 +155,8 @@ export interface PurchaseDraft {
   remote_status?: 'あり' | 'なし' | '不明' | null;
   // 2026-12-18：色違い・種類違いを題名の色や写真で選んだ根拠（選べなかった理由）。
   variant_reason?: string | null;
+  // 2026-12-18：作業ライン（商品リストのサイズ区分・題名で DB が決める。決まらなければ null）
+  work_stream?: WorkStream | null;
   remote_reason?: string | null;
   state: 'draft' | 'registered' | 'dismissed';
   registered_item_id: string | null;

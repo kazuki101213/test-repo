@@ -35,7 +35,8 @@ export function missingCatalogFields(values) {
   const text = key => String(values?.[key] ?? '').trim();
   const price = Number(text('list_price'));
   return [
-    ['model_no', '型番'], ['maker', 'メーカー'], ['genre', 'ジャンル'], ['turnover', '回転'],
+    // 2026-12-18 ユーザー指示：サイズ区分（ブ・モ・小）で仕入れの作業ライン（納品担当者の単価）を決めるので、空では追加できない。
+    ['model_no', '型番'], ['maker', 'メーカー'], ['genre', 'ジャンル'], ['shipping_category', 'サイズ区分'], ['turnover', '回転'],
   ].filter(([key]) => !text(key)).map(([, label]) => label)
     .concat(Number.isSafeInteger(price) && price > 0 ? [] : ['販売想定金額']);
 }
