@@ -26,12 +26,12 @@ begin
  insert into auth.users(id,email) values(uid,'battery@example.invalid');
  delete from app.profiles where staff_id=(select id from app.staff where code='DD');
  insert into app.profiles(user_id,staff_id) select uid,id from app.staff where code='DD';
- perform set_config('request.jwt.claims',jsonb_build_object('sub',uid,'role','authenticated')::text,true);
+ perform set_config('request.jwt.claim.sub',uid::text,true);
  st:=app.amazon_battery_status('B0TEST0003');
  if (st->>'needed')::boolean is not true or st->>'count' is not null then raise exception 'Needed not reported: %',st;end if;
  st:=app.amazon_battery_status('B0TEST0001');
  if (st->>'needed')::boolean or (st->>'count')::int<>3 then raise exception 'Saved value not reported: %',st;end if;
- perform set_config('request.jwt.claims','',true);
+ perform set_config('request.jwt.claim.sub','',true);
  update app.products set asin='B0TEST0004' where id=pid;
  if (select amazon_battery_needed is not null or amazon_battery_checked_at is not null from app.products where id=pid) then raise exception 'Old battery answer kept after ASIN change';end if;
 end $$;
