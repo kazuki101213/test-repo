@@ -12,7 +12,7 @@ import type { ItemStatus, PurchaseDraft, Staff, InventoryFilters } from '@bussan
 import { WORK_STREAM_LABELS } from '@bussan/shared';
 
 import type { InventoryEdit, InventoryItem } from '../api';
-import { deleteInventoryItem, dismissPurchaseDraft, fetchCards, fetchInventoryItem, fetchInventoryPaymentCard, fetchInventoryReturnReason, fetchPurchaseDrafts, fetchPurchaseDraftFillStaff, fetchStaff, updatePurchaseDraftDeliverer, updateInventoryField, updateInventoryItem, updateInventoryStatus } from '../api';
+import { deleteInventoryItem, dismissPurchaseDraft, fetchCards, fetchInventoryItem, fetchInventoryPaymentCard, fetchInventoryReturnReason, fetchPurchaseDrafts, fetchPurchaseDraftFillStaff, fetchStaff, updatePurchaseDraftDeliverer, updatePurchaseDraftPurchaser, updateInventoryField, updateInventoryItem, updateInventoryStatus } from '../api';
 import type { InventoryField } from '../api';
 import NewPurchase from './NewPurchase';
 import AmazonSalesSync from '../components/AmazonSalesSync';
@@ -135,6 +135,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
   const [selectedPurchaseDraft, setSelectedPurchaseDraft] = useState<PurchaseDraft | null>(null);
   const [dismissingDraft, setDismissingDraft] = useState<string | null>(null);
   const [savingDeliverer, setSavingDeliverer] = useState<string | null>(null);
+  const [savingPurchaser, setSavingPurchaser] = useState<string | null>(null);
   const [fillStaffIds, setFillStaffIds] = useState<string[]>([]);
   // 2026-12-12 ユーザー指示：メルカリ等で納品担当者が未設定の行は、一覧で選べるようにする（選んだ行は選び直せるよう選択欄のまま）。
   const [pickedDeliverer, setPickedDeliverer] = useState<string[]>([]);
@@ -208,6 +209,18 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
       setPickedDeliverer(ids => ids.includes(id) ? ids : [...ids, id]);
     } catch (cause) { setDraftError(cause instanceof Error ? cause.message : cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : String(cause)); }
     finally { setSavingDeliverer(null); }
+  }
+
+  // 2026-12-19 ユーザー指示：仕入担当者も仕入れリストで選べるようにし、在庫登録の画面に引き継ぐ。
+  async function changeDraftPurchaser(id: string, purchaserId: string | null) {
+    if (savingPurchaser) return;
+    setSavingPurchaser(id); setDraftError(null);
+    try {
+      await updatePurchaseDraftPurchaser(id, purchaserId);
+      setPurchaseDrafts(rows => rows.map(row => row.id === id ? { ...row, purchaser_id: purchaserId } : row));
+      setSelectedPurchaseDraft(current => current && current.id === id ? { ...current, purchaser_id: purchaserId } : current);
+    } catch (cause) { setDraftError(cause instanceof Error ? cause.message : cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : String(cause)); }
+    finally { setSavingPurchaser(null); }
   }
 
   function draftFillLink(draft: PurchaseDraft) {
@@ -325,8 +338,11 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
         </div>
         {purchaseSync.error && <div className="error">{purchaseSync.error}</div>}
         {draftError && <div className="error">仕入れリストを読み込めませんでした: {draftError}</div>}
-        {purchaseDrafts.length > 0 ? <div className="scroll"><table className="purchase-draft-table"><thead><tr><th>購入日</th><th>商品情報</th><th>納品担当者</th><th>仕入先</th><th>購入金額</th><th>商品ID<br />追跡</th><th>販売想定価格</th><th>振込想定金額</th><th>操作</th></tr></thead><tbody>
-          {purchaseDrafts.map(draft => <tr key={draft.id}><td>{draft.purchased_at || '要入力'}</td><td><a title={draft.title} href={draft.marketplace_url} target="_blank" rel="noreferrer">{Array.from(draft.title).slice(0, 20).join('')}</a>{draftFillLink(draft)}<div className="purchase-draft-product-meta">型番 {draft.model_no || '未特定'} / 品番 {draft.product_no ?? '未特定'} / ASIN {draft.asin || '未特定'}</div><div className="purchase-draft-product-meta" title="商品リストのサイズ区分（ブルーレイ・モニター・Amazonの区分）と題名で決めた作業ライン">作業ライン {accessoryKindOf(draft) ? '付属品' : draft.work_stream ? WORK_STREAM_LABELS[draft.work_stream] : '未判定'}</div>{draft.variant_reason && <div className="purchase-draft-product-meta" title="同じ型番の色違い・種類違いを、写真・説明文で Gemini が選んだ結果">色：{draft.variant_reason}</div>}</td><td>{draft.marketplace === 'ヤフオク'
+        {purchaseDrafts.length > 0 ? <div className="scroll"><table className="purchase-draft-table"><thead><tr><th>購入日</th><th>商品情報</th><th>仕入担当者</th><th>納品担当者</th><th>仕入先</th><th>購入金額</th><th>商品ID<br />追跡</th><th>販売想定価格</th><th>振込想定金額</th><th>操作</th></tr></thead><tbody>
+          {purchaseDrafts.map(draft => <tr key={draft.id}><td>{draft.purchased_at || '要入力'}</td><td><a title={draft.title} href={draft.marketplace_url} target="_blank" rel="noreferrer">{Array.from(draft.title).slice(0, 20).join('')}</a>{draftFillLink(draft)}<div className="purchase-draft-product-meta">型番 {draft.model_no || '未特定'} / 品番 {draft.product_no ?? '未特定'} / ASIN {draft.asin || '未特定'}</div><div className="purchase-draft-product-meta" title="商品リストのサイズ区分（ブルーレイ・モニター・Amazonの区分）と題名で決めた作業ライン">作業ライン {accessoryKindOf(draft) ? '付属品' : draft.work_stream ? WORK_STREAM_LABELS[draft.work_stream] : '未判定'}</div>{draft.variant_reason && <div className="purchase-draft-product-meta" title="同じ型番の色違い・種類違いを、写真・説明文で Gemini が選んだ結果">色：{draft.variant_reason}</div>}</td><td><select className="purchase-draft-deliverer" aria-label="仕入担当者" value={draft.purchaser_id ?? ''} disabled={savingPurchaser !== null} onChange={event => void changeDraftPurchaser(draft.id, event.target.value || null)}>
+                <option value="">未設定</option>
+                {purchaserChoices(staff.filter(person => person.is_active && (person.role === 'admin' || person.role === 'purchaser')), draft.purchaser_id).map(person => <option key={person.id} value={person.id}>{staffDisplayName(person)}</option>)}
+              </select></td><td>{draft.marketplace === 'ヤフオク'
             ? <select className="purchase-draft-deliverer" aria-label="納品担当者" value={draft.deliverer_id ?? ''} disabled={savingDeliverer !== null} onChange={event => void changeDraftDeliverer(draft.id, event.target.value || null)}>
                 <option value="">未設定</option>
                 {draft.deliverer_id && !fillStaffIds.includes(draft.deliverer_id) && <option value={draft.deliverer_id} disabled>{draftDelivererName(draft, staff)}</option>}
