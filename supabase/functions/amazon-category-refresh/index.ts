@@ -49,8 +49,47 @@ export function packageOf(item: Record<string, unknown>): { lengthMm: number; wi
   return lengthMm && widthMm && heightMm && weightG ? { lengthMm, widthMm, heightMm, weightG } : null;
 }
 
+async function amazonToken(): Promise<string | null> {
+  const credentials = amazonCredentials('amazon-2');
+  const lwa = await fetch('https://api.amazon.com/auth/o2/token', {
+    method: 'POST', signal: AbortSignal.timeout(15_000), headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: credentials.clientId, client_secret: credentials.clientSecret, refresh_token: credentials.refreshToken }),
+  }).catch(() => null);
+  return lwa?.ok ? (await lwa.json()).access_token : null;
+}
+const catalogItem = (accessToken: string, asin: string, includedData: string) =>
+  fetch(endpoint + '/catalog/2022-04-01/items/' + encodeURIComponent(asin) + '?' + new URLSearchParams({ marketplaceIds: marketplace, includedData }), {
+    signal: AbortSignal.timeout(15_000),
+    headers: { 'x-amz-access-token': accessToken, 'x-amz-date': new Date().toISOString().replace(/[:-]|\.\d{3}/g, ''), 'User-Agent': 'BussanDelivery/1.0 (Language=TypeScript; Platform=Supabase)' },
+  });
+
+// 2026-12-19 ユーザー指示：商品登録の画面（拡張機能）で、その場でサイズ区分を出す。商品リストを登録できる人だけ。DBには書かない。
+async function sizeFor(req: Request): Promise<Response> {
+  const authorization = req.headers.get('authorization') ?? '';
+  const token = /^Bearer\s+(\S+)$/i.exec(authorization)?.[1];
+  if (!token) return respond(401, { error: '管理アプリにログインしてください。' });
+  const caller = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    auth: { persistSession: false, autoRefreshToken: false }, db: { schema: 'app' }, global: { headers: { Authorization: authorization } },
+  });
+  const { data: user, error } = await caller.auth.getUser(token);
+  if (error || !user.user) return respond(401, { error: '管理アプリにログインしてください。' });
+  const { data: role, error: roleError } = await caller.rpc('current_role');
+  if (roleError || !['admin', 'purchaser'].includes(role)) return respond(403, { error: '商品リストを登録できるアカウントでログインしてください。' });
+  const asin = (await req.json().catch(() => null))?.asin;
+  if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin)) return respond(400, { error: 'ASINを確認してください。' });
+  try {
+    const access = await amazonToken();
+    const response = access ? await catalogItem(access, asin, 'dimensions') : null;
+    if (!response?.ok) return respond(502, { error: 'Amazonから箱の大きさを読めませんでした。' });
+    return respond(200, { packageSize: packageOf(await response.json()) });
+  } catch {
+    return respond(502, { error: 'Amazonから箱の大きさを読めませんでした。' });
+  }
+}
+
 export async function handler(req: Request): Promise<Response> {
   if (req.method !== 'POST') return respond(405, { error: 'POSTのみ' });
+  if (!req.headers.has('x-amazon-cron-token')) return sizeFor(req);
   const token = req.headers.get('x-amazon-cron-token') ?? '';
   if (!/^[0-9a-f]{64}$/.test(token)) return respond(401, { error: '定期実行の認証が必要です' });
   const service = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -61,26 +100,17 @@ export async function handler(req: Request): Promise<Response> {
   const { data: targets, error } = await service.rpc('amazon_category_refresh_targets', { p_limit: BATCH });
   if (error || !Array.isArray(targets)) return respond(503, { error: '対象の商品を読み込めません' });
   if (!targets.length) return respond(200, { checked: 0 });
-  const credentials = amazonCredentials('amazon-2');
   const started = Date.now();
-  const lwa = await fetch('https://api.amazon.com/auth/o2/token', {
-    method: 'POST', signal: AbortSignal.timeout(15_000), headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: credentials.clientId, client_secret: credentials.clientSecret, refresh_token: credentials.refreshToken }),
-  }).catch(() => null);
-  if (!lwa || !lwa.ok) return respond(502, { error: 'Amazonの認可を確認してください' });
-  const accessToken = (await lwa.json()).access_token;
+  const accessToken = await amazonToken();
+  if (!accessToken) return respond(502, { error: 'Amazonの認可を確認してください' });
   let saved = 0, missing = 0, failed = 0, deferred = 0;
   for (const target of targets as { id: string; asin: string }[]) {
     if (Date.now() - started > DEADLINE_MS) { deferred++; continue; }
-    const params = new URLSearchParams({ marketplaceIds: marketplace, includedData: 'classifications,summaries,dimensions' });
     let response: Response | null = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       if (Date.now() - started > DEADLINE_MS) break;
       try {
-        response = await fetch(endpoint + '/catalog/2022-04-01/items/' + encodeURIComponent(target.asin) + '?' + params, {
-          signal: AbortSignal.timeout(15_000),
-          headers: { 'x-amz-access-token': accessToken, 'x-amz-date': new Date().toISOString().replace(/[:-]|\.\d{3}/g, ''), 'User-Agent': 'BussanDelivery/1.0 (Language=TypeScript; Platform=Supabase)' },
-        });
+        response = await catalogItem(accessToken, target.asin, 'classifications,summaries,dimensions');
       } catch {
         response = null;  // 時間切れ・通信の失敗は、この商品を次の回へ回す
         break;

@@ -371,11 +371,21 @@ async function estimateAmounts(asin, price, session, profitRate = null, turnover
 // 2026-11-30 Amazonの商品ページ用：Amazon1・2の出品可否、相場（中古・非常に良い・FBAの中央値）、相場での振込想定。
 export async function catalogInsight(asin) {
   validateAsin(asin);
-  return request('/functions/v1/amazon-catalog-estimate', await getSession(), {
-    method: 'POST',
-    body: JSON.stringify({ asin, insight: true }),
-    signal: AbortSignal.timeout(48000),
-  });
+  const session = await getSession();
+  const [insight, size] = await Promise.all([
+    request('/functions/v1/amazon-catalog-estimate', session, {
+      method: 'POST',
+      body: JSON.stringify({ asin, insight: true }),
+      signal: AbortSignal.timeout(48000),
+    }),
+    // 2026-12-19 ユーザー指示：サイズ区分（箱の大きさ）もAmazonのAPIで読む。読めなくても相場などは出す。
+    request('/functions/v1/amazon-category-refresh', session, {
+      method: 'POST',
+      body: JSON.stringify({ asin }),
+      signal: AbortSignal.timeout(40000),
+    }).catch(() => null),
+  ]);
+  return { ...insight, packageSize: size?.packageSize ?? null };
 }
 
 // 相場を手で直したときの振込想定（登録時と同じ見積もり）。
