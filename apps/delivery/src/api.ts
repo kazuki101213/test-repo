@@ -503,6 +503,11 @@ export async function fetchAmazonBattery(asin:string):Promise<{needed:boolean;sa
  const {data,error}=await getSupabase().rpc('amazon_battery_status',{p_asin:asin});
  if(error)throw error;return{needed:data?.needed===true,saved:data?.count?{count:data.count,weightGrams:Number(data.weightGrams)}:null};
 }
+/** 値が無いとき、その場で自動で決める（決められなければ null。担当者が入れる）。 */
+export async function suggestAmazonBattery(itemId:string):Promise<AmazonBattery|null>{
+ const {data,error}=await getSupabase().functions.invoke('amazon-listing-submit',{body:{action:'battery-suggest',itemId}});
+ if(error)throw error;return data?.battery?.count?{count:data.battery.count,weightGrams:Number(data.battery.weightGrams)}:null;
+}
 export async function submitAmazonListing(itemId:string,date:string,requestId:string,photoIds:string[],expected?:{sku:string;price:number},resume=false,battery?:AmazonBattery):Promise<AmazonListingResult>{
  const {data,error}=await getSupabase().functions.invoke('amazon-listing-submit',{body:{action:resume?'resume':'submit',itemId,workCompletedOn:date,requestId,photoIds,expectedSku:expected?.sku,expectedPrice:expected?.price,...(battery?{battery}:{})}});
  if(error){const result=error.context instanceof Response?await error.context.json().catch(()=>null):null;throw Object.assign(new Error(result?.error||'Amazonの登録結果を取得できませんでした。'),{status:error.context instanceof Response?error.context.status:undefined,batteryNeeded:result?.batteryNeeded===true});}

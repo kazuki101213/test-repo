@@ -1,5 +1,5 @@
 import { batteryNeeded, categoryOf, packageOf } from './index.ts';
-import { batteryFromParts, estimateBattery } from './battery.ts';
+import { batteryFromParts, estimateBattery } from '../_shared/amazonBattery.ts';
 function assertEquals(a: unknown, b: unknown) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} !== ${JSON.stringify(b)}`); }
 Deno.test('カタログの一番細かいカテゴリと道筋を読む', () => {
   const item = { classifications: [{ marketplaceId: 'A1VC38T7YXB528', classifications: [{ displayName: 'ブルーレイレコーダー', classificationId: '2134', parent: { displayName: 'テレビ・レコーダー', classificationId: '20', parent: { displayName: '家電＆カメラ', classificationId: '1' } } }] }] };
@@ -41,9 +41,15 @@ Deno.test('電池の推定は、カタログの値を優先し、おかしい値
   Deno.env.set('GEMINI_API_KEY', 'test');
   const reply = (body: unknown, status = 200) => (() => Promise.resolve(new Response(JSON.stringify(body), { status }))) as unknown as typeof fetch;
   const ok = { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ batteries: parts }) }] } }] };
-  assertEquals(await estimateBattery(item, reply(ok)), { count: 3, weightGrams: 15 });
-  assertEquals(await estimateBattery(item, reply({}, 429)), null);
-  assertEquals(await estimateBattery(item, reply({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'x' }] } }] })), null);
+  assertEquals(await estimateBattery(item, { get: reply(ok), pauseMs: 0 }), { count: 3, weightGrams: 15 });
+  assertEquals(await estimateBattery(item, { get: reply({}, 429), pauseMs: 0 }), null);
+  assertEquals(await estimateBattery(item, { get: reply({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'x' }] } }] }), pauseMs: 0 }), null);
+  // 混雑・おかしな答えのあとでも、3回目で決まる。商品名は属性からも読む
+  let calls = 0, sent = '';
+  const flaky = ((_: string, init: RequestInit) => { calls++; sent = String(init.body); return Promise.resolve(calls === 1 ? new Response('{}', { status: 429 }) : new Response(JSON.stringify(calls === 2 ? { candidates: [{ finishReason: 'MAX_TOKENS' }] } : ok))); }) as unknown as typeof fetch;
+  assertEquals(await estimateBattery({ attributes: { ...item.attributes, item_name: [{ value: '属性の商品名' }] } }, { get: flaky, pauseMs: 0 }), { count: 3, weightGrams: 15 });
+  assertEquals([calls, sent.includes('属性の商品名')], [3, true]);
+  assertEquals(await estimateBattery(item, { get: flaky, budgetMs: 1000 }), null);
   Deno.env.delete('GEMINI_API_KEY');
-  assertEquals(await estimateBattery(item, reply(ok)), null);
+  assertEquals(await estimateBattery(item, { get: reply(ok), pauseMs: 0 }), null);
 });

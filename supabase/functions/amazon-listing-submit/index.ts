@@ -2,6 +2,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2.45.4';
 import {amazonCredentials,AmazonAccountError,type AmazonAccountId} from '../_shared/amazonAccounts.ts';
 import {verifyAmazonPhotoCopies,type SignatureStore} from '../_shared/amazonImageVerification.ts';
 import {expectedSellerIds} from '../_shared/amazonTenant.ts';
+import {estimateBattery} from '../_shared/amazonBattery.ts';
 // 3アプリ化 第5段階：出品者IDはアプリごとの設定から。設定が無いアプリは今までの値。
 const listingSellerIds=expectedSellerIds({'amazon-1':'A1WI3OGPE43N2T','amazon-2':'A3E7BXJWH9TP11'});
 const marketplace='A1VC38T7YXB528',endpoint='https://sellingpartnerapi-fe.amazon.com';
@@ -54,6 +55,15 @@ export function batteryDeclaration(value:unknown):BatteryDeclaration|null{
 }
 export async function savedBattery(svc:any,asin:string):Promise<BatteryDeclaration|null>{
  try{const {data}=await svc.from('amazon_battery_declarations').select('battery_count,battery_weight_g').eq('asin',asin).maybeSingle();return data?.battery_count?batteryDeclaration({count:data.battery_count,weightGrams:Number(data.battery_weight_g)}):null;}catch{return null;}
+}
+// 2026-12-19 ユーザー指示「例外をなくす」：値が無いまま出品の画面まで来た商品・判定から漏れてAmazonに断られた商品も、その場で自動で決める。
+// 保存済みの値があればそれを返し、上書きしない。決めた値は確認画面に入り、担当者が「はい」を押すまで送らない。
+export async function suggestBattery(svc:any,asin:string,loadCatalog:()=>Promise<Obj>,estimate=estimateBattery):Promise<BatteryDeclaration|null>{
+ const saved=await savedBattery(svc,asin);if(saved)return saved;
+ const catalog=await loadCatalog();if(catalog?.asin!==asin)throw new SafeError(409,'Amazonの商品情報のASINが一致しません。');
+ const battery=await estimate(catalog);if(!battery)return null;
+ const {error}=await svc.from('amazon_battery_declarations').upsert({asin,battery_count:battery.count,battery_weight_g:battery.weightGrams},{onConflict:'asin',ignoreDuplicates:true});
+ return error?battery:await savedBattery(svc,asin)??battery;
 }
 // カタログに正しい値がある項目は変えず、無い・0の項目だけを担当者の値で補う。
 export function withBattery(catalog:Obj,declared:BatteryDeclaration|null):Obj{
@@ -437,7 +447,7 @@ async function amazon(id:AmazonAccountId){
   if(!response.ok)throw new SafeError(response.status>=500?502:response.status,'Amazon登録APIがエラーになりました（HTTP '+response.status+'、'+(method==='GET'?'登録状況の確認':preview?'送信前の事前チェック':'送信')+'）。'+([...issues(data),...apiErrors(data)].join(' ')||'アカウントの権限・状態を確認してください。'));
   if(!data||typeof data!=='object')throw new SafeError(502,'Amazonの登録結果を確認できません。');return data as Obj;
  }
- return{sellerId:credentials.sellerId,offerPlan,diagnosePrice,inspectFba,submitPriceFeed,priceFeedStatus,catalog:async(asin:string)=>{const params=new URLSearchParams({marketplaceIds:marketplace,includedData:'attributes,productTypes'});const r=await amazonFetch(endpoint+'/catalog/2022-04-01/items/'+encodeURIComponent(asin)+'?'+params,{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},timeoutMs:15000});if(!r.ok)throw new SafeError(502,'Amazonの商品情報を取得できません（HTTP '+r.status+'）。');return await r.json() as Obj;},get:(sku:string)=>call(sku,'GET'),inspect:(sku:string)=>call(sku,'GET'),patchPrice:(sku:string,body:Obj,preview=false)=>call(sku,'PATCH',body,preview),put:(sku:string,body:Obj,preview=false)=>call(sku,'PUT',body,preview),patchImages:(sku:string,images:Obj,listing:Obj,preview=false)=>call(sku,'PATCH',{productType:photoProductType(listing),patches:imagePatches(images,listing)},preview)};
+ return{sellerId:credentials.sellerId,searchCatalog:async(keywords:string)=>{const r=await amazonFetch(endpoint+'/catalog/2022-04-01/items?'+new URLSearchParams({marketplaceIds:marketplace,includedData:'summaries',keywords,pageSize:'10'}),{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},timeoutMs:15000});if(!r.ok)throw new SafeError(502,'Amazonの商品を検索できません（HTTP '+r.status+'）。');return await r.json() as Obj;},offerPlan,diagnosePrice,inspectFba,submitPriceFeed,priceFeedStatus,catalog:async(asin:string)=>{const params=new URLSearchParams({marketplaceIds:marketplace,includedData:'attributes,productTypes'});const r=await amazonFetch(endpoint+'/catalog/2022-04-01/items/'+encodeURIComponent(asin)+'?'+params,{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanDelivery/1.0'},timeoutMs:15000});if(!r.ok)throw new SafeError(502,'Amazonの商品情報を取得できません（HTTP '+r.status+'）。');return await r.json() as Obj;},get:(sku:string)=>call(sku,'GET'),inspect:(sku:string)=>call(sku,'GET'),patchPrice:(sku:string,body:Obj,preview=false)=>call(sku,'PATCH',body,preview),put:(sku:string,body:Obj,preview=false)=>call(sku,'PUT',body,preview),patchImages:(sku:string,images:Obj,listing:Obj,preview=false)=>call(sku,'PATCH',{productType:photoProductType(listing),patches:imagePatches(images,listing)},preview)};
 }
 async function syncSelfListingStatus(db:any,body:Obj) {
  if((body.requestId!==undefined&&!uuid(body.requestId))||(body.after!==undefined&&!uuid(body.after)))
@@ -558,6 +568,13 @@ export async function batteryFacts(input:Obj,connect=amazon){
  for(const asin of input.asins){try{items.push({asin,battery:catalogBatteryFacts(await api.catalog(asin))});}catch(e){items.push({asin,error:e instanceof SafeError?e.message:'取得できません。'});}}
  return{items,definitions:input.includeDefinitions===true?(await api.offerPlan(input.asins[0],'非常に良い')).batteryDefinitions:undefined};
 }
+// Amazonから消えたASIN（404）の代わりを探す（2026-12-19。読むだけ。商品リストは変えない）。
+export async function asinSearch(input:Obj,connect=amazon){
+ const keywords=typeof input?.keywords==='string'?input.keywords.trim():'';
+ if(input?.action!=='asin-search'||!keywords||keywords.length>100)throw new SafeError(400,'検索する言葉を指定してください。');
+ const found=await(await connect('amazon-2')).searchCatalog(keywords);
+ return{items:(found.items??[]).map((v:Obj)=>{const s=(v.summaries??[]).find((x:Obj)=>x.marketplaceId===marketplace);return{asin:v.asin,name:s?.itemName,model:s?.modelNumber,brand:s?.brand,color:s?.color};})};
+}
 export async function previewListing(svc:any,input:Obj,connect=amazon){
  if(input?.action!=='preview-listing'||!uuid(input.itemId))throw new SafeError(400,'対象商品を指定してください。');
  const {data:item,error}=await svc.from('items').select(columns).eq('id',input.itemId).single();
@@ -653,7 +670,7 @@ export async function handler(req:Request):Promise<Response>{
    const {data:config,error}=await svc.rpc('delivery_push_config');
    if(error||!req.headers.get('x-delivery-dispatch')||req.headers.get('x-delivery-dispatch')!==config?.delivery_push_dispatch_token)throw new SafeError(401,'内部認証が必要です。');
    const input=await req.json().catch(()=>null);
-   return respond(200,await(input?.action==='reconcile-receipt'?reconcileReceipt(svc,input):input?.action==='revalidate-asin-offer'?revalidateAsinOffer(svc,input):input?.action==='preview-listing'?previewListing(svc,input):input?.action==='battery-facts'?batteryFacts(input):['repair-receipt-price','repair-receipt-price-feed'].includes(input?.action)?repairReceiptPrice(svc,input):inspectReceipt(svc,input)));
+   return respond(200,await(input?.action==='reconcile-receipt'?reconcileReceipt(svc,input):input?.action==='revalidate-asin-offer'?revalidateAsinOffer(svc,input):input?.action==='preview-listing'?previewListing(svc,input):input?.action==='battery-facts'?batteryFacts(input):input?.action==='asin-search'?asinSearch(input):['repair-receipt-price','repair-receipt-price-feed'].includes(input?.action)?repairReceiptPrice(svc,input):inspectReceipt(svc,input)));
   }
   const authorization=req.headers.get('authorization')??'';if(!/^Bearer\s+\S+$/i.test(authorization))throw new SafeError(401,'ログインが必要です。');
   const sb=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{...options,global:{headers:{Authorization:authorization}}});
@@ -665,7 +682,7 @@ export async function handler(req:Request):Promise<Response>{
    const svc=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,options);
    return respond(200,await syncSelfListingStatus(svc,body));
   }
-  if(!body||!['submit','resume','check'].includes(body.action)||!uuid(body.itemId))throw new SafeError(400,'対象商品の指定が不正です。');
+  if(!body||!['submit','resume','check','battery-suggest'].includes(body.action)||!uuid(body.itemId))throw new SafeError(400,'対象商品の指定が不正です。');
   const {data:item,error:itemError}=await sb.from('items').select(columns).eq('id',body.itemId).single();if(itemError||!item)throw new SafeError(404,'商品が見つかりません。');
   const [{data:staffId,error:staffError},{data:admin}]=await Promise.all([sb.rpc('current_staff_id'),sb.rpc('is_admin')]);
   const {data:staff,error:activeError}=await sb.from('staff').select('is_active').eq('id',staffId).single();
@@ -674,6 +691,7 @@ export async function handler(req:Request):Promise<Response>{
   if(!['商品登録前','出品中'].includes(item.status)||item.is_accessory&&!/^\d+c+[-_]/i.test(item.sku))throw new SafeError(409,'現在この商品を出品できません。');
   const accountId=accountFor(item.sales_channel),payload=listingBody(item);
   const svc=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,options);
+  if(body.action==='battery-suggest')return respond(200,{battery:await suggestBattery(svc,item.asin!,async()=>(await amazon(accountId)).catalog(item.asin!))});
   const {data:pending,error:pendingError}=await svc.from('amazon_listing_submissions').select('*').eq('item_id',item.id).in('state',['submitting','accepted','uncertain','verified']).order('created_at',{ascending:false}).limit(1).maybeSingle();if(pendingError)throw new SafeError(503,'出品処理の履歴を確認できません。');
   let operation=pending as Obj|null;
   // Reconcile the original submission against its saved values before using current edits.
