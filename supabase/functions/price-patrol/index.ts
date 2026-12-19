@@ -2,6 +2,7 @@
 //   2026-12-01 ユーザー指定：全部Keepaで4日に1回。
 //   2026-12-19 ユーザー指示：売れた実績で決める。90日以内にAmazonから消えた出品（自社も入れる）が3件以上あるときだけ中央値（logic.ts の keepaSoldPrice）
 //   （Amazon SP-APIの最安値で見る amazonRound は、only:'amazon' を付けて手で呼んだときだけ動く）
+//   2026-12-19 ユーザー指示：新しい決まりで一回りするまでは10%の制限を外す（印 app.price_patrol_gap_free がある商品だけ。1回確かめたら印が消える）
 //   差が10%以内なら（2026-12-01 25%から変更）販売想定金額を書き換え、振込想定金額・仕入れ目標金額も計算し直す。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
@@ -14,7 +15,7 @@ const respond = (status: number, body: unknown) => new Response(JSON.stringify(b
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 // deno-lint-ignore no-explicit-any
 type Service = SupabaseClient<any, 'app', any>;
-type Row = { id: string; asin: string; list_price: number; payout_estimate: number | null; target_cost: number | null; target_profit_rate: number | null; has_sold_before?: boolean; turnover?: string | null };
+type Row = { id: string; asin: string; list_price: number; payout_estimate: number | null; target_cost: number | null; target_profit_rate: number | null; has_sold_before?: boolean; turnover?: string | null; gap_free?: boolean };
 type Source = 'amazon' | 'keepa';
 
 async function amazonToken(): Promise<{ id: AmazonAccountId; token: string } | null> {
@@ -56,7 +57,7 @@ async function payoutFor(token: string, asin: string, price: number): Promise<nu
 
 async function settle(service: Service, token: string | null, row: Row, source: Source, market: number | null, detail: Record<string, unknown>, base?: number, noMarket?: string) {
   // base：今回だけの手動巡回で、巡回が書き換える前の価格と比べるとき（2026-11-30 ユーザー指定・特別対応）。普段は今の価格と比べる。
-  let verdict: ReturnType<typeof decide> = decide(row.list_price, market);
+  let verdict: ReturnType<typeof decide> = decide(row.list_price, market, row.gap_free === true);
   if (base !== undefined && market !== null && market !== row.list_price) {
     const fromBase = decide(base, market);
     verdict = fromBase.apply === false && fromBase.outcome !== '同じ価格' ? fromBase
@@ -161,7 +162,7 @@ async function keepaRound(service: Service, started: number, auth: { token: stri
     const sold = row.has_sold_before === true;
     const { price, prices, enough } = keepaSoldPrice(offers, Date.now(), sold);
     const outcome = await settle(service, auth?.token ?? null, row, 'keepa', price,
-      { rule: sold ? '実績あり：FBA・良い以上・90日以内に売れた（消えた）3件以上の中央値' : '実績無し：Prime・良い以上・90日以内に売れた（消えた）3件以上の中央値', prices, tokens: body.tokensConsumed },
+      { rule: sold ? '実績あり：FBA・良い以上・90日以内に売れた（消えた）3件以上の中央値' : '実績無し：Prime・良い以上・90日以内に売れた（消えた）3件以上の中央値', prices, tokens: body.tokensConsumed, ...(row.gap_free === true ? { gapFree: true } : {}) },
       undefined, !enough && prices.length > 0 ? `売れた実績${MIN_SOLD}件未満（反映しない）` : undefined);
     tally[outcome] = (tally[outcome] ?? 0) + 1;
     if (typeof body.tokensLeft === 'number' && body.tokensLeft < KEEPA_RESERVE + KEEPA_COST) return; // 次の1件分と拡張機能の分が無ければ次の回へ
