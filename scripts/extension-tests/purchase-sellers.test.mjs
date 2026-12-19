@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {parseSellerHtml,mercariSeller,collectFetchedSellers,collectMercariSellers} from '../../tools/fleamarket-extension/purchase-sellers.js';
+import {parseSellerHtml,mercariSeller,shopsSeller,collectFetchedSellers,collectMercariSellers,collectShopsSellers} from '../../tools/fleamarket-extension/purchase-sellers.js';
 const page=data=>'<script id="__NEXT_DATA__" type="application/json">'+JSON.stringify(data)+'</script>';
 const yahoo=(id,seller)=>page({props:{pageProps:{initialState:{item:{detail:{item:{auctionId:id,seller}}}}}}});
 const seller={aucUserId:'abc',displayName:'見本',rating:{summary:10,goodRating:'99.5%',ult:{goodPoint:10,badPoint:0}},isStore:false,isEkycVerified:true,location:{prefecture:'岐阜県'}};
@@ -50,4 +50,24 @@ test('メルカリ：保存に失敗してもタブを閉じる',async()=>{const
 test('メルカリ：前回残った自分のタブだけ片付け、ユーザーが使っているタブは閉じない',async()=>{
  const f=mercariFixture({stopAfter:0});f.open.set(90,{id:90,url:'https://jp.mercari.com/item/m9',active:false});f.open.set(91,{id:91,url:'https://jp.mercari.com/mypage/purchases',active:false});
  f.storage.data.purchaseSellerTab={id:90,url:'https://jp.mercari.com/item/m9'};await collectMercariSellers(f.deps);assert.deepEqual([...f.open.keys()],[91]);
+});
+test('楽天：注文番号の先頭6桁と同じお店だけ読む',()=>{
+ const html='"shop":{"name":"別の店","id":111111,"code":"111111","urlCode":"other","url":"x"} "shop":{"name":"見本 \\"店\\"","id":305571,"code":"305571","urlCode":"mihon-shop","url":"x"}';
+ const row=parseSellerHtml('rakuten','305571-20251110-0487336813',html);
+ assert.equal(row.id,'305571');assert.equal(row.name,'見本 "店"');assert.equal(row.profileUrl,'https://www.rakuten.co.jp/mihon-shop/');assert.equal(row.isStore,true);
+ assert.equal(parseSellerHtml('rakuten','305571202511100487336813',html).id,'305571');
+ assert.equal(parseSellerHtml('rakuten','999999-20251110-0487336813',html),null);
+});
+test('メルカリShops：お店の名前・ID・評価件数',()=>{
+ const row=shopsSeller({id:'DM3299pfLZaBz2ymD2eKrf',name:'見本ストア',reviews:'16,887'});
+ assert.equal(row.ratingTotal,16887);assert.equal(row.profileUrl,'https://mercari-shops.com/shops/DM3299pfLZaBz2ymD2eKrf');
+ assert.equal(shopsSeller({id:'a',name:'',reviews:''}),null);
+});
+test('メルカリShops：買ったアカウントの分を頼み、注文画面を1つのタブで開いて閉じる',async()=>{
+ const f=mercariFixture(),asked=[],urls=[],rpc=f.deps.rpc,create=f.deps.tabs.create;
+ f.deps.rpc=async(n,a)=>{if(n==='purchase_seller_claim'){asked.push(a);return ['2JaceUsPBCsPs8Ax8Rpptg'];}return rpc(n,a);};
+ f.deps.tabs.create=async o=>{urls.push(o.url);return create(o);};
+ f.deps.scripting={executeScript:async()=>[{result:{state:'ok',id:'s1',name:'見本ストア',reviews:'3'}}]};
+ assert.equal(await collectShopsSellers({...f.deps,account:'mercari-2'}),1);
+ assert.equal(asked[0].p_site,'mercari_shops');assert.equal(asked[0].p_account,'mercari-2');assert.deepEqual(urls,['https://mercari-shops.com/orders/2JaceUsPBCsPs8Ax8Rpptg']);assert.equal(f.open.size,0);
 });
