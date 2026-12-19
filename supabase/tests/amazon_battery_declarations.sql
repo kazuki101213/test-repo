@@ -12,6 +12,9 @@ declare pid uuid; st jsonb; uid uuid:='99990000-0000-0000-0000-0000000000b1';
 begin
  if has_function_privilege('authenticated','app.save_amazon_battery(uuid,boolean)','EXECUTE') or has_function_privilege('anon','app.amazon_battery_status(text)','EXECUTE') then raise exception 'Battery functions too open';end if;
  insert into app.products(asin,model_no,maker,list_price,payout_estimate,shipping_category) values('B0TEST0003','BATTERY-1','SONY',6000,4800,'小') returning id into pid;
+ -- 登録前の調べものが済んでいる商品でも、登録した直後の1件目で電池まで読む
+ insert into app.amazon_size_lookups(asin,checked_at) values('B0TEST0003',now());
+ if (select t.id from app.amazon_category_refresh_targets(1) t) is distinct from pid then raise exception 'New product is not read first';end if;
  update app.products set amazon_category_checked_at=now(),amazon_package_checked_at=now() where id=pid;
  if not exists(select 1 from app.amazon_category_refresh_targets(100) where id=pid) then raise exception 'Unchecked battery is not a target';end if;
  perform app.save_amazon_battery(pid,true);
@@ -20,7 +23,8 @@ begin
  if not (select amazon_battery_needed from app.products where id=pid) then raise exception 'Unreadable result erased the answer';end if;
  if app.amazon_battery_status('B0TEST0003') is not null then raise exception 'Non-staff got battery status';end if;
  insert into auth.users(id,email) values(uid,'battery@example.invalid');
- insert into app.profiles(user_id,staff_id) select uid,id from app.staff where code='DD' on conflict(user_id) do update set staff_id=excluded.staff_id;
+ delete from app.profiles where staff_id=(select id from app.staff where code='DD');
+ insert into app.profiles(user_id,staff_id) select uid,id from app.staff where code='DD';
  perform set_config('request.jwt.claims',jsonb_build_object('sub',uid,'role','authenticated')::text,true);
  st:=app.amazon_battery_status('B0TEST0003');
  if (st->>'needed')::boolean is not true or st->>'count' is not null then raise exception 'Needed not reported: %',st;end if;
