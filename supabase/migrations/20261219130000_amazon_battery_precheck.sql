@@ -18,12 +18,16 @@ grant execute on function app.save_amazon_battery(uuid, boolean) to service_role
 -- 週1回の対象に「電池をまだ確かめていない商品」を足す（最初の1回だけ）。
 create or replace function app.amazon_category_refresh_targets(p_limit integer)
 returns table(id uuid, asin text) language sql stable security definer set search_path to '' as $$
-  select p.id, btrim(p.asin) from app.products p
-   where p.is_active and coalesce(btrim(p.asin), '') ~ '^[A-Z0-9]{10}$'
-     and (p.amazon_category_checked_at is null or p.amazon_category_checked_at < now() - interval '6 days 12 hours'
-          or p.amazon_package_checked_at is null or p.amazon_battery_checked_at is null)
-   order by (p.amazon_package_checked_at is null) desc, (p.amazon_battery_checked_at is null) desc, p.amazon_category_checked_at nulls first, p.product_no
-   limit greatest(1, least(p_limit, 100))
+  select t.id, t.asin from (
+    select l.id, l.asin, 0 pri, false checked, l.requested_at at, 0::bigint no, true battery from app.amazon_size_lookups l
+     where l.checked_at is null and l.requested_at > now() - interval '5 minutes'
+    union all
+    select p.id, btrim(p.asin), 1, p.amazon_package_checked_at is not null, p.amazon_category_checked_at, p.product_no::bigint, p.amazon_battery_checked_at is not null from app.products p
+     where p.is_active and coalesce(btrim(p.asin), '') ~ '^[A-Z0-9]{10}$'
+       and (p.amazon_category_checked_at is null or p.amazon_category_checked_at < now() - interval '6 days 12 hours' or p.amazon_package_checked_at is null or p.amazon_battery_checked_at is null)
+  ) t
+  order by t.pri, t.checked, t.battery, t.at nulls first, t.no
+  limit greatest(1, least(p_limit, 100))
 $$;
 
 -- ASIN が変わったら、前の商品の大きさと電池の結果を残さない
