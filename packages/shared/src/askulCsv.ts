@@ -38,6 +38,36 @@ export function findAskulDeliveryAssignee(address: string, profiles: readonly { 
   return ids.size === 1 ? ids.values().next().value ?? null : null;
 }
 
+// 2026-12-19 ユーザー指示：アスクルの注文時に必ず選ぶ「注文者」（任意コード1）を経費の担当者にする。
+//   CSVの列は「注文者」（担当者記号）と「注文者内容」（名前）。どちらかが1人に決まり、食い違わない時だけ採用する。
+const ordererColumns = ['注文者', '注文者内容'];
+const ordererKey = (value: string) => value.normalize('NFKC').replace(/^'/, '').replace(/\s+/g, '').toUpperCase();
+
+export function findAskulOrderer(orderer: readonly string[], staff: readonly { id: string; code: string; name: string }[]) {
+  const values = orderer.map(ordererKey).filter(Boolean);
+  const matches = values.map(value => staff.filter(person => ordererKey(person.code) === value || ordererKey(person.name) === value));
+  const ids = new Set(matches.flat().map(person => person.id));
+  return ids.size === 1 && matches.every(found => found.length > 0) ? ids.values().next().value ?? null : null;
+}
+
+/** 注文者があればその人（分からない名前なら未特定）、無い明細だけ従来どおりお届け先の住所で照合する。 */
+export function assignAskulStaff(report: Pick<AskulExpenseReport, 'rows' | 'deliveryAddresses' | 'orderers'>,
+  staff: readonly { id: string; code: string; name: string }[],
+  profiles: readonly { staff_id: string; address: string }[]): AskulExpenseInput[] {
+  return report.rows.map((row, index) => {
+    const orderer = report.orderers?.[index] ?? [];
+    return { ...row, staff_id: orderer.some(value => ordererKey(value))
+      ? findAskulOrderer(orderer, staff)
+      : findAskulDeliveryAssignee(report.deliveryAddresses?.[index] ?? '', profiles) };
+  });
+}
+
+export type AskulExpenseReport = {
+  rows: AskulExpenseInput[];
+  deliveryAddresses: string[] | null;
+  orderers: string[][] | null;
+};
+
 function decodeCsv(bytes: ArrayBuffer) {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -122,7 +152,7 @@ export function shortAskulName(name: string, quantity: number | null): string {
   return name;
 }
 
-export async function parseAskulExpenseReport(bytes: ArrayBuffer) {
+export async function parseAskulExpenseReport(bytes: ArrayBuffer): Promise<AskulExpenseReport> {
   if (bytes.byteLength === 0 || bytes.byteLength > askulCsvMaxBytes) throw new Error('12 MB以内のCSVを選択してください。');
   const [headers, ...body] = parseCsv(decodeCsv(bytes));
   const names = headers?.map(value => normalize(value).replace(/^\uFEFF/, '')) ?? [];
@@ -134,6 +164,8 @@ export async function parseAskulExpenseReport(bytes: ArrayBuffer) {
       || names.lastIndexOf(addressColumns[column] ?? '') !== index)) {
     throw new Error('注文時お届け先住所1・2・3の列を確認してください。');
   }
+  const ordererIndices = ordererColumns.map(name => names.indexOf(name)).filter(index => index >= 0);
+  if (ordererColumns.some(name => names.indexOf(name) !== names.lastIndexOf(name))) throw new Error('CSVの列「注文者」を確認してください。');
   const indices = Object.fromEntries(Object.entries(requiredColumns).map(([key, name]) => {
     const first = names.indexOf(name);
     if (first === -1 || names.lastIndexOf(name) !== first) throw new Error('CSVの列「' + name + '」を確認してください。');
@@ -168,8 +200,22 @@ export async function parseAskulExpenseReport(bytes: ArrayBuffer) {
     seen.add(key);
     const address = hasDeliveryAddresses ? addressIndices.map(column => row[column]?.trim() ?? '')
       .map(value => value.replace(/^'/, '')).join('') : '';
-    return { date, name, amount, order, line: canonicalLine, address, quantity };
+    const orderer = ordererIndices.map(column => (row[column] ?? '').trim());
+    return { date, name, amount, order, line: canonicalLine, address, quantity, orderer };
   });
+  // 送料などの行は注文者が空のことがある。同じ出荷オーダーの注文者が1通りなら、その人に合わせる。
+  const orderersByOrder = new Map<string, Map<string, string[]>>();
+  for (const row of expenses) {
+    if (!row.orderer.some(value => ordererKey(value))) continue;
+    const found = orderersByOrder.get(row.order) ?? new Map<string, string[]>();
+    found.set(JSON.stringify(row.orderer.map(ordererKey)), row.orderer);
+    orderersByOrder.set(row.order, found);
+  }
+  const ordererOf = (row: { order: string; orderer: string[] }) => {
+    if (row.orderer.some(value => ordererKey(value))) return row.orderer;
+    const found = orderersByOrder.get(row.order);
+    return found?.size === 1 ? found.values().next().value ?? [] : [];
+  };
   const inputs = await Promise.all(expenses.map(async (row): Promise<AskulExpenseInput> => ({
     id: await expenseId(row.order, row.line),
     incurred_on: row.date,
@@ -182,7 +228,8 @@ export async function parseAskulExpenseReport(bytes: ArrayBuffer) {
     askul_item: row.quantity === null ? null : row.name,
     askul_quantity: row.quantity,
   })));
-  return { rows: inputs, deliveryAddresses: hasDeliveryAddresses ? expenses.map(row => row.address) : null };
+  return { rows: inputs, deliveryAddresses: hasDeliveryAddresses ? expenses.map(row => row.address) : null,
+    orderers: ordererIndices.length ? expenses.map(ordererOf) : null };
 }
 
 export async function parseAskulExpenseCsv(bytes: ArrayBuffer): Promise<AskulExpenseInput[]> {

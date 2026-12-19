@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { askulCsvMaxBytes, findAskulDeliveryAssignee, parseAskulExpenseReport, staffDisplayName, yen, type AskulExpenseInput } from '@bussan/shared';
+import { askulCsvMaxBytes, assignAskulStaff, parseAskulExpenseReport, staffDisplayName, yen, type AskulExpenseInput } from '@bussan/shared';
 import { fetchAskulDeliveryProfiles, fetchStaff, importAskulExpenses } from '../api';
 import { errorMessage } from '../errorMessage';
 
@@ -28,15 +28,12 @@ export default function AskulExpenseImport({ onClose, onSaved }: {
       if (!/\.csv$/i.test(file.name)) throw new Error('アスクルのCSVファイルを選択してください。');
       if (file.size > askulCsvMaxBytes) throw new Error('12 MB以内のCSVを選択してください。');
       const report = await parseAskulExpenseReport(await file.arrayBuffer());
-      if (report.deliveryAddresses) {
+      if (report.deliveryAddresses || report.orderers) {
         const [staff, profiles] = await Promise.all([fetchStaff(), fetchAskulDeliveryProfiles()]);
         const names = Object.fromEntries(staff.map(person => [person.id, staffDisplayName(person)]));
         const activeProfiles = profiles.filter(profile => Object.hasOwn(names, profile.staff_id));
-        const addresses = report.deliveryAddresses;
         setAssigneeNames(names);
-        setRows(report.rows.map((row, index) => ({
-          ...row, staff_id: findAskulDeliveryAssignee(addresses[index] ?? '', activeProfiles),
-        })));
+        setRows(assignAskulStaff(report, staff, activeProfiles));
       } else {
         setRows(report.rows);
       }

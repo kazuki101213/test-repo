@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findAskulDeliveryAssignee, parseAskulExpenseCsv, parseAskulExpenseReport, shortAskulName } from '../packages/shared/src/askulCsv.ts';
+import { assignAskulStaff, findAskulDeliveryAssignee, findAskulOrderer, parseAskulExpenseCsv, parseAskulExpenseReport, shortAskulName } from '../packages/shared/src/askulCsv.ts';
 
 const headers = '注文先サプライヤ名,出荷日,出荷オーダーNo,出荷オーダー行No,注文時商品名,出荷数量,小計金額（税込）,値引額（税込）,税率,経費区分';
 const purchase = `アスクル,2026/11/10,'74439335,'1,"梱包材, ""透明""",1,"1,020",100,0.1,1`;
@@ -50,8 +50,36 @@ test('shortens long ASKUL product names the way the user decided (2026-11-12)', 
   assert.equal(shortAskulName('「現場のチカラ」 巻きダンボール 幅1000mm×長さ25m巻 T2 1×25 1袋（1巻入） タナックス  オリジナル', 1), '巻きダンボール 1000mm×25m');
   assert.equal(shortAskulName('梱包材, "透明"', 1), '梱包材, "透明"');
   const header = '注文先サプライヤ名,出荷日,出荷オーダーNo,出荷オーダー行No,注文時商品名,出荷数量,小計金額（税込）,値引額（税込）,税率,経費区分';
-  const [row] = await parseAskulExpenseCsv(new TextEncoder().encode([header, `アスクル,2026/11/16,'75298843,'1,ウェットティッシュ　ノンアルコール　（58枚入）ユニ・チャーム,5,"1,030",0,0.1,1`, ''].join('
-')).buffer);
+  const [row] = await parseAskulExpenseCsv(new TextEncoder().encode([header, `アスクル,2026/11/16,'75298843,'1,ウェットティッシュ　ノンアルコール　（58枚入）ユニ・チャーム,5,"1,030",0,0.1,1`, ''].join('\r\n')).buffer);
   assert.equal(row.name, 'ウェットティッシュ（5個）');
   assert.equal(row.askul_item, 'ウェットティッシュ　ノンアルコール　（58枚入）ユニ・チャーム');
+});
+
+const staff = [{ id: 'a', code: 'AA', name: '見本一郎' }, { id: 'd', code: 'DD', name: '見本花子' }, { id: 'm', code: 'MM', name: '株式会社見本' }];
+
+test('finds the orderer by staff code or name and rejects unknown or conflicting values', () => {
+  assert.equal(findAskulOrderer(['DD', '見本花子'], staff), 'd');
+  assert.equal(findAskulOrderer(['ＤＤ', ''], staff), 'd');
+  assert.equal(findAskulOrderer(["'MM", '株式会社　見本'], staff), 'm');
+  assert.equal(findAskulOrderer(['', '見本 花子'], staff), 'd');
+  assert.equal(findAskulOrderer(['DD', '見本一郎'], staff), null);
+  assert.equal(findAskulOrderer(['ZZ', '見本花子'], staff), null);
+  assert.equal(findAskulOrderer(['ZZ', '知らない人'], staff), null);
+  assert.equal(findAskulOrderer(['', ''], staff), null);
+});
+
+test('uses the orderer before the delivery address and falls back to the address only without an orderer', async () => {
+  const address = '注文時お届け先住所1,注文時お届け先住所2,注文時お届け先住所3';
+  const row = (order, line, name, orderer) => `アスクル,2026/12/20,'${order},'${line},${name},1,"1,020",0,0.1,1,東京都千代田区,丸の内1-2-3,,${orderer}`;
+  const report = await parseAskulExpenseReport(new TextEncoder().encode([headers + ',' + address + ',注文者,注文者内容',
+    row('100', 1, '花子の注文', 'DD,見本花子'), row('100', 2, '送料', ','),
+    row('200', 1, '昔の注文', ','),
+    row('300', 1, '知らない人', 'ZZ,退職者'),
+    row('400', 1, '混在1', 'AA,見本一郎'), row('400', 2, '混在2', 'DD,見本花子'), row('400', 3, '送料', ','), ''].join('\r\n')).buffer);
+  const profiles = [{ staff_id: 'a', address: '東京都千代田区丸の内1-2-3' }];
+  assert.deepEqual(assignAskulStaff(report, staff, profiles).map(item => item.staff_id), ['d', 'd', 'a', null, 'a', 'd', 'a']);
+  assert.equal(report.rows[0].id, (await parse([`アスクル,2026/12/20,'100,'1,花子の注文,1,"1,020",0,0.1,1`]))[0].id);
+  const old = await parseAskulExpenseReport(new TextEncoder().encode(headers + '\r\n' + purchase).buffer);
+  assert.equal(old.orderers, null);
+  assert.deepEqual(assignAskulStaff(old, staff, profiles).map(item => item.staff_id), [null]);
 });
