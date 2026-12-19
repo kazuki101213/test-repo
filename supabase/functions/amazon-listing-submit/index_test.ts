@@ -1,4 +1,4 @@
-import {recordRejection,photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
+import {recordRejection,photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,catalogBatteryFacts,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -635,4 +635,10 @@ Deno.test('Amazon rejection reason is saved on the pending receipt without chang
  for(const e of [new SafeError(409,'確認対象の出品内容が変更されています。'),new SafeError(502,'Amazonの商品登録にエラーがあります。x'),new Error('boom')])
   if(await recordRejection(svc,'req-1',e))throw new Error('other errors must not be recorded');
  if(calls.length)throw new Error('nothing written for other errors');
+});
+
+Deno.test('2625: a failed preview shows only the battery facts of the catalog',()=>{
+ const facts=catalogBatteryFacts({attributes:{batteries_required:[{value:true}],num_batteries:[{quantity:1}],number_of_lithium_ion_cells:[{value:1}],item_name:[{value:'x'}]}});
+ assert(Object.keys(facts).sort().join()==='batteries_required,num_batteries,number_of_lithium_ion_cells');
+ assert(Object.keys(catalogBatteryFacts(null)).length===0);
 });

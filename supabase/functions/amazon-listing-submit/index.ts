@@ -41,6 +41,8 @@ export function observedSelfListing(listing:Obj|null,receipt:Obj) {
    row.fulfillmentChannelCode==='DEFAULT'&&Number.isSafeInteger(row.quantity)&&row.quantity>0);
 }
 export const catalogBatteryDeclarations=['num_batteries','number_of_lithium_ion_cells','number_of_lithium_metal_cells','lithium_battery'];
+// 2026-12-19 2625（B0CK2HQSV8）：電池の数・重量が足りず止まった。カタログに何が入っているかを事前チェックの結果に添えて、原因を見分けられるようにする（読むだけ）。
+export function catalogBatteryFacts(catalog?:Obj|null):Obj{return Object.fromEntries(Object.entries(catalog?.attributes??{}).filter(([name])=>/batter|lithium|_cells$|^supplier_declared_dg_hz_regulation$|^item_weight$/.test(name)));}
 export function listingBody(item:ListingItem,catalog?:Obj|null){
  if(!item.asin||!/^[0-9A-Z]{10}$/.test(item.asin)||!conditionTypes[item.condition??'']||!Number.isSafeInteger(item.planned_price)||(item.planned_price??0)<1)throw new SafeError(422,'ASIN・コンディション・予定販売価格を確認してください。');
  const attributes:Obj={merchant_suggested_asin:[{value:item.asin,marketplace_id:marketplace}],condition_type:[{value:conditionTypes[item.condition!],marketplace_id:marketplace}],purchasable_offer:[{audience:'ALL',currency:'JPY',marketplace_id:marketplace,our_price:[{schedule:[{value_with_tax:item.planned_price}]}]}],fulfillment_availability:[/^FBA/.test(item.sales_channel??'')?{fulfillment_channel_code:'AMAZON_JP'}:{fulfillment_channel_code:'DEFAULT',quantity:1}]};
@@ -550,8 +552,8 @@ export async function previewListing(svc:any,input:Obj,connect=amazon){
  const payload=listingBody(item);if(!photoPending)Object.assign(payload.attributes,offerImages(signed.map((p:Obj)=>p.signedUrl)));Object.assign(payload.attributes,listingBody(item,catalog).attributes);
  const preview=await api.put(item.sku,payload,true);const errors=issues(preview);
  const valid=['VALID','ACCEPTED'].includes(preview?.status??'')&&!errors.length;
- if(photoPending)return{...base,result:valid?'photo-unapproved':'error',status:preview?.status??null,errors,note:valid?'写真以外の出品内容はAmazonの事前チェックを通りました。管理アプリで商品写真の承認が必要です。':'管理アプリで商品写真の承認が必要です。写真以外の出品内容にもAmazonのエラーがあります。'};
- return{...base,result:valid?'ok':'error',status:preview?.status??null,errors};
+ if(photoPending)return{...base,result:valid?'photo-unapproved':'error',status:preview?.status??null,errors,...(valid?{}:{catalogBattery:catalogBatteryFacts(catalog)}),note:valid?'写真以外の出品内容はAmazonの事前チェックを通りました。管理アプリで商品写真の承認が必要です。':'管理アプリで商品写真の承認が必要です。写真以外の出品内容にもAmazonのエラーがあります。'};
+ return{...base,result:valid?'ok':'error',status:preview?.status??null,errors,...(valid?{}:{catalogBattery:catalogBatteryFacts(catalog)})};
 }
 export async function revalidateAsinOffer(svc:any,input:Obj,connect=amazon){
  if(input.action!=='revalidate-asin-offer'||!uuid(input.itemId)||!uuid(input.requestId))throw new SafeError(400,'対象の受付を指定してください。');
