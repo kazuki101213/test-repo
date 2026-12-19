@@ -137,8 +137,8 @@ export async function handler(req: Request): Promise<Response> {
     if (!response) { deferred++; continue; }
     if (!response.ok) {
       failed++;
-      // 見つからない（404）商品も取り直し済みにして、毎回同じ商品で止まらないようにする（カテゴリは前のまま）。
-      if (response?.status === 404) {
+      // 見つからない（404）・ASINを受け付けない（400）商品も取り直し済みにして、毎回同じ商品で止まらないようにする（カテゴリは前のまま）。
+      if (response.status === 404 || response.status === 400) {
         await service.rpc('save_amazon_category', { p_product: target.id, p_category_id: null, p_category_name: null, p_category_path: null });
         await service.rpc('save_amazon_package', { p_product: target.id, p_length_mm: null, p_width_mm: null, p_height_mm: null, p_weight_g: null });
         await service.rpc('save_amazon_battery', { p_product: target.id, p_needed: null });
