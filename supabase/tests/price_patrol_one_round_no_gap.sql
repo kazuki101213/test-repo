@@ -14,6 +14,8 @@ begin
   if v_free is distinct from true then raise exception '印が返らない: %', v_free; end if;
   perform app.price_patrol_record(v_id, 'keepa', 30000, '手数料の見積もり失敗（反映しない）', '{}'::jsonb, null);
   if not exists (select 1 from app.price_patrol_gap_free where product_id = v_id) then raise exception '失敗したのに印が消えた'; end if;
+  perform app.price_patrol_record(v_id, 'keepa', 30000, '値上げ', '{}'::jsonb, 'エラー');
+  if not exists (select 1 from app.price_patrol_gap_free where product_id = v_id) then raise exception 'エラーがあるのに印が消えた'; end if;
   perform app.price_patrol_record(v_id, 'keepa', 30000, '値上げ', '{}'::jsonb, null);
   if exists (select 1 from app.price_patrol_gap_free where product_id = v_id) then raise exception '確かめ終わったのに印が残った'; end if;
   if has_function_privilege('authenticated', 'app.price_patrol_due_all(integer)', 'execute')

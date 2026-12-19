@@ -43335,7 +43335,7 @@ as $function$
   on conflict (product_id) do update set source = excluded.source, checked_at = excluded.checked_at,
     market_price = excluded.market_price, outcome = excluded.outcome, detail = excluded.detail, error = excluded.error;
   delete from app.price_patrol_gap_free
-   where product_id = p_product_id and p_source = 'keepa'
+   where product_id = p_product_id and p_source = 'keepa' and p_error is null
      and p_outcome in ('値上げ', '値下げ', '同じ価格', '相場なし', '売れた実績3件未満（反映しない）');
 $function$;
 
