@@ -39,7 +39,11 @@ begin
   get diagnostics n = row_count;
   if n > 0 then
     delete from app.amazon_size_lookups x where x.requested_at < now() - interval '30 days';
-    perform app.request_amazon_category_refresh();
+    begin
+      perform app.request_amazon_category_refresh();
+    exception when others then
+      raise warning 'amazon size lookup: %', sqlerrm;  -- 呼べないときは「分からない」のまま。登録はできる
+    end;
   end if;
   return jsonb_build_object('done', false);
 end;
