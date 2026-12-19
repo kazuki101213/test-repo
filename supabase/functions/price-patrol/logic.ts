@@ -45,24 +45,24 @@ export function keepaFbaVeryGoodPrice(offers: KeepaOffer[], nowMs: number) {
   return { price: median(prices), prices };
 }
 
-// 2026-12-02 精度の見直し（ユーザー指示「精度が悪いので見直す方法をCodexと話し合って解決して」）。
-//   FBA非常に良いが1件だけのとき外れ値をそのまま相場にしていた／自分たちのFBA出品を相場に入れていた／
-//   60日前の売れ残りの言い値まで入っていた、が原因。Codexと話し合って次の決まりにした：
-//   ・自分たち（Amazon1・Amazon2）の出品は除く
-//   ・最終確認が7日以内の、今出ている出品だけ
-//   ・ほぼ新品／非常に良い／良い（実績ありはFBA、実績なしはPrime）
-//   ・3件以上あるときだけ中央値。2件以下は書き換えない（「出品が少ない」と記録）
-export const LIVE_DAYS = 7;
-export const MIN_OFFERS = 3;
-export function keepaLivePrice(offers: KeepaOffer[], nowMs: number, ownSellerIds: ReadonlySet<string>, sold: boolean) {
-  const from = nowMs - LIVE_DAYS * 86400000;
+// 2026-12-19 ユーザー指示：「実績ベースで」「自分たちの出品を除かないで。自分たちの出品が一番正しい」。
+//   2026-12-02 の「7日以内に出ている出品の中央値」は、まだ売れていない言い値を相場にしていたためやめた。
+//   ・Amazonから消えた出品（＝売れた出品）の、最後の値段だけを使う。今も出ている出品は使わない
+//   ・取り寄せると今の出品は最終確認が今日になるので、最終確認から2日以上たった出品を「消えた」とみなす
+//   ・90日以内。ほぼ新品／非常に良い／良い（実績ありはFBA、実績なしはPrime）。自分たちの出品も入れる
+//   ・3件以上あるときだけ中央値。2件以下は書き換えない
+export const SOLD_DAYS = 90;
+export const GONE_DAYS = 2;
+export const MIN_SOLD = 3;
+export function keepaSoldPrice(offers: KeepaOffer[], nowMs: number, sold: boolean) {
+  const oldest = nowMs - SOLD_DAYS * 86400000, newest = nowMs - GONE_DAYS * 86400000;
   const prices = offers
     .filter(o => (sold ? o.isFBA === true : o.isPrime === true) && [2, 3, 4].includes(o.condition ?? 0)
-      && o.lastSeen && keepaMinutesToMs(o.lastSeen) >= from && !(o.sellerId && ownSellerIds.has(o.sellerId)))
+      && o.lastSeen && keepaMinutesToMs(o.lastSeen) >= oldest && keepaMinutesToMs(o.lastSeen) <= newest)
     .map(o => lastOfferPrice(o.offerCSV))
     .filter((p): p is number => p !== null)
     .sort((a, b) => a - b);
-  return { price: prices.length >= MIN_OFFERS ? median(prices) : null, prices, enough: prices.length >= MIN_OFFERS };
+  return { price: prices.length >= MIN_SOLD ? median(prices) : null, prices, enough: prices.length >= MIN_SOLD };
 }
 
 export type AmazonOffer = {
