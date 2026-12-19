@@ -30,12 +30,18 @@ export function normalizeAskulDeliveryAddress(value: string) {
     .replace(/(\d)(?:番地|番|号)(?=\D|$)/g, '$1');
 }
 
+const lotMark = /(?<=\D)[甲乙丙丁](?=\d)/;
+
 export function findAskulDeliveryAssignee(address: string, profiles: readonly { staff_id: string; address: string }[]) {
   const key = normalizeAskulDeliveryAddress(address);
   if (!key) return null;
-  const ids = new Set(profiles.filter(profile => normalizeAskulDeliveryAddress(profile.address) === key)
-    .map(profile => profile.staff_id));
-  return ids.size === 1 ? ids.values().next().value ?? null : null;
+  const known = profiles.map(profile => ({ id: profile.staff_id, key: normalizeAskulDeliveryAddress(profile.address) }));
+  const exact = new Set(known.filter(profile => profile.key === key).map(profile => profile.id));
+  if (exact.size) return exact.size === 1 ? exact.values().next().value ?? null : null;
+  // 2026-12-19：番地の前の甲・乙・丙・丁が片方の住所にだけあるときは同じ住所とみなす（両方にあるときは区別する）。
+  const loose = new Set(known.filter(profile => lotMark.test(profile.key) !== lotMark.test(key)
+    && profile.key.replace(lotMark, '') === key.replace(lotMark, '')).map(profile => profile.id));
+  return loose.size === 1 ? loose.values().next().value ?? null : null;
 }
 
 // 2026-12-19 ユーザー指示：アスクルの注文時に必ず選ぶ「注文者」（任意コード1）を経費の担当者にする。
