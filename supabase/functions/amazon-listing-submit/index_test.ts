@@ -1,4 +1,4 @@
-import {recordRejection,photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,catalogBatteryFacts,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
+import {recordRejection,photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,catalogBatteryFacts,batteryFacts,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -641,4 +641,11 @@ Deno.test('2625: a failed preview shows only the battery facts of the catalog',(
  const facts=catalogBatteryFacts({attributes:{batteries_required:[{value:true}],num_batteries:[{quantity:1}],number_of_lithium_ion_cells:[{value:1}],item_name:[{value:'x'}]}});
  assert(Object.keys(facts).sort().join()==='batteries_required,num_batteries,number_of_lithium_ion_cells');
  assert(Object.keys(catalogBatteryFacts(null)).length===0);
+});
+
+Deno.test('battery-facts only reads the catalog and never accepts malformed ASINs',async()=>{
+ const api:any={catalog:async(asin:string)=>{if(asin==='B000000002')throw Error('x');return{asin,attributes:{num_batteries:[{quantity:1}],item_name:[{value:'x'}]}};},put:async()=>{throw Error('must not write')}};
+ const result:any=await batteryFacts({action:'battery-facts',asins:['B000000001','B000000002']},async()=>api);
+ assert(JSON.stringify(result.items)===JSON.stringify([{asin:'B000000001',battery:{num_batteries:[{quantity:1}]}},{asin:'B000000002',error:'取得できません。'}]));
+ for(const asins of [[],['bad'],'B000000001',Array(6).fill('B000000001')]){let status=0;try{await batteryFacts({action:'battery-facts',asins},async()=>api);}catch(e:any){status=e.status;}assert(status===400);}
 });
