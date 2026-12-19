@@ -137,8 +137,6 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
   const [savingDeliverer, setSavingDeliverer] = useState<string | null>(null);
   const [savingPurchaser, setSavingPurchaser] = useState<string | null>(null);
   const [fillStaffIds, setFillStaffIds] = useState<string[]>([]);
-  // 2026-12-12 ユーザー指示：メルカリ等で納品担当者が未設定の行は、一覧で選べるようにする（選んだ行は選び直せるよう選択欄のまま）。
-  const [pickedDeliverer, setPickedDeliverer] = useState<string[]>([]);
   useEffect(() => { if (me.role === 'admin') fetchPurchaseDraftFillStaff().then(setFillStaffIds).catch(cause => setDraftError('住所入力の担当者を読み込めませんでした: ' + (cause instanceof Error ? cause.message : String((cause as { message?: string })?.message ?? cause)))); }, [me.role]);
   const [editFor, setEditFor] = useState<{ item: InventoryItem; field: InventoryField } | null>(null);
   const [fullEditFor, setFullEditFor] = useState<InventoryItem | null>(null);
@@ -206,7 +204,6 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
       setPurchaseDrafts(rows => rows.map(row => row.id === id ? { ...row, deliverer_id: delivererId } : row));
       // 2026-12-12 ユーザー指示：一覧で選んだ納品担当者を、開いている商品登録にもすぐ入れる。
       setSelectedPurchaseDraft(current => current && current.id === id ? { ...current, deliverer_id: delivererId } : current);
-      setPickedDeliverer(ids => ids.includes(id) ? ids : [...ids, id]);
     } catch (cause) { setDraftError(cause instanceof Error ? cause.message : cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : String(cause)); }
     finally { setSavingDeliverer(null); }
   }
@@ -348,12 +345,12 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
                 {draft.deliverer_id && !fillStaffIds.includes(draft.deliverer_id) && <option value={draft.deliverer_id} disabled>{draftDelivererName(draft, staff)}</option>}
                 {staff.filter(person => fillStaffIds.includes(person.id)).map(person => <option key={person.id} value={person.id}>{staffDisplayName(person)}</option>)}
               </select>
-            : !draft.deliverer_id || pickedDeliverer.includes(draft.id)
-              ? <select className="purchase-draft-deliverer" aria-label="納品担当者" value={draft.deliverer_id ?? ''} disabled={savingDeliverer !== null} onChange={event => void changeDraftDeliverer(draft.id, event.target.value || null)}>
-                  <option value="">未設定</option>
-                  {deliveryStaffOptions(staff, 'assignee').map(person => <option key={person.id} value={person.id}>{staffDisplayName(person)}</option>)}
-                </select>
-              : draftDelivererName(draft, staff)}</td><td><span className="inventory-label" style={inventorySiteStyle(draft.marketplace)}>{draft.account_label || siteDisplayName(draft.marketplace)}</span></td><td>{draft.cost_amount == null ? '要入力' : yen(draft.cost_amount)}</td><td>{draft.marketplace_item_id}{draft.remote_status && <span className={`purchase-draft-remote purchase-draft-remote-${draft.remote_status === 'あり' ? 'yes' : draft.remote_status === 'なし' ? 'no' : 'unknown'}`} title={draft.remote_reason ? `Gemini判定の根拠：${draft.remote_reason}` : 'Gemini判定（説明文にリモコンの記載なし）'}>リモコン{draft.remote_status}</span>}{draft.tracking_no && <div className="purchase-draft-product-meta">{draft.tracking_no}</div>}</td><td>{draft.planned_price == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_price)}</td><td>{draft.planned_payout == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_payout)}</td><td><div className="purchase-draft-actions">
+            : <select className="purchase-draft-deliverer" aria-label="納品担当者" value={draft.deliverer_id ?? ''} disabled={savingDeliverer !== null} onChange={event => void changeDraftDeliverer(draft.id, event.target.value || null)}>
+                <option value="">未設定</option>
+                {/* 2026-12-20 ユーザー指示：住所から担当者が決まった行も、ほかの人に選び直せるようにする。 */}
+                {draft.deliverer_id && !deliveryStaffOptions(staff, 'assignee').some(person => person.id === draft.deliverer_id) && <option value={draft.deliverer_id} disabled>{draftDelivererName(draft, staff)}</option>}
+                {deliveryStaffOptions(staff, 'assignee').map(person => <option key={person.id} value={person.id}>{staffDisplayName(person)}</option>)}
+              </select>}</td><td><span className="inventory-label" style={inventorySiteStyle(draft.marketplace)}>{draft.account_label || siteDisplayName(draft.marketplace)}</span></td><td>{draft.cost_amount == null ? '要入力' : yen(draft.cost_amount)}</td><td>{draft.marketplace_item_id}{draft.remote_status && <span className={`purchase-draft-remote purchase-draft-remote-${draft.remote_status === 'あり' ? 'yes' : draft.remote_status === 'なし' ? 'no' : 'unknown'}`} title={draft.remote_reason ? `Gemini判定の根拠：${draft.remote_reason}` : 'Gemini判定（説明文にリモコンの記載なし）'}>リモコン{draft.remote_status}</span>}{draft.tracking_no && <div className="purchase-draft-product-meta">{draft.tracking_no}</div>}</td><td>{draft.planned_price == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_price)}</td><td>{draft.planned_payout == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_payout)}</td><td><div className="purchase-draft-actions">
             <button type="button" className="btn primary" onClick={() => { setSelectedPurchaseDraft(draft); setPurchaseOpen(true); window.scrollTo({ top: 0 }); }}>反映</button>
             <button type="button" className="btn" disabled={dismissingDraft !== null} onClick={() => void excludeDraft(draft.id)}>{dismissingDraft === draft.id ? '削除中…' : '削除'}</button>
           </div></td></tr>)}
