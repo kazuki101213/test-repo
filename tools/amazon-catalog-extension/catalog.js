@@ -368,6 +368,17 @@ async function estimateAmounts(asin, price, session, profitRate = null, turnover
   return { payout_estimate: estimate.payout, target_cost: targetCostFor(price, estimate.payout, profitRate, turnover) };
 }
 
+// 登録前の商品の箱の大きさ。DBに頼むと、Amazonから読んで返ってくる（ふつう数秒）。15秒待っても無ければ分からないままにする。
+async function amazonPackageSize(asin, session) {
+  const deadline = Date.now() + 15000;
+  for (;;) {
+    const result = await request('/rest/v1/rpc/amazon_size_lookup', session, { method: 'POST', body: JSON.stringify({ p_asin: asin }) });
+    if (result.done) return result.packageSize ?? null;
+    if (Date.now() >= deadline) return null;
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+}
+
 // 2026-11-30 Amazonの商品ページ用：Amazon1・2の出品可否、相場（中古・非常に良い・FBAの中央値）、相場での振込想定。
 export async function catalogInsight(asin) {
   validateAsin(asin);
@@ -379,13 +390,9 @@ export async function catalogInsight(asin) {
       signal: AbortSignal.timeout(48000),
     }),
     // 2026-12-19 ユーザー指示：サイズ区分（箱の大きさ）もAmazonのAPIで読む。読めなくても相場などは出す。
-    request('/functions/v1/amazon-category-refresh', session, {
-      method: 'POST',
-      body: JSON.stringify({ asin }),
-      signal: AbortSignal.timeout(40000),
-    }).catch(() => null),
+    amazonPackageSize(asin, session).catch(() => null),
   ]);
-  return { ...insight, packageSize: size?.packageSize ?? null };
+  return { ...insight, packageSize: size };
 }
 
 // 相場を手で直したときの振込想定（登録時と同じ見積もり）。
