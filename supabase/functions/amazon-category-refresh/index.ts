@@ -1,7 +1,8 @@
 // 2026-12-06 ユーザー指示：商品ごとのAmazonのカテゴリを週に1回取り直す（メルカリのカテゴリとの紐付けに使う）。
 // 商品を足したとき・登録前の画面で区分を調べるとき（DBから）と、夜中の3時台（pg_cron）に呼ばれ、DBが渡した商品を最大40件だけ、Amazonのカタログ（SP-API）で読む。
 // 2026-12-18 ユーザー指示：箱の大きさ・重さ（梱包の3辺と重量）も読み、Amazonのサイズ区分（小型・標準・大型・特大型）を決める。
-// 読むのはカタログの公開情報（カテゴリ・寸法）だけ。出品・価格は変えない。Amazon2（大口・稼働中）の認証を使う。
+// 2026-12-19 ユーザー指示：出品のときに電池の数・重量の入力が要るかも確かめる。
+// 読むのはカタログの公開情報（カテゴリ・寸法・電池）だけ。出品・価格は変えない。Amazon2（大口・稼働中）の認証を使う。
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonCredentials } from '../_shared/amazonAccounts.ts';
 
@@ -49,6 +50,19 @@ export function packageOf(item: Record<string, unknown>): { lengthMm: number; wi
   return lengthMm && widthMm && heightMm && weightG ? { lengthMm, widthMm, heightMm, weightG } : null;
 }
 
+// 2026-12-19 ユーザー指示：出品のときに電池の数・重量の入力が要る商品か。
+// 実際の出品で確かめた決まり：電池が必須のリチウム電池の商品で、数か重量がカタログに無い（または0）と Amazon が断る（90220）。乾電池の商品は欠けていても通る。
+type Attribute = { marketplace_id?: string; value?: unknown; quantity?: number; weight?: { value?: number }[]; cell_composition?: { value?: string }[] };
+export function batteryNeeded(item: Record<string, unknown>): boolean | null {
+  const attributes = item.attributes as Record<string, Attribute[]> | undefined;
+  if (!attributes) return null;
+  const japan = (name: string) => (Array.isArray(attributes[name]) ? attributes[name] : []).filter(v => v && (!v.marketplace_id || v.marketplace_id === marketplace));
+  const packs = japan('battery');
+  const lithium = packs.some(p => p.cell_composition?.some(c => /^lithium/.test(c.value ?? '')));
+  if (!lithium || !japan('batteries_required').some(v => v.value === true)) return false;
+  return !japan('num_batteries').some(v => (v.quantity ?? 0) > 0) || !packs.some(p => p.weight?.some(w => (w.value ?? 0) > 0));
+}
+
 export async function handler(req: Request): Promise<Response> {
   if (req.method !== 'POST') return respond(405, { error: 'POSTのみ' });
   const token = req.headers.get('x-amazon-cron-token') ?? '';
@@ -72,7 +86,7 @@ export async function handler(req: Request): Promise<Response> {
   let saved = 0, missing = 0, failed = 0, deferred = 0;
   for (const target of targets as { id: string; asin: string }[]) {
     if (Date.now() - started > DEADLINE_MS) { deferred++; continue; }
-    const params = new URLSearchParams({ marketplaceIds: marketplace, includedData: 'classifications,summaries,dimensions' });
+    const params = new URLSearchParams({ marketplaceIds: marketplace, includedData: 'classifications,summaries,dimensions,attributes' });
     let response: Response | null = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       if (Date.now() - started > DEADLINE_MS) break;
@@ -93,10 +107,11 @@ export async function handler(req: Request): Promise<Response> {
     if (!response) { deferred++; continue; }
     if (!response.ok) {
       failed++;
-      // 見つからない（404）商品も取り直し済みにして、毎回同じ商品で止まらないようにする（カテゴリは前のまま）。
-      if (response?.status === 404) {
+      // 見つからない（404）・ASINを受け付けない（400）商品も取り直し済みにして、毎回同じ商品で止まらないようにする（カテゴリは前のまま）。
+      if (response.status === 404 || response.status === 400) {
         await service.rpc('save_amazon_category', { p_product: target.id, p_category_id: null, p_category_name: null, p_category_path: null });
         await service.rpc('save_amazon_package', { p_product: target.id, p_length_mm: null, p_width_mm: null, p_height_mm: null, p_weight_g: null });
+        await service.rpc('save_amazon_battery', { p_product: target.id, p_needed: null });
       }
       continue;
     }
@@ -106,6 +121,7 @@ export async function handler(req: Request): Promise<Response> {
     await service.rpc('save_amazon_package', {
       p_product: target.id, p_length_mm: pkg?.lengthMm ?? null, p_width_mm: pkg?.widthMm ?? null, p_height_mm: pkg?.heightMm ?? null, p_weight_g: pkg?.weightG ?? null,
     });
+    await service.rpc('save_amazon_battery', { p_product: target.id, p_needed: batteryNeeded(item) });
     if (!category) missing++;
     const { error: saveError } = await service.rpc('save_amazon_category', {
       p_product: target.id, p_category_id: category?.id ?? null, p_category_name: category?.name ?? null, p_category_path: category?.path ?? null,
