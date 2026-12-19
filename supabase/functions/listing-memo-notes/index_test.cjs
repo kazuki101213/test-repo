@@ -1,10 +1,10 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test}=require('node:test'),assert=require('node:assert/strict'),{webcrypto}=require('node:crypto');
 const itemId='00000000-0000-0000-0000-000000000001';
-function setup({assigned=true,active=true,key=true,cached=false,status=200,lines=['イヤホンは付属しません。'],auth=true,claimState='claim',memo='説明文にイヤホンがついていないことを記載お願いします。2576、2579同梱。',finish='STOP'}={}){
- const state={calls:[],rpc:[],updates:[],profiles:[{staff_id:'staff'}],staff:[{role:'deliverer',is_active:active}],items:[{id:itemId,deliverer_id:assigned?'staff':'other',memo}]};
- const client={auth:{getUser:async()=>({data:{user:auth?{id:'user'}:null},error:null})},rpc:async(name,args)=>{state.rpc.push({name,args});return{data:cached?{cached:true,lines:['イヤホンは付属しません。','保証書が付属します。'],previous:[]}:{[claimState]:true,claim:claimState==='claim'?'token':undefined,previous:['古い文です。']},error:null};},from(table){const query={select(){return query;},eq(){return query;},update(value){state.updates.push(value);return query;},maybeSingle:async()=>({data:state[table]?.[0]??null,error:null}),then:(a,b)=>Promise.resolve({data:[{item_id:itemId}],error:null}).then(a,b)};return query;}};
+function setup({assigned=true,active=true,key=true,cached=false,status=200,lines=['イヤホンは付属しません。'],auth=true,claimState='claim',memo='説明文にイヤホンがついていないことを記載お願いします。2576、2579同梱。',finish='STOP',report=null,event='report',comments=[],photos=[],photoLines=[],driveStatus=200}={}){
+ const state={calls:[],drive:[],rpc:[],updates:[],profiles:[{staff_id:'staff'}],staff:[{id:'staff',name:'久保田 真由',role:'deliverer',is_active:active},{id:'boss',name:'長部 一輝',role:'admin',is_active:true}],items:[{id:itemId,deliverer_id:assigned?'staff':'other',memo,malfunction_comment:report,malfunction_reported_at:report||photos.length?'2026-12-19T00:00:00Z':null}],item_comments:comments,inventory_workflow_events:report||photos.length?[{id:'event',action:event}]:[],malfunction_report_photos:photos.map((id,i)=>({drive_file_id:id,sort_order:i}))};
+ const client={auth:{getUser:async()=>({data:{user:auth?{id:'user'}:null},error:null})},rpc:async(name,args)=>{state.rpc.push({name,args});return{data:cached?{cached:true,lines:['イヤホンは付属しません。','保証書が付属します。'],previous:[]}:{[claimState]:true,claim:claimState==='claim'?'token':undefined,previous:['古い文です。']},error:null};},from(table){const query={select(){return query;},eq(){return query;},in(){return query;},order(){return query;},limit(){return query;},update(value){state.updates.push(value);return query;},maybeSingle:async()=>({data:state[table]?.[0]??null,error:null}),then:(a,b)=>Promise.resolve({data:table==='listing_memo_notes'?[{item_id:itemId}]:state[table]??[],error:null}).then(a,b)};return query;}};
  let source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
- const context={exports:{},createClient:()=>client,crypto:webcrypto,TextEncoder,Uint8Array,AbortSignal,Response,Request,JSON,fetch:async(url,init)=>{state.calls.push({url,init});return Response.json({candidates:[{finishReason:finish,content:{parts:[{text:JSON.stringify({lines})}]}}]},{status});},Deno:{env:{get:name=>name==='GEMINI_API_KEY'?(key?'test-key':undefined):name==='GEMINI_KEYWORDS_MODEL'?undefined:'test-setting'}}};
+ const context={exports:{},createClient:()=>client,crypto:webcrypto,TextEncoder,Uint8Array,URLSearchParams,btoa,AbortSignal,Response,Request,JSON,fetch:async(url,init)=>{if(String(url).includes('oauth2'))return Response.json({access_token:'drive-token'});if(String(url).includes('/drive/v3/')){state.drive.push({url,init});return driveStatus===200?new Response(new Uint8Array([255,216,255,1])):new Response('',{status:driveStatus});}state.calls.push({url,init});return Response.json({candidates:[{finishReason:finish,content:{parts:[{text:JSON.stringify({lines,photoLines})}]}}]},{status});},Deno:{env:{get:name=>name==='GEMINI_API_KEY'?(key?'test-key':undefined):name==='GEMINI_KEYWORDS_MODEL'?undefined:'test-setting'}}};
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
  async function request(override={},authorization=true){return context.exports.handler(new Request('https://fixture.invalid',{method:'POST',headers:authorization?{authorization:'Bearer test'}:{},body:JSON.stringify({itemId,category:'小物',...override})}));}
  return {state,request,exports:context.exports};
@@ -27,7 +27,7 @@ test('An empty comment never calls Gemini; cache, wait and quota never call Gemi
  {const {request,state}=setup({key:false});assert.equal((await request()).status,503);assert.equal(state.calls.length,0);assert.equal(state.updates.at(-1).state,'failed');}
 });
 test('Bad Gemini output is never stored and releases the claim',async()=>{
- for(const opts of [{status:429},{status:502},{finish:'MAX_TOKENS'},{lines:['<b>bad</b>。']},{lines:['改行\nあり。']},{lines:['句点なし']},{lines:['a。','b。','c。','d。']},{lines:['あ'.repeat(81)+'。']},{lines:['詳しくは https://x.invalid です。']}]){
+ for(const opts of [{status:429},{status:502},{finish:'MAX_TOKENS'},{lines:['<b>bad</b>。']},{lines:['改行\nあり。']},{lines:['句点なし']},{lines:['a。','b。','c。','d。','e。','f。']},{lines:['あ'.repeat(81)+'。']},{lines:['詳しくは https://x.invalid です。']}]){
   const {request,state}=setup(opts);const st=(await request()).status;assert([429,502].includes(st),JSON.stringify(opts)+' '+st);assert.equal(state.updates.at(-1)?.state,'failed',JSON.stringify(opts));assert(!state.updates.some(row=>row.state==='ready'));
  }
  const {request}=setup({lines:[]});const res=await request();assert.equal(res.status,200);assert.deepEqual([...(await res.json()).lines],[]);
@@ -56,4 +56,47 @@ test('Cached lines are screened again, money in many forms is removed, and every
  assert.equal(exports.cleanMemo('1万2千円で買った。12,800円。１２０００円。¥ 3,000の箱あり'),'で買った。。。の箱あり');
  assert.deepEqual([...exports.screenLines(['箱に傷があります。'],'箱あり。傷あり')],['箱に傷があります。']);
  assert.deepEqual([...exports.screenLines(['箱と取扱説明書が付属します。'],'箱あり')],[],'取扱説明書 is not in the comment');
+});
+const sentOf=state=>JSON.parse(JSON.parse(state.calls[0].init.body).contents[0].parts[0].text);
+test('2026-12-20: the malfunction report, deliverer comments and report photos are read',async()=>{
+ const report='◯×当てはまる方。詳しく文章で。\n地上波受信◯\n地上波録画◯×\nBD再生×\nリモコン発光×（端子腐食）\nディスクの読み込みができません。\nはそんがあります。';
+ const comments=[{author_id:'staff',body:'前面パネルに破損有。'},{author_id:'boss',body:'差し戻し理由：メルカリ販売でお願いします'},{author_id:'boss',body:'内緒の話'},{author_id:'boss',task_kind:'SONY◯ヤフオク',body:'差し戻し理由：定型文'},{author_id:'staff',body:'332-0035 埼玉県川口市1-2 山田'}];
+ const {request,state}=setup({memo:'',report,comments,photos:['p1','p2'],lines:['BDの再生ができません。','前面パネルに破損があります。','地上波の受信ができません。','動作は問題ありません。'],photoLines:['前面パネルの右側に割れがあります。','付属のケースに傷があります。']});
+ const res=await request();assert.equal(res.status,200);const body=await res.json();
+ assert.deepEqual([...body.lines],['BDの再生ができません。','前面パネルに破損があります。','前面パネルの右側に割れがあります。'],'◯の項目・保証・決まった言葉にない写真の文は入れない');
+ const sent=sentOf(state);assert.equal(sent.report,'BD再生：できない\nリモコン発光：できない（端子腐食）\nディスクの読み込みができません。');
+ assert.deepEqual(sent.talks,[{from:'納品担当者',when:'報告のあと',text:'前面パネルに破損有。'},{from:'管理者の返事',when:'報告のあと',text:'差し戻し理由：メルカリ販売でお願いします'}]);
+ const parts=JSON.parse(state.calls[0].init.body).contents[0].parts;assert.equal(parts.filter(p=>p.inlineData).length,2);assert.equal(state.drive.length,2);
+ assert(state.drive.every(call=>!call.init.method),'Driveは読むだけ');assert.equal(state.updates.at(-1).state,'ready');
+});
+test('Unread photos are never cached; a cancelled report is not read; admin replies are never a source of words',async()=>{
+ {const {request,state}=setup({memo:'',report:'BD再生×',photos:['p1'],driveStatus:404,lines:['BDの再生ができません。'],photoLines:['本体に割れがあります。']});const body=await(await request()).json();
+  assert.deepEqual([...body.lines],['BDの再生ができません。']);assert.equal(body.photosUnread,true);assert.equal(state.updates.at(-1).state,'failed');}
+ {const {request,state}=setup({memo:'',photos:['p1'],driveStatus:500});assert.equal((await request()).status,502);assert.equal(state.calls.length,0);assert.equal(state.updates.at(-1).state,'failed');}
+ {const {request,state}=setup({memo:'',report:'BD再生×',photos:['p1'],event:'report_cancel'});assert.equal((await request()).status,200);assert.equal(state.calls.length,0);assert.equal(state.drive.length,0);}
+ {const {request}=setup({memo:'',report:'BD再生×',comments:[{author_id:'boss',body:'差し戻し理由：保証書が付属します'}],lines:['保証書が付属します。']});assert.deepEqual([...(await(await request()).json()).lines],[]);}
+});
+test('Photo lines only use words for visible damage',()=>{
+ const {exports}=setup();const ok=['前面パネルの右側に割れがあります。','本体の角に欠けがあります。','電源ケーブルの断線があります。','画面にエラーコードU61が表示されています。','天面に大きな傷があります。'];
+ assert.deepEqual([...exports.screenPhotoLines(ok)],ok);
+ for(const bad of ['傷はありません。','リモコンが付属します。','電源が入りません。','落下による割れがあります。','製造番号12345に傷があります。','長部の部屋に傷があります。'])assert.deepEqual([...exports.screenPhotoLines([bad])],[],bad);
+});
+test('Addresses in many forms are never sent; ordinary condition comments are kept',()=>{
+ const {exports}=setup();
+ for(const bad of ['332-0035 川口市西青木','332ー0035','川口市西青木1-2-3','西青木1丁目2番','メゾン川口 203号室','青木ハイツ','090-1234-5678','０９０１２３４５６７８','東京都港区','着払いでお送りください','名古屋市中区栄3'])assert.equal(exports.isPersonal(bad),true,bad);
+ for(const ok of ['前面パネルに破損有。','BDZ-ZT2500のBDの読み込みができません。','5回試したが同じ症状','U61表示','リモコンが届いていないが予備のリモコンで動作確認。動作は問題なし。','上下左右のボタンがききません','2B-C20DT1はトレイが半分しか開きません'])assert.equal(exports.isPersonal(ok),false,ok);
+ const roles=new Map([['s','deliverer'],['b','admin']]);const at='2026-12-10T00:00:00Z',rows=[{author_id:'s',body:'本体に傷があります。',created_at:'2026-12-09T00:00:00Z'},{author_id:'b',body:'差し戻し理由：前の話',created_at:'2026-12-09T01:00:00Z'},{author_id:'b',body:'差し戻し理由：新しいリモコンをお送りします',created_at:'2026-12-11T00:00:00Z'}];
+ assert.deepEqual([...exports.conversation(rows,roles,[],at)].map(t=>t.from+t.when),['納品担当者報告の前','管理者の返事報告のあと']);
+});
+test('Real reports: checklist items are read in any layout and true defects pass the screen',()=>{
+ const {exports}=setup();const {cleanReport,screenLines}=exports;
+ assert.equal(cleanReport('◯×当てはまる方。詳しく文章で。リモコン操作×、BD再生◯、地デジ受信◯×、トレイ開閉 ×'),'リモコン操作：できない、、、トレイ開閉：できない');
+ assert.equal(cleanReport('地上波受信◯\n地上波録画：操作不可\nリモコン発光×（端子腐食）'),'地上波録画：操作不可\nリモコン発光：できない（端子腐食）');
+ assert.equal(cleanReport('川口市西青木1-2-3\nトレイが開きません。'),'トレイが開きません。');
+ const cases=[['◯×当てはまる方。詳しく文章で。\nディスク開閉×\n起動はするがしばらくすると電源が落ちてしまう\nU61表示',['ディスクの開閉ができません。','起動はしますが、しばらくすると電源が落ちてしまいます。','U61の表示が出ます。']],
+  ['リモコン操作×\nトレイ開閉、チャンネル上下、CS、4K、7、下カーソルがききません。',['リモコンの操作ができません。','リモコンのトレイ開閉、チャンネル上下、CS、4K、7、下カーソルがききません。']],
+  ['レコーダー本体は地デジ、録画再生はできますが、トレイが開きません。\n付属のリモコンが反応しません。',['トレイが開きません。','付属のリモコンが反応しません。']],
+  ['ディスク開閉×\n\n凹みあり。ファンがぶつかっていて回らない。\nはそんがあります。',['凹みがあります。','ファンがぶつかっていて回りません。','トレイ開閉ができません。']],
+  ['本体割れています\n動作は問題なしでした\nはそんがあります。',['本体に割れがあります。']],['BDの読み込みができません。他の動作確認は問題なしです',['BDの読み込みができません。']]];
+ for(const [report,lines] of cases)assert.deepEqual([...screenLines(lines,cleanReport(report))],lines.filter(line=>line!=='トレイ開閉ができません。'),report);
 });

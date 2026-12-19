@@ -131,7 +131,9 @@ export default function DescriptionEditor({ task, listingSkus, onSaved, embedded
   }
 
   // 2026-12-18 ユーザー指示：説明文を作るとき、仕入担当者からのコメントも見る（コメントから作った文を説明文に入れる）
-  const memoNotes = useListingMemoNotes({itemId:task.id,target,category:product,memo:task.memo??'',body:target==='amazon'?description:listing.body,disabled:busy||!!embedded?.disabled,
+  // 2026-12-20 ユーザー指示：動作不良の報告・納品担当者のコメント・報告の写真も読む（中身はサーバーで読む。ここは変わったかどうかの目印だけ）
+  const noteSource = [task.memo?.trim(),task.malfunction_comment?.trim(),task.malfunction_reported_at,task.last_comment_at].some(Boolean) ? JSON.stringify([task.memo?.trim()??'',task.malfunction_comment?.trim()??'',task.malfunction_reported_at??'',task.last_comment_at??'']) : '';
+  const memoNotes = useListingMemoNotes({itemId:task.id,target,category:product,source:noteSource,body:target==='amazon'?description:listing.body,disabled:busy||!!embedded?.disabled,
     apply:next=>{ if(target==='amazon'){ embedded?.onChange({description:next}); setManual(next); setSaved(false); setNotice(''); } else updateListing(listingTitle,next); }});
   const ai = useListingKeywords({itemId:task.id,target,title:listingTitle,body:listing.body,category:product,manufacturer,sku:task.sku,disabled:busy||!!embedded?.disabled,apply:body=>updateListing(listingTitle,body)});
 
@@ -233,7 +235,7 @@ export default function DescriptionEditor({ task, listingSkus, onSaved, embedded
       <div className={`description-actions${embedded?.actions?' description-listing-actions':''}`}>
       {manual !== null && description && <button type="button" className="btn" disabled={!generated} onClick={updateSelection}>選択内容から再生成</button>}
       {target !== 'amazon' && <button className="btn primary" type="button" disabled={ai.busy||!listingTitle.trim()||!product} onClick={()=>void ai.generate(true)}>{ai.busy?'生成中…':'関連キーワードを生成'}</button>}
-      {!!task.memo?.trim() && <button className="btn" type="button" disabled={memoNotes.busy||!memoNotes.lines.length||!(target==='amazon'?description:listing.body).trim()} title="仕入担当者からのコメントの内容を説明文に入れ直します" onClick={memoNotes.applyNow}>{memoNotes.busy?'コメント確認中…':'コメントを反映'}</button>}
+      {!!noteSource && <button className="btn" type="button" disabled={memoNotes.busy||!memoNotes.lines.length||!(target==='amazon'?description:listing.body).trim()} title="仕入担当者・納品担当者のコメントと、動作不良の報告（写真も）の内容を説明文に入れ直します" onClick={memoNotes.applyNow}>{memoNotes.busy?'コメント確認中…':'コメントを反映'}</button>}
       <button className="btn primary" type="submit" disabled={readingYear}>{busy ? '保存中…' : saved ? '上書き保存' : '説明文を保存'}</button>
       {typeof embedded?.actions==='function'?embedded.actions(persistDetails,readingYear):embedded?.actions}
       </div>
