@@ -83,3 +83,14 @@ test('uses the orderer before the delivery address and falls back to the address
   assert.equal(old.orderers, null);
   assert.deepEqual(assignAskulStaff(old, staff, profiles).map(item => item.staff_id), [null]);
 });
+
+test('番地の前の甲・乙は片方にだけあるときだけ同じ住所とみなす', () => {
+  const a = { staff_id: 'a', address: '東京都見本市西町甲12-1' };
+  const b = { staff_id: 'b', address: '東京都見本市西町乙12-1' };
+  assert.equal(findAskulDeliveryAssignee('東京都見本市西町12-1', [a]), 'a');
+  assert.equal(findAskulDeliveryAssignee('東京都見本市西町甲12-1', [{ ...a, address: '東京都見本市西町12-1' }]), 'a');
+  assert.equal(findAskulDeliveryAssignee('東京都見本市西町乙12-1', [a]), null);
+  assert.equal(findAskulDeliveryAssignee('東京都見本市西町甲12-1', [a, b]), 'a');
+  assert.equal(findAskulDeliveryAssignee('東京都見本市西町12-1', [a, b]), null);
+  assert.equal(findAskulDeliveryAssignee('東京都見本市西町12-10', [a]), null);
+});
