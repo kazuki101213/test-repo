@@ -497,9 +497,15 @@ export async function switchAmazonToSelf(itemId:string,expectedSku:string):Promi
  if(error){const result=error.context instanceof Response?await error.context.json().catch(()=>null):null;throw new Error(result?.error||'自己発送への切り替え結果を確認できませんでした。');}
  if(!data?.switched)throw new Error('自己発送への切り替え結果が不正です。');return data;
 }
-export async function submitAmazonListing(itemId:string,date:string,requestId:string,photoIds:string[],expected?:{sku:string;price:number},resume=false):Promise<AmazonListingResult>{
- const {data,error}=await getSupabase().functions.invoke('amazon-listing-submit',{body:{action:resume?'resume':'submit',itemId,workCompletedOn:date,requestId,photoIds,expectedSku:expected?.sku,expectedPrice:expected?.price}});
- if(error){const result=error.context instanceof Response?await error.context.json().catch(()=>null):null;throw Object.assign(new Error(result?.error||'Amazonの登録結果を取得できませんでした。'),{status:error.context instanceof Response?error.context.status:undefined});}
+export type AmazonBattery={count:number;weightGrams:number};
+/** 前に入れた電池の数・重量（商品＝ASINごと）。無ければ null。 */
+export async function fetchAmazonBattery(asin:string):Promise<AmazonBattery|null>{
+ const {data,error}=await getSupabase().from('amazon_battery_declarations').select('battery_count,battery_weight_g').eq('asin',asin).maybeSingle();
+ if(error)throw error;return data?{count:data.battery_count,weightGrams:Number(data.battery_weight_g)}:null;
+}
+export async function submitAmazonListing(itemId:string,date:string,requestId:string,photoIds:string[],expected?:{sku:string;price:number},resume=false,battery?:AmazonBattery):Promise<AmazonListingResult>{
+ const {data,error}=await getSupabase().functions.invoke('amazon-listing-submit',{body:{action:resume?'resume':'submit',itemId,workCompletedOn:date,requestId,photoIds,expectedSku:expected?.sku,expectedPrice:expected?.price,...(battery?{battery}:{})}});
+ if(error){const result=error.context instanceof Response?await error.context.json().catch(()=>null):null;throw Object.assign(new Error(result?.error||'Amazonの登録結果を取得できませんでした。'),{status:error.context instanceof Response?error.context.status:undefined,batteryNeeded:result?.batteryNeeded===true});}
  if(!data||typeof data.verified!=='boolean')throw new Error('Amazonの登録結果が不正です。');return data;
 }
 

@@ -1,4 +1,4 @@
-import {recordRejection,photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,catalogBatteryFacts,batteryFacts,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
+import {recordRejection,photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,catalogBatteryFacts,batteryFacts,batteryDeclaration,withBattery,batteryMissing,savedBattery,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -648,4 +648,24 @@ Deno.test('battery-facts only reads the catalog and never accepts malformed ASIN
  const result:any=await batteryFacts({action:'battery-facts',asins:['B000000001','B000000002']},async()=>api);
  assert(JSON.stringify(result.items)===JSON.stringify([{asin:'B000000001',battery:{num_batteries:[{quantity:1}]}},{asin:'B000000002',error:'取得できません。'}]));
  for(const asins of [[],['bad'],'B000000001',Array(6).fill('B000000001')]){let status=0;try{await batteryFacts({action:'battery-facts',asins},async()=>api);}catch(e:any){status=e.status;}assert(status===400);}
+});
+
+Deno.test('2625: entered battery count and total weight fill only what the catalog lacks',async()=>{
+ const mp='A1VC38T7YXB528',catalog:any={asin:'B0CK2HQSV8',attributes:{number_of_lithium_ion_cells:[{value:1,marketplace_id:mp}],battery:[{cell_composition:[{value:'lithium_ion'}],weight:[{unit:'grams',value:0}],marketplace_id:mp}],batteries_included:[{value:true,marketplace_id:mp}],batteries_required:[{value:true,marketplace_id:mp}]}};
+ const before=JSON.stringify(catalog),a=listingBody(item(),withBattery(catalog,{count:3,weightGrams:12.5})).attributes;
+ assert(JSON.stringify(a.num_batteries)===JSON.stringify([{quantity:3,type:'lithium_ion',marketplace_id:mp}]),JSON.stringify(a.num_batteries));
+ assert(JSON.stringify(a.battery)===JSON.stringify([{cell_composition:[{value:'lithium_ion'}],weight:[{unit:'grams',value:12.5}],marketplace_id:mp}]),JSON.stringify(a.battery));
+ assert(a.batteries_included[0].value===true&&JSON.stringify(catalog)===before,'consistent declaration, catalog untouched');
+ const good:any={attributes:{num_batteries:[{quantity:1,type:'lithium_ion'}],battery:[{cell_composition:[{value:'lithium_ion'}],weight:[{unit:'grams',value:100}]}]}},kept=listingBody(item(),withBattery(good,{count:9,weightGrams:9})).attributes;
+ assert(kept.num_batteries[0].quantity===1&&kept.battery[0].weight[0].value===100,'correct catalog values win');
+ const none=listingBody(item(),withBattery({attributes:{}},{count:2,weightGrams:46})).attributes;
+ assert(JSON.stringify(none.battery)===JSON.stringify([{weight:[{unit:'grams',value:46}],marketplace_id:mp}])&&none.num_batteries[0].quantity===2&&none.num_batteries[0].type==='unknown'&&none.batteries_included[0].value===false,'weight is sent even when the catalog has no battery data');
+ assert(listingBody(item(),withBattery(catalog,null)).attributes.batteries_included[0].value===false,'unchanged without a declaration');
+ for(const bad of [{count:0,weightGrams:1},{count:1.5,weightGrams:1},{count:1,weightGrams:0},{count:1,weightGrams:'5'},{count:1,weightGrams:NaN}]){let status=0;try{batteryDeclaration(bad);}catch(e:any){status=e.status;}assert(status===400,JSON.stringify(bad));}
+ assert(batteryMissing({issues:[{severity:'ERROR',code:'90220',message:"'電池の重量（グラム）' は必須ですが、入力されていません。"}]}));
+ for(const name of ['num_batteries','battery'])assert(batteryMissing({issues:[{severity:'ERROR',code:'90220',message:'required',attributeNames:[name]}]}),name);
+ assert(!batteryMissing({issues:[{severity:'ERROR',code:'90220',message:"'色' は必須です"}]})&&!batteryMissing(null));
+ const svc=(data:any)=>({from:()=>{const q:any={select:()=>q,eq:()=>q,maybeSingle:async()=>({data})};return q;}});
+ assert(JSON.stringify(await savedBattery(svc({battery_count:3,battery_weight_g:'12.50'}),'B0CK2HQSV8'))===JSON.stringify({count:3,weightGrams:12.5}));
+ assert(await savedBattery(svc(null),'B0CK2HQSV8')===null);
 });
