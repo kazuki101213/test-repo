@@ -1,3 +1,4 @@
+import { batteryInput } from './shipping.js';
 import { API, PUBLIC_KEY } from './public-config.js';
 import {
   PRODUCT_GENRES, PRODUCT_TURNOVER,
@@ -373,7 +374,7 @@ async function amazonPackageSize(asin, session) {
   const deadline = Date.now() + 15000;
   for (;;) {
     const result = await request('/rest/v1/rpc/amazon_size_lookup', session, { method: 'POST', body: JSON.stringify({ p_asin: asin }) });
-    if (result.done) return result.packageSize ?? null;
+    if (result.done) return result;
     if (Date.now() >= deadline) return null;
     await new Promise(resolve => setTimeout(resolve, 1500));
   }
@@ -392,7 +393,7 @@ export async function catalogInsight(asin) {
     // 2026-12-19 ユーザー指示：サイズ区分（箱の大きさ）もAmazonのAPIで読む。読めなくても相場などは出す。
     amazonPackageSize(asin, session).catch(() => null),
   ]);
-  return { ...insight, packageSize: size };
+  return { ...insight, packageSize: size?.packageSize ?? null, battery: size?.battery ?? null };
 }
 
 // 相場を手で直したときの振込想定（登録時と同じ見積もり）。
@@ -412,6 +413,7 @@ export async function catalogPayout(asin, price) {
 
 export async function catalogRegister(asin, input, userId, ownerId, preference) {
   const row = productRow(asin, input);
+  const battery = batteryInput(input.battery);
   const session = await getSession();
   if (session.userId !== userId) throw new Error('ログイン先が変わりました。商品ページを再読み込みしてください。');
   const scope = await catalogOwners(session);
@@ -446,6 +448,7 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
   if (row.list_price !== null && row.list_price > 0) {
     Object.assign(row, await estimateAmounts(asin, row.list_price, session, row.target_profit_rate, row.turnover ?? null));
   }
+  if (battery) await request('/rest/v1/rpc/set_amazon_battery', session, { method: 'POST', body: JSON.stringify({ p_asin: asin, ...battery }) });
   const params = new URLSearchParams({ select: columns });
   const rows = await request('/rest/v1/products?' + params, session, {
     method: 'POST',

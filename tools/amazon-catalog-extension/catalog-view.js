@@ -176,6 +176,7 @@ export function mountCatalogView(root) {
     $('#insight-status').textContent = '';
     amazonPackage = undefined;
     showSizeTier();
+    showBattery(null);
     try {
       const result = await send('catalog-insight', { asin });
       // 2026-12-04（Codex指摘）：待っているあいだに商品が変わっていたら、この結果は捨てる。
@@ -185,6 +186,7 @@ export function mountCatalogView(root) {
       const size = result.packageSize;
       amazonPackage = size ? { sidesMm: [size.lengthMm, size.widthMm, size.heightMm], weightG: size.weightG } : null;
       showSizeTier();
+      showBattery(result.battery);
       const apiGenre = genreForCategory(result.category?.root);
       if (apiGenre && genreSource !== 'user' && genreSource !== 'saved') { fields.genre.value = apiGenre; genreSource = 'api'; }
       if (!marketInput.value && result.market) marketInput.value = result.market;
@@ -436,6 +438,15 @@ export function mountCatalogView(root) {
     const tier = sizeTier(amazonPackage);
     if (option) option.textContent = tier ? tier + '（Amazonの区分）' : amazonPackage === undefined ? 'Amazonの区分（読み込み中…）' : 'Amazonの区分（登録すると自動で入ります）';
   }
+
+  // 2026-12-19 ユーザー指示：Amazonの出品に要る電池の数・重量。要る商品だけ、自動で決めた値を入れて出す。
+  function showBattery(battery) {
+    $('#battery-row').hidden = !battery;
+    fields.battery_count.value = battery?.count ?? '';
+    fields.battery_weight.value = battery?.weightGrams ?? '';
+    delete $('#battery-row').dataset.edited;
+  }
+  for (const name of ['battery_count', 'battery_weight']) fields[name].addEventListener('input', () => { $('#battery-row').dataset.edited = '1'; });
 
   function showCatalog(item) {
     catalogItem = item;
@@ -710,6 +721,7 @@ export function mountCatalogView(root) {
           ...Object.fromEntries(new FormData(form)),
           shipping_size: catalogShippingSize(fields.shipping_category.value, packageInfo),
           package_info: amazonPackage ?? null,
+          battery: $('#battery-row').dataset.edited === '1' ? { count: fields.battery_count.value, weightGrams: fields.battery_weight.value } : null,
         },
       });
       if (result.created) justAddedId = result.product.id;

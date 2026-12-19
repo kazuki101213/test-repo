@@ -112,6 +112,10 @@ export function createCatalogMarkup() {
           element('div', { class: 'reg-row base-row' },
             field('ジャンル', 'select', 'genre', {}, 'base-field'),
             field('サイズ区分', 'select', 'shipping_category', {}, 'base-field')),
+          // 2026-12-19 ユーザー指示：Amazonの出品に電池の情報が要る商品だけ出す。値は自動で入る（直したいときだけ直す）。
+          element('div', { class: 'reg-row base-row', id: 'battery-row', hidden: '' },
+            field('電池の数（自動）', 'input', 'battery_count', { type: 'number', min: '1', max: '100', step: '1', inputmode: 'numeric', placeholder: '登録後に自動' }, 'base-field'),
+            field('電池の重量 合計g（自動）', 'input', 'battery_weight', { type: 'number', min: '0.01', max: '10000', step: '0.01', inputmode: 'decimal', placeholder: '登録後に自動' }, 'base-field')),
           element('div', { class: 'reg-row' },
             field('付属品・状態', 'input', 'variant_label', { maxlength: '80', placeholder: '付属品・状態（任意）' }, 'label-field'),
             field('色', 'input', 'color', { maxlength: '40', placeholder: '色（任意）' }, 'color-field'),

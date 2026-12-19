@@ -5,6 +5,7 @@
 // 読むのはカタログの公開情報（カテゴリ・寸法・電池）だけ。出品・価格は変えない。Amazon2（大口・稼働中）の認証を使う。
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonCredentials } from '../_shared/amazonAccounts.ts';
+import { estimateBattery } from './battery.ts';
 
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
@@ -118,10 +119,18 @@ export async function handler(req: Request): Promise<Response> {
     const item = await response.json();
     const category = categoryOf(item);
     const pkg = packageOf(item);
+    // 電池は箱の大きさより先に残す（登録前の画面は、箱の大きさが入ったら読み終わりとみなすため）。
+    const needed = batteryNeeded(item);
+    if (needed && Date.now() - started < DEADLINE_MS - 12_000) {
+      const { data: declared, error: declaredError } = await service.from('amazon_battery_declarations').select('asin').eq('asin', target.asin).maybeSingle();
+      const battery = declared || declaredError ? null : await estimateBattery(item);
+      // 人が入れた値・前に決めた値は上書きしない
+      if (battery) await service.from('amazon_battery_declarations').upsert({ asin: target.asin, battery_count: battery.count, battery_weight_g: battery.weightGrams }, { onConflict: 'asin', ignoreDuplicates: true });
+    }
+    await service.rpc('save_amazon_battery', { p_product: target.id, p_needed: needed });
     await service.rpc('save_amazon_package', {
       p_product: target.id, p_length_mm: pkg?.lengthMm ?? null, p_width_mm: pkg?.widthMm ?? null, p_height_mm: pkg?.heightMm ?? null, p_weight_g: pkg?.weightG ?? null,
     });
-    await service.rpc('save_amazon_battery', { p_product: target.id, p_needed: batteryNeeded(item) });
     if (!category) missing++;
     const { error: saveError } = await service.rpc('save_amazon_category', {
       p_product: target.id, p_category_id: category?.id ?? null, p_category_name: category?.name ?? null, p_category_path: category?.path ?? null,

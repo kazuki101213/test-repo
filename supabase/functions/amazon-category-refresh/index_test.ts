@@ -1,4 +1,5 @@
 import { batteryNeeded, categoryOf, packageOf } from './index.ts';
+import { batteryFromParts, estimateBattery } from './battery.ts';
 function assertEquals(a: unknown, b: unknown) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} !== ${JSON.stringify(b)}`); }
 Deno.test('カタログの一番細かいカテゴリと道筋を読む', () => {
   const item = { classifications: [{ marketplaceId: 'A1VC38T7YXB528', classifications: [{ displayName: 'ブルーレイレコーダー', classificationId: '2134', parent: { displayName: 'テレビ・レコーダー', classificationId: '20', parent: { displayName: '家電＆カメラ', classificationId: '1' } } }] }] };
@@ -28,4 +29,21 @@ Deno.test('電池の入力が要るのは、電池が必須のリチウム電池
   assertEquals(batteryNeeded(item('lithium_ion', false, null, null)), false);
   assertEquals(batteryNeeded({ attributes: {} }), false);
   assertEquals(batteryNeeded({}), null);
+});
+Deno.test('電池の推定は、カタログの値を優先し、おかしい値は使わない', async () => {
+  const item = { summaries: [{ marketplaceId: 'A1VC38T7YXB528', itemName: 'ECM-W3S' }], attributes: { item_weight: [{ value: 127, unit: 'grams' }], battery: [{ cell_composition: [{ value: 'lithium_ion' }], weight: [{ value: 0, unit: 'grams' }] }] } };
+  const parts = [{ part: '送信機', count: 1, weightGramsEach: 2 }, { part: '受信機', count: 1, weightGramsEach: 3 }, { part: 'ケース', count: 1, weightGramsEach: 10.04 }];
+  assertEquals(batteryFromParts(parts, item), { count: 3, weightGrams: 15 });
+  assertEquals(batteryFromParts([{ part: 'x', count: 1, weightGramsEach: 100 }], item), null); // 商品の重さに対して重すぎる
+  assertEquals(batteryFromParts([{ part: 'x', count: 0, weightGramsEach: 1 }], item), null);
+  assertEquals(batteryFromParts([], item), null);
+  assertEquals(batteryFromParts(parts, { attributes: { num_batteries: [{ quantity: 2 }] } }), { count: 2, weightGrams: 15 });
+  Deno.env.set('GEMINI_API_KEY', 'test');
+  const reply = (body: unknown, status = 200) => (() => Promise.resolve(new Response(JSON.stringify(body), { status }))) as unknown as typeof fetch;
+  const ok = { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ batteries: parts }) }] } }] };
+  assertEquals(await estimateBattery(item, reply(ok)), { count: 3, weightGrams: 15 });
+  assertEquals(await estimateBattery(item, reply({}, 429)), null);
+  assertEquals(await estimateBattery(item, reply({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'x' }] } }] })), null);
+  Deno.env.delete('GEMINI_API_KEY');
+  assertEquals(await estimateBattery(item, reply(ok)), null);
 });
