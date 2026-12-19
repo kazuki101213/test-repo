@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {initialMalfunctionNote} from '../malfunctionReport';
-import {deliveryWorkflowButtons,sendsSupplierReturnMessage,workflowButtonDirection} from '@bussan/shared';
+import {deliveryWorkflowButtons,isAmazonReturn,sendsSupplierReturnMessage,workflowButtonDirection} from '@bussan/shared';
 import type {DeliveryTask,InventoryAction,ProductPanel,WorkflowButton} from '@bussan/shared';
 import {performInventoryAction,submitMalfunctionReport,completeSupplierReturn,completeDeliveryWork,completeDeliveryCompensation,fetchPhotoReview} from '../api';
 import type {ReportAttachment} from '../api';
@@ -72,7 +72,8 @@ export default function WorkflowControls({task,onChanged,onError,onPanel,onClose
   if(isReversal(button)){setForm(null);setNote('');setConfirming(button);return;}
   if(button.note){
    setForm(button);setNote('');
-   if(button.key==='report'&&button.label==='動作不良'){
+   // Amazon返品もボタン名は「動作不良」（2026-12-20 ユーザー指示）。動作確認の雛形は従来どおり仕入れ商品だけに入れる
+   if(button.key==='report'&&!isAmazonReturn(task)){
     setLoadingReportTemplate(true);
     void initialMalfunctionNote(task).then(template=>{
      if(templateRequest.current!==generation)return;

@@ -77,7 +77,7 @@ function inventoryLink(nodes,label,item){
  for(let n=0;n<2;n++){
   const report=actionNodes.find(node=>node.props?.id==='admin-malfunction-report'+n);assert(report,'Original malfunction/damage report card remains');
   const fields=all(report).find(node=>node.props?.className==='task-action-details malfunction-report-details');assert(fields);
-  assert.deepEqual(JSON.parse(JSON.stringify(fields.props.children.filter(v=>typeof v==='object').map(text))),[[n===0?'動作不良':'破損報告','【'+(2400+n)+'b】','【report-product-'+n+'】',(2400+n)+'b-REPORT']][0]);
+  assert.deepEqual(JSON.parse(JSON.stringify(fields.props.children.filter(v=>typeof v==='object').map(text))),[['動作不良','【'+(2400+n)+'b】','【report-product-'+n+'】',(2400+n)+'b-REPORT']][0]);
   inventoryLink(all(report),'報告商品の在庫を開く','report'+n);
   assert(!all(report).some(node=>node.type==='details'),'Report details removed as requested');
   if(n===0){const conversation=all(report).filter(node=>typeof node.type==='function'&&node.props.item?.id==='report0');assert.equal(conversation.length,1,'One conversation renders actual history, without duplicate fetches');const buttons=all(conversation[0].props.actions).filter(node=>node.type==='button');assert.deepEqual(Array.from(buttons,node=>node.props['data-action']),['supplier_check','send_back','complete_malfunction_task']);assert.equal(text(buttons.at(-1)),'完了');}

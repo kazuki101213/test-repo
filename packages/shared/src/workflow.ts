@@ -19,7 +19,7 @@ export function deliveryWorkflowButtons(task:DeliveryTask):WorkflowButton[]{
  // 2026-12-07 ユーザー指示：受取前→検品中は追跡番号ではなく「受取」ボタン。押すと仕入れ先へ取引メッセージ（受取評価が少し遅れる旨）を送る
  case '受取前':return amazon?[]:[{key:'receive',label:'受取',confirmation:RECEIVE_CONFIRMATION}];
  case 'Amazon返送依頼':return [{key:'return_request_complete',label:'発送依頼済'}];
- case '検品中':return [{key:'inspection_complete',label:'検品完了'},{key:'report',label:amazon?'破損報告':'動作不良',note:true},...(amazon?[{key:'return_request_cancel' as const,label:'返送依頼取消'}]:[])];
+ case '検品中':return [{key:'inspection_complete',label:'検品完了'},{key:'report',label:'動作不良',note:true},...(amazon?[{key:'return_request_cancel' as const,label:'返送依頼取消'}]:[])];
  // 2026-12-03 ユーザー指示：FBA商品の出品ボタンは「商品登録」と表示する（自己発送は「出品」のまま）。
  case '商品登録前':return [
   {key:'photos',label:'商品写真'},
