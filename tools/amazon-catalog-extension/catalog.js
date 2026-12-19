@@ -336,7 +336,16 @@ export function productRow(asin, input) {
     shipping_category: optionalChoice(input.shipping_category, PRODUCT_SHIPPING_CATEGORIES.map(option => option.value), 'サイズ区分'),
     shipping_size: optionalChoice(input.shipping_size, PRODUCT_SHIPPING_SIZES, '配送サイズ'),
     note: noteOf(input.note),
+    ...packageColumns(input.package_info),
   };
+}
+
+// 箱の大きさ・重さ（AmazonのAPI）。4つそろったときだけ保存し、区分（小型・標準・大型・特大型）はDBが決める。
+export function packageColumns(info) {
+  const [length, width, height] = info?.sidesMm ?? [];
+  const values = [length, width, height, info?.weightG];
+  if (!values.every(value => Number.isSafeInteger(value) && value > 0)) return {};
+  return { package_length_mm: length, package_width_mm: width, package_height_mm: height, package_weight_g: info.weightG };
 }
 
 // 2026-12-07 メモ：前後の空白を除き、空なら null。500文字まで（DBの決まりと同じ）。

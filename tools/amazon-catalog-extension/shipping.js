@@ -12,6 +12,16 @@ export function parcelSize(packageInfo) {
   return size ? String(size[0]) : '';
 }
 
+// Amazonのサイズ区分（FBAの基準。DB の app.amazon_size_tier_of と同じ決まり）。
+export function sizeTier(packageInfo) {
+  const { sidesMm, weightG } = packageInfo ?? {};
+  if (sidesMm?.length !== 3 || ![...sidesMm, weightG].every(value => Number.isFinite(value) && value > 0)) return '';
+  const [long, middle, short] = [...sidesMm].sort((a, b) => b - a);
+  if (long <= 250 && middle <= 180 && short <= 20 && weightG <= 250) return '小型';
+  if (long <= 450 && middle <= 350 && short <= 200 && weightG <= 9000) return '標準';
+  return long + middle + short < 2000 && weightG < 40000 ? '大型' : '特大型';
+}
+
 export function shippingCategory(categories, title, packageInfo) {
   const categoryText = categories.join(' ');
   if (/モニター(?:アーム|スタンド|用)|ディスプレイ(?:アーム|スタンド|用)/i.test(title)) return '小';

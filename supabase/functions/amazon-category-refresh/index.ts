@@ -1,5 +1,5 @@
 // 2026-12-06 ユーザー指示：商品ごとのAmazonのカテゴリを月に1回取り直す（メルカリのカテゴリとの紐付けに使う）。
-// pg_cron（10分ごと）から呼ばれ、30日以上取り直していない商品を最大40件だけ、Amazonのカタログ（SP-API）で読む。
+// 商品を足したとき・ASINを変えたとき（DBのトリガー）と、夜中の3時台（pg_cron）に呼ばれ、30日以上取り直していない商品を最大40件だけ、Amazonのカタログ（SP-API）で読む。
 // 2026-12-18 ユーザー指示：箱の大きさ・重さ（梱包の3辺と重量）も読み、Amazonのサイズ区分（小型・標準・大型・特大型）を決める。
 // 読むのはカタログの公開情報（カテゴリ・寸法）だけ。出品・価格は変えない。Amazon2（大口・稼働中）の認証を使う。
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
@@ -8,7 +8,7 @@ import { amazonCredentials } from '../_shared/amazonAccounts.ts';
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
 const BATCH = 40;
-const DEADLINE_MS = 90_000;  // cron の待ち（120秒）より前に必ず終える。残りは次の回（10分後）へ
+const DEADLINE_MS = 90_000;  // cron の待ち（120秒）より前に必ず終える。残りは次の回へ
 const respond = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
 type Node = { displayName?: string; classificationId?: string; parent?: Node };

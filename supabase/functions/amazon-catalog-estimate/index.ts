@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
 import { amazonMarketPrice, keepaMarketPrice, type KeepaOffer } from '../price-patrol/logic.ts';
-import { categoryOf } from '../amazon-category-refresh/index.ts';
+import { categoryOf, packageOf } from '../amazon-category-refresh/index.ts';
 
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
@@ -288,11 +288,11 @@ export function accessoriesOf(item: Record<string, unknown> | null): string | nu
 }
 
 async function categoryFor(token: string, asin: string, trace: Trace) {
-  const query = new URLSearchParams({ marketplaceIds: marketplace, includedData: 'attributes,classifications,summaries' });
+  const query = new URLSearchParams({ marketplaceIds: marketplace, includedData: 'attributes,classifications,summaries,dimensions' });
   const response = await spGet(token, endpoint + '/catalog/2022-04-01/items/' + encodeURIComponent(asin) + '?' + query);
   if (!response.ok) { await failure(trace, 'カテゴリ', response); return null; }
   const item = await response.json().catch(() => null);
-  return { category: insightCategory(item), accessories: accessoriesOf(item) };
+  return { category: insightCategory(item), accessories: accessoriesOf(item), packageSize: item ? packageOf(item) : null };
 }
 
 async function pageInsight(service: Service, asin: string) {
@@ -307,6 +307,8 @@ async function pageInsight(service: Service, asin: string) {
   const eligibility: Record<string, Eligibility | null> = { 'amazon-1': null, 'amazon-2': null };
   let category: ReturnType<typeof insightCategory> = null;
   let accessories: string | null = null;
+  // 2026-12-19 ユーザー指示：登録のときにサイズ区分を決めるため、箱の大きさ・重さも返す。
+  let packageSize: ReturnType<typeof packageOf> = null;
   // カテゴリはAmazon2（無ければ設定済みの最初のアカウント）で1回だけ読む。取れなくても他は返す。
   const categoryAccount = accounts.find(account => account.id === 'amazon-2') ?? accounts[0];
   const categoryTask = (async () => {
@@ -314,7 +316,7 @@ async function pageInsight(service: Service, asin: string) {
     try {
       const access = await tokenOf(categoryAccount.id);
       const found = access ? await categoryFor(access, asin, trace) : null;
-      if (found) { category = found.category; accessories = found.accessories; }
+      if (found) { category = found.category; accessories = found.accessories; packageSize = found.packageSize; }
     } catch (error) { trace.push('カテゴリ ' + (error instanceof Error ? error.name : '失敗')); }
   })();
   await Promise.all(accounts.map(async account => {
@@ -342,7 +344,7 @@ async function pageInsight(service: Service, asin: string) {
     try { payout = await estimateFor(service, asin, market.price, tokens); } catch { payout = null; }
   }
   await categoryTask;
-  return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, marketSource, payout, category, accessories, trace };
+  return { eligibility, market: market?.price ?? null, marketCount: market?.count ?? 0, marketSource, payout, category, accessories, packageSize, trace };
 }
 
 /** 出品可否だけ（Amazon1・2）。どちらかが取れなくても、取れた方は返す。 */

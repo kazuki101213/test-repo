@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {applyYahooListingShipping,yahooListingSizes,sellerDefaults,sellerListingCategoryError,sellerShippingDraft,sellerShippingPlaces,sellerShippingSizes,sellerShippingError,sellerShippingCodeError,mercariShippingSize,SMALL_PACKAGES,canViewDeliveryAssignee,isAmazonSalesChannel,marketplaceAccountLabel} from '@bussan/shared';
+import {applyYahooListingShipping,packageShippingChoices,packageShippingSize,yahooListingSizes,sellerDefaults,sellerListingCategoryError,sellerShippingDraft,sellerShippingPlaces,sellerShippingSizes,sellerShippingError,sellerShippingCodeError,mercariShippingSize,SMALL_PACKAGES,canViewDeliveryAssignee,isAmazonSalesChannel,marketplaceAccountLabel} from '@bussan/shared';
 import type {DeliveryTask,Staff,SellerDraft} from '@bussan/shared';
 import {fetchSellerContext,fetchSellerOperation,fetchTask,fetchPhotoUrls,listingPhotoUrls,fetchProductMaker,queueSellerOperation,retryUncertainShippingCode,requestListingResultCheck,submitAmazonListing,switchAmazonToSelf,fetchAmazonListingPending,fetchListingPhotoAnalysis,mercariShippingHandoff,fetchMercariListingCategory,fetchYahooListingCategory} from '../api';
 import type {SellerContext,ItemPhoto,SellerOperation,MercariShippingHandoffState} from '../api';
@@ -119,12 +119,16 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
    receiptPhotos.current=!!receipt;
    const selection=receipt?.photoIds.length?receipt.photoIds:images.slice(0,isAmazonSalesChannel(full.sales_channel)?6:10).map(photo=>photo.id);
    let initial=defaults;
-   if(mode==='shipping')initial=sellerShippingDraft(defaults,info.shipping_defaults);
+   if(mode==='shipping'){
+    initial=sellerShippingDraft(defaults,info.shipping_defaults);
+    // 保存・前回のサイズが無いときだけ、箱の大きさに合うサイズを入れる（2026-12-19 ユーザー指示）。
+    if(!initial.size){const size=packageShippingSize(initial.shippingMethod,info.package_size);if(sellerShippingSizes(initial.shippingMethod).includes(size))initial={...initial,size};}
+   }
    if(mode==='listing'&&full.sales_channel==='メルカリ')initial={...defaults,size:mercariShippingSize(defaults.shippingMethod,defaults.size),
     ...(mercariCategory?{listingCategory:mercariCategory.name,mercariCategoryId:mercariCategory.id,mercariCategoryTrail:mercariCategory.trail}:{})};
    if(mode==='listing'&&full.sales_channel==='ヤフオク'){
     const rule=info.yahoo_listing_shipping;
-    initial=rule?applyYahooListingShipping(defaults,rule):{...defaults,shippingMethod:'',size:'',weightKg:undefined,origin:'',dropoff:''};
+    initial=rule?applyYahooListingShipping(defaults,rule,info.package_size):{...defaults,shippingMethod:'',size:'',weightKg:undefined,origin:'',dropoff:''};
     if(yahooCategory)initial={...initial,listingCategory:yahooCategory.path,yahooCategoryId:yahooCategory.id,yahooCategoryTrail:yahooCategory.trail};
    }
    setDraft(initial);
@@ -184,7 +188,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
   setDraft(current=>{
    if(!current)return current;
    const equivalent:Record<string,string>={'ゆうパック60〜100':'100','ゆうパック120〜170':'140','宅急便60〜160':'100','宅急便180〜200':'140'};
-   const size=mercariShippingSize(method,equivalent[current.size]??current.size);
+   const size=packageShippingSize(method,context?.package_size)||mercariShippingSize(method,equivalent[current.size]??current.size);
    return {...current,shippingMethod:method,size:sellerShippingSizes(method).includes(size)?size:''};
   });
   request.current=crypto.randomUUID();
@@ -213,7 +217,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
    if(!current)return current;
    const next={...current,...value};
    if(!yahooListing||!yahooRule||next.category===current.category)return next;
-   return applyYahooListingShipping(next,yahooRule);
+   return applyYahooListingShipping(next,yahooRule,context?.package_size);
   });
   request.current=crypto.randomUUID();
  }
@@ -268,7 +272,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
  const mercariPost=mercari&&/^ゆうパケットポスト(?:mini)?$/.test(draft?.size??'');
  const codeIssue=draft?sellerShippingCodeError(draft):'';
  const mercariMethodSelect=draft&&<label>配送方法<select value={draft.shippingMethod} disabled={disabled} onChange={event=>changeMercariMethod(event.target.value)}>{['ゆうゆうメルカリ便','らくらくメルカリ便'].map(value=><option key={value}>{value}</option>)}</select></label>;
- const mercariSizeSelect=draft&&<label>配送サイズ<select value={draft.size} disabled={disabled} onChange={event=>change('size',event.target.value)}><option value="">選択</option>{sellerShippingSizes(draft.shippingMethod).map(value=><option key={value}>{value}</option>)}</select></label>;
+ const mercariSizeSelect=draft&&<label>配送サイズ<select value={draft.size} disabled={disabled} onChange={event=>change('size',event.target.value)}><option value="">選択</option>{packageShippingChoices(sellerShippingSizes(draft.shippingMethod),context?.package_size,draft.size).map(value=><option key={value}>{value}</option>)}</select></label>;
  const dropoffOptions=draft?(mercari||draft.category==='小物'?['セブンイレブン','ヤマト営業所','ローソン','郵便局']:sellerShippingPlaces(draft.shippingMethod)):[];
  if(mercari&&draft?.dropoff&&!dropoffOptions.includes(draft.dropoff))dropoffOptions.unshift(draft.dropoff);
  const dropoffSelect=draft&&<label>発送場所<select value={draft.dropoff} disabled={disabled} onChange={event=>change('dropoff',event.target.value)}><option value="">選択</option>{dropoffOptions.map(value=><option key={value}>{value}</option>)}</select></label>;
@@ -299,7 +303,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
     <label className="seller-short">発送元<input value={draft.origin} disabled={disabled} readOnly={yahooListing} onChange={event=>change('origin',event.target.value)}/></label>
     <label className="seller-short">発送までの日数<select value={draft.dispatchDays} disabled={disabled} onChange={event=>change('dispatchDays',event.target.value)}>{['1〜2日','2〜3日',yahooListing?'3〜7日':'4〜7日'].map(value=><option key={value}>{value}</option>)}</select></label>
     {yahooListing&&<>
-     <label>配送サイズ<select value={draft.size} disabled={disabled||yahooSizeLocked} onChange={event=>change('size',event.target.value)}><option value="">選択</option>{yahooListingSizes(draft.shippingMethod).map(value=><option key={value} value={value}>{/^\d+$/.test(value)?value+'サイズ':value}</option>)}</select></label>
+     <label>配送サイズ<select value={draft.size} disabled={disabled||yahooSizeLocked} onChange={event=>change('size',event.target.value)}><option value="">選択</option>{packageShippingChoices(yahooListingSizes(draft.shippingMethod),context?.package_size,draft.size).map(value=><option key={value} value={value}>{/^\d+$/.test(value)?value+'サイズ':value}</option>)}</select></label>
      {yahooNeedsWeight&&<label>梱包後の重さ<select value={draft.weightKg??''} disabled={disabled||yahooSizeLocked&&!!draft.weightKg} onChange={event=>change('weightKg',event.target.value)}><option value="">選択</option>{yahooWeights.map(value=><option key={value} value={value}>{value}kg以内</option>)}</select></label>}
     </>}
     <label>出品カテゴリ<input value={draft.listingCategory??''} disabled={disabled} maxLength={200} placeholder="サイトのカテゴリ名" onChange={event=>setDraft(current=>{request.current=crypto.randomUUID();return current?{...current,listingCategory:event.target.value,mercariCategoryId:undefined,mercariCategoryTrail:undefined,yahooCategoryId:undefined,yahooCategoryTrail:undefined}:current;})}/></label>
@@ -309,7 +313,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
    </div>
    {photoChooser}
    {categoryError&&<p className="error" role="alert">{categoryError}</p>}
-   {yahooListing&&draft.category==='小物'&&<p>{yahooRule?.source==='sale'?(yahooNeedsWeight&&!yahooRule.weightKg?'前回の配送サイズを適用しました。梱包後の重さを入力してください。':'前回の販売データを適用しました。'):'前回の販売データから、この配送会社で使えるサイズを確認できませんでした。梱包後の配送条件を入力してください。'}</p>}
+   {yahooListing&&draft.category==='小物'&&<p>{yahooRule?.source==='sale'?(yahooNeedsWeight&&!yahooRule.weightKg?'前回の配送サイズを適用しました。梱包後の重さを入力してください。':'前回の販売データを適用しました。'):context?.package_size&&draft.size?`Amazonの箱の大きさ（${context.package_size.tier}・${context.package_size.sidesMm.map(side=>side/10).join('×')}cm）から配送サイズを入れました。梱包後に変わるときは直してください。`:'前回の販売データから、この配送会社で使えるサイズを確認できませんでした。梱包後の配送条件を入力してください。'}</p>}
    {yahooShippingError&&<p className="error" role="alert">{yahooShippingError}</p>}
    <button type="button" className="btn primary" disabled={disabled||photoAnalysis.reading||!!categoryError||!!yahooShippingError||!draft.title.trim()||!draft.description.trim()||!draft.listingCategory?.trim()||draft.price<1||!draft.origin||!draft.condition||selected.length<1||selected.length>10} onClick={()=>setConfirming('listing')}>出品</button>
    {context?.listing&&<a href={context.listing.url} target="_blank" rel="noreferrer">出品した商品を確認</a>}
@@ -320,12 +324,12 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
    <div className="seller-form">
     {mercari?<>{mercariMethodSelect}{mercariSizeSelect}</>:<>
      {draft.category==='小物'&&<label>配送方法<select value={draft.shippingMethod} disabled={disabled} onChange={event=>change('shippingMethod',event.target.value)}>{['おてがる配送（ヤマト運輸）','おてがる配送（日本郵便）'].map(value=><option key={value}>{value}</option>)}</select></label>}
-     <label>配送サイズ<select value={draft.size} disabled={disabled} onChange={event=>change('size',event.target.value)}><option value="">選択</option>{(draft.category==='小物'?['100','140',...SMALL_PACKAGES.filter(value=>value.name!=='ゆうパケットポスト').map(value=>value.name)]:sellerShippingSizes(draft.shippingMethod)).map(value=><option key={value}>{value}</option>)}</select></label>
+     <label>配送サイズ<select value={draft.size} disabled={disabled} onChange={event=>change('size',event.target.value)}><option value="">選択</option>{packageShippingChoices(draft.category==='小物'?['100','140',...SMALL_PACKAGES.filter(value=>value.name!=='ゆうパケットポスト').map(value=>value.name)]:sellerShippingSizes(draft.shippingMethod),context?.package_size,draft.size).map(value=><option key={value}>{value}</option>)}</select></label>
     </>}
     {dropoffSelect}
    </div>
    {draft.size&&sellerShippingError(draft)&&<p className="error" role="alert">{sellerShippingError(draft)}</p>}
-   {draft.category==='小物'&&<div>{SMALL_PACKAGES.filter(value=>mercari?sellerShippingSizes(draft.shippingMethod).includes(value.name):value.name!=='ゆうパケットポスト').map(value=><p key={value.name}>{value.name}：{value.dimensions}</p>)}</div>}
+   {draft.category==='小物'&&<div>{SMALL_PACKAGES.filter(value=>mercari?sellerShippingSizes(draft.shippingMethod).includes(value.name):value.name!=='ゆうパケットポスト').filter(value=>packageShippingChoices([value.name],context?.package_size,draft.size).length).map(value=><p key={value.name}>{value.name}：{value.dimensions}</p>)}</div>}
    {mercariPost?<p>メルカリの取引画面で専用資材のコードを読み取り、郵便ポストへ投函してください。 <a href={`https://jp.mercari.com/transaction/${encodeURIComponent(context?.listing?.external_id??'')}`} target="_blank" rel="noreferrer">取引画面を開く</a></p>:/ゆうパケットポストmini/.test(draft.size)?<>
     <button type="button" className="btn" disabled={disabled||!!sellerShippingError(draft)} onClick={()=>setCamera(true)}>専用資材のコードを読む</button>{camera&&<PackageCamera onRead={onRead} onClose={()=>setCamera(false)}/>}
     {code&&<><p>専用資材のコードを読み取りました。</p><button type="button" className="btn" disabled={disabled} onClick={()=>void submit('register_package',{...tradePayload,code})}>対象取引へ登録</button></>}

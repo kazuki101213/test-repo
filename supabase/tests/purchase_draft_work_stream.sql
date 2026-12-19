@@ -96,6 +96,16 @@ begin
   values ('999901-AAAA-20261218-1000', 999901, today, 'ZZWS-RADIO1', 1000, p, 'その他', aa, aa, 'メルカリ', 'FBA') returning id into iid;
  perform app.save_amazon_package(p, 300, 200, 100, 800);
  if (select work_stream::text from app.items where id=iid) is distinct from '標準' then raise exception 'legacy item must follow size tier'; end if;
+ -- 配送の画面へ渡す箱の大きさ（2026-12-19）
+ if app.item_package_size(iid)->>'tier' is distinct from '標準' or app.item_package_size(iid)->'sidesMm' is distinct from '[300,200,100]'::jsonb then raise exception 'package size for shipping: %', app.item_package_size(iid); end if;
+ if app.seller_operation_context(iid)->'package_size'->>'tier' is distinct from '標準' then raise exception 'context package size'; end if;
+ -- モニター・ブルーレイは大きさで分けない
+ update app.products set shipping_category='ブ' where id=p;
+ if app.item_package_size(iid) is not null then raise exception 'recorder must not use package size'; end if;
+ update app.products set shipping_category='小' where id=p;
+ -- ASIN を変えたら前の大きさを残さない
+ update app.products set asin='BZZWS00019' where id=p;
+ if (select amazon_size_tier is not null or package_length_mm is not null or amazon_package_checked_at is not null from app.products where id=p) then raise exception 'asin change must reset package'; end if;
 end;
 $test$;
 rollback;
