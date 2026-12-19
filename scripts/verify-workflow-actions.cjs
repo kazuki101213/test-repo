@@ -16,7 +16,7 @@ for(const key of ['inspection_cancel','listing_cancel','return_request_cancel','
 for(const key of ['photos','packingPhotos','messages','comments','description'])assert.equal(workflow.workflowButtonDirection(key),undefined,key);
 assert.deepEqual(keys('受取前'),['receive']);assert.equal(workflow.deliveryWorkflowButtons({...base,status:'受取前'})[0].label,'受取');assert(workflow.deliveryWorkflowButtons({...base,status:'受取前'})[0].confirmation.includes('取引メッセージ'));assert.equal(workflow.workflowButtonDirection('receive'),'forward');assert.deepEqual(keys('販売済'),[]);assert.deepEqual(keys('Amazon補填申請中'),['compensation_complete','work_complete']);
 assert.deepEqual(keys('検品中'),['inspection_complete','report']);assert.deepEqual(keys('検品中',{marketplace:'Amazon返品'}),['inspection_complete','report','return_request_cancel']);
-assert.equal(workflow.deliveryWorkflowButtons({...base,status:'検品中',marketplace:'動作品Amazon返品'})[1].label,'破損報告');
+assert.equal(workflow.deliveryWorkflowButtons({...base,status:'検品中',marketplace:'動作品Amazon返品'})[1].label,'動作不良');
 assert(keys('商品登録前').includes('listing'));assert(!keys('商品登録前').includes('listing_complete'));assert(keys('商品登録前',{sales_channel:'FBA'}).includes('listing_complete'));
 assert(keys('商品登録前',{workflow_decision:'yahoo'}).includes('yahoo_instruction_cancel'));assert(!keys('商品登録前',{workflow_decision:'compensated'}).includes('inspection_cancel'));
 // A Yahoo decision alone is not evidence that a malfunction reply exists.

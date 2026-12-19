@@ -401,7 +401,7 @@ export default function MalfunctionTasks({ staff }: { staff: Staff }) {
         <div className="workflow-buttons">
           {row.status === 'Amazon補填申請中' && (
             <button type="button" className="btn" data-action="complete_compensation_report" data-direction="back"
-              disabled={busy !== null || pending} onClick={() => ask('破損報告：完了', () => completeCompensationReport(row))}>完了</button>
+              disabled={busy !== null || pending} onClick={() => ask('動作不良：完了', () => completeCompensationReport(row))}>完了</button>
           )}
           {managementWorkflowButtons(row.status)
             .filter(button => !['yahoo_instruction', 'compensation_complete', 'compensation_denied'].includes(button.key))
@@ -414,7 +414,7 @@ export default function MalfunctionTasks({ staff }: { staff: Staff }) {
                     returnRequest.current = crypto.randomUUID();
                     setReturning(row);
                   } else {
-                    ask((row.status === '動作不良' ? '動作不良' : '破損報告') + '：' + button.label,
+                    ask('動作不良：' + button.label,
                       () => resolve(row, button.key as InventoryAction));
                   }
                 }}>{button.label}</button>
@@ -429,7 +429,7 @@ export default function MalfunctionTasks({ staff }: { staff: Staff }) {
       return <li id={id} key={key} className="malfunction-task-row admin-task-card malfunction-report-row admin-fault-task">
       <div className="malfunction-task-content">
         <div className="task-action-details malfunction-report-details">
-          <strong>{row.status === 'Amazon補填申請中' ? '破損報告' : '動作不良'}</strong>
+          <strong>動作不良</strong>
           {inventoryLink}
           {purchaseLink}
           <small>{row.sku}</small>
@@ -440,7 +440,7 @@ export default function MalfunctionTasks({ staff }: { staff: Staff }) {
       </div>
       <MalfunctionConversation item={{...row, marketplace_item_id: purchaseId}} staff={staff} onReplied={refresh} actions={controls} />
     </li>;})}
-    {returning&&<ReturnReasonDialog label={(returning.status==='動作不良'?'動作不良':'破損報告')+'：差し戻し'} onSubmit={returnReport} onCancel={()=>setReturning(null)}/>}
+    {returning&&<ReturnReasonDialog label="動作不良：差し戻し" onSubmit={returnReport} onCancel={()=>setReturning(null)}/>}
     {confirmation}
   </>;
 }
