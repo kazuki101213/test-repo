@@ -498,10 +498,10 @@ export async function switchAmazonToSelf(itemId:string,expectedSku:string):Promi
  if(!data?.switched)throw new Error('自己発送への切り替え結果が不正です。');return data;
 }
 export type AmazonBattery={count:number;weightGrams:number};
-/** 前に入れた電池の数・重量（商品＝ASINごと）。無ければ null。 */
-export async function fetchAmazonBattery(asin:string):Promise<AmazonBattery|null>{
- const {data,error}=await getSupabase().from('amazon_battery_declarations').select('battery_count,battery_weight_g').eq('asin',asin).maybeSingle();
- if(error)throw error;return data?{count:data.battery_count,weightGrams:Number(data.battery_weight_g)}:null;
+/** 出品に電池の数・重量の入力が要るか（商品リストの登録時と週1回の見直しで確かめた結果）と、前に入れた値。 */
+export async function fetchAmazonBattery(asin:string):Promise<{needed:boolean;saved:AmazonBattery|null}>{
+ const {data,error}=await getSupabase().rpc('amazon_battery_status',{p_asin:asin});
+ if(error)throw error;return{needed:data?.needed===true,saved:data?.count?{count:data.count,weightGrams:Number(data.weightGrams)}:null};
 }
 export async function submitAmazonListing(itemId:string,date:string,requestId:string,photoIds:string[],expected?:{sku:string;price:number},resume=false,battery?:AmazonBattery):Promise<AmazonListingResult>{
  const {data,error}=await getSupabase().functions.invoke('amazon-listing-submit',{body:{action:resume?'resume':'submit',itemId,workCompletedOn:date,requestId,photoIds,expectedSku:expected?.sku,expectedPrice:expected?.price,...(battery?{battery}:{})}});
