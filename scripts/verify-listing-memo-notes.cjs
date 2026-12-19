@@ -33,15 +33,28 @@ assert.equal(notes.insertMemoNotes('手入力の本文','yahoo-auction',line),'�
 assert.equal(notes.insertMemoNotes('手入力の本文','amazon',line),'手入力の本文\n●イヤホンは付属しません。');
 
 // 画面のつなぎ：自動で1回入れる。消したら入れ直さない。再生成・「コメントを反映」で入れ直す。コメントが無ければ呼ばない。
+// 2026-12-20：動作の不具合を入れるときは、ひな形の「動作は確認済み」を外す。傷・欠品・リモコンだけの話では外さない。
+{
+ const recorder='ブルーレイレコーダー',bad=['ディスクの読み込みができません。'];
+ const m=notes.insertMemoNotes(body('mercari',recorder),'mercari',bad);assert(m.startsWith('ディスクの読み込みができません。\n\n1枚目に写っているもののみです。'),m);assert(!/確認済み|BD、DVD再生/.test(m));
+ const a=notes.insertMemoNotes(body('amazon',recorder),'amazon',bad);assert(a.includes('《商品状態》\n●ディスクの読み込みができません。'));assert(!a.includes('の確認 】をしております'));assert(a.includes('十分な検品をして'));
+ for(const keep of [['前面パネルに破損があります。'],['イヤホンは付属しません。'],['リモコンの操作ができません。']]){assert(notes.insertMemoNotes(body('mercari',recorder),'mercari',keep).includes('上記動作は確認済みです。'),keep[0]);assert(notes.insertMemoNotes(body('amazon',recorder),'amazon',keep).includes('の確認 】をしております'),keep[0]);}
+ for(const product of ['モニター','テレビ','小物'])assert(!/確認済み|問題なく使用/.test(notes.insertMemoNotes(body('mercari',product),'mercari',['電源が入りません。'])),product);
+ assert.equal(notes.insertMemoNotes(m,'mercari',bad),m);
+ {const scr=notes.insertMemoNotes(body('mercari','モニター'),'mercari',['画面に割れがあります。']);assert(!scr.includes('画面に大きな傷は有りません'));assert(scr.includes('動作は確認済みです。'));assert(body('mercari','モニター').includes('画面に大きな傷は有りません'));}
+ const y=body('yahoo-auction',recorder);assert(y.includes('リモコンが行方不明'));assert.deepEqual([...notes.notesForBody(y,['リモコンの操作ができません。',...bad])],bad);
+ assert.equal(notes.notesForBody(body('mercari',recorder),['リモコンの操作ができません。']).length,1);
+}
+
 async function hooks(){
  let state=[],index=0,effects=[],apiCalls=0,resolve,applied=[];
  const react={useRef(value){const i=index++;state[i]??={current:value};return state[i];},useState(value){const i=index++;if(!(i in state))state[i]=value;return[state[i],v=>{state[i]=typeof v==='function'?v(state[i]):v;}];},useEffect(fn,deps){const i=index++;if(!state[i]||deps.some((v,n)=>v!==state[i].deps[n])){state[i]?.cleanup?.();state[i]={deps};effects.push(()=>state[i].cleanup=fn());}}};
  const {useListingMemoNotes}=load('apps/delivery/src/useListingMemoNotes.ts',{'react':react,'./api':{generateListingMemoNotes:async()=>{apiCalls++;return await new Promise(r=>resolve=r);}},'./listingMemoNotes':notes});
- const input={itemId:'item',target:'mercari',category:'小物',memo:'',body:body('mercari'),disabled:false,apply:v=>{applied.push(v);input.body=v;}};
+ const input={itemId:'item',target:'mercari',category:'小物',source:'',body:body('mercari'),disabled:false,apply:v=>{applied.push(v);input.body=v;}};
  let hook;function render(){index=0;hook=useListingMemoNotes(input);effects.splice(0).forEach(fn=>fn());return hook;}
  const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
  render();assert.equal(apiCalls,0,'コメントが無ければGeminiを呼ばない');
- input.memo='説明文にイヤホンがついていないことを記載お願いします。';render();assert.equal(apiCalls,1);
+ input.source='説明文にイヤホンがついていないことを記載お願いします。';render();assert.equal(apiCalls,1);
  resolve({lines:line,previous:[]});await flush();render();render();
  assert.equal(applied.length,1);assert(input.body.includes('イヤホンは付属しません。'));
  render();assert.equal(applied.length,1,'入ったあとは何度描いても足さない');
