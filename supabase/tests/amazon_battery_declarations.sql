@@ -56,6 +56,8 @@ begin
  -- 要るのに値が無い商品は、もう一度決める。値が入ったら終わり
  insert into app.products(asin,model_no,maker,list_price,payout_estimate,shipping_category) values('B0TEST0006','BATTERY-6','SONY',6000,4800,'小') returning id into pid;
  update app.products set amazon_category_checked_at=now(),amazon_package_checked_at=now(),amazon_battery_checked_at=now()-interval '10 minutes',amazon_battery_needed=true where id=pid;
+ if exists(select 1 from app.amazon_category_refresh_targets(100) where id=pid) then raise exception 'undecided battery retried too soon';end if;
+ update app.products set amazon_battery_checked_at=now()-interval '21 hours' where id=pid;
  if not exists(select 1 from app.amazon_category_refresh_targets(100) where id=pid) then raise exception 'undecided battery is not retried';end if;
  perform app.set_amazon_battery('B0TEST0006',1,5);
  if exists(select 1 from app.amazon_category_refresh_targets(100) where id=pid) then raise exception 'decided battery is still retried';end if;

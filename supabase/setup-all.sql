@@ -43209,7 +43209,7 @@ begin
 end;
 $$;
 
--- 自動で決められなかった商品（要るのに値が無い）は、次の回にもう一度決める
+-- 自動で決められなかった商品（要るのに値が無い）は、1日1回までもう一度決める
 create or replace function app.amazon_category_refresh_targets(p_limit integer)
 returns table(id uuid, asin text) language sql stable security definer set search_path to '' as $$
   select t.id, t.asin from (
@@ -43219,7 +43219,7 @@ returns table(id uuid, asin text) language sql stable security definer set searc
     select p.id, btrim(p.asin), 1, p.amazon_package_checked_at is not null, p.amazon_category_checked_at, p.product_no::bigint, p.amazon_battery_checked_at is not null from app.products p
      where p.is_active and coalesce(btrim(p.asin), '') ~ '^[A-Z0-9]{10}$'
        and (p.amazon_category_checked_at is null or p.amazon_category_checked_at < now() - interval '6 days 12 hours' or p.amazon_package_checked_at is null or p.amazon_battery_checked_at is null
-            or (p.amazon_battery_needed and p.amazon_battery_checked_at < now() - interval '5 minutes' and not exists (select 1 from app.amazon_battery_declarations d where d.asin = btrim(p.asin))))
+            or (p.amazon_battery_needed and p.amazon_battery_checked_at < now() - interval '20 hours' and not exists (select 1 from app.amazon_battery_declarations d where d.asin = btrim(p.asin))))
   ) t
   order by t.pri, t.checked, t.battery, t.at nulls first, t.no
   limit greatest(1, least(p_limit, 100))

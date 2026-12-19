@@ -369,9 +369,9 @@ async function estimateAmounts(asin, price, session, profitRate = null, turnover
   return { payout_estimate: estimate.payout, target_cost: targetCostFor(price, estimate.payout, profitRate, turnover) };
 }
 
-// 登録前の商品の箱の大きさ。DBに頼むと、Amazonから読んで返ってくる（ふつう数秒）。15秒待っても無ければ分からないままにする。
+// 登録前の商品の箱の大きさ。DBに頼むと、Amazonから読んで返ってくる（ふつう数秒）。電池の値も決めるので、25秒待っても無ければ分からないままにする。
 async function amazonPackageSize(asin, session) {
-  const deadline = Date.now() + 15000;
+  const deadline = Date.now() + 25000;
   for (;;) {
     const result = await request('/rest/v1/rpc/amazon_size_lookup', session, { method: 'POST', body: JSON.stringify({ p_asin: asin }) });
     if (result.done) return result;
