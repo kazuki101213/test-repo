@@ -63,12 +63,13 @@ export function withBattery(catalog:Obj,declared:BatteryDeclaration|null):Obj{
  const pack=packs.find((v:Obj)=>Array.isArray(v.cell_composition))??packs[0];
  const cell=pack?.cell_composition?.find((v:Obj)=>typeof v.value==='string')?.value;
  if(!numbers.some((v:Obj)=>v.quantity>0))attributes.num_batteries=[{quantity:declared.count,type:numbers.find((v:Obj)=>typeof v.type==='string')?.type??(['lithium_ion','lithium_polymer','lithium_metal'].includes(cell)?cell:'unknown'),marketplace_id:marketplace}];
- if(pack&&!(Array.isArray(pack.weight)&&pack.weight.some((v:Obj)=>v?.value>0)))attributes.battery=[{...pack,weight:[{unit:'grams',value:declared.weightGrams}]}];
+ const declaredWeight=!(Array.isArray(pack?.weight)&&pack.weight.some((v:Obj)=>v?.value>0));
+ if(declaredWeight)attributes.battery=[{...(pack??{}),weight:[{unit:'grams',value:declared.weightGrams}]}];
  // 電池の数を申告する商品で、カタログも「内蔵・同梱あり」なら、「なし」とは送らない（申告が食い違うため）。
  const included=(attributes.batteries_included??[]).some((v:Obj)=>japan(v)&&v.value===true);
- return{...catalog,attributes,declaredBatteryIncluded:included};
+ return{...catalog,attributes,declaredBatteryIncluded:included,declaredBatteryWeight:declaredWeight?declared.weightGrams:undefined};
 }
-export function batteryMissing(data:Obj|null):boolean{return(Array.isArray(data?.issues)?data!.issues:[]).some((v:Obj)=>v.severity==='ERROR'&&String(v.code)==='90220'&&(/電池の(数|重量)/.test(String(v.message??''))||[v.attributeName,...(Array.isArray(v.attributeNames)?v.attributeNames:[])].includes('num_batteries')));}
+export function batteryMissing(data:Obj|null):boolean{return(Array.isArray(data?.issues)?data!.issues:[]).some((v:Obj)=>v.severity==='ERROR'&&String(v.code)==='90220'&&(/電池の(数|重量)/.test(String(v.message??''))||[v.attributeName,...(Array.isArray(v.attributeNames)?v.attributeNames:[])].some((name:unknown)=>name==='num_batteries'||name==='battery')));}
 export function listingBody(item:ListingItem,catalog?:Obj|null){
  if(!item.asin||!/^[0-9A-Z]{10}$/.test(item.asin)||!conditionTypes[item.condition??'']||!Number.isSafeInteger(item.planned_price)||(item.planned_price??0)<1)throw new SafeError(422,'ASIN・コンディション・予定販売価格を確認してください。');
  const attributes:Obj={merchant_suggested_asin:[{value:item.asin,marketplace_id:marketplace}],condition_type:[{value:conditionTypes[item.condition!],marketplace_id:marketplace}],purchasable_offer:[{audience:'ALL',currency:'JPY',marketplace_id:marketplace,our_price:[{schedule:[{value_with_tax:item.planned_price}]}]}],fulfillment_availability:[/^FBA/.test(item.sales_channel??'')?{fulfillment_channel_code:'AMAZON_JP'}:{fulfillment_channel_code:'DEFAULT',quantity:1}]};
@@ -81,6 +82,8 @@ export function listingBody(item:ListingItem,catalog?:Obj|null){
  // 2026-12-03 2560：電池の重量（battery.weight）も必須だった。カタログにある重量も一緒に引き継ぐ（値は作らない）。
  const batteryWeight=Array.isArray(battery?.weight)?battery.weight.filter((entry:Obj)=>entry&&typeof entry.unit==='string'&&typeof entry.value==='number'&&Number.isFinite(entry.value)&&entry.value>0):[];
  if(cellComposition)attributes.battery=[{cell_composition:[{value:cellComposition.value}],...(batteryWeight.length?{weight:batteryWeight.map((entry:Obj)=>({unit:entry.unit,value:entry.value}))}:{}),marketplace_id:marketplace}];
+ // カタログに電池の種類が無くても、担当者が入れた重量は送る（種類は作らない）。
+ else if(catalog?.declaredBatteryWeight)attributes.battery=[{weight:[{unit:'grams',value:catalog.declaredBatteryWeight}],marketplace_id:marketplace}];
  // Only forward known battery requirements and dangerous-goods declarations.
  for(const name of ['batteries_required','supplier_declared_dg_hz_regulation']){const values=(catalog?.attributes?.[name]??[]).filter((v:Obj)=>(!v.marketplace_id||v.marketplace_id===marketplace)&&(name==='batteries_required'?typeof v.value==='boolean':typeof v.value==='string'));if(values.length)attributes[name]=values.map((v:Obj)=>({value:v.value,marketplace_id:marketplace}));}
  // 2026-12-03 2560（B002BAOPG2 充電器）：Amazonがリチウム電池の情報（電池の数・リチウムイオン電池の数・電力量・包装）を必須にし、

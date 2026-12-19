@@ -658,9 +658,12 @@ Deno.test('2625: entered battery count and total weight fill only what the catal
  assert(a.batteries_included[0].value===true&&JSON.stringify(catalog)===before,'consistent declaration, catalog untouched');
  const good:any={attributes:{num_batteries:[{quantity:1,type:'lithium_ion'}],battery:[{cell_composition:[{value:'lithium_ion'}],weight:[{unit:'grams',value:100}]}]}},kept=listingBody(item(),withBattery(good,{count:9,weightGrams:9})).attributes;
  assert(kept.num_batteries[0].quantity===1&&kept.battery[0].weight[0].value===100,'correct catalog values win');
+ const none=listingBody(item(),withBattery({attributes:{}},{count:2,weightGrams:46})).attributes;
+ assert(JSON.stringify(none.battery)===JSON.stringify([{weight:[{unit:'grams',value:46}],marketplace_id:mp}])&&none.num_batteries[0].quantity===2&&none.num_batteries[0].type==='unknown'&&none.batteries_included[0].value===false,'weight is sent even when the catalog has no battery data');
  assert(listingBody(item(),withBattery(catalog,null)).attributes.batteries_included[0].value===false,'unchanged without a declaration');
  for(const bad of [{count:0,weightGrams:1},{count:1.5,weightGrams:1},{count:1,weightGrams:0},{count:1,weightGrams:'5'},{count:1,weightGrams:NaN}]){let status=0;try{batteryDeclaration(bad);}catch(e:any){status=e.status;}assert(status===400,JSON.stringify(bad));}
  assert(batteryMissing({issues:[{severity:'ERROR',code:'90220',message:"'電池の重量（グラム）' は必須ですが、入力されていません。"}]}));
+ for(const name of ['num_batteries','battery'])assert(batteryMissing({issues:[{severity:'ERROR',code:'90220',message:'required',attributeNames:[name]}]}),name);
  assert(!batteryMissing({issues:[{severity:'ERROR',code:'90220',message:"'色' は必須です"}]})&&!batteryMissing(null));
  const svc=(data:any)=>({from:()=>{const q:any={select:()=>q,eq:()=>q,maybeSingle:async()=>({data})};return q;}});
  assert(JSON.stringify(await savedBattery(svc({battery_count:3,battery_weight_g:'12.50'}),'B0CK2HQSV8'))===JSON.stringify({count:3,weightGrams:12.5}));
