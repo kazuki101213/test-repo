@@ -13,6 +13,7 @@ begin
  if has_function_privilege('authenticated','app.save_amazon_battery(uuid,boolean)','EXECUTE') or has_function_privilege('anon','app.amazon_battery_status(text)','EXECUTE') then raise exception 'Battery functions too open';end if;
  insert into app.products(asin,model_no,maker,list_price,payout_estimate,shipping_category) values('B0TEST0003','BATTERY-1','SONY',6000,4800,'小') returning id into pid;
  -- 登録前の調べものが済んでいる商品でも、登録した直後の1件目で電池まで読む
+ update app.products set amazon_category_checked_at=now(),amazon_package_checked_at=now(),amazon_battery_checked_at=now() where id<>pid;
  insert into app.amazon_size_lookups(asin,checked_at) values('B0TEST0003',now());
  if (select t.id from app.amazon_category_refresh_targets(1) t) is distinct from pid then raise exception 'New product is not read first';end if;
  update app.products set amazon_category_checked_at=now(),amazon_package_checked_at=now() where id=pid;
