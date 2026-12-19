@@ -67,7 +67,7 @@ begin
 
   insert into app.purchase_sellers (site, marketplace_item_id, purchased_at, account_id)
     select x.site, x.marketplace_item_id, x.purchased_at, x.account_id from app.purchase_seller_sources() x where x.site = p_site
-    on conflict (site, marketplace_item_id) do update set account_id = excluded.account_id
+    on conflict (site, marketplace_item_id) do update set account_id = excluded.account_id, attempts = 0, claimed_at = null
       where purchase_sellers.account_id is null and excluded.account_id is not null;
 
   with picked as (
