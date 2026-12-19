@@ -434,7 +434,7 @@ export function mountCatalogView(root) {
   function showSizeTier() {
     const option = [...fields.shipping_category.options].find(entry => entry.value === '小');
     const tier = sizeTier(amazonPackage);
-    if (option) option.textContent = tier ? tier + '（Amazonの区分）' : amazonPackage === undefined ? 'Amazonの区分（読み込み中…）' : 'Amazonの区分（大きさ不明）';
+    if (option) option.textContent = tier ? tier + '（Amazonの区分）' : amazonPackage === undefined ? 'Amazonの区分（読み込み中…）' : 'Amazonの区分（登録すると自動で入ります）';
   }
 
   function showCatalog(item) {
