@@ -6,7 +6,7 @@ import {expectedSellerIds} from '../_shared/amazonTenant.ts';
 const listingSellerIds=expectedSellerIds({'amazon-1':'A1WI3OGPE43N2T','amazon-2':'A3E7BXJWH9TP11'});
 const marketplace='A1VC38T7YXB528',endpoint='https://sellingpartnerapi-fe.amazon.com';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
-export class SafeError extends Error{constructor(public status:number,message:string){super(message)}}
+export class SafeError extends Error{constructor(public status:number,message:string,public extra:Record<string,unknown>={}){super(message)}}
 type Obj=Record<string,any>;
 export type ListingItem={id:string;sku:string;asin:string|null;condition:string|null;description:string|null;planned_price:number|null;sales_channel:string|null;status:string;is_accessory:boolean;deliverer_id:string|null;purchased_at:string|null};
 const columns='id,sku,asin,condition,description,planned_price,sales_channel,status,is_accessory,deliverer_id,purchased_at';
@@ -43,11 +43,37 @@ export function observedSelfListing(listing:Obj|null,receipt:Obj) {
 export const catalogBatteryDeclarations=['num_batteries','number_of_lithium_ion_cells','number_of_lithium_metal_cells','lithium_battery'];
 // 2026-12-19 2625（B0CK2HQSV8）：電池の数・重量が足りず止まった。カタログに何が入っているかを事前チェックの結果に添えて、原因を見分けられるようにする（読むだけ）。
 export function catalogBatteryFacts(catalog?:Obj|null):Obj{return Object.fromEntries(Object.entries(catalog?.attributes??{}).filter(([name])=>/batter|lithium|_cells$|^supplier_declared_dg_hz_regulation$|^item_weight$/.test(name)));}
+// 2026-12-19 ユーザー指示：カタログに電池の数・重量が無い（または0）商品は、出品の確認画面で担当者が入れた値を送る。アプリは値を作らない。
+export type BatteryDeclaration={count:number;weightGrams:number};
+export function batteryDeclaration(value:unknown):BatteryDeclaration|null{
+ if(value===undefined||value===null)return null;
+ const {count,weightGrams}=value as Obj;
+ if(!Number.isSafeInteger(count)||count<1||count>100)throw new SafeError(400,'電池の数は1〜100の整数で入力してください。');
+ if(typeof weightGrams!=='number'||!Number.isFinite(weightGrams)||weightGrams<0.01||weightGrams>10000)throw new SafeError(400,'電池の重量は、電池だけの合計をグラムで入力してください。');
+ return{count,weightGrams:Math.round(weightGrams*100)/100};
+}
+export async function savedBattery(svc:any,asin:string):Promise<BatteryDeclaration|null>{
+ try{const {data}=await svc.from('amazon_battery_declarations').select('battery_count,battery_weight_g').eq('asin',asin).maybeSingle();return data?.battery_count?batteryDeclaration({count:data.battery_count,weightGrams:Number(data.battery_weight_g)}):null;}catch{return null;}
+}
+// カタログに正しい値がある項目は変えず、無い・0の項目だけを担当者の値で補う。
+export function withBattery(catalog:Obj,declared:BatteryDeclaration|null):Obj{
+ if(!declared)return catalog;
+ const japan=(v:Obj)=>v&&typeof v==='object'&&(!v.marketplace_id||v.marketplace_id===marketplace);
+ const attributes:Obj={...catalog.attributes},numbers=(attributes.num_batteries??[]).filter(japan),packs=(attributes.battery??[]).filter(japan);
+ const pack=packs.find((v:Obj)=>Array.isArray(v.cell_composition))??packs[0];
+ const cell=pack?.cell_composition?.find((v:Obj)=>typeof v.value==='string')?.value;
+ if(!numbers.some((v:Obj)=>v.quantity>0))attributes.num_batteries=[{quantity:declared.count,type:numbers.find((v:Obj)=>typeof v.type==='string')?.type??(['lithium_ion','lithium_polymer','lithium_metal'].includes(cell)?cell:'unknown'),marketplace_id:marketplace}];
+ if(pack&&!(Array.isArray(pack.weight)&&pack.weight.some((v:Obj)=>v?.value>0)))attributes.battery=[{...pack,weight:[{unit:'grams',value:declared.weightGrams}]}];
+ // 電池の数を申告する商品で、カタログも「内蔵・同梱あり」なら、「なし」とは送らない（申告が食い違うため）。
+ const included=(attributes.batteries_included??[]).some((v:Obj)=>japan(v)&&v.value===true);
+ return{...catalog,attributes,declaredBatteryIncluded:included};
+}
+export function batteryMissing(data:Obj|null):boolean{return(Array.isArray(data?.issues)?data!.issues:[]).some((v:Obj)=>v.severity==='ERROR'&&String(v.code)==='90220'&&(/電池の(数|重量)/.test(String(v.message??''))||[v.attributeName,...(Array.isArray(v.attributeNames)?v.attributeNames:[])].includes('num_batteries')));}
 export function listingBody(item:ListingItem,catalog?:Obj|null){
  if(!item.asin||!/^[0-9A-Z]{10}$/.test(item.asin)||!conditionTypes[item.condition??'']||!Number.isSafeInteger(item.planned_price)||(item.planned_price??0)<1)throw new SafeError(422,'ASIN・コンディション・予定販売価格を確認してください。');
  const attributes:Obj={merchant_suggested_asin:[{value:item.asin,marketplace_id:marketplace}],condition_type:[{value:conditionTypes[item.condition!],marketplace_id:marketplace}],purchasable_offer:[{audience:'ALL',currency:'JPY',marketplace_id:marketplace,our_price:[{schedule:[{value_with_tax:item.planned_price}]}]}],fulfillment_availability:[/^FBA/.test(item.sales_channel??'')?{fulfillment_channel_code:'AMAZON_JP'}:{fulfillment_channel_code:'DEFAULT',quantity:1}]};
  // Battery inclusion is distinct from whether the item requires batteries.
- attributes.batteries_included=[{value:false,marketplace_id:marketplace}];
+ attributes.batteries_included=[{value:catalog?.declaredBatteryIncluded===true,marketplace_id:marketplace}];
  const battery=(catalog?.attributes?.battery??[]).find((entry:Obj)=>
   (!entry.marketplace_id||entry.marketplace_id===marketplace)&&Array.isArray(entry.cell_composition)
  );
@@ -264,7 +290,7 @@ export async function reconcileReceipt(svc:any,input:Obj,connect=amazon){
  if(!remote){
   if(!missingRetry)return waiting('Amazonの登録結果を確認中です。再送せず結果を確認しています。');
   const catalog=await api.catalog(r.asin);if(catalog.asin!==r.asin)throw new SafeError(409,'ASINが一致しません。');
-  const payload=listingBody(target,catalog);Object.assign(payload.attributes,images);
+  const payload=listingBody(target,withBattery(catalog,await savedBattery(svc,r.asin)));Object.assign(payload.attributes,images);
   const preview=await api.put(r.sku,payload,true);if(!['VALID','ACCEPTED'].includes(preview?.status??'')||issues(preview).length)throw new SafeError(422,'Amazonが出品内容を受け付けませんでした。'+issues(preview).join(' '));
   const {data:latest,error}=await svc.from('items').select(columns).eq('id',item.id).single();if(error||!latest||!sameItem(item,latest))throw new SafeError(409,'商品情報が変更されています。');
   const {data:reserved,error:reserveError}=await svc.from('amazon_listing_submissions').update({recovery_count:1,recovery_at:new Date().toISOString(),photo_ids:ids,photo_submitted_at:new Date().toISOString(),photo_submitted_fingerprint:await photoFingerprint(images)}).eq('request_id',r.request_id).eq('recovery_count',0).eq('state',r.state).select('request_id').maybeSingle();
@@ -536,6 +562,7 @@ export async function previewListing(svc:any,input:Obj,connect=amazon){
  const base={itemId:item.id,sku:item.sku};
  if(item.status!=='商品登録前')return{...base,result:'skip',note:'商品登録前ではありません。'};
  if(!item.asin)return{...base,result:'skip',note:'ASINがありません。'};
+ const battery=batteryDeclaration(input.battery)??await savedBattery(svc,item.asin);
  // 本番の出品と同じく、写真の承認がなければ出品できない（Amazonのエラーではないので分けて返す）
  const {data:approved,error:approvalError}=await svc.rpc('listing_photos_approved',{p_item_id:item.id});
  // 2026-12-03 ユーザー指示「Amazon登録の直前まで確認」：写真が未承認でも、写真以外の出品内容はAmazonの事前チェックにかける。
@@ -556,7 +583,7 @@ export async function previewListing(svc:any,input:Obj,connect=amazon){
  if(remote)return{...base,result:verifiedListing(remote,item)?'registered':'conflict',note:verifiedListing(remote,item)?'同じ内容でAmazonに登録済みです（出品で受付を作り、確認に進みます）。':'同じSKUがAmazonにありますが、ASIN・価格・コンディション・配送方式が一致しません。'};
  const catalog=await api.catalog(item.asin);
  if(catalog.asin!==item.asin)return{...base,result:'error',note:'Amazonの商品情報のASINが一致しません。'};
- const payload=listingBody(item);if(!photoPending)Object.assign(payload.attributes,offerImages(signed.map((p:Obj)=>p.signedUrl)));Object.assign(payload.attributes,listingBody(item,catalog).attributes);
+ const payload=listingBody(item);if(!photoPending)Object.assign(payload.attributes,offerImages(signed.map((p:Obj)=>p.signedUrl)));Object.assign(payload.attributes,listingBody(item,withBattery(catalog,battery)).attributes);
  const preview=await api.put(item.sku,payload,true);const errors=issues(preview);
  const valid=['VALID','ACCEPTED'].includes(preview?.status??'')&&!errors.length;
  if(photoPending)return{...base,result:valid?'photo-unapproved':'error',status:preview?.status??null,errors,...(valid?{}:{catalogBattery:catalogBatteryFacts(catalog)}),note:valid?'写真以外の出品内容はAmazonの事前チェックを通りました。管理アプリで商品写真の承認が必要です。':'管理アプリで商品写真の承認が必要です。写真以外の出品内容にもAmazonのエラーがあります。'};
@@ -672,7 +699,9 @@ export async function handler(req:Request):Promise<Response>{
   let owned=false;
   if(!operation){
    if(remote&&!verifiedListing(remote,item))throw new SafeError(409,'同じSKUがAmazonにありますが、ASIN・価格・コンディション・配送方式が一致しません。既存の出品は上書きしません。');
-   if(!remote){const catalog=await api.catalog(item.asin!);if(catalog.asin!==item.asin)throw new SafeError(409,'Amazonの商品情報のASINが一致しません。');Object.assign(payload.attributes,listingBody(item,catalog).attributes);const preview=await api.put(item.sku,payload,true);const errors=issues(preview);if(!['VALID','ACCEPTED'].includes(preview?.status??'')||errors.length)throw new SafeError(422,'Amazonが出品内容を受け付けませんでした。'+errors.join(' '));}
+   if(!remote){const catalog=await api.catalog(item.asin!);if(catalog.asin!==item.asin)throw new SafeError(409,'Amazonの商品情報のASINが一致しません。');const entered=batteryDeclaration(body.battery);Object.assign(payload.attributes,listingBody(item,withBattery(catalog,entered??await savedBattery(svc,item.asin!))).attributes);const preview=await api.put(item.sku,payload,true);const errors=issues(preview);if(!['VALID','ACCEPTED'].includes(preview?.status??'')||errors.length)throw new SafeError(422,'Amazonが出品内容を受け付けませんでした。'+errors.join(' '),batteryMissing(preview)?{batteryNeeded:true}:{});
+    // Amazonの事前チェックを通った値だけを、商品（ASIN）ごとに覚える
+    if(entered){const {error}=await svc.from('amazon_battery_declarations').upsert({asin:item.asin,battery_count:entered.count,battery_weight_g:entered.weightGrams,declared_by:user.user.id,updated_at:new Date().toISOString()});if(error)throw new SafeError(503,'電池の情報を保存できません。Amazonへの送信は行っていません。');}}
    const {data:latest,error:latestError}=await sb.from('items').select(columns).eq('id',item.id).single();if(latestError||!latest||!sameItem(item,latest))throw new SafeError(409,'商品情報が変更されています。再読み込みしてください。');
    const record={request_id:body.requestId,item_id:item.id,requested_by:user.user.id,sku:item.sku,asin:item.asin,sales_channel:item.sales_channel,account_id:accountId,seller_id:api.sellerId,price:item.planned_price,item_condition:item.condition,description:item.description??'',work_completed_on:body.workCompletedOn,photo_ids:photoIds,photo_submitted_at:remote?null:new Date().toISOString(),photo_submitted_fingerprint:remote?null:await photoFingerprint(images),state:remote?'accepted':'submitting'};
    const {data:inserted,error:insertError}=await svc.from('amazon_listing_submissions').insert(record).select().single();
@@ -687,6 +716,6 @@ export async function handler(req:Request):Promise<Response>{
    }catch(e){const failed=e instanceof SafeError&&e.status>=400&&e.status<500;await svc.from('amazon_listing_submissions').update({state:failed?'failed':'uncertain',note:e instanceof SafeError?e.message:'Amazonへの送信結果が不明です。再送せず登録結果を確認します。'}).eq('request_id',operation!.request_id);throw e;}
   }
   return respond(200,await reconcileReceipt(svc,{itemId:item.id,requestId:operation!.request_id,expectedSku:item.sku,expectedPrice:item.planned_price,photoIds,recoverMissing:owned&&!!remote},async()=>api));
- }catch(e){return respond(e instanceof SafeError||e instanceof AmazonAccountError?e.status:502,{error:e instanceof SafeError||e instanceof AmazonAccountError?e.message:'Amazonとの通信結果を確認できません。再送せず登録結果を確認してください。'});}
+ }catch(e){return respond(e instanceof SafeError||e instanceof AmazonAccountError?e.status:502,{...(e instanceof SafeError?e.extra:{}),error:e instanceof SafeError||e instanceof AmazonAccountError?e.message:'Amazonとの通信結果を確認できません。再送せず登録結果を確認してください。'});}
 }
 if(import.meta.main)Deno.serve(handler);
