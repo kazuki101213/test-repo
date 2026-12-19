@@ -1,4 +1,4 @@
--- 2026-12-06 メルカリのカテゴリとAmazonのカテゴリの紐付け・月1回の取り直し。
+-- 2026-12-06 メルカリのカテゴリとAmazonのカテゴリの紐付け・取り直し（Amazonは週1回）。
 begin;
 do $$
 declare admin_user text; p uuid; ids integer[]; res jsonb; rows jsonb; n integer;
@@ -30,9 +30,9 @@ begin
   -- 2026-12-18：箱の大きさをまだ読んでいない商品は、カテゴリが新しくても先に読む
   if not exists (select 1 from app.amazon_category_refresh_targets(100) t where t.id=p) then raise exception 'package-unchecked product not targeted'; end if;
   update app.products set amazon_package_checked_at = now() where id=p;
-  -- 取り直し対象：今取り直した商品は30日たつまで出ない
+  -- 取り直し対象：今取り直した商品は1週間たつまで出ない
   if exists (select 1 from app.amazon_category_refresh_targets(100) t where t.id=p) then raise exception 'fresh product targeted'; end if;
-  update app.products set amazon_category_checked_at = now() - interval '31 days' where id=p;
+  update app.products set amazon_category_checked_at = now() - interval '7 days' where id=p;
   if not exists (select 1 from app.amazon_category_refresh_targets(100) t where t.id=p) then raise exception 'stale product not targeted'; end if;
   -- 権限
   if has_function_privilege('authenticated','app.save_amazon_category(uuid,text,text,text)','EXECUTE')
