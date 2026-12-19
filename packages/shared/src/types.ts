@@ -155,6 +155,8 @@ export interface PurchaseDraft {
   planned_payout: number | null;
   /** 2026-12-03: 取引画面のお届け先の住所から決めた納品担当者（決まらなければ null） */
   deliverer_id?: string | null;
+  /** 2026-12-19: 仕入れリストで選んだ仕入担当者（空なら在庫登録する人） */
+  purchaser_id?: string | null;
   /** 2026-12-09: 仕入れリストのうちに追跡番号の巡回で読んだ番号（在庫・予備に登録するとき引き継ぐ） */
   tracking_no?: string | null;
   remote_status?: 'あり' | 'なし' | '不明' | null;

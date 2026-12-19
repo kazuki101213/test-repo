@@ -661,6 +661,14 @@ export async function updatePurchaseDraftDeliverer(id: string, delivererId: stri
   if (!data) throw new Error('仕入れリストが既に変更されています。一覧を再読み込みしてください。');
 }
 
+// 2026-12-19 ユーザー指示：仕入担当者を仕入れリストの段階で選んでおく。
+export async function updatePurchaseDraftPurchaser(id: string, purchaserId: string | null): Promise<void> {
+  const { data, error } = await getSupabase().from('marketplace_purchase_drafts').update({ purchaser_id: purchaserId })
+    .eq('id', id).eq('state', 'draft').select('id').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('仕入れリストが既に変更されています。一覧を再読み込みしてください。');
+}
+
 export async function registerPurchaseDraftSpare(draftId:string,input:{owner_staff_id:string;purchaser_id?:string;title:string;manufacturer:string|null;purchased_at:string;cost_amount:number;model_no?:string|null;asin?:string|null;tracking_no?:string|null}):Promise<string>{
   const {data,error}=await getSupabase().rpc('register_purchase_draft_spare',{p_draft_id:draftId,p_input:input});
   if(error)throw error;

@@ -161,6 +161,11 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     if (draft?.deliverer_id) setDelivererId(draft.deliverer_id);
   }, [draft?.deliverer_id]);
 
+  // 2026-12-19 ユーザー指示：仕入れリストで選んだ仕入担当者を入れる。未設定なら登録する人のまま。
+  useEffect(() => {
+    if (draft) setPurchaserId(draft.purchaser_id || me.id);
+  }, [draft?.id, draft?.purchaser_id, me.id]);
+
   useEffect(() => {
     fetchStaff().then(rows => {
       setStaff(rows);
