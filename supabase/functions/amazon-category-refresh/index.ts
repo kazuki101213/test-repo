@@ -1,5 +1,5 @@
 // 2026-12-06 ユーザー指示：商品ごとのAmazonのカテゴリを週に1回取り直す（メルカリのカテゴリとの紐付けに使う）。
-// 商品を足したとき・ASINを変えたとき（DBのトリガー）と、夜中の3時台（pg_cron）に呼ばれ、1週間取り直していない商品を最大40件だけ、Amazonのカタログ（SP-API）で読む。
+// 商品を足したとき・登録前の画面で区分を調べるとき（DBから）と、夜中の3時台（pg_cron）に呼ばれ、DBが渡した商品を最大40件だけ、Amazonのカタログ（SP-API）で読む。
 // 2026-12-18 ユーザー指示：箱の大きさ・重さ（梱包の3辺と重量）も読み、Amazonのサイズ区分（小型・標準・大型・特大型）を決める。
 // 2026-12-19 ユーザー指示：出品のときに電池の数・重量の入力が要るかも確かめる。
 // 読むのはカタログの公開情報（カテゴリ・寸法・電池）だけ。出品・価格は変えない。Amazon2（大口・稼働中）の認証を使う。
@@ -9,7 +9,7 @@ import { amazonCredentials } from '../_shared/amazonAccounts.ts';
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
 const BATCH = 40;
-const DEADLINE_MS = 90_000;  // cron の待ち（120秒）より前に必ず終える。残りは次の回へ
+const DEADLINE_MS = 90_000;  // cron の待ち（120秒）より前に必ず終える。残りは次の回（10分後）へ
 const respond = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
 type Node = { displayName?: string; classificationId?: string; parent?: Node };
@@ -50,6 +50,7 @@ export function packageOf(item: Record<string, unknown>): { lengthMm: number; wi
   return lengthMm && widthMm && heightMm && weightG ? { lengthMm, widthMm, heightMm, weightG } : null;
 }
 
+<<<<<<< HEAD
 // 2026-12-19 ユーザー指示：出品のときに電池の数・重量の入力が要る商品か。
 // 実際の出品で確かめた決まり：電池が必須のリチウム電池の商品で、数か重量がカタログに無い（または0）と Amazon が断る（90220）。乾電池の商品は欠けていても通る。
 type Attribute = { marketplace_id?: string; value?: unknown; quantity?: number; weight?: { value?: number }[]; cell_composition?: { value?: string }[] };
@@ -101,9 +102,10 @@ async function sizeFor(req: Request): Promise<Response> {
   }
 }
 
+=======
+>>>>>>> origin/main
 export async function handler(req: Request): Promise<Response> {
   if (req.method !== 'POST') return respond(405, { error: 'POSTのみ' });
-  if (!req.headers.has('x-amazon-cron-token')) return sizeFor(req);
   const token = req.headers.get('x-amazon-cron-token') ?? '';
   if (!/^[0-9a-f]{64}$/.test(token)) return respond(401, { error: '定期実行の認証が必要です' });
   const service = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -114,17 +116,30 @@ export async function handler(req: Request): Promise<Response> {
   const { data: targets, error } = await service.rpc('amazon_category_refresh_targets', { p_limit: BATCH });
   if (error || !Array.isArray(targets)) return respond(503, { error: '対象の商品を読み込めません' });
   if (!targets.length) return respond(200, { checked: 0 });
+  const credentials = amazonCredentials('amazon-2');
   const started = Date.now();
-  const accessToken = await amazonToken();
-  if (!accessToken) return respond(502, { error: 'Amazonの認可を確認してください' });
+  const lwa = await fetch('https://api.amazon.com/auth/o2/token', {
+    method: 'POST', signal: AbortSignal.timeout(15_000), headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: credentials.clientId, client_secret: credentials.clientSecret, refresh_token: credentials.refreshToken }),
+  }).catch(() => null);
+  if (!lwa || !lwa.ok) return respond(502, { error: 'Amazonの認可を確認してください' });
+  const accessToken = (await lwa.json()).access_token;
   let saved = 0, missing = 0, failed = 0, deferred = 0;
   for (const target of targets as { id: string; asin: string }[]) {
     if (Date.now() - started > DEADLINE_MS) { deferred++; continue; }
+    const params = new URLSearchParams({ marketplaceIds: marketplace, includedData: 'classifications,summaries,dimensions' });
     let response: Response | null = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       if (Date.now() - started > DEADLINE_MS) break;
       try {
+<<<<<<< HEAD
         response = await catalogItem(accessToken, target.asin, 'classifications,summaries,dimensions,attributes');
+=======
+        response = await fetch(endpoint + '/catalog/2022-04-01/items/' + encodeURIComponent(target.asin) + '?' + params, {
+          signal: AbortSignal.timeout(15_000),
+          headers: { 'x-amz-access-token': accessToken, 'x-amz-date': new Date().toISOString().replace(/[:-]|\.\d{3}/g, ''), 'User-Agent': 'BussanDelivery/1.0 (Language=TypeScript; Platform=Supabase)' },
+        });
+>>>>>>> origin/main
       } catch {
         response = null;  // 時間切れ・通信の失敗は、この商品を次の回へ回す
         break;
