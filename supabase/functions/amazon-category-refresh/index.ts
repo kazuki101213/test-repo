@@ -5,7 +5,7 @@
 // 読むのはカタログの公開情報（カテゴリ・寸法・電池）だけ。出品・価格は変えない。Amazon2（大口・稼働中）の認証を使う。
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonCredentials } from '../_shared/amazonAccounts.ts';
-import { estimateBattery } from './battery.ts';
+import { estimateBattery } from '../_shared/amazonBattery.ts';
 
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
@@ -121,9 +121,10 @@ export async function handler(req: Request): Promise<Response> {
     const pkg = packageOf(item);
     // 電池は箱の大きさより先に残す（登録前の画面は、箱の大きさが入ったら読み終わりとみなすため）。
     const needed = batteryNeeded(item);
-    if (needed && Date.now() - started < DEADLINE_MS - 12_000) {
+    const budgetMs = Math.min(25_000, DEADLINE_MS - (Date.now() - started));
+    if (needed && budgetMs > 5000) {
       const { data: declared, error: declaredError } = await service.from('amazon_battery_declarations').select('asin').eq('asin', target.asin).maybeSingle();
-      const battery = declared || declaredError ? null : await estimateBattery(item);
+      const battery = declared || declaredError ? null : await estimateBattery(item, { budgetMs });
       // 人が入れた値・前に決めた値は上書きしない
       if (battery) await service.from('amazon_battery_declarations').upsert({ asin: target.asin, battery_count: battery.count, battery_weight_g: battery.weightGrams }, { onConflict: 'asin', ignoreDuplicates: true });
     }

@@ -1,4 +1,4 @@
-import {recordRejection,photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,catalogBatteryFacts,batteryFacts,batteryDeclaration,withBattery,batteryMissing,savedBattery,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
+import {recordRejection,photoSignatureKeys,signatureStore,amazonFetch,reconcilePending,apiErrors,hasRecordedCanonicalModel,handler,listingBody,catalogBatteryFacts,batteryFacts,asinSearch,suggestBattery,batteryDeclaration,withBattery,batteryMissing,savedBattery,verifiedListing,offerImages,verifiedImages,listingIssueMessage,inspectReceipt,effectivePrice,receiptPricePatch,repairReceiptPrice,reconcileReceipt,observedSelfListing,validateRegisteredOffer,revalidateAsinOffer,previewListing,sameReceiptContent,inheritedCatalogIssue,type ListingItem} from './index.ts';
 import {photographSignature,samePhotograph,verifyAmazonPhotoCopies,prepareImageDecoder,validateJpegDimensions,amazonComparisonImageUrl} from '../_shared/amazonImageVerification.ts';
 import jpeg from 'npm:jpeg-js@0.4.4';
 
@@ -668,4 +668,19 @@ Deno.test('2625: entered battery count and total weight fill only what the catal
  const svc=(data:any)=>({from:()=>{const q:any={select:()=>q,eq:()=>q,maybeSingle:async()=>({data})};return q;}});
  assert(JSON.stringify(await savedBattery(svc({battery_count:3,battery_weight_g:'12.50'}),'B0CK2HQSV8'))===JSON.stringify({count:3,weightGrams:12.5}));
  assert(await savedBattery(svc(null),'B0CK2HQSV8')===null);
+});
+Deno.test('電池の値が無い商品はその場で決めて覚え、前の値は上書きしない',async()=>{
+ const make=(saved:any)=>{const writes:any[]=[];return{writes,from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:saved})})}),upsert:async(row:any,options:any)=>{writes.push([row,options]);saved??=row;return{error:null};}})};};
+ const load=async()=>({asin:'B000000001'}),estimate=async()=>({count:2,weightGrams:9});
+ const empty=make(null);assert(JSON.stringify(await suggestBattery(empty,'B000000001',load,estimate))===JSON.stringify({count:2,weightGrams:9}));
+ assert(empty.writes.length===1&&empty.writes[0][1].ignoreDuplicates===true&&!('declared_by' in empty.writes[0][0]));
+ const kept=make({battery_count:3,battery_weight_g:15});let read=0;
+ assert((await suggestBattery(kept,'B000000001',async()=>{read++;return{};},estimate))?.weightGrams===15&&read===0&&kept.writes.length===0,'saved value wins without reading Amazon');
+ const none=make(null);assert(await suggestBattery(none,'B000000001',load,async()=>null)===null&&none.writes.length===0);
+ let status=0;try{await suggestBattery(make(null),'B000000002',load,estimate);}catch(e:any){status=e.status;}assert(status===409);
+});
+Deno.test('asin-search only reads the Japanese catalog',async()=>{
+ const api:any={searchCatalog:async()=>({items:[{asin:'B000000001',summaries:[{marketplaceId:'A1VC38T7YXB528',itemName:'x',modelNumber:'m'}]}]})};
+ assert((await asinSearch({action:'asin-search',keywords:'x'},async()=>api)).items[0].asin==='B000000001');
+ for(const keywords of ['',null,'a'.repeat(101)]){let status=0;try{await asinSearch({action:'asin-search',keywords},async()=>api);}catch(e:any){status=e.status;}assert(status===400);}
 });
