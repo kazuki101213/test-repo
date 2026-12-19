@@ -186,7 +186,8 @@ export function mountCatalogView(root) {
       const size = result.packageSize;
       amazonPackage = size ? { sidesMm: [size.lengthMm, size.widthMm, size.heightMm], weightG: size.weightG } : null;
       showSizeTier();
-      showBattery(result.battery);
+      // 待っているあいだに手で入れた値は消さない。
+      if ($('#battery-row').dataset.edited !== '1') showBattery(result.battery);
       const apiGenre = genreForCategory(result.category?.root);
       if (apiGenre && genreSource !== 'user' && genreSource !== 'saved') { fields.genre.value = apiGenre; genreSource = 'api'; }
       if (!marketInput.value && result.market) marketInput.value = result.market;
