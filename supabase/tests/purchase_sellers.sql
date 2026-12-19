@@ -7,9 +7,11 @@ begin
   ('ヤフオク','x1300000991','https://auctions.yahoo.co.jp/jp/auction/x1300000991','fixture','控えの確認1',1000,'2099-01-03'),
   ('メルカリ','m13000000992','https://jp.mercari.com/item/m13000000992','fixture','控えの確認2',1000,'2099-01-03'),
   ('メルカリ','z130000993','https://jp.mercari.com/item/z130000993','fixture','サイト名と違うID',1000,'2099-01-03'),
-  ('メルカリ','2JaceUsPBCsPs8Ax8Rpptg','https://mercari-shops.com/orders/2JaceUsPBCsPs8Ax8Rpptg','fixture','Shopsは対象外',1000,'2099-01-03');
+  ('メルカリ','2JaceUsPBCsPs8Ax8Rpptg','https://mercari-shops.com/orders/2JaceUsPBCsPs8Ax8Rpptg','メルカリ2','Shopsの注文',1000,'2099-01-03'),
+  ('ラクマ','926101473','https://item.fril.jp/3713a6643c66db11d75ee7c01f0553fc','fixture','番号だけのラクマ',1000,'2099-01-03'),
+  ('楽天','305571-20251110-0487336813','https://www.rakuten.co.jp/','fixture','楽天の注文',1000,'2099-01-03');
  if (select count(*) from app.purchase_seller_sources() where (site,marketplace_item_id) in (('auctions','x1300000991'),('mercari','m13000000992'),('flea','z130000993')))<>3 then raise exception 'ids were not sorted by site'; end if;
- if exists(select 1 from app.purchase_seller_sources() where marketplace_item_id like '%rpptg%') then raise exception 'shops order id must not be used'; end if;
+ if (select count(*) from app.purchase_seller_sources() where (site,marketplace_item_id) in (('mercari_shops','2JaceUsPBCsPs8Ax8Rpptg'),('rakuma','3713a6643c66db11d75ee7c01f0553fc'),('rakuten','305571-20251110-0487336813')))<>3 then raise exception 'shops, rakuma url or rakuten was not found'; end if;
 
  perform set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',true);
  set local role authenticated;
@@ -20,6 +22,10 @@ begin
  if app.purchase_seller_record('auctions','x1300000991','{"id":"other"}') then raise exception 'a stored seller was overwritten'; end if;
  if app.purchase_seller_record('mercari','m13000000992','{"id":"1"}') then raise exception 'an unclaimed row was stored'; end if;
  if (select seller_id||seller_name||prefecture from app.purchase_sellers where marketplace_item_id='x1300000991')<>'abc見本岐阜県' then raise exception 'stored values differ'; end if;
+ if app.purchase_seller_claim('mercari_shops',8,'mercari-1') ? '2JaceUsPBCsPs8Ax8Rpptg' then raise exception 'another account got the shops order'; end if;
+ if not app.purchase_seller_claim('mercari_shops',8,'mercari-2') ? '2JaceUsPBCsPs8Ax8Rpptg' then raise exception 'the buying account did not get the shops order'; end if;
+ if not app.purchase_seller_claim('rakuten',12) ? '305571-20251110-0487336813' then raise exception 'rakuten was not claimed'; end if;
+ if not app.purchase_seller_record('mercari_shops','2JaceUsPBCsPs8Ax8Rpptg','{"id":"DM3299pfLZaBz2ymD2eKrf","name":"見本ストア","isStore":true}') then raise exception 'shops seller was not stored'; end if;
  begin
   update app.purchase_sellers set seller_id='x';
   raise exception 'direct update was allowed';
