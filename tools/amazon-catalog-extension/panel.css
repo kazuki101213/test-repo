@@ -209,3 +209,6 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 .memo-row { display: flex; margin-top: 3px; }
 #catalog-price-form .memo-row { grid-column: 1 / -1; margin-top: 0; }
 .memo-row textarea { flex: 1 1 auto; min-width: 0; box-sizing: border-box; min-height: 26px; height: 26px; resize: vertical; padding: 3px 5px; font: inherit; font-size: 12px; line-height: 1.4; }
+/* 2026-12-19 電池の数・重量（Amazonの出品に要る商品だけ出る） */
+#registration .battery-cell { display: flex; flex: 1 1 0; min-width: 0; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
+#registration .battery-cell input { flex: 1 1 0; width: 0; min-width: 0; text-align: right; }
