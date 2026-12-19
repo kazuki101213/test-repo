@@ -17,11 +17,49 @@ export interface YahooListingShipping {
  source:'fixed'|'sale'|'review';
 }
 
-export function applyYahooListingShipping(draft:SellerDraft,rule:YahooListingShipping):SellerDraft {
+/** Amazonのカタログにある箱の大きさ（商品リスト）。小型・標準・大型・特大型の商品だけ。 */
+export interface PackageSize {tier:string;sidesMm:number[];weightG:number}
+const PARCELS:[size:number,kg:number][]=[[60,2],[80,5],[100,10],[120,15],[140,20],[160,25],[180,30],[200,30]];
+/** 箱の3辺の合計と重さから、宅急便・ゆうパックのサイズ（例 '80'）。入らなければ空。 */
+export function packageParcelSize(pkg:PackageSize):string {
+ const total=pkg.sidesMm.reduce((sum,side)=>sum+side,0);
+ return String(PARCELS.find(([cm,kg])=>total<=cm*10&&pkg.weightG<=kg*1000)?.[0]??'');
+}
+/** 2026-12-19 ユーザー指示：配送方法・サイズを大きさごとに変える。箱がそのまま入る一番小さいものを初期値にする。 */
+export function packageShippingSize(method:string,pkg?:PackageSize|null):string {
+ if(!pkg||pkg.sidesMm.length!==3||![...pkg.sidesMm,pkg.weightG].every(value=>value>0))return '';
+ const [long=0,middle=0,short=0]=[...pkg.sidesMm].sort((a,b)=>b-a),total=long+middle+short;
+ const inside=(a:number,b:number,c:number)=>long<=a&&middle<=b&&short<=c;
+ const flat=total<=600&&long<=340&&short<=30&&pkg.weightG<=1000;
+ const parcel=packageParcelSize(pkg),cm=Number(parcel);
+ if(/日本郵便|ゆうゆう/.test(method)){
+  if(flat)return 'ゆうパケット';
+  if(inside(240,170,70)&&pkg.weightG<=2000)return 'ゆうパケットプラス';
+  if(method!=='ゆうゆうメルカリ便')return cm>160?total<=1700&&pkg.weightG<=25000?'170':'':parcel;
+  return !cm||total>1700||pkg.weightG>25000?'':cm<=100?'ゆうパック60〜100':'ゆうパック120〜170';
+ }
+ if(flat)return 'ネコポス';
+ if(inside(250,200,50))return '宅急便コンパクト';
+ if(method!=='らくらくメルカリ便')return parcel;
+ return !cm?'':cm<=160?'宅急便60〜160':'宅急便180〜200';
+}
+/** 区分ごとに、使わない配送サイズを選択肢から外す（今選んでいるサイズは必ず残す）。区分が分からなければ全部出す。 */
+export function packageShippingChoices(sizes:string[],pkg?:PackageSize|null,current=''):string[] {
+ const [min,max]=pkg?.tier==='小型'?[0,100]:pkg?.tier==='標準'?[0,120]:pkg?.tier==='大型'?[60,200]:pkg?.tier==='特大型'?[160,200]:[0,999];
+ return sizes.filter(size=>{
+  if(size===current)return true;
+  const range=size.match(/(\d+)(?:〜(\d+))?$/);
+  if(!range)return min===0;
+  return Number(range[2]??range[1])>=min&&Number(range[1])<=max;
+ });
+}
+
+export function applyYahooListingShipping(draft:SellerDraft,rule:YahooListingShipping,pkg?:PackageSize|null):SellerDraft {
  const category=rule.category??draft.category;
- const size=rule.size??(category==='ブルーレイレコーダー'?'120':category==='モニター'||category==='テレビ'?'140':'');
+ const size=rule.size??(category==='ブルーレイレコーダー'?'120':category==='モニター'||category==='テレビ'?'140':packageShippingSize(rule.shippingMethod,pkg));
+ const boxKg=!rule.size&&category==='小物'&&pkg&&/^\d+$/.test(size)?[2,5,10,15,20,25,...(Number(size)>=180?[30]:[])].find(kg=>pkg.weightG<=kg*1000):undefined;
  return {...draft,category,shippingMethod:rule.shippingMethod,origin:rule.origin,dropoff:rule.dropoff,size,
-  weightKg:rule.weightKg??(['ブルーレイレコーダー','モニター','テレビ'].includes(category)?'5':undefined)};
+  weightKg:rule.weightKg??(['ブルーレイレコーダー','モニター','テレビ'].includes(category)?'5':boxKg?String(boxKg):undefined)};
 }
 
 export function yahooListingSizes(method:string):string[] {

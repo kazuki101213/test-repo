@@ -22,6 +22,22 @@ const review=sellerExports.applyYahooListingShipping({...inherited,weightKg:'2'}
 assert.equal(review.size,'');assert.equal(review.weightKg,undefined);
 const monitor=sellerExports.applyYahooListingShipping(yahooSmall,{...staffShipping,source:'fixed',category:'モニター',size:'140',weightKg:'5'});
 assert.equal(monitor.size,'140');assert.equal(monitor.weightKg,'5');
+const box=(tier,sidesMm,weightG)=>({tier,sidesMm,weightG}),fit=sellerExports.packageShippingSize,choose=sellerExports.packageShippingChoices;
+const tiny=box('小型',[240,170,18],200),flat=box('標準',[165,155,30],280),thick=box('標準',[203,120,62],300),standard=box('標準',[260,207,114],830),large=box('大型',[565,305,265],7490),huge=box('特大型',[1200,600,400],45000);
+for(const [pkg,yamato,post,yahooYamato,yahooPost] of [[tiny,'ネコポス','ゆうパケット','ネコポス','ゆうパケット'],[flat,'ネコポス','ゆうパケット','ネコポス','ゆうパケット'],[thick,'宅急便60〜160','ゆうパケットプラス','60','ゆうパケットプラス'],[standard,'宅急便60〜160','ゆうパック60〜100','60','60'],[large,'宅急便60〜160','ゆうパック120〜170','120','120'],[huge,'','','','']]){
+ assert.equal(fit('らくらくメルカリ便',pkg),yamato);assert.equal(fit('ゆうゆうメルカリ便',pkg),post);
+ assert.equal(fit('おてがる配送（ヤマト運輸）',pkg),yahooYamato);assert.equal(fit('おてがる配送（日本郵便）',pkg),yahooPost);
+}
+assert.equal(fit('らくらくメルカリ便',null),'');
+const yamatoSizes=sellerExports.sellerShippingSizes('らくらくメルカリ便');
+assert.equal(choose(yamatoSizes,standard).join(),'ネコポス,宅急便コンパクト,宅急便60〜160');
+assert.equal(choose(yamatoSizes,large).join(),'宅急便60〜160,宅急便180〜200');
+assert.equal(choose(yamatoSizes,large,'ネコポス').join(),'ネコポス,宅急便60〜160,宅急便180〜200');
+assert.equal(choose(yamatoSizes,null).length,yamatoSizes.length);
+const boxed=sellerExports.applyYahooListingShipping(yahooSmall,{...staffShipping,source:'review'},large);
+assert.equal(boxed.size,'120');assert.equal(boxed.weightKg,'10');
+assert.equal(sellerExports.applyYahooListingShipping(yahooSmall,{...staffShipping,source:'sale',size:'ネコポス'},large).size,'ネコポス');
+console.log('Package size shipping choices passed');
 console.log('Yahoo packed weight and last-sale shipping checked');
 
 for(const condition of ['ほぼ新品','非常に良い','良い','可',null]){

@@ -1,7 +1,7 @@
 import {
   PRODUCT_GENRES, PRODUCT_TURNOVER, PRODUCT_SHIPPING_CATEGORIES, genreForCategory,
 } from './product-estimates.js';
-import { catalogShippingSize, missingCatalogFields, shippingCategory } from './shipping.js';
+import { catalogShippingSize, missingCatalogFields, shippingCategory, sizeTier } from './shipping.js';
 
 // 2026-12-02 型番からメルカリの検索結果のURLを作る。Amazonの型番に混じる見えない文字（向きの印など）は除く。
 // 2026-12-04 ユーザー指示：相場価格が入っていたら、自作フリマウォッチのような範囲と並びにする。
@@ -71,6 +71,8 @@ export function mountCatalogView(root) {
   let canRegister = false;
   let quota;
   let packageInfo;
+  // AmazonのAPIで読んだ箱の大きさ。undefined＝まだ、null＝Amazonに無い・読めなかった。
+  let amazonPackage;
   let shippingCategoryEdited = false;
   let makerEdited = false;
   fields.maker.addEventListener('input', () => { makerEdited = true; });
@@ -172,12 +174,17 @@ export function mountCatalogView(root) {
     showEligibility('eligible-1', 'left');
     showEligibility('eligible-2', 'right');
     $('#insight-status').textContent = '';
+    amazonPackage = undefined;
+    showSizeTier();
     try {
       const result = await send('catalog-insight', { asin });
       // 2026-12-04（Codex指摘）：待っているあいだに商品が変わっていたら、この結果は捨てる。
       if (insightAsin !== asin) return;
       showEligibility('eligible-1', 'left', result.eligibility?.['amazon-1'] ?? null);
       showEligibility('eligible-2', 'right', result.eligibility?.['amazon-2'] ?? null);
+      const size = result.packageSize;
+      amazonPackage = size ? { sidesMm: [size.lengthMm, size.widthMm, size.heightMm], weightG: size.weightG } : null;
+      showSizeTier();
       const apiGenre = genreForCategory(result.category?.root);
       if (apiGenre && genreSource !== 'user' && genreSource !== 'saved') { fields.genre.value = apiGenre; genreSource = 'api'; }
       if (!marketInput.value && result.market) marketInput.value = result.market;
@@ -201,6 +208,8 @@ export function mountCatalogView(root) {
       showEligibility('eligible-1', 'left', null);
       showEligibility('eligible-2', 'right', null);
       $('#insight-status').textContent = error.message;
+      amazonPackage = null;
+      showSizeTier();
       if (error.code === 'login-required') { insight.hidden = true; insightAsin = null; }
     }
     showInsightAmounts();
@@ -419,6 +428,13 @@ export function mountCatalogView(root) {
       const categories = [...product.categories, ...(keepa?.categories ?? [])];
       fields.shipping_category.value = shippingCategory(categories, product.title || keepa?.title || '', packageInfo) || '小';
     }
+    showSizeTier();
+  }
+  // 2026-12-19 ユーザー指示：サイズ区分は AmazonのAPI で読んだ箱の大きさから自動で入れる（モニター・ブルーレイは モ・ブ）。
+  function showSizeTier() {
+    const option = [...fields.shipping_category.options].find(entry => entry.value === '小');
+    const tier = sizeTier(amazonPackage);
+    if (option) option.textContent = tier ? tier + '（Amazonの区分）' : amazonPackage === undefined ? 'Amazonの区分（読み込み中…）' : 'Amazonの区分（大きさ不明）';
   }
 
   function showCatalog(item) {
@@ -693,6 +709,7 @@ export function mountCatalogView(root) {
         asin: product.asin, userId, ownerId, product: {
           ...Object.fromEntries(new FormData(form)),
           shipping_size: catalogShippingSize(fields.shipping_category.value, packageInfo),
+          package_info: amazonPackage ?? null,
         },
       });
       if (result.created) justAddedId = result.product.id;
