@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { missingCatalogFields, sizeTier } from './shipping.js';
+import { batteryInput, missingCatalogFields, sizeTier } from './shipping.js';
+
+test('電池の値は、直したときだけ数と合計グラムで送る', () => {
+  assert.equal(batteryInput(null), null);
+  assert.equal(batteryInput({ count: '', weightGrams: '' }), null);
+  assert.deepEqual(batteryInput({ count: '3', weightGrams: '12.5' }), { p_count: 3, p_weight_g: 12.5 });
+  for (const bad of [{ count: '3', weightGrams: '' }, { count: '0', weightGrams: '1' }, { count: '1.5', weightGrams: '1' }, { count: '1', weightGrams: '0' }]) assert.throws(() => batteryInput(bad), /電池の数/);
+});
 test('registration needs model, maker, genre, turnover and a sale price', () => {
   assert.deepEqual(missingCatalogFields({ model_no: 'BTL1100', maker: 'Panasonic', genre: 'DIY・工具・ガーデン', shipping_category: '小', turnover: '低', list_price: '15800' }), []);
   assert.deepEqual(missingCatalogFields({ model_no: 'BTL1100', maker: 'Panasonic', genre: 'DIY・工具・ガーデン', shipping_category: '小', turnover: '', list_price: '15800' }), ['回転']);

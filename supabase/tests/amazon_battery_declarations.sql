@@ -35,6 +35,34 @@ begin
  update app.products set asin='B0TEST0004' where id=pid;
  if (select amazon_battery_needed is not null or amazon_battery_checked_at is not null from app.products where id=pid) then raise exception 'Old battery answer kept after ASIN change';end if;
 end $$;
+-- 自動で決めた値・登録画面で直した値
+do $$
+declare pid uuid; lid uuid; r jsonb; admin uuid:=(select p.user_id from app.profiles p join app.staff s on s.id=p.staff_id where s.code='AA' limit 1);
+begin
+ if has_function_privilege('anon','app.set_amazon_battery(text,integer,numeric)','EXECUTE') or has_function_privilege('authenticated','app.amazon_battery_part(text,boolean)','EXECUTE') then raise exception 'Battery auto functions too open';end if;
+ begin perform app.set_amazon_battery('B0TEST0005',1,5);raise exception 'stranger set battery';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',admin::text,true);
+ perform app.amazon_size_lookup('B0TEST0005');
+ select id into strict lid from app.amazon_size_lookups where asin='B0TEST0005';
+ insert into app.amazon_battery_declarations(asin,battery_count,battery_weight_g) values('B0TEST0005',3,15);
+ if not app.save_amazon_battery(lid,true) then raise exception 'lookup battery not saved';end if;
+ perform app.save_amazon_package(lid,100,100,100,100);
+ r:=app.amazon_size_lookup('B0TEST0005');
+ if r->'battery' is distinct from '{"count":3,"weightGrams":15.00,"auto":true}'::jsonb or r->'packageSize' is null then raise exception 'auto battery not shown: %',r;end if;
+ perform app.set_amazon_battery('B0TEST0005',2,9.5);
+ r:=app.amazon_size_lookup('B0TEST0005');
+ if r->'battery' is distinct from '{"count":2,"weightGrams":9.50,"auto":false}'::jsonb then raise exception 'edited battery not shown: %',r;end if;
+ begin perform app.set_amazon_battery('B0TEST0005',0,1);raise exception 'bad count accepted';exception when sqlstate '22023' then null;end;
+ -- 要るのに値が無い商品は、もう一度決める。値が入ったら終わり
+ insert into app.products(asin,model_no,maker,list_price,payout_estimate,shipping_category) values('B0TEST0006','BATTERY-6','SONY',6000,4800,'小') returning id into pid;
+ update app.products set amazon_category_checked_at=now(),amazon_package_checked_at=now(),amazon_battery_checked_at=now()-interval '10 minutes',amazon_battery_needed=true where id=pid;
+ if exists(select 1 from app.amazon_category_refresh_targets(100) where id=pid) then raise exception 'undecided battery retried too soon';end if;
+ update app.products set amazon_battery_checked_at=now()-interval '21 hours' where id=pid;
+ if not exists(select 1 from app.amazon_category_refresh_targets(100) where id=pid) then raise exception 'undecided battery is not retried';end if;
+ perform app.set_amazon_battery('B0TEST0006',1,5);
+ if exists(select 1 from app.amazon_category_refresh_targets(100) where id=pid) then raise exception 'decided battery is still retried';end if;
+ perform set_config('request.jwt.claim.sub','',true);
+end $$;
 set local role authenticated;
 do $$ begin if exists(select 1 from app.amazon_battery_declarations) then raise exception 'Non-staff can read';end if;end $$;
 reset role;
