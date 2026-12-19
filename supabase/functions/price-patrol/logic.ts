@@ -78,12 +78,13 @@ export function amazonMarketPrice(offers: AmazonOffer[]) {
   return { price: prices.length ? Math.min(...prices) : null, count: prices.length, prices };
 }
 
-/** 今の価格と比べて反映するか。差が10%以内なら上げ下げとも反映、超えたら反映しない。 */
-export function decide(current: number, market: number | null) {
+/** 今の価格と比べて反映するか。差が10%以内なら上げ下げとも反映、超えたら反映しない。
+ *  gapFree：2026-12-19 ユーザー指示「今回の一回りだけ10%の制限を外して」の印がある商品（app.price_patrol_gap_free）は、差が大きくても反映する。 */
+export function decide(current: number, market: number | null, gapFree = false) {
   if (market === null) return { apply: false, outcome: '相場なし' } as const;
   if (market === current) return { apply: false, outcome: '同じ価格' } as const;
   const gap = Math.abs(market - current) / current;
-  if (gap > MAX_GAP) return { apply: false, outcome: '10%超の差（反映しない）', gap } as const;
+  if (gap > MAX_GAP && !gapFree) return { apply: false, outcome: '10%超の差（反映しない）', gap } as const;
   return { apply: true, outcome: market > current ? '値上げ' : '値下げ', gap } as const;
 }
 

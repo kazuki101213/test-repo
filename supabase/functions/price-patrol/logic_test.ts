@@ -62,6 +62,13 @@ Deno.test('10%以内なら上げ下げとも反映、超えたら反映しない
   assertEquals(decide(20000, null).apply, false);
 });
 
+Deno.test('一回りだけ：印のある商品は10%を超えても上げ下げとも反映する', () => {
+  assertEquals(decide(85800, 68000, true), { apply: true, outcome: '値下げ', gap: 17800 / 85800 });
+  assertEquals(decide(59800, 90690, true).outcome, '値上げ');
+  assertEquals(decide(20000, 20000, true).apply, false);
+  assertEquals(decide(20000, null, true).apply, false);
+});
+
 Deno.test('仕入れ目標：決まりどおりなら計算し直し、手入力は残す', () => {
   // 仕入れ目標 ＝ 振込 − 販売価格 × 利益率（2026-11-29 ユーザー指定）
   assertEquals(nextTarget(25000, 20000, 15000, null, 27000, 22000), 16600);
