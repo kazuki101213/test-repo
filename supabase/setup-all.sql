@@ -43593,3 +43593,10 @@ revoke all on function app.purchase_seller_claim(text, integer, text) from publi
 grant execute on function app.purchase_seller_claim(text, integer, text) to authenticated;
 
 
+-- ▼▼▼ 20261220100000_listing_notes_service_grant.sql ▼▼▼
+
+-- 2026-12-20：説明文づくり（listing-memo-notes）が、納品担当者のコメントと最新の報告をサーバーで読めるようにする（使う列を読むだけ）。
+grant select (item_id,author_id,body,task_kind,created_at) on app.item_comments to service_role;
+grant select (id,item_id,action,created_at) on app.inventory_workflow_events to service_role;
+
+
