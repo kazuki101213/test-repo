@@ -398,7 +398,7 @@ async function amazon(id:AmazonAccountId){
   const u=new URL(definition.schema?.link?.resource??'');if(u.protocol!=='https:'||!/(^|\.)amazonaws\.com$/.test(u.hostname))throw new SafeError(502,'Amazonの出品要件の保存先を確認できません。');
   const response=await amazonFetch(u,{redirect:'error',timeoutMs:15000}),schema=await response.json().catch(()=>null);
   if(!response.ok||!schema)throw new SafeError(502,'Amazonの出品要件を読み取れません。');
-  return{restrictions:eligibility.restrictions,productType:definition.productType,requirements:definition.requirements,rootRequired:schema.required,rootProperties:Object.keys(schema.properties??{}),attributeRequired:schema.properties?.attributes?.required,attributeProperties:Object.keys(schema.properties?.attributes?.properties??{})};
+  return{restrictions:eligibility.restrictions,productType:definition.productType,requirements:definition.requirements,rootRequired:schema.required,rootProperties:Object.keys(schema.properties??{}),batteryDefinitions:catalogBatteryFacts({attributes:schema.properties}),attributeRequired:schema.properties?.attributes?.required,attributeProperties:Object.keys(schema.properties?.attributes?.properties??{})};
  }
  async function call(sku:string,method:'GET'|'PUT'|'PATCH',body?:Obj,preview=false){
   const params=new URLSearchParams({marketplaceIds:marketplace,issueLocale:'ja_JP',includedData:method==='GET'?'summaries,attributes,issues,offers,fulfillmentAvailability':'issues'});if(preview)params.set('mode','VALIDATION_PREVIEW');
@@ -522,6 +522,13 @@ export async function repairReceiptPrice(svc:any,input:Obj,connect=amazon){
 // Explicit, one-shot operator verification requested by the owner. The same SKU
 // is fully updated as an ASIN offer; product facts such as model_name are omitted.
 // 出品前の確認（2026-12-02）：まだ出品していない商品を、Amazonの事前チェック（送信しない）だけにかけて、出品で止まる内容がないかを見る。DBもAmazonも書き換えない。
+// 電池の項目の確認（2026-12-19）：Amazonのカタログの値と、項目の意味（1個分か合計かなど）を読むだけ。DBもAmazonも書き換えない。
+export async function batteryFacts(input:Obj,connect=amazon){
+ if(input?.action!=='battery-facts'||!Array.isArray(input.asins)||input.asins.length<1||input.asins.length>5||input.asins.some((v:unknown)=>typeof v!=='string'||!/^[0-9A-Z]{10}$/.test(v)))throw new SafeError(400,'ASINを1〜5件で指定してください。');
+ const api=await connect('amazon-2'),items:Obj[]=[];
+ for(const asin of input.asins){try{items.push({asin,battery:catalogBatteryFacts(await api.catalog(asin))});}catch(e){items.push({asin,error:e instanceof SafeError?e.message:'取得できません。'});}}
+ return{items,definitions:input.includeDefinitions===true?(await api.offerPlan(input.asins[0],'非常に良い')).batteryDefinitions:undefined};
+}
 export async function previewListing(svc:any,input:Obj,connect=amazon){
  if(input?.action!=='preview-listing'||!uuid(input.itemId))throw new SafeError(400,'対象商品を指定してください。');
  const {data:item,error}=await svc.from('items').select(columns).eq('id',input.itemId).single();
@@ -616,7 +623,7 @@ export async function handler(req:Request):Promise<Response>{
    const {data:config,error}=await svc.rpc('delivery_push_config');
    if(error||!req.headers.get('x-delivery-dispatch')||req.headers.get('x-delivery-dispatch')!==config?.delivery_push_dispatch_token)throw new SafeError(401,'内部認証が必要です。');
    const input=await req.json().catch(()=>null);
-   return respond(200,await(input?.action==='reconcile-receipt'?reconcileReceipt(svc,input):input?.action==='revalidate-asin-offer'?revalidateAsinOffer(svc,input):input?.action==='preview-listing'?previewListing(svc,input):['repair-receipt-price','repair-receipt-price-feed'].includes(input?.action)?repairReceiptPrice(svc,input):inspectReceipt(svc,input)));
+   return respond(200,await(input?.action==='reconcile-receipt'?reconcileReceipt(svc,input):input?.action==='revalidate-asin-offer'?revalidateAsinOffer(svc,input):input?.action==='preview-listing'?previewListing(svc,input):input?.action==='battery-facts'?batteryFacts(input):['repair-receipt-price','repair-receipt-price-feed'].includes(input?.action)?repairReceiptPrice(svc,input):inspectReceipt(svc,input)));
   }
   const authorization=req.headers.get('authorization')??'';if(!/^Bearer\s+\S+$/i.test(authorization))throw new SafeError(401,'ログインが必要です。');
   const sb=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{...options,global:{headers:{Authorization:authorization}}});
