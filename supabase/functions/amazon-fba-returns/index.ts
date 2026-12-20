@@ -119,8 +119,9 @@ async function runReport(db: Database, accountId: AmazonAccountId, reportConfig:
     try {
       const tsv = await downloadReport(document.url, document.compressionAlgorithm);
       rows = isRemoval ? parseRemovalShipments(tsv) : parseCustomerReturns(tsv, job.import_from);
-    } catch {
-      throw new SyncError(`${name}を読み取れません。ダウンロードと列形式を確認してください`);
+    } catch (parseError) {
+      const detail = parseError instanceof Error ? parseError.message.slice(0, 120) : '';
+      throw new SyncError(`${name}を読み取れません${detail ? '：' + detail : '。ダウンロードと列形式を確認してください'}`);
     }
     const keys = isRemoval ? ['updated', 'review'] : ['imported', 'linked', 'review'];
     const totals: Record<string, number> = Object.fromEntries(keys.map(key => [key, 0]));

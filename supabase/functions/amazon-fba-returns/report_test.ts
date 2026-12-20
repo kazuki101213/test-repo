@@ -41,3 +41,48 @@ Deno.test('keeps all removal shipments for a SKU together, including packages wi
   assert(shipped.tracking_no === '008765432109' && shipped.carrier === 'YAMATO');
   assert(untracked.tracking_no === '');
 });
+
+Deno.test('tells which row and field stopped the report without showing the value', () => {
+  const header = 'return-date\torder-id\tsku\tquantity';
+  let message = '';
+  try { parseCustomerReturns(header + '\n2026-11-20T00:00:00+00:00\t503-1234567-1234567\tA-1\t1\n2026-11-20T00:00:00+00:00\tS01-123\tA-2\t1', '2026-11-15'); }
+  catch (error) { message = (error as Error).message; }
+  if (message !== '3行目の注文番号（形：A99-999）') throw Error(message);
+});
+
+Deno.test('reads a Shift_JIS report that has Japanese text', async () => {
+  const ascii = (text: string) => [...text].map(c => c.charCodeAt(0));
+  // 「返品」をShift_JISで表したバイト
+  const bytes = new Uint8Array([
+    ...ascii('return-date\torder-id\tsku\tquantity\treason\n2026-11-20T00:00:00+00:00\t503-1234567-1234567\tA-1\t1\t'),
+    0x95, 0xd4, 0x95, 0x69, 0x0a,
+  ]);
+  for (const contentType of ['text/plain;charset=Cp1252', 'text/plain;charset=Shift_JIS', null]) {
+    const text = await downloadReport('https://example.s3.amazonaws.com/r', null,
+      (() => Promise.resolve(new Response(bytes, { headers: contentType ? { 'Content-Type': contentType } : {} }))) as typeof fetch);
+    const rows = parseCustomerReturns(text, '2026-11-15');
+    if (rows.length !== 1 || rows[0].reason !== '返品') throw Error(String(contentType) + ':' + JSON.stringify(rows));
+  }
+});
+
+Deno.test('does not guess another encoding when the report says UTF-8, and hides non-ASCII values', async () => {
+  const bytes = new Uint8Array([...'return-date\torder-id\tsku\tquantity\n'].map(c => c.charCodeAt(0)).concat([0x95, 0xd4, 0x0a]));
+  let failed = '';
+  try {
+    await downloadReport('https://example.s3.amazonaws.com/r', null,
+      (() => Promise.resolve(new Response(bytes, { headers: { 'Content-Type': 'text/plain;charset=UTF-8' } }))) as typeof fetch);
+  } catch (error) { failed = (error as Error).message; }
+  if (failed !== '文字コードを読み取れません（utf-8）') throw Error(failed);
+  const header = 'return-date\torder-id\tsku\tquantity';
+  let message = '';
+  try { parseCustomerReturns(header + '\n2026-11-20\t山田 太郎@x\tA-1\t1', '2026-11-15'); }
+  catch (error) { message = (error as Error).message; }
+  if (message !== '2行目の注文番号（形：＊＊ ＊＊＊A）') throw Error(message);
+});
+
+Deno.test('stops instead of importing a SKU with non-ASCII characters', () => {
+  let message = '';
+  try { parseCustomerReturns('return-date\torder-id\tsku\tquantity\n2026-11-20\t503-1234567-1234567\t2606-ﾃ-1\t1', '2026-11-15'); }
+  catch (error) { message = (error as Error).message; }
+  if (message !== '2行目のSKU（形：9999-＊-9）') throw Error(message);
+});
