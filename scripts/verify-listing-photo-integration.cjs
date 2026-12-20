@@ -36,6 +36,14 @@ function upload(files){all(tree).find(n=>n.props?.['aria-label']==='商品写真
  hooks=[];pending=[];dirty=true;props.mode='packingPhotos';row={...row,marketplace:'ヤフオク',status:'出品中',sales_channel:'メルカリ',photo_uploaded:false};await settle();
  assert.equal(readPurpose,'packing');assert(!all(tree).some(n=>n.props?.className==='btn photo-reflect'));const priorEvents=photoEvents;uploadFailAt=0;all(tree).find(n=>n.props?.['aria-label']==='梱包写真追加').props.onChange({target:{files:[{name:'packed'}],value:'file'}});await settle();assert.equal(driveCalls,5,'A complete packing batch is also saved and notifies management');assert.equal(uploadPurpose,'packing');assert.equal(photoEvents,priorEvents,'Packing evidence must not mark product photos complete');assert.equal(row.status,'出品中');
  rpcError={message:'写真の記録に失敗しました'};await assert.rejects(actualApi.exports.recordListingPhotoUpload('one'),{message:rpcError.message});
+ // 2026-12-20（2644）：一時的な失敗は自動でやり直し、権限の拒否と応答なしはやり直さない
+ const submit=async statuses=>{let calls=0;const waits=[];const submitApi={exports:{},setTimeout:(fn,ms)=>{waits.push(ms);fn();},require:id=>id==='@bussan/shared'?{invalidateReadCache(){},getSupabase:()=>({functions:{invoke:async(name,{body})=>{assert.equal(name,'delivery-photo-drive');assert.deepEqual({...body},{itemId:'one',purpose:'product'});const status=statuses[calls++];return status===200?{data:{added:1,total:6},error:null}:{data:null,error:{message:'失敗'+status,context:status?{status}:undefined}};}}})}:{}};
+  vm.runInNewContext(compile('apps/delivery/src/api.ts'),submitApi);let result,failure;try{result=await submitApi.exports.addPhotosToDrive('one');}catch(e){failure=e.message;}return{calls,waits,total:result?.total,failure};};
+ assert.deepEqual(await submit([401,200]),{calls:2,waits:[3000],total:6,failure:undefined});
+ assert.deepEqual(await submit([502,401,200]),{calls:3,waits:[3000,10000],total:6,failure:undefined});
+ assert.deepEqual(await submit([401,401,401,200]),{calls:3,waits:[3000,10000],total:undefined,failure:'失敗401'});
+ assert.deepEqual(await submit([403,200]),{calls:1,waits:[],total:undefined,failure:'失敗403'});
+ assert.deepEqual(await submit([undefined,200]),{calls:1,waits:[],total:undefined,failure:'失敗undefined'});
  assert.deepEqual(Array.from(constants.exports.STATUSES),["受取前","検品中","商品登録前","出品中","取引中","販売済","Amazon返送依頼","Amazon補填申請中","返品処理","動作不良"]);assert(!('出荷済' in constants.exports.STATUS_COLORS));
  console.log('Photo-only upload and partial failure preserve product registration; photos-only detail has no obsolete progress or zero-sale controls');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -449,7 +449,14 @@ function announceReturnTaskChange(){if(typeof window!=='undefined'&&typeof windo
 export async function addPhotosToDrive(itemId: string, purpose: 'product'|'packing' = 'product'): Promise<{ added: number; total: number }> {
   invalidatePhotoReads();
   try {
-  const { data, error } = await getSupabase().functions.invoke('delivery-photo-drive', { body: { itemId, purpose } });
+  // 2026-12-20（2644）：混雑中の一時的な失敗（401など）で写真確認への提出が抜けないよう、少し待って自動でやり直す。
+  // 保存済みの写真はサーバーが見分けるので、やり直しても二重には保存されない。応答が来ない失敗は処理中かもしれないのでやり直さない。
+  let { data, error } = await getSupabase().functions.invoke('delivery-photo-drive', { body: { itemId, purpose } });
+  for (const delay of [3000, 10000]) {
+    if (!error || ![401, 429, 500, 502, 503].includes(error.context?.status)) break;
+    await new Promise(resolve => setTimeout(resolve, delay));
+    ({ data, error } = await getSupabase().functions.invoke('delivery-photo-drive', { body: { itemId, purpose } }));
+  }
   if (error) {
     const message = await error.context?.json?.().then((body: { error?: string }) => body.error).catch(() => null);
     throw new Error(message || error.message);
