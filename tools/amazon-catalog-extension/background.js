@@ -252,11 +252,17 @@ async function handle(message, sender) {
     return updateCatalogPrice(message.asin, message);
   }
   // 2026-12-21 ユーザー指示：Amazonの商品ページで出品中の在庫の価格を入れて反映する（アプリと同じ公式APIの仕組み）。
+  const sameDocument = () => {
+    // 送り元のパネルと、確かめるタブが同じページか（Codex指摘）。
+    if (!sender.tab?.url || asinFromUrl(sender.tab.url) !== asinFromUrl(sender.url)) throw new Error('商品ページが変わりました。ページを読み直してください。');
+  };
   if (message.type === 'listing-prices') {
+    sameDocument();
     await verifySelection(tabId, message.asin);
     return listingPrices(message.asin, adminCall);
   }
   if (message.type === 'listing-price-write') {
+    sameDocument();
     await verifySelection(tabId, message.asin);
     return writeListingPrice({
       asin: message.asin, itemId: String(message.itemId ?? ''), accountId: message.accountId, sellerSku: message.sellerSku,

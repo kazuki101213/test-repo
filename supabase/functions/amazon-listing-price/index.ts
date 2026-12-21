@@ -54,6 +54,8 @@ async function marketFor(id:AmazonAccountId,asin:string){
   const data=await r.json().catch(()=>null);
   if(!r.ok)throw new SafeError(502,`Amazonの出品一覧を読めませんでした（HTTP ${r.status}）。`);
   payloads.push(data?.payload??{});
+  // 価格APIは1秒に0.5回まで。中古のあと新品を読む前に2秒あける（Codex指摘）。
+  if(condition==='Used')await sleep(2100);
  }
  return marketPrices(payloads);
 }
@@ -133,6 +135,8 @@ export async function handler(req:Request):Promise<Response>{
    })});
   }
   const item=rows[0];if(!item||!isYen(body.price)||!isYen(body.expectedPrice))throw new SafeError(400,'価格は1円以上の整数で指定してください。');
+  // 拡張機能（Amazonの商品ページ）からはページのASINも送る。在庫のASINと違えば書き込まない（2026-12-21 Codex指摘）。
+  if(body.asin!==undefined&&(typeof body.asin!=='string'||item.asin!==body.asin))throw new SafeError(409,'在庫のASINがページの商品と一致しません。再読み込みしてください。');
   if(!body.accountId)throw new SafeError(400,'確認済みのAmazonアカウントを指定してください。');const accountId=amazonAccountId(body.accountId);if((item.listingAccount??channelAccount(item.sales_channel))&&(item.listingAccount??channelAccount(item.sales_channel))!==accountId)throw new SafeError(409,'販売先のアカウントが一致しません。');
   const api=await amazon(accountId);
   const matches=item.lookupSkus.length>1?(await findPriceListings(api,accountId,[item])).get(item.id)??[]:[];

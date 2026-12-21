@@ -743,6 +743,7 @@ export function mountCatalogView(root) {
   // 2026-12-21 ユーザー指示：出品中の在庫の価格を、このパネルで入れて「反映」する。入力欄の横に
   // 「同じコンディションの最安値」「全体の最安値」「カートの価格」のボタン（押すとその価格が入る）。
   let listingBusy = false;
+  let listingLoad = 0; // 読み直しが重なったとき、古い結果で上書きしない（Codex指摘）
   function marketButton(label, price, input) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -761,7 +762,7 @@ export function mountCatalogView(root) {
     const market = data.market;
     $('#listing-market').textContent = data.marketError
       ? data.marketError
-      : market ? '相場はAmazon2の出品一覧から（送料込み・自分の出品を除く）' + (market.buyBoxIsMine ? '。今のカートは自分の出品' : '') : '';
+      : market ? '相場はAmazon2で見た出品一覧から。最安は送料込みで自分の出品を除く。カートはカートを取っている出品の価格' + (market.buyBoxIsMine ? '（今は自分の出品）' : '') + '。' : '';
     for (const row of data.rows) {
       const wrap = document.createElement('form');
       wrap.className = 'listing-row';
@@ -824,9 +825,12 @@ export function mountCatalogView(root) {
   async function loadListingPrices(clearStatus = true) {
     if (!product) return;
     if (clearStatus) $('#listing-price-status').textContent = '';
+    const load = ++listingLoad;
     try {
-      renderListingPrices(await send('listing-prices', { asin: product.asin }));
+      const data = await send('listing-prices', { asin: product.asin });
+      if (load === listingLoad) renderListingPrices(data);
     } catch (error) {
+      if (load !== listingLoad) return;
       // 管理者でない・ログインしていないときは、出品中の在庫の欄を出さない（ほかの欄の動きは変えない）。
       if (error?.code === 'login-required') { $('#listing-prices').hidden = true; return; }
       $('#listing-prices').hidden = false;
