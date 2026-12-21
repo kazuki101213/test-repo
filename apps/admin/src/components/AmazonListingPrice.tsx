@@ -21,13 +21,17 @@ async function applyFollowers(itemId:string,price:number):Promise<FollowResult>{
  const columns='id,sku,lot_seq,created_at,asin,condition,status,sales_channel,is_accessory';
  const sb=getSupabase();
  const {data:self,error:selfError}=await sb.from('items').select(columns).eq('id',itemId).maybeSingle();
- if(selfError||!self||!(self as FollowCandidate).asin?.trim()||!(self as FollowCandidate).condition?.trim())return result;
+ if(selfError){result.failed.push({serial:'ほかの商品',reason:'この商品の情報を確認できず、同じASINの商品は変えていません。'});return result;}
+ if(!self||!(self as FollowCandidate).asin?.trim()||!(self as FollowCandidate).condition?.trim())return result;
  const {data:rows,error}=await sb.from('items').select(columns).eq('asin',(self as FollowCandidate).asin!.trim()).eq('status','出品中');
  if(error){result.failed.push({serial:'ほかの商品',reason:'同じASINの商品を確認できませんでした。'});return result;}
  const targets=followTargets(self as FollowCandidate,(rows??[]) as FollowCandidate[]);
- for(const [index,target] of targets.entries()){
-  const serial=followSerial(target.sku),next=followPrice(price,index);
+ for(const target of targets){
+  const serial=followSerial(target.sku),next=followPrice(price,result.done.length);
   try{
+   // 書き込む直前に、その商品がまだ同じASIN・コンディション・出品中で、元の商品より新しいかを確かめ直す。
+   const {data:fresh,error:freshError}=await sb.from('items').select(columns).eq('id',target.id).maybeSingle();
+   if(freshError||!fresh||followTargets(self as FollowCandidate,[fresh as FollowCandidate]).length!==1)throw new Error('商品の情報が変わったため、変えていません。');
    const row=await readPrice(target.id);
    if(!row.accountId||row.price==null)throw new Error(row.error||'Amazonの価格を確認できませんでした。');
    if(row.price===next){result.done.push({serial,price:next});window.dispatchEvent(new CustomEvent(PRICE_EVENT,{detail:{itemId:target.id,price:next}}));continue;}
@@ -50,11 +54,12 @@ export default function AmazonListingPrice({itemId,sku,salesChannel,productUrl}:
   if(lock.current||!listing?.accountId)return;
   const price=Number(value);if(!/^\d+$/.test(value)||!Number.isSafeInteger(price)||price<1){setError('1円以上の整数を入力してください。');return;}
   lock.current=true;setBusy(true);setError('');setMessage('');
-  let accepted=false,baseMessage='';
+  let verified=false,baseMessage='';
   try{
-  try{const result=await invoke({action:'write',itemId,accountId:listing.accountId,sellerSku:listing.sellerSku,expectedPrice:listing.price,price});accepted=true;baseMessage=result.verified?'価格を反映しました。':'Amazonが変更を受け付けました。反映を確認中です。';if(mounted.current){setMessage(baseMessage);if(result.verified)setListing({...listing,price});else{const row=await readPrice(itemId);setListing(row);if(row.price===price){baseMessage='価格を反映しました。';setMessage(baseMessage);}}}}
+  try{const result=await invoke({action:'write',itemId,accountId:listing.accountId,sellerSku:listing.sellerSku,expectedPrice:listing.price,price});verified=!!result.verified;baseMessage=result.verified?'価格を反映しました。':'Amazonが変更を受け付けました。反映を確認中です。';if(mounted.current){setMessage(baseMessage);if(result.verified)setListing({...listing,price});else{const row=await readPrice(itemId);setListing(row);if(row.price===price){verified=true;baseMessage='価格を反映しました。';setMessage(baseMessage);}}}}
   catch(e){if(mounted.current)setError(e instanceof Error?e.message:'価格を反映できませんでした。');}
-  if(accepted){const follow=await applyFollowers(itemId,price);if(mounted.current){const parts=[baseMessage];if(follow.done.length)parts.push(`同じASIN・コンディションの${follow.done.map(d=>`${d.serial}（${d.price.toLocaleString('ja-JP')}円）`).join('、')}にも反映しました。`);setMessage(parts.join(''));if(follow.failed.length)setError(`同じASIN・コンディションの${follow.failed.map(f=>`${f.serial}：${f.reason}`).join('、')}`);}}
+  // 元の商品の価格がAmazonで反映されたと確かめられたときだけ、新しい商品へ＋1円を反映する（Codex指摘）。
+  if(verified){const follow=await applyFollowers(itemId,price);if(mounted.current){const parts=[baseMessage];if(follow.done.length)parts.push(`同じASIN・コンディションの${follow.done.map(d=>`${d.serial}（${d.price.toLocaleString('ja-JP')}円）`).join('、')}にも反映しました。`);setMessage(parts.join(''));if(follow.failed.length)setError(`同じASIN・コンディションの${follow.failed.map(f=>`${f.serial}：${f.reason}`).join('、')}`);}}
   }
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
