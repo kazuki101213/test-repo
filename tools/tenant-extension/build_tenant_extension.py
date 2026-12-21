@@ -47,6 +47,12 @@ LIST_URLS = {
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 COPY_SUFFIXES = {".js", ".html", ".css"}
 COPY_NAMES = {"manifest.json", "package.json", "README.md", "install.ps1", "start-install.cmd"}
+# DELLのChromeの番号が残ってよいファイル。どれも、DELLのClaudeが実行依頼のファイル（*-request.json）を
+# 置いたときだけ動く点検・直し用の道具か、長部だけの週1処理（番号が一致しないと動かない）。
+# お二人の版には実行依頼のファイルを入れないので動かない。ほかのファイルに番号があれば止める。
+DELL_ID_ALLOWED = {"background.js", "seller-inspection.js", "seller-runtime.js", "dispatch-days.js", "buyer-receipt-repair.js",
+                   "seller-feedback-repair.js", "furimawatch-weekly.js"}
+DELL_ID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 class BuildError(Exception):
@@ -188,7 +194,7 @@ def dell_instances(plan: dict) -> set[str]:
     return found
 
 
-def check_leftovers(build: Path, plan: dict, osabe_key: str) -> None:
+def check_leftovers(build: Path, plan: dict, osabe_key: str, dell_ids: set[str]) -> None:
     forbidden = [OSABE_REF, OSABE_ADMIN, OSABE_DELIVERY, osabe_key]
     problems = []
     for path in build.iterdir():
@@ -196,15 +202,21 @@ def check_leftovers(build: Path, plan: dict, osabe_key: str) -> None:
         for word in forbidden:
             if word in text:
                 problems.append(f"{path.name} に長部の値が残っています（{word[:30]}）")
-    plan_text = (build / "production-plan.js").read_text(encoding="utf-8", newline="")
-    for instance in dell_instances(plan):
-        if instance in plan_text:
-            problems.append(f"production-plan.js にDELLのChromeの番号が残っています（{instance}）")
+    dell = dell_instances(plan) | dell_ids
+    for path in build.iterdir():
+        if path.name in DELL_ID_ALLOWED:
+            continue
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+        for instance in dell:
+            if instance in text:
+                problems.append(f"{path.name} にDELLのChromeの番号が残っています（{instance}）")
     if problems:
         fail("\n".join(problems))
 
 
 def build(config_path: Path, source: Path, out_root: Path) -> Path:
+    if sys.version_info < (3, 13):
+        fail("Python 3.13 以上で動かしてください（改行をそのまま保つ読み書きのため）")
     config = load_config(config_path)
     if not (source / "manifest.json").exists():
         fail(f"正本のフォルダが見つかりません: {source}")
@@ -214,6 +226,12 @@ def build(config_path: Path, source: Path, out_root: Path) -> Path:
         fail("正本が更新の途中です（reload-marker.json と manifest.json の版が違う）。少し待ってからやり直してください")
     osabe_key = re.search(r"export const PUBLIC_KEY = '([^']*)';", (source / "core.js").read_text(encoding="utf-8", newline="")).group(1)
     plan = read_plan(source)
+    # 正本の決め打ちのファイルにある番号（DELLのChrome）を集めておく。
+    dell_ids: set[str] = set()
+    for name in DELL_ID_ALLOWED:
+        if (source / name).exists():
+            dell_ids |= set(DELL_ID_RE.findall((source / name).read_text(encoding="utf-8", newline="")))
+    dell_ids -= {source_marker.get("revision", "")}
     out = out_root / f"フリマ取引サポート_{config['label']}"
     if out.resolve() == source.resolve():
         fail("書き出し先が正本と同じです")
@@ -234,27 +252,40 @@ def build(config_path: Path, source: Path, out_root: Path) -> Path:
             digest.update(path.read_bytes())
         revision = str(uuid.uuid5(uuid.NAMESPACE_URL, f"tenant-extension:{config['tenant']}:{digest.hexdigest()}"))
         (stage / "build.js").write_text(f'export const LOADED_BUILD="{revision}";', encoding="utf-8", newline="")
-        check_leftovers(stage, plan, osabe_key)
+        check_leftovers(stage, plan, osabe_key, dell_ids)
 
         out.mkdir(parents=True, exist_ok=True)
-        # 読み込み直しの合図（reload-marker.json）は、ほかのファイルを全部置いてから最後に書く。
+        others = [p.name for p in out.iterdir() if not p.is_file()]
+        if others:
+            fail(f"書き出し先にフォルダなどファイル以外のものがあります（{', '.join(others)}）。中を確かめて片付けてから流してください")
+        marker = {"revision": revision, "version": source_manifest["version"], "ready": True}
+        marker_text = "\ufeff" + json.dumps(marker, ensure_ascii=False)
         marker_path = out / "reload-marker.json"
         old_marker = None
         if marker_path.exists():
-            old_marker = json.loads(marker_path.read_text(encoding="utf-8-sig"))
-        if old_marker and old_marker.get("revision") == revision and old_marker.get("version") == source_manifest["version"]:
+            try:
+                old_marker = json.loads(marker_path.read_text(encoding="utf-8-sig"))
+            except ValueError:
+                old_marker = {}
+        wanted = {p.name for p in stage.iterdir()} | {"reload-marker.json"}
+        extra = [p for p in out.iterdir() if p.name not in wanted]
+        differ = [p for p in stage.iterdir() if not (out / p.name).exists() or (out / p.name).read_bytes() != p.read_bytes()]
+        marker_ok = marker_path.exists() and marker_path.read_text(encoding="utf-8", newline="") == marker_text
+        if not extra and not differ and marker_ok:
             print(f"変わりなし：{out}（revision {revision}）")
             return out
-        if old_marker:
+        same_revision = bool(old_marker) and old_marker.get("revision") == revision and old_marker.get("version") == marker["version"]
+        # 置いているあいだは合図を「準備中」にし、拡張機能が途中の中身を読み込まないようにする。全部置いてから最後に合図を書く。
+        if old_marker is not None:
             marker_path.write_text("\ufeff" + json.dumps({**old_marker, "ready": False}, ensure_ascii=False), encoding="utf-8", newline="")
-        wanted = {p.name for p in stage.iterdir()} | {"reload-marker.json"}
-        for path in out.iterdir():
-            if path.is_file() and path.name not in wanted:
-                path.unlink()
-        for path in stage.iterdir():
+        for path in extra:
+            path.unlink()
+        for path in differ:
             shutil.copy2(path, out / path.name)
-        marker = {"revision": revision, "version": source_manifest["version"], "ready": True}
-        marker_path.write_text("\ufeff" + json.dumps(marker, ensure_ascii=False), encoding="utf-8", newline="")
+        marker_path.write_text(marker_text, encoding="utf-8", newline="")
+        if same_revision:
+            print(f"変わりなし：{out}（revision {revision}）。壊れていた {len(extra) + len(differ) + (0 if marker_ok else 1)} 個を直しました")
+            return out
     print(f"作成：{out}（版 {source_manifest['version']}、revision {revision}、ファイル {len(files) + 1} 個、担当のChrome {len(config.get('profiles', {}))} 台）")
     return out
 
