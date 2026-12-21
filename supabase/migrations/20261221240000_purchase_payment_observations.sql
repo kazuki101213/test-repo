@@ -9,7 +9,7 @@ create table if not exists app.purchase_payment_observations (
   marketplace_item_id  text not null check (marketplace_item_id ~ '^[A-Za-z0-9_-]{4,64}$'),
   method               text not null check (method in ('card', 'balance', 'other')),
   card_last4           text check (card_last4 ~ '^[0-9]{4}$'),
-  label                text not null check (char_length(label) between 1 and 80),
+  label                text not null check (char_length(label) between 1 and 80 and (method = 'card' or label !~ '[0-9０-９]')),
   observed_at          timestamptz not null default now(),
   recorded_by          uuid default auth.uid(),
   primary key (marketplace, marketplace_item_id),

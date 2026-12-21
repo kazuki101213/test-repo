@@ -31,4 +31,7 @@ assert.deepEqual(t('https://buy.auctions.yahoo.co.jp/order/review?auctionId=q125
 assert.deepEqual(t('https://contact.auctions.yahoo.co.jp/buyer/payment/input?aid=m1253460705'), { site: 'contact', marketplace: 'ヤフオク', itemId: 'm1253460705' });
 assert.equal(t('https://jp.mercari.com/item/m47792791424'), null);
 assert.equal(t('https://jp.mercari.com/transaction/m47792791424'), null);
+// カード以外の名前に数字が混ざっても送らない・カードなのに下4桁が無ければ送らない（Codex指摘）
+assert.deepEqual(parse('mercari', ['支払い方法', 'コンビニ払い 1234567890123456', '配送先']), { method: 'other', last4: null, label: 'コンビニ払い' });
+assert.equal(parse('mercari', ['支払い方法', 'クレジットカード決済', '配送先']), null);
 console.log('purchase-payment ok');

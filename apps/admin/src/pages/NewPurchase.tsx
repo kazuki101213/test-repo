@@ -164,12 +164,14 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     // 対応の分からない下4桁なら空にして選んでもらう（アメックスのまま登録されないように）。控えが無ければ今までどおり。
     setPaymentHint(null);
     keepCardEmpty.current = false;
+    // 前の商品のカードを持ち越さない（Codex指摘）。控えが届くまでは今までどおりアメックス
+    setCardId(defaultCardId.current);
     fetchPurchasePaymentHint(draft.marketplace, draft.marketplace_item_id).then(hint=>{
       if(!active)return;
       setPaymentHint(hint);
       if(hint?.card_id)setCardId(hint.card_id);
       else if(hint?.method==='card'){keepCardEmpty.current = true;setCardId('');}
-      else setCardId(current => current || defaultCardId.current);
+      else setCardId(defaultCardId.current);
     }).catch(()=>undefined);
     if (draft.product_id) fetchProduct(draft.product_id).then(product=>{if(active && product)setProducts(current=>current.some(row=>row.id===product.id)?current:[...current,product]);}).catch(()=>undefined);
     return()=>{active=false;};

@@ -12,10 +12,14 @@
   };
   const BALANCE = /残高|ポイント/;
   function fromLabel(label) {
-    const l = norm(label).slice(0, 80);
-    if (!l) return null;
-    const last4 = cardLast4(l);
+    const raw = norm(label);
+    if (!raw) return null;
+    const last4 = cardLast4(raw);
     if (last4) return { method: 'card', last4, label: 'クレジットカード 下4桁' + last4 };
+    // カード番号・有効期限などが混ざっても送らないよう、カード以外の名前からは数字と記号を全部消す（Codex指摘）
+    if (/クレジットカード|カード決済/.test(raw)) return null; // カードなのに下4桁が読めない
+    const l = raw.replace(/[0-9０-９*＊•●xX\/／:-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!l) return null;
     return { method: BALANCE.test(l) ? 'balance' : 'other', last4: null, label: l };
   }
   // lines: 画面の文字の行、radios: [{name, checked, label}]
@@ -75,10 +79,11 @@
   // メルカリは商品ページから購入手続きへ読み込み直さずに移るので、どのページでも見張り、購入手続きの画面のときだけ読む。
   let lastSent = '';
   function radioList() {
-    return [...document.querySelectorAll('input[type=radio]')].map(r => ({
-      name: r.name || '', checked: r.checked,
-      label: norm((r.closest('label') || r.parentElement)?.innerText || r.getAttribute('aria-label') || ''),
-    }));
+    // 画面に出ていない選択肢（閉じた枠の中など）は見ない（Codex指摘）
+    return [...document.querySelectorAll('input[type=radio]')].map(r => {
+      const box = r.closest('label') || r.parentElement;
+      return { name: r.name || '', checked: r.checked, label: norm(box?.innerText || r.getAttribute('aria-label') || ''), shown: Boolean(box && box.getClientRects().length) };
+    }).filter(r => r.shown);
   }
   function check() {
     const target = pageTarget(location);
