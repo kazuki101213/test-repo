@@ -765,7 +765,7 @@ export function mountCatalogView(root, priceRoot = null) {
     const market = data.market;
     $price('#listing-market').textContent = data.marketError
       ? data.marketError
-      : market ? '同条件＝同じコンディションの最安・送料込み・自分を除く（Amazon2）' + (market.buyBoxIsMine ? '。カートは今自分' : '') : '';
+      : ''; // 2026-12-21 ユーザー指示：説明の文はいらない（相場を読めなかったときの知らせだけ出す）
     for (const row of data.rows) {
       const wrap = document.createElement('form');
       wrap.className = 'listing-row';

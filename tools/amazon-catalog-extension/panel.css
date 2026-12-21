@@ -230,3 +230,4 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 .price-card .listing-input input { width: 7em; }
 .price-card p[role=status] { margin: 2px 0 0; }
 .price-card p[role=status]:empty { display: none; }
+#listing-market:empty { display: none; }
