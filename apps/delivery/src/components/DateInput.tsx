@@ -52,7 +52,7 @@ export default function DateInput({ onChange, onBlur, value, disabled, min, max,
   const [composingText, setComposingText] = useState<string | null>(null);
 
   const handleTextChange = (event: ChangeEvent<HTMLInputElement>) => {
-    if ((event.nativeEvent as InputEvent).isComposing) { setComposingText(event.currentTarget.value); return; }
+    if ((event.nativeEvent as InputEvent | undefined)?.isComposing) { setComposingText(event.currentTarget.value); return; }
     setComposingText(null);
     const raw = event.currentTarget.value.normalize('NFKC');
     const formatted = normalizeDate(raw);
