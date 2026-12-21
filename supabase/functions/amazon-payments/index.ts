@@ -63,6 +63,27 @@ const paymentKinds: Record<string, string> = {
 };
 const inventoryRefundTypes = ['inventory reimbursement', 'inventoryreimbursement', 'fba inventory reimbursement', 'fbainventoryreimbursement', 'fba_inventory_reimbursement', '在庫の払い戻し', '在庫払い戻し'];
 const isRefundType = (type: string) => type === 'refund' || type === '返金';
+// 2026-12-21：Finances API は倉庫での紛失・破損の払い戻しを「Adjustment」で返し、種類は description や内訳の名前に入ることがある。
+// DBの app.amazon_is_adjustment_reimbursement と同じ決まり。取り消し（clawback）は含めない。マイナスはDB側で確認に回す。
+const adjustmentReimbursementNames = new Set(['warehousedamage', 'warehouselost', 'missingfrominbound', 'removalorderlost', 'removalorderdamaged', 'inboundcarrierdamage', 'damagedatamazonfulfillmentcenter', 'lostatamazonfulfillmentcenter']);
+function breakdownLabels(value: unknown, out: string[] = [], depth = 0): string[] {
+  if (depth > 10) return out;
+  for (const entry of list(value)) {
+    const b = obj(entry);
+    if (typeof b.label === 'string') out.push(b.label);
+    breakdownLabels(b.children, out, depth + 1);
+    breakdownLabels(b.breakdowns, out, depth + 1);
+  }
+  return out;
+}
+export function isAdjustmentReimbursement(row: Obj) {
+  if (String(row.transaction_type ?? '').trim().toLowerCase() !== 'adjustment') return false;
+  const keys = [row.description, ...breakdownLabels(row.breakdowns), ...breakdownLabels(row.item_breakdowns)]
+    .map(name => String(name ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')).filter(k => k !== '');
+  // 取り消し（clawback）がどこかに1つでも入っていれば、取引全体を対象外にする。
+  if (keys.some(k => k.includes('clawback'))) return false;
+  return keys.some(k => k.includes('reimbursement') || adjustmentReimbursementNames.has(k));
+}
 
 // 2026-12-04 ユーザー指示：Amazonで買った配送ラベル代も経費（配送費）にする。
 const isExpenseFee = (row: Obj) => row.transaction_type === 'ServiceFee'
@@ -76,7 +97,7 @@ function paymentReflection(row: Obj, account: PaymentAccount | undefined) {
   if (account?.configured && row.transaction_type === 'Shipment' && row.status === 'RELEASED') return 'sale';
   const type = String(row.transaction_type ?? '').trim().toLowerCase();
   if (account?.configured && ['RELEASED', '支払い実行済み'].includes(String(row.status))
-    && (isRefundType(type) || inventoryRefundTypes.includes(type))) return 'refund';
+    && (isRefundType(type) || inventoryRefundTypes.includes(type) || isAdjustmentReimbursement(row))) return 'refund';
   return null;
 }
 
@@ -380,7 +401,7 @@ export async function handler(req: Request): Promise<Response> {
       if (readError) throw new SafeError(503, '照合する履歴を読み込めません。');
       if (!transaction) throw new SafeError(404, '先にAmazonの販売情報を取得してください。');
       const normalizedType = String(transaction.transaction_type ?? '').trim().toLowerCase();
-      const isInventoryReimbursement = inventoryRefundTypes.includes(normalizedType);
+      const isInventoryReimbursement = inventoryRefundTypes.includes(normalizedType) || isAdjustmentReimbursement(transaction);
       const isRefund = isRefundType(normalizedType);
       if (isInventoryReimbursement || isRefund) {
         if (!['RELEASED', '支払い実行済み'].includes(String(transaction.status))) {
