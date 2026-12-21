@@ -52,8 +52,7 @@ export function followSerial(sku: string) {
 // 2026-12-21 拡張機能・アプリで反映した記録（app.amazon_price_updates）の表示。
 export type PriceUpdate={price:number;verified:boolean;source:string;created_at:string};
 export function todayStartJst(now=Date.now()){return new Date(now+9*3600_000).toISOString().slice(0,10)+'T00:00:00+09:00';}
+// 2026-12-21 ユーザー指示：「（アプリ 19:56・34,980円）」の部分はいらない。文言だけにする。
 export function updateMessage(update:PriceUpdate){
- const time=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit'}).format(new Date(update.created_at));
- const where=update.source==='extension'?'拡張機能':'アプリ';
- return `${update.verified?'価格を反映しました':'Amazonが価格の変更を受け付けました'}（${where} ${time}・${update.price.toLocaleString('ja-JP')}円）`;
+ return update.verified?'価格を反映しました。':'Amazonが価格の変更を受け付けました。';
 }

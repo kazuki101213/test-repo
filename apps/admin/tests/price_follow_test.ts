@@ -53,6 +53,6 @@ Deno.test('serial label is the SKU head', () => {
 Deno.test('今日の始まり（日本時間）と反映の表示', () => {
   equal(todayStartJst(Date.parse('2026-12-21T14:59:00Z')), '2026-12-21T00:00:00+09:00');
   equal(todayStartJst(Date.parse('2026-12-21T15:00:00Z')), '2026-12-22T00:00:00+09:00');
-  equal(updateMessage({ price: 39780, verified: true, source: 'extension', created_at: '2026-12-21T06:30:00Z' }), '価格を反映しました（拡張機能 15:30・39,780円）');
-  equal(updateMessage({ price: 1200, verified: false, source: 'app', created_at: '2026-12-21T00:05:00Z' }), 'Amazonが価格の変更を受け付けました（アプリ 09:05・1,200円）');
+  equal(updateMessage({ price: 39780, verified: true, source: 'extension', created_at: '2026-12-21T06:30:00Z' }), '価格を反映しました。');
+  equal(updateMessage({ price: 1200, verified: false, source: 'app', created_at: '2026-12-21T00:05:00Z' }), 'Amazonが価格の変更を受け付けました。');
 });
