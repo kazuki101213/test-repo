@@ -22,7 +22,7 @@ function readUpdate(id:string):Promise<PriceUpdate|null>{return new Promise(reso
  updateWaiters.set(id,[...(updateWaiters.get(id)??[]),resolve]);
  if(!updateTimer)updateTimer=setTimeout(()=>{updateTimer=undefined;const batch=[...updateWaiters.entries()];updateWaiters.clear();void(async()=>{
   for(let start=0;start<batch.length;start+=20){const group=batch.slice(start,start+20); // 20件ずつ（今日の記録が多くても1回の上限を超えないように。Codex指摘）
-   const {data,error}=await getSupabase().from('amazon_price_updates').select('item_id,price,verified,source,created_at').in('item_id',group.map(([key])=>key)).gte('created_at',todayStartJst()).order('created_at',{ascending:false});
+   let data:unknown[]|null=null,error:unknown=null;try{({data,error}=await getSupabase().from('amazon_price_updates').select('item_id,price,verified,source,created_at').in('item_id',group.map(([key])=>key)).gte('created_at',todayStartJst()).order('created_at',{ascending:false}));}catch(e){error=e;} // 例外でも待っている欄は null で終える（Codex指摘）
    const latest=new Map<string,PriceUpdate>();if(!error)for(const row of (data??[]) as Array<PriceUpdate&{item_id:string}>)if(!latest.has(row.item_id))latest.set(row.item_id,row);
    for(const [key,waiters] of group)for(const done of waiters)done(latest.get(key)??null);
   }
