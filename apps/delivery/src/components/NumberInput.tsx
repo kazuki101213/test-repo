@@ -82,10 +82,10 @@ export default function NumberInput({ value, onChange, comma = false, min, max, 
 export function halfWidthTextHandlers(onValue: (value: string) => void) {
   return {
     onChange: (event: ChangeEvent<HTMLInputElement>) => {
-      const composingNow = (event.nativeEvent as InputEvent).isComposing;
-      onValue(composingNow ? event.currentTarget.value : toHalfWidthText(event.currentTarget.value));
+      const composingNow = !!(event.nativeEvent as InputEvent | undefined)?.isComposing;
+      onValue(composingNow ? event.target.value : toHalfWidthText(event.target.value));
     },
-    onCompositionEnd: (event: CompositionEvent<HTMLInputElement>) => onValue(toHalfWidthText(event.currentTarget.value)),
+    onCompositionEnd: (event: CompositionEvent<HTMLInputElement>) => onValue(toHalfWidthText((event.target as HTMLInputElement).value)),
   };
 }
 

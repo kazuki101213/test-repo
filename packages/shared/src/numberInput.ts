@@ -5,7 +5,7 @@
 export type NumberInputOptions = {
   /** 小数を入れられる欄（寸法・重さ・絞り込みなど）。入力の種類（キーボード）と確認に使う */
   decimal?: boolean;
-  /** マイナスを入れられる欄（返金の差額・印刷位置の調整など） */
+  /** マイナスを入れられる欄（返金の差額・印刷位置の調整など）。今は表示の切り替えには使わず、確認は最小値で行う */
   negative?: boolean;
 };
 
@@ -17,7 +17,8 @@ export function toHalfWidth(raw: string): string {
 /** 入力された文字を、半角でカンマの無い数字の文字列にする（入力途中の「1.」「-」は残す）。 */
 export function cleanNumberInput(raw: string, options: NumberInputOptions = {}): string {
   let text = toHalfWidth(raw).replace(/[\s,、]/g, '').replace(/[^0-9.\-]/g, '');
-  const minus = options.negative && text.startsWith('-') ? '-' : '';
+  // マイナスは消さない（「－5」を「5」と別の数にしないため）。マイナスを許さない欄では、送る前に最小値の確認で止める。
+  const minus = text.startsWith('-') ? '-' : '';
   text = text.replace(/-/g, '');
   // 小数点は整数の欄でも消さない（「12.5」を「125」と別の金額にしないため）。整数の欄では、送る前に「整数で入力してください」で止める。
   const dot = text.indexOf('.');

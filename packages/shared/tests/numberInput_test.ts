@@ -10,7 +10,7 @@ Deno.test('通番号・品番・数量はカンマを付けない',()=>{
   eq(formatNumberInput(cleanNumberInput('１８９４'),false),'1894'); eq(formatNumberInput(cleanNumberInput('12345'),false),'12345'); eq(formatNumberInput(cleanNumberInput('２０２０'),false),'2020');
 });
 Deno.test('マイナスは許す欄だけ・小数点は別の数にしない',()=>{
-  eq(cleanNumberInput('-５'),'5'); eq(cleanNumberInput('12.5'),'12.5'); eq(numberInputValue(cleanNumberInput('１２．５')),12.5); eq(cleanNumberInput('－3',{negative:true}),'-3'); eq(cleanNumberInput('ー3',{negative:true}),'-3');
+  eq(cleanNumberInput('-５'),'-5'); eq(cleanNumberInput('1-2'),'12'); eq(cleanNumberInput('12.5'),'12.5'); eq(numberInputValue(cleanNumberInput('１２．５')),12.5); eq(cleanNumberInput('－3',{negative:true}),'-3'); eq(cleanNumberInput('ー3',{negative:true}),'-3');
 });
 Deno.test('小数の欄は入力途中も残す',()=>{
   eq(cleanNumberInput('１．５',{decimal:true}),'1.5'); eq(cleanNumberInput('1.',{decimal:true}),'1.'); eq(numberInputValue('1.'),1); eq(cleanNumberInput('.5',{decimal:true}),'0.5');
