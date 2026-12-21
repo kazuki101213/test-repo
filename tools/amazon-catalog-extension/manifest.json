@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Amazon 商品リスト登録",
-  "version": "0.1.105",
+  "version": "0.1.106",
   "description": "Amazon.co.jpの商品を管理アプリで確認・登録し、Keepaの売れ行きと相場を表示します。",
   "minimum_chrome_version": "120",
   "permissions": [
@@ -31,6 +31,16 @@
     "open_in_tab": true
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://www.amazon.co.jp/*",
+        "https://amazon.co.jp/*"
+      ],
+      "js": [
+        "price-mark.js"
+      ],
+      "run_at": "document_start"
+    },
     {
       "matches": [
         "https://www.amazon.co.jp/*",
