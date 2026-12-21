@@ -14,10 +14,10 @@ function readPrice(id:string):Promise<ListingPrice>{return new Promise((resolve,
  if(!timer)timer=setTimeout(()=>{timer=undefined;const batch=[...pending.entries()];pending.clear();void(async()=>{for(let start=0;start<batch.length;start+=20){const group=batch.slice(start,start+20);try{const data=await invoke({action:'read',itemIds:group.map(([key])=>key)});for(const[key,listeners]of group){const row=data.rows?.find((r:ListingPrice)=>r.id===key);for(const listener of listeners)row?listener.resolve(row):listener.reject(new Error('価格の取得結果がありません。'));}}catch(e){for(const[,listeners]of group)for(const listener of listeners)listener.reject(e instanceof Error?e:new Error('取得に失敗しました。'));}}})();},40);
  });}
 const PRICE_EVENT='amazon-listing-price-updated';
-type FollowResult={done:Array<{serial:string;price:number}>;failed:Array<{serial:string;reason:string}>};
+type FollowResult={done:Array<{serial:string;price:number}>;pending:Array<{serial:string;price:number}>;failed:Array<{serial:string;reason:string}>};
 // 古い商品の価格を反映したあと、同じASIN・コンディションで出品中の新しい商品へ「＋1円」ずつ反映する（2026-12-21 ユーザー指示）。
 async function applyFollowers(itemId:string,price:number):Promise<FollowResult>{
- const result:FollowResult={done:[],failed:[]};
+ const result:FollowResult={done:[],pending:[],failed:[]};
  const columns='id,sku,lot_seq,created_at,asin,condition,status,sales_channel,is_accessory';
  const sb=getSupabase();
  const {data:self,error:selfError}=await sb.from('items').select(columns).eq('id',itemId).maybeSingle();
@@ -27,17 +27,20 @@ async function applyFollowers(itemId:string,price:number):Promise<FollowResult>{
  if(error){result.failed.push({serial:'ほかの商品',reason:'同じASINの商品を確認できませんでした。'});return result;}
  const targets=followTargets(self as FollowCandidate,(rows??[]) as FollowCandidate[]);
  for(const target of targets){
-  const serial=followSerial(target.sku),next=followPrice(price,result.done.length);
+  // ＋1円の数え方：Amazonがその価格を受け付けた商品の数で決める（失敗した商品は数えない）。
+  const serial=followSerial(target.sku),next=followPrice(price,result.done.length+result.pending.length);
   try{
-   // 書き込む直前に、その商品がまだ同じASIN・コンディション・出品中で、元の商品より新しいかを確かめ直す。
-   const {data:fresh,error:freshError}=await sb.from('items').select(columns).eq('id',target.id).maybeSingle();
-   if(freshError||!fresh||followTargets(self as FollowCandidate,[fresh as FollowCandidate]).length!==1)throw new Error('商品の情報が変わったため、変えていません。');
    const row=await readPrice(target.id);
    if(!row.accountId||row.price==null)throw new Error(row.error||'Amazonの価格を確認できませんでした。');
    if(row.price===next){result.done.push({serial,price:next});window.dispatchEvent(new CustomEvent(PRICE_EVENT,{detail:{itemId:target.id,price:next}}));continue;}
-   await invoke({action:'write',itemId:target.id,accountId:row.accountId,sellerSku:row.sellerSku,expectedPrice:row.price,price:next});
-   result.done.push({serial,price:next});
-   window.dispatchEvent(new CustomEvent(PRICE_EVENT,{detail:{itemId:target.id,price:next}}));
+   // 書き込む直前に、その商品がまだ同じASIN・コンディション・出品中で、元の商品より新しいかを確かめ直す（Codex指摘）。
+   const {data:fresh,error:freshError}=await sb.from('items').select(columns).eq('id',target.id).maybeSingle();
+   if(freshError||!fresh||followTargets(self as FollowCandidate,[fresh as FollowCandidate]).length!==1)throw new Error('商品の情報が変わったため、変えていません。');
+   const written=await invoke({action:'write',itemId:target.id,accountId:row.accountId,sellerSku:row.sellerSku,expectedPrice:row.price,price:next});
+   let ok=!!written?.verified;
+   if(!ok){try{ok=(await readPrice(target.id)).price===next;}catch{/* 受付済みなので書き直さない */}}
+   if(ok){result.done.push({serial,price:next});window.dispatchEvent(new CustomEvent(PRICE_EVENT,{detail:{itemId:target.id,price:next}}));}
+   else result.pending.push({serial,price:next});
   }catch(e){result.failed.push({serial,reason:e instanceof Error?e.message:'価格を反映できませんでした。'});}
  }
  return result;
@@ -59,7 +62,7 @@ export default function AmazonListingPrice({itemId,sku,salesChannel,productUrl}:
   try{const result=await invoke({action:'write',itemId,accountId:listing.accountId,sellerSku:listing.sellerSku,expectedPrice:listing.price,price});verified=!!result.verified;baseMessage=result.verified?'価格を反映しました。':'Amazonが変更を受け付けました。反映を確認中です。';if(mounted.current){setMessage(baseMessage);if(result.verified)setListing({...listing,price});else{const row=await readPrice(itemId);setListing(row);if(row.price===price){verified=true;baseMessage='価格を反映しました。';setMessage(baseMessage);}}}}
   catch(e){if(mounted.current)setError(e instanceof Error?e.message:'価格を反映できませんでした。');}
   // 元の商品の価格がAmazonで反映されたと確かめられたときだけ、新しい商品へ＋1円を反映する（Codex指摘）。
-  if(verified){const follow=await applyFollowers(itemId,price);if(mounted.current){const parts=[baseMessage];if(follow.done.length)parts.push(`同じASIN・コンディションの${follow.done.map(d=>`${d.serial}（${d.price.toLocaleString('ja-JP')}円）`).join('、')}にも反映しました。`);setMessage(parts.join(''));if(follow.failed.length)setError(`同じASIN・コンディションの${follow.failed.map(f=>`${f.serial}：${f.reason}`).join('、')}`);}}
+  if(verified){const follow=await applyFollowers(itemId,price);if(mounted.current){const parts=[baseMessage];if(follow.done.length)parts.push(`同じASIN・コンディションの${follow.done.map(d=>`${d.serial}（${d.price.toLocaleString('ja-JP')}円）`).join('、')}にも反映しました。`);if(follow.pending.length)parts.push(`${follow.pending.map(d=>`${d.serial}（${d.price.toLocaleString('ja-JP')}円）`).join('、')}はAmazonが受け付けました。反映を確認中です。`);setMessage(parts.join(''));if(follow.failed.length)setError(`同じASIN・コンディションの${follow.failed.map(f=>`${f.serial}：${f.reason}`).join('、')}`);}}
   }
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
