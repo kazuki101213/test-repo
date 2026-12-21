@@ -1,4 +1,4 @@
-import {handler,listingPrice,pricePatch,bindPriceItems} from './index.ts';
+import {handler,listingPrice,pricePatch,bindPriceItems,setSleepForTest} from './index.ts';
 const assert=(v:unknown,message='assertion failed')=>{if(!v)throw Error(message)};
 const id='11111111-1111-4111-8111-111111111111',sku='9003c-AAII-20261029-40',marketplace='A1VC38T7YXB528';
 const listing=()=>({sku,summaries:[{marketplaceId:marketplace,asin:'B000TEST01',productType:'ELECTRONIC_DEVICE'}],attributes:{purchasable_offer:[{audience:'ALL',currency:'JPY',marketplace_id:marketplace,our_price:[{schedule:[{value_with_tax:1000}]}],minimum_seller_allowed_price:[{schedule:[{value_with_tax:800}]}]},{audience:'B2B',currency:'JPY',our_price:[{schedule:[{value_with_tax:900}]}]}]}});
@@ -48,4 +48,29 @@ for(const mode of ['anonymous','nonadmin','read','duplicate','stale','wrongAsin'
   else if(['accepted','pending','verifyFails','linkedSkuWrite'].includes(mode)){assert(result.status===200);assert(patches===1,'accepted writes never retried');assert(data.verified===['accepted','linkedSkuWrite'].includes(mode));assert((patchBody as any).patches[0].value[1].our_price[0].schedule[0].value_with_tax===900)}
   else{assert(result.status>=400,mode+' must fail');assert(patches===(mode==='rejected'?1:0),'unexpected write')}
  }finally{globalThis.fetch=originalFetch;keys.forEach((k,i)=>originalEnv[i]===undefined?Deno.env.delete(k):Deno.env.set(k,originalEnv[i]!))}
+});
+
+for(const scenario of ['readRecovers','readGivesUp','writeNotRetried'])Deno.test('429 '+scenario,async()=>{
+ const originalFetch=globalThis.fetch,keys=['SUPABASE_URL','SUPABASE_ANON_KEY','AMAZON_2_LWA_CLIENT_ID','AMAZON_2_LWA_CLIENT_SECRET','AMAZON_2_LWA_REFRESH_TOKEN','AMAZON_2_SELLER_ID'],originalEnv=keys.map(k=>Deno.env.get(k));
+ const waits:number[]=[];setSleepForTest(ms=>{waits.push(ms);return Promise.resolve();});
+ let searches=0,patches=0,gets=0;
+ const json=(body:unknown,status=200)=>Promise.resolve(new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}}));
+ try{
+  Deno.env.set('SUPABASE_URL','https://test.supabase.co');Deno.env.set('SUPABASE_ANON_KEY','test-key');for(const f of ['LWA_CLIENT_ID','LWA_CLIENT_SECRET','LWA_REFRESH_TOKEN','SELLER_ID'])Deno.env.set('AMAZON_2_'+f,'two');
+  globalThis.fetch=((input:RequestInfo|URL,init?:RequestInit)=>{const url=String(input);
+   if(url.includes('/auth/v1/user'))return json({id:'admin',aud:'authenticated'});
+   if(url.includes('/rpc/is_admin'))return json(true);
+   if(url.includes('/rest/v1/items'))return json([{id,sku,asin:'B000TEST01',sales_channel:'FBA2',status:'出品中',is_accessory:true}]);
+   if(url.includes('/rest/v1/amazon_listing_submissions')||url.includes('/rest/v1/item_sku_aliases'))return json([]);
+   if(url.includes('/auth/o2/token'))return json({access_token:'t'});
+   if(init?.method==='PATCH'){patches++;return json({errors:[{message:'quota'}]},429);}
+   if(new URL(url).searchParams.has('identifiers')){searches++;return scenario==='readGivesUp'||searches<3?json({errors:[{message:'quota'}]},429):json({items:[listing()]});}
+   gets++;return json(listing());
+  })as typeof fetch;
+  const body=scenario==='writeNotRetried'?{action:'write',itemId:id,accountId:'amazon-2',expectedPrice:1000,price:1200}:{action:'read',itemIds:[id]};
+  const result=await handler(new Request('https://local',{method:'POST',headers:{Authorization:'Bearer session'},body:JSON.stringify(body)})),data=await result.json();
+  if(scenario==='readRecovers'){assert(result.status===200&&data.rows[0].price===1000,'read must recover after 429');assert(searches===3&&waits.join()==='1000,2000');}
+  else if(scenario==='readGivesUp'){assert(searches===4&&waits.join()==='1000,2000,4000');assert(String(data.rows[0].error).includes('HTTP 429'));}
+  else{assert(patches===1,'PATCH must never be retried');assert(result.status>=400);}
+ }finally{setSleepForTest(ms=>new Promise<void>(r=>setTimeout(r,ms)));globalThis.fetch=originalFetch;keys.forEach((k,i)=>originalEnv[i]===undefined?Deno.env.delete(k):Deno.env.set(k,originalEnv[i]!))}
 });
