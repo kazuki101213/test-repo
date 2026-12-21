@@ -133,7 +133,10 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === 'update') void restoreAmazonPanels().catch(console.error);
 });
 chrome.alarms.onAlarm.addListener(alarm => {
-  if (alarm.name === updateAlarm) void checkLocalUpdate().catch(console.error);
+  if (alarm.name === updateAlarm) {
+    void checkLocalUpdate().catch(console.error);
+    void flushPurchasePayments().catch(() => {});
+  }
 });
 
 function serializeKeepa(run) {
@@ -160,8 +163,71 @@ async function verifySelection(tabId, asin) {
   return current;
 }
 
+// 2026-12-21 ユーザー指示「支払い方法ってサイトごとで読めないかな」「作って」：購入手続きの画面で読んだ支払い方法を
+// いったんこのChromeに貯め、もう開いている管理アプリのタブのログインで送る（裏でタブは開かない）。送れなければ1分ごとに送り直す。
+const PAYMENT_QUEUE = 'purchasePaymentQueue';
+const PAYMENT_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+let paymentFlush = null;
+function paymentPageOk(page, message) {
+  const path = page.pathname.replace(/\/$/, '');
+  if (message.marketplace === 'メルカリ') return page.origin === 'https://jp.mercari.com' && path === '/purchase/' + message.itemId;
+  if (message.marketplace === 'ヤフフリ') return page.origin === 'https://paypayfleamarket-sec.yahoo.co.jp' && path === '/item/' + message.itemId + '/order';
+  if (message.marketplace === 'ヤフオク') return (page.origin === 'https://buy.auctions.yahoo.co.jp' && path === '/order/review' && page.searchParams.get('auctionId') === message.itemId) ||
+    (page.origin === 'https://contact.auctions.yahoo.co.jp' && path === '/buyer/payment/input' && page.searchParams.get('aid') === message.itemId);
+  return false;
+}
+async function queuePurchasePayment(message, sender) {
+  let page; try { page = new URL(sender.tab?.url || sender.url); } catch { throw new Error('画面を確認できません。'); }
+  const valid = sender.id === chrome.runtime.id && Boolean(sender.tab?.id) &&
+    typeof message.itemId === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(message.itemId) &&
+    ['card', 'balance', 'other'].includes(message.method) &&
+    (message.method === 'card' ? /^[0-9]{4}$/.test(message.last4 || '') : message.last4 == null) &&
+    typeof message.label === 'string' && message.label.trim().length > 0 && message.label.length <= 80 &&
+    paymentPageOk(page, message);
+  if (!valid) throw new Error('購入手続きの画面から送ってください。');
+  const { [PAYMENT_QUEUE]: queue = {} } = await storage.get(PAYMENT_QUEUE);
+  queue[message.marketplace + ':' + message.itemId] = {
+    marketplace: message.marketplace, itemId: message.itemId, method: message.method,
+    last4: message.method === 'card' ? message.last4 : null, label: message.label.trim(), at: Date.now(),
+  };
+  await storage.set({ [PAYMENT_QUEUE]: queue });
+  void flushPurchasePayments().catch(() => {});
+  return { queued: true };
+}
+async function flushPurchasePayments() {
+  paymentFlush ??= (async () => {
+    const { [PAYMENT_QUEUE]: queue = {} } = await storage.get(PAYMENT_QUEUE);
+    const keys = Object.keys(queue);
+    if (!keys.length) return;
+    const token = await openAdminToken().catch(() => null);
+    const sent = [];
+    for (const key of keys) {
+      const row = queue[key];
+      if (!(Date.now() - row.at < PAYMENT_KEEP_MS)) { sent.push(key); continue; }
+      if (!token) continue;
+      const response = await fetch(API + '/rest/v1/rpc/record_purchase_payment', {
+        method: 'POST',
+        headers: { apikey: PUBLIC_KEY, Authorization: 'Bearer ' + token, 'Content-Profile': 'app', 'Accept-Profile': 'app', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_marketplace: row.marketplace, p_item_id: row.itemId, p_method: row.method, p_last4: row.last4, p_label: row.label }),
+        signal: AbortSignal.timeout(15000),
+      }).catch(() => null);
+      if (!response) break;
+      // 400番台（形が合わない・権限が無い）は送り直しても同じなので捨てる。401（ログイン切れ）と500番台は残して送り直す
+      if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 401)) sent.push(key);
+      else break;
+    }
+    if (!sent.length) return;
+    const { [PAYMENT_QUEUE]: latest = {} } = await storage.get(PAYMENT_QUEUE);
+    // 送っている間に同じ商品が読み直されていたら、新しい方は残す
+    for (const key of sent) if (latest[key]?.at === queue[key]?.at) delete latest[key];
+    await storage.set({ [PAYMENT_QUEUE]: latest });
+  })().finally(() => { paymentFlush = null; });
+  return paymentFlush;
+}
+
 async function handle(message, sender) {
   await restrictedStorage;
+  if (message?.type === 'purchase-payment') return queuePurchasePayment(message, sender);
   if (message?.type === 'fm:draftFillAddress') {
     // 送れるのは、そのオークションの購入手続き（取引ナビ）かストアのお届け先の画面からだけ。
     let page; try { page = new URL(sender.tab?.url || sender.url); } catch { throw new Error('画面を確認できません。'); }
