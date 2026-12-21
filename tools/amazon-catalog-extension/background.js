@@ -1,6 +1,7 @@
 import { asinFromUrl, readAmazonProduct } from './amazon.js';
-import { catalogInsight, draftFillAddress, openAdminToken, catalogLookup, catalogNumberPreview, catalogOwnerPreference, catalogPayout, catalogRegister, moveCatalogNumber, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
+import { adminCall, catalogInsight, draftFillAddress, openAdminToken, catalogLookup, catalogNumberPreview, catalogOwnerPreference, catalogPayout, catalogRegister, moveCatalogNumber, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
 import { lookupKeepa } from './keepa.js';
+import { listingPrices, writeListingPrice } from './listing-price.js';
 import { bidStock } from './bid-stock.js';
 import { API, PUBLIC_KEY } from './public-config.js';
 import { filesReady } from './update-files.js';
@@ -249,6 +250,18 @@ async function handle(message, sender) {
   if (message.type === 'catalog-update-price') {
     await verifySelection(tabId, message.asin);
     return updateCatalogPrice(message.asin, message);
+  }
+  // 2026-12-21 ユーザー指示：Amazonの商品ページで出品中の在庫の価格を入れて反映する（アプリと同じ公式APIの仕組み）。
+  if (message.type === 'listing-prices') {
+    await verifySelection(tabId, message.asin);
+    return listingPrices(message.asin, adminCall);
+  }
+  if (message.type === 'listing-price-write') {
+    await verifySelection(tabId, message.asin);
+    return writeListingPrice({
+      asin: message.asin, itemId: String(message.itemId ?? ''), accountId: message.accountId, sellerSku: message.sellerSku,
+      expectedPrice: Number(message.expectedPrice), price: Number(message.price),
+    }, adminCall);
   }
   if (message.type === 'catalog-update-option') {
     await verifySelection(tabId, message.asin);

@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.45.4';
 import {amazonAccounts,amazonCredentials,amazonAccountId,AmazonAccountError,type AmazonAccountId} from '../_shared/amazonAccounts.ts';
+import {marketPrices} from './market.ts';
 const marketplace='A1VC38T7YXB528',endpoint='https://sellingpartnerapi-fe.amazon.com';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
 class SafeError extends Error{constructor(public status:number,message:string){super(message)}}
@@ -40,6 +41,22 @@ async function amazon(id:AmazonAccountId){
  const base='/listings/2021-08-01/items/'+encodeURIComponent(credentials.sellerId);
  return {get:(sku:string)=>call(base+'/'+encodeURIComponent(sku),new URLSearchParams({marketplaceIds:marketplace,includedData:'summaries,attributes'})),search:async(skus:string[])=>{const params=new URLSearchParams({marketplaceIds:marketplace,includedData:'summaries,attributes',identifiersType:'SKU',identifiers:skus.join(','),pageSize:'20'});const rows:Obj[]=[];for(let n=0;n<5;n++){const data=await call(base,params);if(!Array.isArray(data.items))throw new SafeError(502,'Amazonの出品情報が不正です。');rows.push(...data.items);if(!data.pagination?.nextToken)return rows;params.set('pageToken',data.pagination.nextToken);}throw new SafeError(502,'Amazonの出品情報を全件確認できませんでした。');},patch:(sku:string,body:object)=>call(base+'/'+encodeURIComponent(sku),new URLSearchParams({marketplaceIds:marketplace,issueLocale:'ja_JP'}),body)};
 }
+// 2026-12-21 拡張機能の価格ボタン用：ASINの中古・新品の出品一覧（getItemOffers）を読み、3つの価格を返す。読むだけ。
+// 価格APIは1秒に0.5回までなので、2回目が429なら少し待って読み直す。
+async function marketFor(id:AmazonAccountId,asin:string){
+ const credentials=amazonCredentials(id),response=await fetch('https://api.amazon.com/auth/o2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:credentials.clientId,client_secret:credentials.clientSecret,refresh_token:credentials.refreshToken}),signal:AbortSignal.timeout(15000)});
+ const token=await response.json().catch(()=>null);if(!response.ok||typeof token?.access_token!=='string')throw new SafeError(502,`${id==='amazon-2'?'Amazon2':'Amazon1'}の認証に失敗しました。`);
+ const payloads:Obj[]=[];
+ for(const condition of ['Used','New']){
+  const send=()=>fetch(endpoint+'/products/pricing/v0/items/'+encodeURIComponent(asin)+'/offers?'+new URLSearchParams({MarketplaceId:marketplace,ItemCondition:condition,CustomerType:'Consumer'}),{headers:{'x-amz-access-token':token.access_token,'user-agent':'BussanAdmin/1.0 (Language=TypeScript; Platform=Supabase)'},signal:AbortSignal.timeout(15000)});
+  let r=await send();
+  for(let attempt=0;r.status===429&&attempt<listingRetryDelays.length;attempt++){await r.body?.cancel();await sleep(listingRetryDelays[attempt]+1000);r=await send();}
+  const data=await r.json().catch(()=>null);
+  if(!r.ok)throw new SafeError(502,`Amazonの出品一覧を読めませんでした（HTTP ${r.status}）。`);
+  payloads.push(data?.payload??{});
+ }
+ return marketPrices(payloads);
+}
 type PriceMatch={accountId:AmazonAccountId;listing:Obj};
 async function findPriceListings(api:Awaited<ReturnType<typeof amazon>>,accountId:AmazonAccountId,items:PriceItem[]){
  const skus=[...new Set(items.flatMap(item=>item.lookupSkus))];
@@ -70,7 +87,12 @@ export async function handler(req:Request):Promise<Response>{
   const sb=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{global:{headers:{Authorization:authorization}},auth:{persistSession:false,autoRefreshToken:false},db:{schema:'app'}});
   const {data:user,error:authError}=await sb.auth.getUser(authorization.replace(/^Bearer\s+/i,''));if(authError||!user.user)throw new SafeError(401,'ログインが無効です。');
   const {data:admin,error:roleError}=await sb.rpc('is_admin');if(roleError||admin!==true)throw new SafeError(403,'有効な管理者のみ利用できます。');
-  const body=await req.json().catch(()=>null);if(!body||!['read','write'].includes(body.action))throw new SafeError(400,'操作の指定が不正です。');
+  const body=await req.json().catch(()=>null);if(!body||!['read','write','market'].includes(body.action))throw new SafeError(400,'操作の指定が不正です。');
+  if(body.action==='market'){
+   const asin=typeof body.asin==='string'?body.asin.trim().toUpperCase():'';if(!/^[A-Z0-9]{10}$/.test(asin))throw new SafeError(400,'ASINの指定が不正です。');
+   const accountId=amazonAccountId(body.accountId??'amazon-2');
+   return respond(200,{asin,accountId,...await marketFor(accountId,asin)});
+  }
   const ids=body.action==='read'?body.itemIds:[body.itemId];if(!Array.isArray(ids)||ids.length<1||ids.length>20||!ids.every(uuid))throw new SafeError(400,'対象商品の指定が不正です。');
   const loadPriceItems=async()=>{
    const [

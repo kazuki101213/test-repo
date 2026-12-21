@@ -147,6 +147,28 @@ async function request(path, session, options = {}) {
   return data;
 }
 
+// 2026-12-21 拡張機能から在庫のAmazon出品価格を読む・変える（listing-price.js）。Edge関数のエラー文をそのまま出す。
+export async function adminCall(path, options = {}) {
+  const session = await getSession();
+  let response;
+  try {
+    response = await fetch(API + path, {
+      ...options,
+      headers: {
+        apikey: PUBLIC_KEY, Authorization: 'Bearer ' + session.token,
+        'Accept-Profile': 'app', 'Content-Profile': 'app', 'Content-Type': 'application/json', ...options.headers,
+      },
+      signal: options.signal ?? AbortSignal.timeout(60000),
+    });
+  } catch { throw new Error('管理アプリとの通信に失敗しました。'); }
+  const data = await response.json().catch(() => null);
+  if (response.status === 401) throw loginRequired();
+  if (!response.ok || data === null) {
+    throw new Error(typeof data?.error === 'string' ? data.error : typeof data?.message === 'string' ? data.message : '管理アプリで処理できませんでした。');
+  }
+  return data;
+}
+
 // 2026-12-05 同じASINは管理者ごとに1件。ログインしている人（登録先）の商品リストの中だけで探す。
 async function find(asin, session, ownerId) {
   if (!ownerId) throw new Error('登録先の管理者を確認できません。管理アプリにログインし直してください。');

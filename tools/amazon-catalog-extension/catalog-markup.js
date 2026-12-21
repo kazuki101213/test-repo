@@ -43,6 +43,12 @@ export function createCatalogMarkup() {
             element('a', { id: 'mercari-search', target: '_blank', rel: 'noopener noreferrer', title: 'メルカリで検索', 'aria-label': 'この型番をメルカリで検索', hidden: '' }, arrowIcon())),
           // ASINは型番と同じ行の右端（2026-11-30）。
           element('p', { id: 'asin', class: 'meta' })),
+        // 2026-12-21 ユーザー指示：このASINで出品中の在庫の価格を、アプリへ行かずにここで変える。出品中の在庫があるときだけ出す。
+        element('section', { id: 'listing-prices', hidden: '' },
+          element('p', { class: 'listing-title' }, '出品中の在庫の価格'),
+          element('div', { id: 'listing-market', class: 'meta' }),
+          element('div', { id: 'listing-price-rows' }),
+          status('listing-price-status')),
         // 2026-11-30 出品○×（左がAmazon1、右がAmazon2）・相場（手で直せる）・振込想定・仕入れ目標。
         element('section', { id: 'amazon-insight', hidden: '' },
           element('div', { class: 'line' },
