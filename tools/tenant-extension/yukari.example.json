@@ -1,0 +1,9 @@
+{
+  "tenant": "yukari",
+  "label": "ゆかり",
+  "supabase_url": "https://tsrqponmlkjihgfedcba.supabase.co",
+  "anon_key": "sb_publishable_EXAMPLE_ONLY",
+  "admin_url": "https://kazuki101213.github.io/test-repo/yukari/admin/",
+  "delivery_url": "https://kazuki101213.github.io/test-repo/yukari/delivery/",
+  "profiles": {}
+}

@@ -1,0 +1,9 @@
+{
+  "tenant": "mayu",
+  "label": "真由",
+  "supabase_url": "https://abcdefghijklmnopqrst.supabase.co",
+  "anon_key": "sb_publishable_EXAMPLE_ONLY",
+  "admin_url": "https://kazuki101213.github.io/test-repo/mayu/admin/",
+  "delivery_url": "https://kazuki101213.github.io/test-repo/mayu/delivery/",
+  "profiles": {}
+}
