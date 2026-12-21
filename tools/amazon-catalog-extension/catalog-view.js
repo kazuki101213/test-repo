@@ -47,8 +47,9 @@ export function tidyAccessories(value) {
   return text ? text.slice(0, 500) : null;
 }
 
-export function mountCatalogView(root) {
+export function mountCatalogView(root, priceRoot = root) {
   const $ = selector => root.querySelector(selector);
+  const $price = selector => priceRoot.querySelector(selector); // 価格変更のカード（別の枠）
   const form = $('#registration');
   const fields = form.elements;
   const priceForm = $('#catalog-price-form');
@@ -743,26 +744,28 @@ export function mountCatalogView(root) {
   // 2026-12-21 ユーザー指示：出品中の在庫の価格を、このパネルで入れて「反映」する。入力欄の横に
   // 「同じコンディションの最安値」「全体の最安値」「カートの価格」のボタン（押すとその価格が入る）。
   let listingBusy = false;
+  let listingDisposed = false; // 商品が変わったら、前の商品の読み込み結果を新しいカードに出さない（Codex指摘）
   let listingLoad = 0; // 読み直しが重なったとき、古い結果で上書きしない（Codex指摘）
   function marketButton(label, price, input) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'listing-chip';
-    button.textContent = label + ' ' + (Number.isSafeInteger(price) ? yen(price) : '—');
+    button.textContent = label + ' ' + (Number.isSafeInteger(price) ? format.format(price) : '—');
+    button.title = label + 'の価格を入れる';
     button.disabled = !Number.isSafeInteger(price);
     button.addEventListener('click', () => { input.value = String(price); input.focus(); });
     return button;
   }
   function renderListingPrices(data) {
-    const section = $('#listing-prices');
-    const box = $('#listing-price-rows');
+    const section = $price('#listing-prices');
+    const box = $price('#listing-price-rows');
     box.replaceChildren();
     section.hidden = !data?.rows?.length;
     if (!data?.rows?.length) return;
     const market = data.market;
-    $('#listing-market').textContent = data.marketError
+    $price('#listing-market').textContent = data.marketError
       ? data.marketError
-      : market ? '相場はAmazon2で見た出品一覧から。最安は送料込みで自分の出品を除く。カートはカートを取っている出品の価格' + (market.buyBoxIsMine ? '（今は自分の出品）' : '') + '。' : '';
+      : market ? '同条件＝同じコンディションの最安・送料込み・自分を除く（Amazon2）' + (market.buyBoxIsMine ? '。カートは今自分' : '') : '';
     for (const row of data.rows) {
       const wrap = document.createElement('form');
       wrap.className = 'listing-row';
@@ -775,7 +778,7 @@ export function mountCatalogView(root) {
       const chips = document.createElement('div');
       chips.className = 'listing-chips';
       chips.append(
-        marketButton('同コンディション最安', row.conditionKey ? market?.byCondition?.[row.conditionKey] : null, input),
+        marketButton('同条件', row.conditionKey ? market?.byCondition?.[row.conditionKey] : null, input),
         marketButton('最安', market?.lowest, input),
         marketButton('カート', market?.buyBox, input));
       const submit = document.createElement('button');
@@ -811,9 +814,9 @@ export function mountCatalogView(root) {
           if (result.done.length) parts.push('同じASIN・コンディションの' + list(result.done) + 'にも反映しました。');
           if (result.pending.length) parts.push(list(result.pending) + 'はAmazonが受け付けました。反映を確認中です。');
           if (result.failed.length) parts.push('反映できなかった在庫：' + result.failed.map(f => f.serial + '（' + f.reason + '）').join('、'));
-          $('#listing-price-status').textContent = parts.join('');
+          if (!listingDisposed) $price('#listing-price-status').textContent = parts.join('');
         } catch (error) {
-          $('#listing-price-status').textContent = row.serial + '：' + error.message;
+          if (!listingDisposed) $price('#listing-price-status').textContent = row.serial + '：' + error.message;
         } finally {
           listingBusy = false;
           void loadListingPrices(false);
@@ -823,19 +826,19 @@ export function mountCatalogView(root) {
     }
   }
   async function loadListingPrices(clearStatus = true) {
-    if (!product) return;
-    if (clearStatus) $('#listing-price-status').textContent = '';
+    if (!product || listingDisposed) return;
+    if (clearStatus) $price('#listing-price-status').textContent = '';
     const load = ++listingLoad;
     try {
       const data = await send('listing-prices', { asin: product.asin });
-      if (load === listingLoad) renderListingPrices(data);
+      if (load === listingLoad && !listingDisposed) renderListingPrices(data);
     } catch (error) {
-      if (load !== listingLoad) return;
+      if (load !== listingLoad || listingDisposed) return;
       // 管理者でない・ログインしていないときは、出品中の在庫の欄を出さない（ほかの欄の動きは変えない）。
-      if (error?.code === 'login-required') { $('#listing-prices').hidden = true; return; }
-      $('#listing-prices').hidden = false;
-      $('#listing-price-rows').replaceChildren();
-      $('#listing-price-status').textContent = error.message;
+      if (error?.code === 'login-required') { $price('#listing-prices').hidden = true; return; }
+      $price('#listing-prices').hidden = false;
+      $price('#listing-price-rows').replaceChildren();
+      $price('#listing-price-status').textContent = error.message;
     }
   }
 
@@ -875,6 +878,8 @@ export function mountCatalogView(root) {
   return {
     refresh: check,
     dispose() {
+      listingDisposed = true;
+      listingLoad += 1;
       clearInterval(timer);
       clearTimeout(payoutTimer);
       document.removeEventListener('visibilitychange', refreshOnFocus);

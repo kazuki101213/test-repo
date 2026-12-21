@@ -43,12 +43,6 @@ export function createCatalogMarkup() {
             element('a', { id: 'mercari-search', target: '_blank', rel: 'noopener noreferrer', title: 'メルカリで検索', 'aria-label': 'この型番をメルカリで検索', hidden: '' }, arrowIcon())),
           // ASINは型番と同じ行の右端（2026-11-30）。
           element('p', { id: 'asin', class: 'meta' })),
-        // 2026-12-21 ユーザー指示：このASINで出品中の在庫の価格を、アプリへ行かずにここで変える。出品中の在庫があるときだけ出す。
-        element('section', { id: 'listing-prices', hidden: '' },
-          element('p', { class: 'listing-title' }, '出品中の在庫の価格'),
-          element('div', { id: 'listing-market', class: 'meta' }),
-          element('div', { id: 'listing-price-rows' }),
-          status('listing-price-status')),
         // 2026-11-30 出品○×（左がAmazon1、右がAmazon2）・相場（手で直せる）・振込想定・仕入れ目標。
         element('section', { id: 'amazon-insight', hidden: '' },
           element('div', { class: 'line' },
@@ -142,4 +136,21 @@ export function createCatalogMarkup() {
           memo()),
         // 通りの一覧は、どのページでも追加の行の下。
         element('div', { id: 'catalog-variants', hidden: '' }))));
+}
+
+// 2026-12-21 ユーザー指示：登録のカードと価格変更のカードを分ける（一緒だと分からなくなる）。
+// 価格変更のカードは別の枠（content.js の priceHost）で、登録のカードの反対側に出す。このASINで出品中の在庫があるときだけ出す。
+export function createPriceCardMarkup() {
+  const element = (tag, attributes = {}, ...children) => {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    node.append(...children);
+    return node;
+  };
+  return element('section', { id: 'listing-prices', class: 'price-card', hidden: '' },
+    element('header', {}, element('h2', {}, '価格変更')),
+    element('div', { class: 'price-card-body' },
+      element('div', { id: 'listing-market', class: 'meta' }),
+      element('div', { id: 'listing-price-rows' }),
+      element('p', { id: 'listing-price-status', role: 'status' })));
 }
