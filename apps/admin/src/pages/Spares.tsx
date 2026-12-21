@@ -12,10 +12,11 @@ import type { SpareAccessory, Staff } from '@bussan/shared';
 import { createSpareAccessory, findInventoryAccessoriesForSpare, findInventoryForSpare, fetchStaff, moveInventoryAccessoryToSpares, updateSpareAccessory, updateSpareAccessoryOwner } from '../api';
 import type { SpareAccessoryField, SpareAccessoryInput, SpareInventoryAccessory } from '../api';
 import { SearchJumpNav, useSearchJump } from '../hooks/useSearchJump';
+import NumberInput from '../../../delivery/src/components/NumberInput';
 
 type SpareReferenceMode = 'remote' | 'body';
 type SpareReferenceItem = NonNullable<Awaited<ReturnType<typeof findInventoryForSpare>>>;
-const referenceSerial = (value: string) => value.trim().toLowerCase();
+const referenceSerial = (value: string) => value.normalize('NFKC').trim().toLowerCase();
 function spareErrorMessage(cause: unknown): string {
   if (typeof cause === 'string' && cause.trim()) return cause;
   if (cause && typeof cause === 'object' && 'message' in cause &&
@@ -281,7 +282,7 @@ export default function Spares({ me }: { me: Staff }) {
         <label className="field"><span>品名</span><input required value={form.title} onChange={event => setForm(current => ({ ...current, title: event.target.value }))} /></label>
         <label className="field"><span>メーカー</span><input value={form.manufacturer ?? ''} onChange={event => setForm(current => ({ ...current, manufacturer: event.target.value || null }))} /></label>
         <label className="field"><span>ASIN</span><input value={form.asin ?? ''} onChange={event => setForm(current => ({ ...current, asin: event.target.value || null }))} /></label>
-        <label className="field"><span>仕入金額</span><input type="number" min={0} step={1} value={form.cost_amount} onChange={event => setForm(current => ({ ...current, cost_amount: Number(event.target.value) }))} /></label>
+        <label className="field"><span>仕入金額</span><NumberInput comma min={0} step={1} value={form.cost_amount} onChange={event => setForm(current => ({ ...current, cost_amount: Number(event.target.value) }))} /></label>
         <label className="field"><span>仕入先</span><ColoredSelect value={marketplaceAccountLabel(form.purchase_account_id) || form.marketplace || ''} onChange={event => {
           const source = purchaseSourceFields(event.target.value);
           setForm(current => ({ ...current, ...source, marketplace: source.marketplace || null }));
@@ -362,7 +363,8 @@ function SpareFieldDialog({ row, field, staff, onClose, onSaved }: { row: SpareA
         {owner ? <select autoFocus value={value} onChange={event => setValue(event.target.value)}>{spareOwnerOptions(staff, row).map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}</select>
           : field === 'marketplace' ? <ColoredSelect autoFocus value={value} onChange={event => setValue(event.target.value)}><option value="">未設定</option>{marketplaceSelectOptions(PURCHASE_SOURCES, String(initial)).map(option => <option key={option}>{option}</option>)}</ColoredSelect>
           : date ? <DateInput autoFocus value={value} onChange={event => setValue(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void save(); }} />
-            : <input autoFocus type={numeric ? 'number' : 'text'} min={numeric ? 0 : undefined} step={numeric ? 1 : undefined} value={value} onChange={event => setValue(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void save(); }} />}
+            : numeric ? <NumberInput autoFocus comma min={0} step={1} value={value} onChange={event => setValue(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void save(); }} />
+            : <input autoFocus type="text" value={value} onChange={event => setValue(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void save(); }} />}
       </label>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="toolbar inventory-edit-actions"><button className="btn primary" disabled={busy} onClick={() => void save()}>保存</button><button className="btn" disabled={busy} onClick={onClose}>閉じる</button></div>

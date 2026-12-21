@@ -3,6 +3,7 @@ import { yen } from '@bussan/shared';
 import { analyzeMaterialPurchases, fetchExpenseStaffNames, fetchMaterialPurchases, fetchMaterialWorkload } from '../api';
 import { bubbleWrapMetresPerRecorder, summarizeBubbleWrap, summarizeMaterialPurchases, type MaterialAnalysis, type MaterialPurchase, type MaterialWorkload } from '../materialPurchases';
 import { errorMessage } from '../errorMessage';
+import NumberInput from '../../../delivery/src/components/NumberInput';
 
 const japanMonth = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' }).slice(0, 7);
 const average = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
@@ -75,8 +76,8 @@ export default function AskulMaterialAnalysis({ onClose }: { onClose: () => void
     <div className="toolbar">
       <label className="field"><span>集計月</span><input type="month" min="2000-01" value={month} disabled={analyzing}
         onChange={event => setMonth(event.currentTarget.value)} /></label>
-      <label className="field"><span>確認の目安（比較値に対する％）</span><input type="number" min={101} max={1000} step={1}
-        value={threshold} disabled={analyzing} onChange={event => { setThreshold(event.currentTarget.value); setResult(null); }} /></label>
+      <label className="field"><span>確認の目安（比較値に対する％）</span><NumberInput min={101} max={1000} step={1}
+        value={threshold} disabled={analyzing} onChange={event => { setThreshold(event.target.value); setResult(null); }} /></label>
     </div>
     <p className="sub">同じ月・同じ資材を買った他の担当者と、作業完了1件あたりの購入量を比べます。作業完了件数は付属品を除いた商品数です。数量はCSVの出荷単位です。</p>
     {error && <p className="error" role="alert">{error}</p>}

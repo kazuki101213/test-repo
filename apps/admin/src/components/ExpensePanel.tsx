@@ -4,6 +4,7 @@ import { fetchCards, saveExpense, updateExpense } from '../api';
 import { expenseCategories, expenseCategoryLabel, type ExpenseInput } from '../expenses';
 import DateInput from './DateInput';
 import { errorMessage } from '../errorMessage';
+import NumberInput from '../../../delivery/src/components/NumberInput';
 
 
 export default function ExpensePanel({ onSaved, onBusyChange, onClose, initial, template }: { onSaved: (saved: ExpenseInput) => void; onBusyChange: (busy: boolean) => void; onClose?: () => void; initial?: ExpenseInput; template?: { id: string; category: '固定費' | '外注費'; name: string; card_id: string | null; month: string; amount?: number | null } }) {
@@ -64,7 +65,7 @@ export default function ExpensePanel({ onSaved, onBusyChange, onClose, initial, 
         <label className="field"><span>区分</span><select required value={category} onChange={e => setCategory(e.target.value as typeof category)}><option value="" disabled>選択してください</option>{expenseCategories.map(c => <option key={c}>{c}</option>)}</select></label>
         <label className="field expense-date-field"><span>日付</span><DateInput className="expense-date-input" required value={date} onChange={e => setDate(e.target.value)} /></label>
         <label className="field expense-wide"><span>内容</span><input type="text" required maxLength={200} value={name} onChange={e => setName(e.target.value)} placeholder="梱包資材、家賃など" /></label>
-        <label className="field"><span>金額（円）</span><input type="number" required step={1} value={amount} onChange={e => setAmount(e.target.value)} /></label>
+        <label className="field"><span>金額（円）</span><NumberInput comma required step={1} value={amount} onChange={e => setAmount(e.target.value)} /></label>
         <label className="field"><span>支払い方法</span><select required value={card} onChange={e => setCard(e.target.value)}><option value="" disabled>選択してください</option>{cards.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <button className="btn primary expense-submit" type="submit">{busy ? '保存中…' : '経費登録'}</button>
       </fieldset>

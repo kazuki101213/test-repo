@@ -16,6 +16,7 @@ import InvoiceAttachmentPreview from '../components/InvoiceAttachmentPreview';
 import DocumentPreview from '../components/DocumentPreview';
 import type { Invoice, InvoiceDetails, InvoiceLine, InvoiceProfile, InvoiceSnapshot } from '../invoices';
 import '../invoice.css';
+import NumberInput from '../components/NumberInput';
 
 const previewPage = (page: ReactNode, index: number) => <DocumentPreview key={index}>{page}</DocumentPreview>;
 const errorText = (e: unknown) => e instanceof Error ? e.message : (e as { message?: string })?.message ?? '読み込みに失敗しました。';
@@ -77,7 +78,7 @@ function ProfileEditor({ profile, onSave }: { profile: InvoiceProfile; onSave: (
   }}>
     <h2>設定変更</h2>
     <div className="invoice-fields">
-      <label>単価(円)<input type="number" min="0" max="1000000" step="1" required value={draft.unit_price} onChange={e => setDraft({ ...draft, unit_price: e.target.valueAsNumber })} /></label>
+      <label>単価(円)<NumberInput comma min="0" max="1000000" step="1" required value={draft.unit_price} onChange={e => setDraft({ ...draft, unit_price: e.target.valueAsNumber })} /></label>
       {fields.filter(([key]) => key !== 'recipient').map(([key, label]) => <label key={key}>{label}{key === 'address'
         ? <textarea rows={2} maxLength={1000} value={draft.details[key]} onChange={e => setDraft({ ...draft, details: { ...draft.details, [key]: e.target.value } })} />
         : <input type="text" maxLength={1000} required={['issuer_name', 'bank', 'branch', 'account_number', 'holder'].includes(key)} value={draft.details[key]} onChange={e => setDraft({ ...draft, details: { ...draft.details, [key]: e.target.value } })} />}</label>)}
@@ -288,7 +289,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
                 const line = workdays.find(row => row.date === date);
                 return <td key={date} className={`invoice-auction-cell${line ? ' checked' : ''}`}>
                   <label><input type="checkbox" aria-label={`${date}を作業日にする`} checked={!!line} disabled={busy || receiptBusy || pdfBusy} onChange={e => toggleWorkday(date, e.target.checked)} /><span>{shortDate(date)}（{auctionWeekdays[slot]?.label}）</span></label>
-                  {line && <span className="invoice-auction-price"><input aria-label={`${date}の料金(円)`} required type="number" min="0" max="10000000" step="1" value={Number.isFinite(line.unit_price) ? line.unit_price : ''} disabled={busy || receiptBusy || pdfBusy} onChange={e => setWorkdayPrice(date, e.target.valueAsNumber)} />円</span>}
+                  {line && <span className="invoice-auction-price"><NumberInput aria-label={`${date}の料金(円)`} comma required min="0" max="10000000" step="1" value={Number.isFinite(line.unit_price) ? line.unit_price : ''} disabled={busy || receiptBusy || pdfBusy} onChange={e => setWorkdayPrice(date, e.target.valueAsNumber)} />円</span>}
                 </td>;
               })}
             </tr>)}</tbody>
@@ -300,7 +301,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
                 const dateLabel = line.date ? shortDate(line.date) : '—';
                 return <div className="invoice-auction-day" key={line.date ?? `${rowIndex}-${columnIndex}`}>
                   <span>{dateLabel}</span>
-                  <input aria-label={`${line.date ?? '日付未設定'}の料金(円)`} required type="number" min="0" max="10000000" step="1" value={Number.isFinite(line.unit_price) ? line.unit_price : ''} disabled={busy || receiptBusy || pdfBusy} onChange={e => { const price = e.target.valueAsNumber; setWorkdays(rows => rows.map(r => r === line ? { ...r, unit_price: price } : r)); setDirty(true); setMessage(''); }} />
+                  <NumberInput aria-label={`${line.date ?? '日付未設定'}の料金(円)`} comma required min="0" max="10000000" step="1" value={Number.isFinite(line.unit_price) ? line.unit_price : ''} disabled={busy || receiptBusy || pdfBusy} onChange={e => { const price = e.target.valueAsNumber; setWorkdays(rows => rows.map(r => r === line ? { ...r, unit_price: price } : r)); setDirty(true); setMessage(''); }} />
                   <button type="button" className="invoice-auction-day-remove" aria-label={`${line.date ?? '日付未設定'}の作業日を削除`} disabled={busy} onClick={() => { setWorkdays(rows => rows.filter(r => r !== line)); setDirty(true); }}>×</button>
                 </div>;
               })}

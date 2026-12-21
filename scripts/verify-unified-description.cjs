@@ -28,7 +28,7 @@ async function check(channel,overrides={},yearScenario=''){
  await render();
  const body=()=>all(tree).find(n=>n.type==='textarea'&&n.props.maxLength!==2000);
  if(yearScenario){
-  const yearField=()=>all(tree).find(n=>n.type==='input'&&n.props.placeholder==='例：2020');
+  const yearField=()=>all(tree).find(n=>n.props?.placeholder==='例：2020');
   if(yearScenario==='saved'){assert.equal(yearCalls,0);assert.equal(yearField().props.value,'2018');return;}
   assert.equal(yearCalls,1);
   if(yearScenario==='manual')yearField().props.onChange({target:{value:'2019'}});

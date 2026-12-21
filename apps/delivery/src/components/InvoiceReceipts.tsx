@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { createInvoiceReceiptLink, loadInvoiceReceiptHistory, loadInvoiceReceipts, uploadInvoiceReceipt, updateInvoiceReceipt, removeInvoiceReceipt, releaseReceiptImages, reimbursementCategories } from '@bussan/shared';
 import type { InvoiceReceipt, InvoiceReceiptSummary, ReceiptDetails } from '@bussan/shared';
 import DateInput from './DateInput';
+import NumberInput from './NumberInput';
 type ReceiptDraft = Omit<ReceiptDetails, 'category' | 'include_in_invoice'> & { category: ReceiptDetails['category'] | null };
 const blank = (): ReceiptDraft => ({ spent_on: '', description: '', amount: null, category: null });
 const isExcluded = (row: Omit<InvoiceReceipt, 'url'>) => row.include_in_invoice === false && !!row.spent_on && row.amount != null;
@@ -108,7 +109,7 @@ export default function InvoiceReceipts({ staffId, month, historyMonths, approve
               <option value="" disabled>選択してください</option>
               {reimbursementCategories.map(category => <option key={category} value={category}>{category}</option>)}
             </select></label>
-            <label>金額<input required type="number" min="0" max="10000000" step="1" value={draft.amount ?? ''} onChange={e => setDraft({ ...draft, amount: Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber })} /></label>
+            <label>金額<NumberInput comma required min="0" max="10000000" step="1" value={draft.amount ?? ''} onChange={e => setDraft({ ...draft, amount: Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber })} /></label>
             <div className="receipt-entry-actions">
               <div className="receipt-attachment"><span>写真・PDF</span><button type="button" className="btn ghost receipt-camera-btn" aria-label="写真を撮影・写真やPDFを添付" aria-expanded={attachmentMenu} disabled={!!editing} onClick={() => setAttachmentMenu(open => !open)}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z" /><circle cx="12" cy="13" r="4" /></svg></button></div>
               <button className="btn primary" type="submit">保存</button>

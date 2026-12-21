@@ -12,6 +12,7 @@ import {PhotoImg} from './PhotoImg';
 import OperationProgress,{SellerOperationProgress,operationLabel,formatOperationTime,isYahooPaymentWait,yahooPaymentWaitState,type OperationPhase,type PendingSellerOperation} from './OperationProgress';
 import WorkDateConfirmation from './WorkDateConfirmation';
 import LineShippingSettings from './LineShippingSettings';
+import NumberInput from './NumberInput';
 
 function PackageCamera({onRead,onClose}:{onRead:(code:string)=>void;onClose:()=>void}){
  const video=useRef<HTMLVideoElement>(null),[error,setError]=useState('');
@@ -302,7 +303,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
    }}/>}
    {!amazonListing&&<>
    <div className="seller-form">
-    <label className="seller-short">{task.sales_channel==='ヤフオク'?'開始価格':'価格'}<input type="number" min={1} step={1} value={draft.price} disabled={disabled} onChange={event=>change('price',Number(event.target.value))}/></label>
+    <label className="seller-short">{task.sales_channel==='ヤフオク'?'開始価格':'価格'}<NumberInput comma min={1} step={1} value={draft.price} disabled={disabled} onChange={event=>change('price',Number(event.target.value))}/></label>
     <label>送料負担<select value={draft.shippingPayer} disabled={disabled} onChange={event=>change('shippingPayer',event.target.value)}>{['出品者負担','購入者負担'].map(value=><option key={value}>{value}</option>)}</select></label>
     {mercari?<>{mercariMethodSelect}{mercariSizeSelect}{dropoffSelect}</>:<label>配送方法<input value={draft.shippingMethod} readOnly/></label>}
     <label className="seller-short">発送元<input value={draft.origin} disabled={disabled} readOnly={yahooListing} onChange={event=>change('origin',event.target.value)}/></label>
@@ -314,7 +315,7 @@ export default function SellerPanel({mode,task,staff,listingSkus=[],onClose,onCh
     <label>出品カテゴリ<input value={draft.listingCategory??''} disabled={disabled} maxLength={200} placeholder="サイトのカテゴリ名" onChange={event=>setDraft(current=>{request.current=crypto.randomUUID();return current?{...current,listingCategory:event.target.value,mercariCategoryId:undefined,mercariCategoryTrail:undefined,yahooCategoryId:undefined,yahooCategoryTrail:undefined}:current;})}/></label>
     {draft.mercariCategoryTrail?.length?<p className="muted">自動で選んだカテゴリ：{draft.mercariCategoryTrail.map(part=>part.name).join(' > ')}</p>:null}
     {draft.yahooCategoryTrail?.length?<p className="muted">自動で選んだカテゴリ：{draft.yahooCategoryTrail.map(part=>part.name).join(' > ')}</p>:null}
-    {task.sales_channel==='ヤフオク'&&<><label className="seller-short">終了までの日数<input type="number" min={1} max={7} value={draft.auctionDays} disabled={disabled} onChange={event=>change('auctionDays',Number(event.target.value))}/></label><label className="seller-short">終了時間帯<select value={draft.closingHour} disabled={disabled} onChange={event=>change('closingHour',Number(event.target.value))}>{Array.from({length:24},(_,hour)=><option key={hour} value={hour}>{hour}時台</option>)}</select></label><div className="seller-auction-options" role="group" aria-label="オークション設定"><label><input type="checkbox" checked={draft.autoExtend} disabled={disabled} onChange={event=>change('autoExtend',event.target.checked)}/>自動延長</label><label><input type="checkbox" checked={draft.autoRelist} disabled={disabled} onChange={event=>change('autoRelist',event.target.checked)}/>自動再出品</label></div></>}
+    {task.sales_channel==='ヤフオク'&&<><label className="seller-short">終了までの日数<NumberInput min={1} max={7} value={draft.auctionDays} disabled={disabled} onChange={event=>change('auctionDays',Number(event.target.value))}/></label><label className="seller-short">終了時間帯<select value={draft.closingHour} disabled={disabled} onChange={event=>change('closingHour',Number(event.target.value))}>{Array.from({length:24},(_,hour)=><option key={hour} value={hour}>{hour}時台</option>)}</select></label><div className="seller-auction-options" role="group" aria-label="オークション設定"><label><input type="checkbox" checked={draft.autoExtend} disabled={disabled} onChange={event=>change('autoExtend',event.target.checked)}/>自動延長</label><label><input type="checkbox" checked={draft.autoRelist} disabled={disabled} onChange={event=>change('autoRelist',event.target.checked)}/>自動再出品</label></div></>}
    </div>
    {photoChooser}
    {categoryError&&<p className="error" role="alert">{categoryError}</p>}

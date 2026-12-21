@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),asser
 const jsx=(type,props)=>({type,props});
 const nodes=(node,out=[])=>{if(Array.isArray(node))node.forEach(n=>nodes(n,out));else if(node&&typeof node==='object'){out.push(node);nodes(node.props?.children,out)}return out};
 function load(file){
- const ref={current:null},ctx={exports:{},requestAnimationFrame:fn=>fn(),require:name=>name==='react'?{useRef:()=>ref}:name==='react/jsx-runtime'?{jsx,jsxs:jsx}:{}};
+ const ref={current:null},ctx={exports:{},requestAnimationFrame:fn=>fn(),require:name=>name==='react'?{useRef:()=>ref,useState:v=>[v,()=>{}]}:name==='react/jsx-runtime'?{jsx,jsxs:jsx}:{}};
  vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,ctx);
  return {render:ctx.exports.default,ref};
 }

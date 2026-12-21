@@ -23,6 +23,7 @@ import InventoryColumnFilter from '../components/InventoryColumnFilter';
 import { fetchAccessoryUsage, reassignAccessoryUsage, type AccessoryUsageContext } from '@bussan/shared';
 import { inventorySearchFields, type InventorySearchField } from '../inventorySearch';
 import { SearchJumpNav, appFit, findScrollBox, useSearchJump } from '../hooks/useSearchJump';
+import NumberInput from '../../../delivery/src/components/NumberInput';
 // 画面を縮めて表示しているとき（@bussan/shared/appFit）の縮小率。測った位置を CSS の px に直すときに割る。
 const appFitScale = (): number => Number(globalThis.document?.documentElement?.style?.getPropertyValue?.('--app-fit')) || 1;
 
@@ -487,7 +488,7 @@ function InventoryFullEditDialog({ item, staff, canDelete, onClose, onSaved }: {
     saveState.current.locked=true;
     setBusy(true); setError('');
     try {
-      const nextUsage=usageSerial.trim().toLowerCase();
+      const nextUsage=usageSerial.normalize('NFKC').trim().toLowerCase();
       const usageChanged=!!usageContext&&nextUsage!==usageContext.serial;
       if(usageChanged&&(!/^[1-9][0-9]*[a-z]*$/.test(nextUsage)||nextUsage.length>32))throw new Error('利用記録に使用先の通番号を入力してください。');
       const otherChanged=purchaseChanged||salesChanged||Object.entries(values).some(([field,value])=>value!==item[field as keyof InventoryEdit])
@@ -536,10 +537,10 @@ function InventoryFullEditDialog({ item, staff, canDelete, onClose, onSaved }: {
     <div className="card inventory-full-edit-panel"><h3>商品情報編集</h3><p className="sku">{item.sku}</p>
       {isAmazonReturn && <p className="sub"><strong>返品理由</strong>　{returnReason?.id === item.id ? returnReason.text : '読み込み中…'}</p>}
       <div className="grid cols2 inventory-full-edit-fields">
-        <label className="field"><span>通番号</span><input type="number" min={1} step={1} value={identity.lot_seq} onChange={event => setIdentity(current => ({ ...current, lot_seq: Number(event.target.value) }))} /></label>
+        <label className="field"><span>通番号</span><NumberInput min={1} step={1} value={identity.lot_seq} onChange={event => setIdentity(current => ({ ...current, lot_seq: Number(event.target.value) }))} /></label>
         <label className="field"><span>SKU</span><input type="text" value={identity.sku} onChange={event => setIdentity(current => ({ ...current, sku: event.target.value }))} /></label>
         {hasUsage&&<label className="field"><span>利用記録</span><input type="text" maxLength={32} value={usageSerial} disabled={!usageContext||busy} onChange={event=>setUsageSerial(event.target.value)}/></label>}
-        <label className="field"><span>品番</span><input type="number" min={1} step={1} value={identity.product_no ?? ''} onChange={event => setIdentity(current => ({ ...current, product_no: event.target.value ? Number(event.target.value) : null }))} /></label>
+        <label className="field"><span>品番</span><NumberInput min={1} step={1} value={identity.product_no ?? ''} onChange={event => setIdentity(current => ({ ...current, product_no: event.target.value ? Number(event.target.value) : null }))} /></label>
         <label className="field"><span>型番</span><input type="text" value={identity.model_no ?? ''} onChange={event => setIdentity(current => ({ ...current, model_no: event.target.value || null }))} /></label>
         <label className="field"><span>支払い方法</span><select value={cardId} disabled={!paymentReady || busy} onChange={event => setCardId(event.target.value)}>
           <option value="">{paymentReady ? '未設定' : '読み込み中…'}</option>
@@ -552,7 +553,8 @@ function InventoryFullEditDialog({ item, staff, canDelete, onClose, onSaved }: {
             : field === 'memo' ? <textarea value={String(current)} onChange={event => set(field, event.target.value)} />
             : dateFields.has(field)
               ? <DateInput value={String(current)} onChange={event => set(field, event.target.value)} />
-              : <input type={numberFields.has(field) ? 'number' : 'text'} min={numberFields.has(field) && field !== 'amazon_refund_amount' ? 0 : undefined} step={numberFields.has(field) ? 1 : undefined} value={String(current)} onChange={event => set(field, event.target.value)} />}
+              : numberFields.has(field) ? <NumberInput comma min={field !== 'amazon_refund_amount' ? 0 : undefined} step={1} value={String(current)} onChange={event => set(field, event.target.value)} />
+              : <input type="text" value={String(current)} onChange={event => set(field, event.target.value)} />}
         </label>;
       })}</div>
       {error && <div className="error" role="alert">{error}</div>}
@@ -615,12 +617,13 @@ function InventoryFieldDialog({ item, field, staff, onClose, onSaved, onFullEdit
           : field === 'memo' ? <textarea value={value} onChange={e => setValue(e.target.value)} />
             : dateFields.has(field)
               ? <DateInput autoFocus value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void save(); }} />
-              : <input autoFocus type={numberFields.has(field) ? 'number' : 'text'} min={field === 'lot_seq' || field === 'product_no' ? '1' : numberFields.has(field) && field !== 'amazon_refund_amount' ? '0' : undefined} step={numberFields.has(field) ? '1' : undefined} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void save(); }} />}
+              : numberFields.has(field) ? <NumberInput autoFocus comma={field !== 'lot_seq' && field !== 'product_no'} min={field === 'lot_seq' || field === 'product_no' ? 1 : field !== 'amazon_refund_amount' ? 0 : undefined} step={1} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void save(); }} />
+              : <input autoFocus type="text" value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void save(); }} />}
       </label>
       {recordingSale && <>
         <label className="field"><span>販売日</span><DateInput value={sale.date} disabled={busy} onChange={e => setSale({ ...sale, date: e.target.value })} /></label>
-        <label className="field"><span>販売価格</span><input type="number" min={0} step={1} value={sale.price} disabled={busy} onChange={e => setSale({ ...sale, price: e.target.value })} /></label>
-        <label className="field"><span>振込金額（任意）</span><input type="number" min={0} step={1} value={sale.payout} disabled={busy} onChange={e => setSale({ ...sale, payout: e.target.value })} /></label>
+        <label className="field"><span>販売価格</span><NumberInput comma min={0} step={1} value={sale.price} disabled={busy} onChange={e => setSale({ ...sale, price: e.target.value })} /></label>
+        <label className="field"><span>振込金額（任意）</span><NumberInput comma min={0} step={1} value={sale.payout} disabled={busy} onChange={e => setSale({ ...sale, payout: e.target.value })} /></label>
       </>}
       {changingRecordedSale && <p className="muted">販売日と販売価格が登録されています。商品情報編集で販売記録と販売状態を一緒に変更してください。</p>}
       {field === 'is_accessory' && value === 'true' && !item.is_accessory && <p className="muted">付属品に変更すると、販売価格と振込金額は自動で空欄になります。</p>}

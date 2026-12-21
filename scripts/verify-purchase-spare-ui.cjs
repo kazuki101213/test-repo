@@ -34,7 +34,7 @@ vm.runInNewContext(compile('apps/admin/src/pages/NewPurchase.tsx'),context);
 function render(){cursor=0;dirty=false;tree=context.exports.default({me:staff.find(s=>s.code==='AA'),draft:selectedDraft});for(const fn of pending.splice(0))fn();}
 async function settle(){for(let i=0;i<12;i++){if(dirty)render();await Promise.resolve();}}
 function all(node,output=[]){if(!node||typeof node!=='object')return output;if(Array.isArray(node)){node.forEach(n=>all(n,output));return output;}output.push(node);all(node.props?.children,output);return output;}
-function field(label){const node=all(tree).find(n=>n.type==='label'&&all(n.props.children).some(c=>c.type==='span'&&c.props.children===label));assert(node,label);return all(node.props.children).find(n=>n.type==='input'||n.type==='select'||n.type==='textarea'||n.type==='default');}
+function field(label){const node=all(tree).find(n=>n.type==='label'&&all(n.props.children).some(c=>c.type==='span'&&c.props.children===label));assert(node,label);return all(node.props.children).find(n=>(n.type==='input'||(n.props&&'value' in n.props&&!['select','textarea','option','label','span'].includes(n.type)))||n.type==='select'||n.type==='textarea'||n.type==='default');}
 (async()=>{
  await settle();
  assert.equal(field('支払い方法').props.value,'amex');assert.equal(field('作業ライン').props.value,'ブルーレイ');

@@ -45,3 +45,4 @@ export * from './trackingLink';
 export * from './pageKeepAlive';
 export * from './deviceCache';
 export * from './purchaseKind';
+export * from './numberInput';

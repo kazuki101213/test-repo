@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import type { InventoryItem } from '../api';
 import { columnValue, inventoryColumns, type ColumnFilter } from '../inventoryFilters';
 import DateInput from './DateInput';
+import NumberInput from '../../../delivery/src/components/NumberInput';
 // 画面を縮めて表示しているとき（@bussan/shared/appFit）の縮小率。測った位置を CSS の px に直すときに割る。
 const appFitScale = (): number => Number(globalThis.document?.documentElement?.style?.getPropertyValue?.('--app-fit')) || 1;
 
@@ -47,10 +48,10 @@ export default function InventoryColumnFilter({ field, anchor, items, current, o
     {column.kind && <div className="inventory-column-range">
       <label>開始{column.kind === 'date'
         ? <DateInput aria-label={`${column.label}の開始日`} value={draft.from} max={draft.to || undefined} onChange={e => setDraft(d => ({ ...d, from: e.target.value }))} />
-        : <input type="number" step="any" value={draft.from} onChange={e => setDraft(d => ({ ...d, from: e.target.value }))} />}</label>
+        : <NumberInput step="any" value={draft.from} onChange={e => setDraft(d => ({ ...d, from: e.target.value }))} />}</label>
       <span>〜</span><label>終了{column.kind === 'date'
         ? <DateInput aria-label={`${column.label}の終了日`} value={draft.to} min={draft.from || undefined} onChange={e => setDraft(d => ({ ...d, to: e.target.value }))} />
-        : <input type="number" step="any" value={draft.to} onChange={e => setDraft(d => ({ ...d, to: e.target.value }))} />}</label>
+        : <NumberInput step="any" value={draft.to} onChange={e => setDraft(d => ({ ...d, to: e.target.value }))} />}</label>
     </div>}
     <div className="inventory-column-values">
       <label><input type="checkbox" checked={draft.values === null} onChange={e => setDraft(d => ({ ...d, values: e.target.checked ? null : [] }))} />すべて</label>

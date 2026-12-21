@@ -12,6 +12,7 @@ import type { OutsourcedAccount, OutsourcedAccountDraft, Settlement, StaffOption
 import { applyStoreProfile, needsStoreProfile, newAccountDraft, isOutsourcedManager, loadStoreProfile, staffOptions, listOutsourcedAccounts, monthEnd, monthLabel, dayLabel, payoutAccountLabels, payoutDate, payoutPeriod, readSettlement, saveOutsourcedAccount, statusText, yenText } from '../outsourced';
 import '../invoice.css';
 import '../outsourced.css';
+import NumberInput from '../components/NumberInput';
 
 const errorText = (e: unknown) => e instanceof Error ? e.message : '読み込みに失敗しました。';
 const previousMonth = () => {
@@ -103,7 +104,7 @@ function AccountEditor({ initial, labels, staff, onSaved, onCancel }: { initial:
       {fields.map(([key, label, kind]) => <label key={key} className={kind === 'area' ? 'outsource-address' : undefined}>{label}{kind === 'area' && !wide
         ? <textarea rows={2} maxLength={500} value={String(draft[key] ?? '')} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />
         : kind === 'number'
-          ? <input type="number" min="0" max="1000000" step="1" required value={Number.isFinite(draft.monthly_fee) ? draft.monthly_fee : ''} onChange={e => setDraft({ ...draft, monthly_fee: e.target.valueAsNumber })} />
+          ? <NumberInput comma min="0" max="1000000" step="1" required value={Number.isFinite(draft.monthly_fee) ? draft.monthly_fee : ''} onChange={e => setDraft({ ...draft, monthly_fee: e.target.valueAsNumber })} />
           : <input type="text" maxLength={kind === 'area' ? 500 : key === 'account_label' ? 100 : 200} required={key === 'account_label'} list={key === 'account_label' ? 'outsource-account-labels' : undefined} value={String(draft[key] ?? '')} onChange={e => setDraft({ ...draft, [key]: e.target.value })} />}</label>)}
       <label className="outsource-viewer-field">閲覧者<ViewerFilter staff={staff} value={draft.viewer_staff_ids} onChange={ids => setDraft(current => ({ ...current, viewer_staff_ids: ids }))} /></label>
       <datalist id="outsource-account-labels">{labels.map(label => <option key={label} value={label} />)}</datalist>

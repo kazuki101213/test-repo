@@ -4,6 +4,7 @@ import {getSupabase, inventorySerial, type DeliveryTask} from '@bussan/shared';
 import {deliveryErrorMessage} from '../errors';
 import {FbaProductLabelSheet, fbaLabelSku, type FbaProductLabel} from './FbaProductLabelSheet';
 import {calibrationFields, calibrationInput, defaultCalibration, labelPaper, labelSlots, parseCalibration, readCalibration, saveCalibration, type CalibrationInput} from './fbaLabelLayout';
+import NumberInput from '../components/NumberInput';
 
 type LabelItem = Pick<DeliveryTask, 'id'|'sku'|'sales_channel'>;
 async function fetchLabel(item: LabelItem): Promise<FbaProductLabel> {
@@ -142,7 +143,7 @@ export default function FbaLabelControls({items,productOnly=false,beforeLabels,s
             {calibrationFields.map(({key, label, positive, limit}) =>
               <label key={key}>
                 <span>{label}（mm）</span>
-                <input type="number" inputMode="decimal" min={-limit} max={limit} step={0.1} value={adjustments[key]}
+                <NumberInput min={-limit} max={limit} step={0.1} value={adjustments[key]}
                   onChange={event => updateAdjustments({...adjustments, [key]: event.target.value})} />
                 <small>±{limit} mm、{positive}</small>
               </label>

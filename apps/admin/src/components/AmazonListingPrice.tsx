@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@bussan/shared';
 import { followPrice, followSerial, followTargets, todayStartJst, updateMessage, type FollowCandidate, type PriceUpdate } from '../amazonPriceFollow';
-import { caretAfterFormat, formatPriceInput, priceDigits } from '../priceInput';
+import { formatPriceInput, priceDigits } from '../priceInput';
+// 2026-12-21 全角入力・日本語入力中の扱いは、ほかの金額の欄と同じ部品（NumberInput）にそろえた。
+import NumberInput from '../../../delivery/src/components/NumberInput';
 export type ListingPrice={id:string;sku:string;accountId?:'amazon-1'|'amazon-2';sellerSku?:string;price:number|null;error?:string};
 const pending=new Map<string,Array<{resolve:(row:ListingPrice)=>void;reject:(e:Error)=>void}>>();
 let timer:ReturnType<typeof setTimeout>|undefined;
@@ -89,7 +91,7 @@ export default function AmazonListingPrice({itemId,sku,salesChannel,productUrl}:
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
  if(!supported)return <span>—</span>;
- return <div className="amazon-listing-price" ref={root}><div className="amazon-listing-price-actions"><form onSubmit={e=>{e.preventDefault();void save();}}><input aria-label={`${sku}のAmazon出品価格`} type="text" inputMode="numeric" autoComplete="off" maxLength={13} value={value} disabled={busy||!listing?.accountId} onChange={e=>{edited.current=true;const input=e.target,raw=input.value,caret=input.selectionStart??raw.length,formatted=formatPriceInput(raw);setValue(formatted);const next=caretAfterFormat(raw,caret,formatted);requestAnimationFrame(()=>{if(document.activeElement===input)input.setSelectionRange(next,next);});}} title={listing?.accountId==='amazon-2'?'Amazon2':'Amazon1'}/><button className="btn primary" type="submit" disabled={busy||!listing?.accountId||priceDigits(value)===''}>{busy?'処理中':'反映'}</button></form>
+ return <div className="amazon-listing-price" ref={root}><div className="amazon-listing-price-actions"><form onSubmit={e=>{e.preventDefault();void save();}}><NumberInput aria-label={`${sku}のAmazon出品価格`} comma min={0} maxLength={13} value={value} disabled={busy||!listing?.accountId} onChange={e=>{edited.current=true;setValue(e.target.value);}} title={listing?.accountId==='amazon-2'?'Amazon2':'Amazon1'}/><button className="btn primary" type="submit" disabled={busy||!listing?.accountId||priceDigits(value)===''}>{busy?'処理中':'反映'}</button></form>
   {productUrl ? <a className="btn ghost amazon-listing-product-link" href={productUrl.split('#')[0]+PRICE_CARD_MARK} target="_blank" rel="noopener noreferrer" aria-label="Amazonの商品ページを別タブで開く">Amazon</a> : null}</div>
   {listing?.accountId&&<small>{listing.accountId==='amazon-2'?'Amazon2':'Amazon1'}</small>}{error&&<div className="approved-price-error" role="alert">{error}<button type="button" className="inventory-cell-edit" disabled={busy} onClick={()=>void load()}>再取得</button></div>}{message?<div role="status" className="approved-price-message">{message}</div>:update?<div role="status" className="approved-price-message">{updateMessage(update)}</div>:null}</div>;
 }
