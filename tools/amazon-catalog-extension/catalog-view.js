@@ -740,6 +740,105 @@ export function mountCatalogView(root) {
     }
   });
 
+  // 2026-12-21 ユーザー指示：出品中の在庫の価格を、このパネルで入れて「反映」する。入力欄の横に
+  // 「同じコンディションの最安値」「全体の最安値」「カートの価格」のボタン（押すとその価格が入る）。
+  let listingBusy = false;
+  let listingLoad = 0; // 読み直しが重なったとき、古い結果で上書きしない（Codex指摘）
+  function marketButton(label, price, input) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'listing-chip';
+    button.textContent = label + ' ' + (Number.isSafeInteger(price) ? yen(price) : '—');
+    button.disabled = !Number.isSafeInteger(price);
+    button.addEventListener('click', () => { input.value = String(price); input.focus(); });
+    return button;
+  }
+  function renderListingPrices(data) {
+    const section = $('#listing-prices');
+    const box = $('#listing-price-rows');
+    box.replaceChildren();
+    section.hidden = !data?.rows?.length;
+    if (!data?.rows?.length) return;
+    const market = data.market;
+    $('#listing-market').textContent = data.marketError
+      ? data.marketError
+      : market ? '相場はAmazon2で見た出品一覧から。最安は送料込みで自分の出品を除く。カートはカートを取っている出品の価格' + (market.buyBoxIsMine ? '（今は自分の出品）' : '') + '。' : '';
+    for (const row of data.rows) {
+      const wrap = document.createElement('form');
+      wrap.className = 'listing-row';
+      const head = document.createElement('p');
+      head.className = 'listing-head';
+      head.textContent = row.serial + '　' + (row.condition || 'コンディション不明') + '　' + (row.salesChannel || '') + '　今 ' + (row.price == null ? '—' : yen(row.price));
+      const input = document.createElement('input');
+      Object.assign(input, { type: 'number', min: '1', step: '1', inputMode: 'numeric', value: row.price == null ? '' : String(row.price) });
+      input.setAttribute('aria-label', row.serial + 'のAmazon出品価格（円）');
+      const chips = document.createElement('div');
+      chips.className = 'listing-chips';
+      chips.append(
+        marketButton('同コンディション最安', row.conditionKey ? market?.byCondition?.[row.conditionKey] : null, input),
+        marketButton('最安', market?.lowest, input),
+        marketButton('カート', market?.buyBox, input));
+      const submit = document.createElement('button');
+      submit.type = 'submit';
+      submit.className = 'primary';
+      submit.textContent = '反映';
+      const unit = document.createElement('span');
+      unit.className = 'unit';
+      unit.textContent = '円';
+      const line = document.createElement('div');
+      line.className = 'listing-input';
+      line.append(input, unit, submit);
+      const note = document.createElement('p');
+      note.className = 'meta';
+      note.setAttribute('role', 'status');
+      if (row.error) note.textContent = row.error;
+      const canWrite = Boolean(row.accountId) && row.price != null;
+      input.disabled = !canWrite;
+      submit.disabled = !canWrite;
+      wrap.append(head, chips, line, note);
+      wrap.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (listingBusy || !canWrite) return;
+        const price = Number(input.value);
+        if (!/^\d+$/.test(input.value) || !Number.isSafeInteger(price) || price < 1) { note.textContent = '1円以上の整数を入れてください。'; return; }
+        listingBusy = true;
+        for (const button of box.querySelectorAll('button')) button.disabled = true;
+        note.textContent = 'Amazonに反映しています…';
+        try {
+          const result = await send('listing-price-write', { asin: product.asin, itemId: row.id, accountId: row.accountId, sellerSku: row.sellerSku, expectedPrice: row.price, price });
+          const parts = [result.verified ? '価格を反映しました。' : 'Amazonが変更を受け付けました。反映を確認中です。'];
+          const list = items => items.map(d => d.serial + '（' + yen(d.price) + '）').join('、');
+          if (result.done.length) parts.push('同じASIN・コンディションの' + list(result.done) + 'にも反映しました。');
+          if (result.pending.length) parts.push(list(result.pending) + 'はAmazonが受け付けました。反映を確認中です。');
+          if (result.failed.length) parts.push('反映できなかった在庫：' + result.failed.map(f => f.serial + '（' + f.reason + '）').join('、'));
+          $('#listing-price-status').textContent = parts.join('');
+        } catch (error) {
+          $('#listing-price-status').textContent = row.serial + '：' + error.message;
+        } finally {
+          listingBusy = false;
+          void loadListingPrices(false);
+        }
+      });
+      box.append(wrap);
+    }
+  }
+  async function loadListingPrices(clearStatus = true) {
+    if (!product) return;
+    if (clearStatus) $('#listing-price-status').textContent = '';
+    const load = ++listingLoad;
+    try {
+      const data = await send('listing-prices', { asin: product.asin });
+      if (load === listingLoad) renderListingPrices(data);
+    } catch (error) {
+      if (load !== listingLoad) return;
+      // 管理者でない・ログインしていないときは、出品中の在庫の欄を出さない（ほかの欄の動きは変えない）。
+      if (error?.code === 'login-required') { $('#listing-prices').hidden = true; return; }
+      $('#listing-prices').hidden = false;
+      $('#listing-price-rows').replaceChildren();
+      $('#listing-price-status').textContent = error.message;
+    }
+  }
+
   async function initialize() {
     try {
 
@@ -761,6 +860,7 @@ export function mountCatalogView(root) {
         genreSource = fields.genre.value ? 'page' : '';
       }
       void check();
+      void loadListingPrices();
     } catch (error) {
       $('#page-status').textContent = error.message;
     }

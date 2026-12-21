@@ -212,3 +212,14 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 /* 2026-12-19 電池の数・重量（Amazonの出品に要る商品だけ出る） */
 #registration .battery-cell { display: flex; flex: 1 1 0; min-width: 0; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 #registration .battery-cell input { flex: 1 1 0; width: 0; min-width: 0; text-align: right; }
+
+/* 2026-12-21 出品中の在庫の価格（入力・相場のボタン・反映） */
+#listing-prices { margin: 6px 0; padding: 6px; border: 1px solid #c9d6cd; border-radius: 6px; background: #f7fbf8; }
+#listing-prices .listing-title { margin: 0 0 2px; font-weight: 700; }
+#listing-prices .listing-row { margin: 4px 0 0; padding-top: 4px; border-top: 1px dashed #d5dfd8; }
+#listing-prices .listing-head { margin: 0; font-size: 12px; }
+#listing-prices .listing-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0; }
+#listing-prices .listing-chip { padding: 2px 6px; font-size: 11px; line-height: 1.4; border: 1px solid #a5b4aa; border-radius: 6px; background: white; }
+#listing-prices .listing-input { display: flex; align-items: center; gap: 4px; }
+#listing-prices .listing-input input { width: 7em; }
+#listing-prices p[role=status] { margin: 2px 0 0; }
