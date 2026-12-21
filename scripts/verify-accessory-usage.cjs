@@ -23,7 +23,7 @@ function all(n,out=[]){if(!n||typeof n!=='object')return out;if(Array.isArray(n)
  const props={item:{id:'remote',sku:'2447-AAHH-date-161',lot_seq:2447,is_accessory:true,memo:null,model_no:null,product_no:null},staff:[],canDelete:true,onClose(){},onSaved(){saved++;}};
  const flush=async()=>{for(let i=0;i<15;i++){if(dirty){cursor=0;dirty=false;tree=ctx.exports.InventoryFullEditDialog(props);effects.splice(0).forEach(fn=>fn());}await Promise.resolve();}};
  const mount=async()=>{cursor=0;hooks=[];effects=[];dirty=true;writes=[];saved=0;revision='initial-revision';await flush();};
- const field=label=>{const node=all(tree).find(n=>n.type==='label'&&all(n).some(c=>c.type==='span'&&c.props.children===label));assert(node,label);return all(node).find(n=>(n.type==='input'||(n.type===undefined&&n.props&&'value' in n.props))||n.type==='textarea');};
+ const field=label=>{const node=all(tree).find(n=>n.type==='label'&&all(n).some(c=>c.type==='span'&&c.props.children===label));assert(node,label);return all(node).find(n=>(n.type==='input'||(typeof n.type!=='string'&&n.props&&'value' in n.props))||n.type==='textarea');};
  const save=()=>all(tree).find(n=>n.type==='button'&&n.props.children==='保存').props.onClick();
  await mount();assert.equal(field('利用記録').props.value,'2447');assert.equal(writes.length,0);
  assert(!all(tree).some(n=>n.type==='button'&&n.props.children==='利用記録を変更'));
