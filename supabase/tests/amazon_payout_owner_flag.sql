@@ -1,4 +1,6 @@
 -- 3アプリ化：Amazonの入金の担当は、決め打ちの AA ではなく持ち主（is_owner）に付く。
+-- 持ち主を一時的に移すので、全体をトランザクションに入れ、最後に必ず元に戻す（失敗しても psql が終わると戻る）。
+begin;
 do $$
 begin
   -- 長部のアプリ（持ち主 AA）では今までと同じ。
@@ -16,8 +18,5 @@ begin
   if app.amazon_payout_owner_code('X-EE123', 'Amazon1') <> 'QY' then raise exception 'EEの分が持ち主に付きません'; end if;
   if app.amazon_payout_owner_code(null, 'Amazon1', 'ServiceFee', 'FBAStorageBilling') <> 'QY' then raise exception '保管料が持ち主に付きません'; end if;
   if pg_get_functiondef('app.read_amazon_payout_summary()'::regprocedure) !~ 's\.is_owner or s\.code in' then raise exception '担当一覧に持ち主が入っていません'; end if;
-
-  -- 元に戻す。
-  delete from app.staff where code = 'QY';
-  update app.staff set is_owner = true where code = 'AA';
 end $$;
+rollback;

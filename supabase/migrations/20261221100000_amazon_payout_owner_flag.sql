@@ -50,6 +50,9 @@ begin
     raise exception 'read_amazon_payout_summary の担当一覧の決め方が想定と違います';
   end if;
   execute replace(v_def, v_old, v_new);
+  if position(v_new in pg_get_functiondef('app.read_amazon_payout_summary()'::regprocedure)) = 0 then
+    raise exception 'read_amazon_payout_summary の担当一覧に持ち主が入りませんでした';
+  end if;
 end
 $migration$;
 
