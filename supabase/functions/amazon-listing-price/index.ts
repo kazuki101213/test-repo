@@ -152,7 +152,10 @@ export async function handler(req:Request):Promise<Response>{
   const result=await api.patch(sellerSku,pricePatch(listing,body.price));
   if(result.status!=='ACCEPTED'||result.issues?.some((issue:Obj)=>issue.severity==='ERROR'))throw new SafeError(422,'Amazonが価格変更を受け付けませんでした。セラーセントラルの出品情報を確認してください。');
   let verified=false;try{verified=listingPrice(await api.get(sellerSku))===body.price;}catch{/* The accepted write must not be retried because a read failed. */}
-  return respond(200,{accepted:true,verified,accountId,price:body.price});
+  // 2026-12-21 ユーザー指示：拡張機能で反映しても管理アプリに「価格を反映しました」と出すため、受け付けた変更を記録する。
+  // 記録に失敗しても、Amazonが受け付けた変更は取り消さない（書き直しもしない）。
+  let logged=false;try{const {error:logError}=await sb.from('amazon_price_updates').insert({item_id:item.id,price:body.price,verified,source:body.source==='extension'?'extension':'app'});logged=!logError;}catch{/* 通信の失敗でも成功として返す（Codex指摘） */}
+  return respond(200,{accepted:true,verified,accountId,price:body.price,logged});
  }catch(e){return respond(e instanceof SafeError||e instanceof AmazonAccountError?e.status:502,{error:e instanceof SafeError||e instanceof AmazonAccountError?e.message:'Amazonへの通信に失敗しました。再取得して確認してください。'});}
 }
 if(import.meta.main)Deno.serve(handler);
