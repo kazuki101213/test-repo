@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getSupabase } from '@bussan/shared';
 import { followPrice, followSerial, followTargets, todayStartJst, updateMessage, type FollowCandidate, type PriceUpdate } from '../amazonPriceFollow';
+import { caretAfterFormat, formatPriceInput, priceDigits } from '../priceInput';
 export type ListingPrice={id:string;sku:string;accountId?:'amazon-1'|'amazon-2';sellerSku?:string;price:number|null;error?:string};
 const pending=new Map<string,Array<{resolve:(row:ListingPrice)=>void;reject:(e:Error)=>void}>>();
 let timer:ReturnType<typeof setTimeout>|undefined;
@@ -67,15 +68,16 @@ export default function AmazonListingPrice({itemId,sku,salesChannel,productUrl}:
  const root=useRef<HTMLDivElement>(null),lock=useRef(false),readLock=useRef(false),mounted=useRef(true);
  const supported=/^(?:FBA|自己発送|Amazon)(?:[12１２])?$/.test(salesChannel??'');
  // 同じASIN・コンディションの別の商品に自動で反映したとき、その行の表示も新しい価格に合わせる。
- useEffect(()=>{const onUpdated=(event:Event)=>{const detail=(event as CustomEvent<{itemId:string;price:number}>).detail;if(!detail||detail.itemId!==itemId||!mounted.current||lock.current)return;setListing(current=>current?{...current,price:detail.price}:current);setValue(String(detail.price));setError('');setMessage('同じASIN・コンディションの古い商品に合わせて価格を反映しました。');};window.addEventListener(PRICE_EVENT,onUpdated);return()=>window.removeEventListener(PRICE_EVENT,onUpdated);},[itemId]);
+ useEffect(()=>{const onUpdated=(event:Event)=>{const detail=(event as CustomEvent<{itemId:string;price:number}>).detail;if(!detail||detail.itemId!==itemId||!mounted.current||lock.current)return;setListing(current=>current?{...current,price:detail.price}:current);setValue(formatPriceInput(String(detail.price)));setError('');setMessage('同じASIN・コンディションの古い商品に合わせて価格を反映しました。');};window.addEventListener(PRICE_EVENT,onUpdated);return()=>window.removeEventListener(PRICE_EVENT,onUpdated);},[itemId]);
  useEffect(()=>{mounted.current=true;readLock.current=false;let active=true;setListing(null);setValue('');setError('');setMessage('');if(!supported)return()=>{mounted.current=false;};const el=root.current;if(!el)return;const observer=new IntersectionObserver(entries=>{if(!entries.some(e=>e.isIntersecting))return;observer.disconnect();void load(()=>active);},{rootMargin:'100px'});observer.observe(el);return()=>{active=false;mounted.current=false;observer.disconnect();};},[itemId,sku,salesChannel]);
  // 拡張機能で反映した記録を、開いたときとアプリのタブに戻ったときに読み直す。反映を確かめた記録なら、表示の価格も合わせる。
  useEffect(()=>{if(!supported)return;let active=true;const refresh=()=>{if(document.visibilityState==='hidden'||Date.now()-lastRefresh.current<1500)return;lastRefresh.current=Date.now(); // focus と visibilitychange が重なっても1回（Codex指摘）
- void readUpdate(itemId).then(next=>{if(!active||!mounted.current)return;setUpdate(next);const shown=listingRef.current;if(next?.verified&&!lock.current&&!edited.current&&shown&&shown.price!==next.price&&Date.parse(next.created_at)>loadedAt.current){setListing({...shown,price:next.price});setValue(String(next.price));}});};refresh();window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{active=false;window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};},[itemId,supported]);
- async function load(active=()=>mounted.current){if(lock.current||readLock.current)return;readLock.current=true;setBusy(true);setError('');try{const row=await readPrice(itemId);if(active()){loadedAt.current=Date.now();edited.current=false;setListing(row);setValue(row.price==null?'':String(row.price));setError(row.error??'');}}catch(e){if(active())setError(e instanceof Error?e.message:'取得に失敗しました。');}finally{if(active()){readLock.current=false;setBusy(false);}}}
+ void readUpdate(itemId).then(next=>{if(!active||!mounted.current)return;setUpdate(next);const shown=listingRef.current;if(next?.verified&&!lock.current&&!edited.current&&shown&&shown.price!==next.price&&Date.parse(next.created_at)>loadedAt.current){setListing({...shown,price:next.price});setValue(formatPriceInput(String(next.price)));}});};refresh();window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{active=false;window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};},[itemId,supported]);
+ async function load(active=()=>mounted.current){if(lock.current||readLock.current)return;readLock.current=true;setBusy(true);setError('');try{const row=await readPrice(itemId);if(active()){loadedAt.current=Date.now();edited.current=false;setListing(row);setValue(row.price==null?'':formatPriceInput(String(row.price)));setError(row.error??'');}}catch(e){if(active())setError(e instanceof Error?e.message:'取得に失敗しました。');}finally{if(active()){readLock.current=false;setBusy(false);}}}
  async function save(){
   if(lock.current||!listing?.accountId)return;
-  const price=Number(value);if(!/^\d+$/.test(value)||!Number.isSafeInteger(price)||price<1){setError('1円以上の整数を入力してください。');return;}
+  // カンマ・全角数字が入っていても数字だけを金額として使う（2026-12-21 ユーザー指示「入力エラーにならないで」）。
+  const digits=priceDigits(value),price=Number(digits);if(!/^\d+$/.test(digits)||!Number.isSafeInteger(price)||price<1){setError('1円以上の金額を入力してください。');return;}
   lock.current=true;setBusy(true);setError('');setMessage('');
   let verified=false,baseMessage='';
   try{
@@ -87,7 +89,7 @@ export default function AmazonListingPrice({itemId,sku,salesChannel,productUrl}:
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
  if(!supported)return <span>—</span>;
- return <div className="amazon-listing-price" ref={root}><form onSubmit={e=>{e.preventDefault();void save();}}><input aria-label={`${sku}のAmazon出品価格`} type="number" min={1} step={1} value={value} disabled={busy||!listing?.accountId} onChange={e=>{edited.current=true;setValue(e.target.value);}} title={listing?.accountId==='amazon-2'?'Amazon2':'Amazon1'}/><button className="btn primary" type="submit" disabled={busy||!listing?.accountId||value===''}>{busy?'処理中':'反映'}</button></form>
+ return <div className="amazon-listing-price" ref={root}><form onSubmit={e=>{e.preventDefault();void save();}}><input aria-label={`${sku}のAmazon出品価格`} type="text" inputMode="numeric" autoComplete="off" maxLength={13} value={value} disabled={busy||!listing?.accountId} onChange={e=>{edited.current=true;const input=e.target,raw=input.value,caret=input.selectionStart??raw.length,formatted=formatPriceInput(raw);setValue(formatted);const next=caretAfterFormat(raw,caret,formatted);requestAnimationFrame(()=>{if(document.activeElement===input)input.setSelectionRange(next,next);});}} title={listing?.accountId==='amazon-2'?'Amazon2':'Amazon1'}/><button className="btn primary" type="submit" disabled={busy||!listing?.accountId||priceDigits(value)===''}>{busy?'処理中':'反映'}</button></form>
   {productUrl ? <a className="btn ghost amazon-listing-product-link" href={productUrl.split('#')[0]+PRICE_CARD_MARK} target="_blank" rel="noopener noreferrer" aria-label="Amazonの商品ページを別タブで開く">Amazon</a> : null}
   {listing?.accountId&&<small>{listing.accountId==='amazon-2'?'Amazon2':'Amazon1'}</small>}{error&&<div className="approved-price-error" role="alert">{error}<button type="button" className="inventory-cell-edit" disabled={busy} onClick={()=>void load()}>再取得</button></div>}{message?<div role="status" className="approved-price-message">{message}</div>:update?<div role="status" className="approved-price-message">{updateMessage(update)}</div>:null}</div>;
 }
