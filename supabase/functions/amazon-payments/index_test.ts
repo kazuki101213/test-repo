@@ -119,3 +119,14 @@ for (const scenario of ['anonymous', 'invalid', 'nonadmin', 'missing', 'invalidR
     }
   });
 }
+
+Deno.test('treats FBA inventory reimbursement adjustments as inventory refunds, but not clawbacks or disbursements', async () => {
+  const { isAdjustmentReimbursement } = await import('./index.ts');
+  const reimb = { transaction_type: 'Adjustment', description: 'FBAInventoryReimbursement', breakdowns: [], item_breakdowns: [{ sku: '2550-AAII-1', breakdowns: [{ label: 'WAREHOUSE_DAMAGE', children: [] }] }] };
+  if (!isAdjustmentReimbursement(reimb)) throw new Error('reimbursement adjustment not detected');
+  if (!isAdjustmentReimbursement({ transaction_type: 'Adjustment', description: 'Other', breakdowns: [{ label: 'Sales', children: [{ label: 'WAREHOUSE_LOST', children: [] }] }], item_breakdowns: [] })) throw new Error('nested label not detected');
+  if (isAdjustmentReimbursement({ transaction_type: 'Adjustment', description: 'Disbursement', breakdowns: [{ label: 'FailedDisbursement', children: [] }], item_breakdowns: [] })) throw new Error('disbursement wrongly detected');
+  if (isAdjustmentReimbursement({ transaction_type: 'Adjustment', description: 'ReimbursementClawback', breakdowns: [], item_breakdowns: [] })) throw new Error('clawback wrongly detected');
+  if (isAdjustmentReimbursement({ transaction_type: 'Adjustment', description: 'FBAInventoryReimbursement', breakdowns: [{ label: 'Clawback', children: [] }], item_breakdowns: [] })) throw new Error('split clawback wrongly detected');
+  if (isAdjustmentReimbursement({ transaction_type: 'Shipment', description: 'FBAInventoryReimbursement', breakdowns: [], item_breakdowns: [] })) throw new Error('non-adjustment wrongly detected');
+});
