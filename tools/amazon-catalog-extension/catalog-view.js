@@ -47,9 +47,9 @@ export function tidyAccessories(value) {
   return text ? text.slice(0, 500) : null;
 }
 
-export function mountCatalogView(root, priceRoot = root) {
+export function mountCatalogView(root, priceRoot = null) {
   const $ = selector => root.querySelector(selector);
-  const $price = selector => priceRoot.querySelector(selector); // 価格変更のカード（別の枠）
+  const $price = selector => priceRoot?.querySelector(selector) ?? null; // 価格変更のカード（別の枠）
   const form = $('#registration');
   const fields = form.elements;
   const priceForm = $('#catalog-price-form');
@@ -826,7 +826,7 @@ export function mountCatalogView(root, priceRoot = root) {
     }
   }
   async function loadListingPrices(clearStatus = true) {
-    if (!product || listingDisposed) return;
+    if (!priceRoot || !product || listingDisposed) return; // 価格変更のカードを出さないときは読み込まない
     if (clearStatus) $price('#listing-price-status').textContent = '';
     const load = ++listingLoad;
     try {

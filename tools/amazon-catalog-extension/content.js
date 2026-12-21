@@ -17,6 +17,18 @@ function mountAmazonCatalog(panelStyle) {
   priceSheet.replaceSync(':host { inset: 50% auto auto 16px !important; } :host(.on-left) { inset: 50% 16px auto auto !important; }');
   priceRoot.adoptedStyleSheets = [sheet, priceSheet];
   let pricePosition;
+  // 2026-12-21 ユーザー指示：価格変更のカードは、管理アプリの在庫の価格欄の「Amazon」ボタンから開いたとき
+  // （URLの最後が #bussan-price）だけ出す。読み直してもそのタブでは出るよう、ASINごとにタブの記憶（sessionStorage）に残す。
+  function priceCardWanted(asin) {
+    const key = 'bussan-price-card:' + asin;
+    const marked = location.hash === '#bussan-price';
+    try {
+      if (marked) sessionStorage.setItem(key, '1');
+      return sessionStorage.getItem(key) === '1';
+    } catch {
+      return marked;
+    }
+  }
 
   let currentAsin;
   let view;
@@ -90,7 +102,7 @@ function mountAmazonCatalog(panelStyle) {
     main.hidden = closed;
     openButton.hidden = !closed;
     placePanel();
-    if (!closed && !view) view = mountCatalogView(root, priceRoot);
+    if (!closed && !view) view = mountCatalogView(root, priceHost.isConnected ? priceRoot : null);
   }
 
   function updatePreference(message) {
@@ -127,7 +139,8 @@ function mountAmazonCatalog(panelStyle) {
     openButton.className = 'panel-open primary';
     openButton.id = 'panel-show';
     root.replaceChildren(main, openButton);
-    mountPriceCard();
+    if (priceCardWanted(currentAsin)) mountPriceCard();
+    else priceHost.remove();
     updateLayout();
   }
 
