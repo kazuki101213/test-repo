@@ -743,6 +743,7 @@ export function mountCatalogView(root) {
   // 2026-12-21 ユーザー指示：出品中の在庫の価格を、このパネルで入れて「反映」する。入力欄の横に
   // 「同じコンディションの最安値」「全体の最安値」「カートの価格」のボタン（押すとその価格が入る）。
   let listingBusy = false;
+  let listingDisposed = false; // 商品が変わったら、前の商品の読み込み結果を新しいカードに出さない（Codex指摘）
   let listingLoad = 0; // 読み直しが重なったとき、古い結果で上書きしない（Codex指摘）
   function marketButton(label, price, input) {
     const button = document.createElement('button');
@@ -813,9 +814,9 @@ export function mountCatalogView(root) {
           if (result.done.length) parts.push('同じASIN・コンディションの' + list(result.done) + 'にも反映しました。');
           if (result.pending.length) parts.push(list(result.pending) + 'はAmazonが受け付けました。反映を確認中です。');
           if (result.failed.length) parts.push('反映できなかった在庫：' + result.failed.map(f => f.serial + '（' + f.reason + '）').join('、'));
-          $('#listing-price-status').textContent = parts.join('');
+          if (!listingDisposed) $('#listing-price-status').textContent = parts.join('');
         } catch (error) {
-          $('#listing-price-status').textContent = row.serial + '：' + error.message;
+          if (!listingDisposed) $('#listing-price-status').textContent = row.serial + '：' + error.message;
         } finally {
           listingBusy = false;
           void loadListingPrices(false);
@@ -825,14 +826,14 @@ export function mountCatalogView(root) {
     }
   }
   async function loadListingPrices(clearStatus = true) {
-    if (!product) return;
+    if (!product || listingDisposed) return;
     if (clearStatus) $('#listing-price-status').textContent = '';
     const load = ++listingLoad;
     try {
       const data = await send('listing-prices', { asin: product.asin });
-      if (load === listingLoad) renderListingPrices(data);
+      if (load === listingLoad && !listingDisposed) renderListingPrices(data);
     } catch (error) {
-      if (load !== listingLoad) return;
+      if (load !== listingLoad || listingDisposed) return;
       // 管理者でない・ログインしていないときは、出品中の在庫の欄を出さない（ほかの欄の動きは変えない）。
       if (error?.code === 'login-required') { $('#listing-prices').hidden = true; root.host?.classList.remove('with-price'); return; }
       $('#listing-prices').hidden = false;
@@ -878,6 +879,8 @@ export function mountCatalogView(root) {
   return {
     refresh: check,
     dispose() {
+      listingDisposed = true;
+      listingLoad += 1;
       root.host?.classList.remove('with-price');
       clearInterval(timer);
       clearTimeout(payoutTimer);
