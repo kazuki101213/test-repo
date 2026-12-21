@@ -633,6 +633,18 @@ export async function createItem(input: ItemInsert, spareId?: string): Promise<{
   return data as { id: string; sku: string };
 }
 
+// 2026-12-21 ユーザー指示「支払い方法ってサイトごとで読めないかな」：拡張機能が購入手続きの画面で控えた支払い方法。
+export interface PurchasePaymentHint { method: 'card' | 'balance' | 'other'; card_last4: string | null; label: string; card_id: string | null; card_name: string | null; observed_at: string }
+export async function fetchPurchasePaymentHint(marketplace: string, itemId: string): Promise<PurchasePaymentHint | null> {
+  const { data, error } = await getSupabase().rpc('purchase_payment_hint', { p_marketplace: marketplace, p_item_id: itemId });
+  if (error) throw error;
+  return ((data ?? []) as PurchasePaymentHint[])[0] ?? null;
+}
+export async function learnPaymentCardNumber(last4: string, cardId: string): Promise<void> {
+  const { error } = await getSupabase().rpc('learn_payment_card_number', { p_last4: last4, p_card_id: cardId });
+  if (error) throw error;
+}
+
 export async function fetchPurchaseDrafts(): Promise<PurchaseDraft[]> {
   const { data, error } = await getSupabase().from('marketplace_purchase_drafts')
     .select('*').eq('state', 'draft').order('first_seen_at', { ascending: false }).limit(500);

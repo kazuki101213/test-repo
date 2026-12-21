@@ -11,7 +11,7 @@ import type {
   ItemCondition, ItemInsert, Marketplace, Product, Staff, WorkStream,
   PurchaseDraft, SpareAccessory,
 } from '@bussan/shared';
-import { createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, findInventoryForAmazonReturn, fetchProduct, fetchProducts, fetchStaff, nextLotSeq } from '../api';
+import { createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, fetchPurchasePaymentHint, learnPaymentCardNumber, type PurchasePaymentHint, findInventoryForAmazonReturn, fetchProduct, fetchProducts, fetchStaff, nextLotSeq } from '../api';
 import PurchaseDraftToSpare from '../components/PurchaseDraftToSpare';
 import { buildPurchaseUrl, parsePurchaseUrl } from '../purchaseUrl';
 import NumberInput from '../../../delivery/src/components/NumberInput';
@@ -94,6 +94,10 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   const isAmazonReturn = marketplace === 'Amazon返品' && workStream !== '付属品';
   const isWorkingAmazonReturn = marketplace === '動作品Amazon返品' && workStream !== '付属品';
   const [cardId, setCardId] = useState('');
+  // 2026-12-21 購入手続きの画面で拡張機能が控えた支払い方法（あれば）
+  const [paymentHint, setPaymentHint] = useState<PurchasePaymentHint | null>(null);
+  const defaultCardId = useRef('');
+  const keepCardEmpty = useRef(false);
   const [condition, setCondition] = useState<ItemCondition | ''>('非常に良い');
   const [salesChannel, setSalesChannel] = useState('FBA2');
   const [plannedPrice, setPlannedPrice] = useState<number | ''>('');
@@ -156,6 +160,19 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     if (accessoryTitle) setTitle(accessoryTitle);
     if (draft.deliverer_id) setDelivererId(draft.deliverer_id);
     let active=true;
+    // 2026-12-21 ユーザー指示「支払い方法ってサイトごとで読めないかな」：購入手続きの画面で控えたカードを入れる。
+    // 対応の分からない下4桁なら空にして選んでもらう（アメックスのまま登録されないように）。控えが無ければ今までどおり。
+    setPaymentHint(null);
+    keepCardEmpty.current = false;
+    // 前の商品のカードを持ち越さない（Codex指摘）。控えが届くまでは今までどおりアメックス
+    setCardId(defaultCardId.current);
+    fetchPurchasePaymentHint(draft.marketplace, draft.marketplace_item_id).then(hint=>{
+      if(!active)return;
+      setPaymentHint(hint);
+      if(hint?.card_id)setCardId(hint.card_id);
+      else if(hint?.method==='card'){keepCardEmpty.current = true;setCardId('');}
+      else setCardId(defaultCardId.current);
+    }).catch(()=>undefined);
     if (draft.product_id) fetchProduct(draft.product_id).then(product=>{if(active && product)setProducts(current=>current.some(row=>row.id===product.id)?current:[...current,product]);}).catch(()=>undefined);
     return()=>{active=false;};
   }, [draft?.id]);
@@ -178,7 +195,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     }).catch((e) => setError(errorMessage(e)));
     fetchCards().then(rows => {
       setCards(rows);
-      setCardId(current => current || rows.find(card => card.name === 'アメックスカード')?.id || '');
+      defaultCardId.current = rows.find(card => card.name === 'アメックスカード')?.id || '';
+      setCardId(current => current || (keepCardEmpty.current ? '' : defaultCardId.current));
     }).catch(() => undefined);
     nextLotSeq().then(value => setLotSeq(String(value))).catch(() => undefined);
   }, []);
@@ -319,6 +337,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
         if (!title.trim() && !isWorkingAmazonReturn) throw new Error('型番を入力してください。');
         if (!salesChannel) throw new Error('販売先を選択してください。');
       }
+      const paymentToLearn = draft && paymentHint?.method === 'card' && !paymentHint.card_id && paymentHint.card_last4 ? paymentHint.card_last4 : null;
+      if (paymentToLearn && !cardId) throw new Error(`支払い方法を選んでください（購入したときのカードは下4桁${paymentToLearn}です）。`);
       if ((isAmazonReturn || isWorkingAmazonReturn) && !returnSku) throw new Error('返品商品は、元商品の通番号を入力して情報を読み込んでください。');
       if (isWorkingAmazonReturn && (!asin.trim() || !trackingNo.trim() || !marketplaceItemId.trim())) throw new Error('動作品Amazon返品は、ASIN・FNSKU（追跡番号欄）・ENA（商品ID欄）を入力してください。');
       if (marketplaceUrl.trim()) {
@@ -374,6 +394,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
         }
       }
       const created = await createItem(payload, spareId || undefined);
+      // 選んだカードを、その下4桁のカードとして覚える（次からは自動で入る）。失敗しても登録は済んでいる。
+      if (paymentToLearn && cardId) void learnPaymentCardNumber(paymentToLearn, cardId).catch(() => undefined);
       if (spareId) {
         setSpares(current => current.filter(row => row.id !== spareId));
         setSpareId('');
@@ -426,6 +448,10 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                   <option value="">—</option>
                   {cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
+                {draft && paymentHint && <small className={paymentHint.method === 'card' && !paymentHint.card_id ? 'purchase-payment-hint warn' : 'purchase-payment-hint'} role="status">
+                  購入時：{paymentHint.method === 'card' ? `カード 下4桁${paymentHint.card_last4}` : paymentHint.label}
+                  {paymentHint.card_name ? `（${paymentHint.card_name}）` : paymentHint.method === 'card' ? '（どのカードか未登録。選ぶと次から自動で入ります）' : ''}
+                </small>}
               </label>
               <label className="field"><span>{isWorkingAmazonReturn ? 'ENA' : '商品ID'}</span>
                 <input type="text" value={marketplaceItemId} onChange={(e) => changeItemId(e.target.value)} />

@@ -125,3 +125,7 @@ html:has(.kept-page:not([hidden]) .registration-workspace) { scrollbar-gutter:st
 .layout .spare-table-scroll .expense-selection { width:28px; height:20px; }
 .layout .spare-table-scroll .inventory-label { padding:0 6px; line-height:18px; }
 .layout .spare-table-scroll .inline-reference-link { padding:0 2px; }
+
+/* 2026-12-21 在庫登録：購入手続きの画面で控えた支払い方法 */
+.purchase-payment-hint { display:block; margin-top:2px; font-size:11px; line-height:1.4; color:var(--muted); }
+.purchase-payment-hint.warn { color:#a32d2d; font-weight:600; }
