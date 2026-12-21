@@ -14,7 +14,10 @@ import type {
 import { createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, findInventoryForAmazonReturn, fetchProduct, fetchProducts, fetchStaff, nextLotSeq } from '../api';
 import PurchaseDraftToSpare from '../components/PurchaseDraftToSpare';
 import { buildPurchaseUrl, parsePurchaseUrl } from '../purchaseUrl';
-import NumberInput, { halfWidthTextHandlers } from '../../../delivery/src/components/NumberInput';
+import NumberInput from '../../../delivery/src/components/NumberInput';
+
+// 2026-12-21 通番号は全角の英数字（１８９４ａａ）も半角に直す。
+const halfWidthSerial = (value: string) => value.replace(/[０-９Ａ-Ｚａ-ｚ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 
 const today = () => new Date().toISOString().slice(0, 10);
 const canAssignPurchase = (staff: Staff) => staff.is_active && (staff.role === 'admin' || staff.role === 'purchaser');
@@ -502,7 +505,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                   autoCapitalize="none" spellCheck={false} autoComplete="off"
                   placeholder={workStream === '付属品' ? '例：1894aa' : isAmazonReturn || isWorkingAmazonReturn ? '例：1z、1za' : undefined}
                   value={lotSeq}
-                  {...halfWidthTextHandlers(setLotSeq)}
+                  onChange={(e) => setLotSeq((e.nativeEvent as InputEvent | undefined)?.isComposing ? e.target.value : halfWidthSerial(e.target.value))}
+                  onCompositionEnd={(e) => setLotSeq(halfWidthSerial(e.currentTarget.value))}
                 />
               </label>
               {(isAmazonReturn || isWorkingAmazonReturn) && <p className="sub" role="status" style={{ gridColumn: '1 / -1', margin: 0 }}>{returnLookup || '元商品の通番号を入力すると、商品情報を読み込みます。'}</p>}

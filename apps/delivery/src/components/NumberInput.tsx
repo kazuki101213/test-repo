@@ -78,18 +78,3 @@ export default function NumberInput({ value, onChange, comma = false, min, max, 
   />;
 }
 
-/** 通番号・追跡番号など文字の欄用：全角の英数字を半角に直して渡す（日本語入力の途中は直さず、確定したときに直す）。 */
-export function halfWidthTextHandlers(onValue: (value: string) => void) {
-  return {
-    onChange: (event: ChangeEvent<HTMLInputElement>) => {
-      const composingNow = !!(event.nativeEvent as InputEvent | undefined)?.isComposing;
-      onValue(composingNow ? event.target.value : toHalfWidthText(event.target.value));
-    },
-    onCompositionEnd: (event: CompositionEvent<HTMLInputElement>) => onValue(toHalfWidthText((event.target as HTMLInputElement).value)),
-  };
-}
-
-/** 全角の英数字・ハイフンだけを半角にする（かな・漢字はそのまま）。 */
-export function toHalfWidthText(raw: string): string {
-  return raw.replace(/[０-９Ａ-Ｚａ-ｚ－]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
-}
