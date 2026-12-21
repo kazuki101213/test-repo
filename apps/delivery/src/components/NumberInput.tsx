@@ -42,11 +42,12 @@ export default function NumberInput({ value, onChange, comma = false, min, max, 
     if (!input) return;
     const number = numberInputValue(fromValue);
     const message = Number.isNaN(number) ? ''
+      : !options.decimal && !Number.isInteger(number) ? '整数で入力してください。'
       : minValue !== undefined && number < minValue ? `${formatNumberInput(String(minValue), comma)}以上で入力してください。`
       : maxValue !== undefined && number > maxValue ? `${formatNumberInput(String(maxValue), comma)}以下で入力してください。`
       : '';
     input.setCustomValidity(message);
-  }, [fromValue, minValue, maxValue, comma]);
+  }, [fromValue, minValue, maxValue, comma, options.decimal]);
 
   function commit(input: HTMLInputElement) {
     const raw = input.value;

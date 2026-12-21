@@ -3,7 +3,7 @@
 // 全角の数字・小数点・マイナス・カンマ・空白が混ざっても入力エラーにせず、半角の数字として扱う。
 
 export type NumberInputOptions = {
-  /** 小数を入れられる欄（寸法・重さ・絞り込みなど） */
+  /** 小数を入れられる欄（寸法・重さ・絞り込みなど）。入力の種類（キーボード）と確認に使う */
   decimal?: boolean;
   /** マイナスを入れられる欄（返金の差額・印刷位置の調整など） */
   negative?: boolean;
@@ -19,13 +19,10 @@ export function cleanNumberInput(raw: string, options: NumberInputOptions = {}):
   let text = toHalfWidth(raw).replace(/[\s,、]/g, '').replace(/[^0-9.\-]/g, '');
   const minus = options.negative && text.startsWith('-') ? '-' : '';
   text = text.replace(/-/g, '');
-  if (options.decimal) {
-    const dot = text.indexOf('.');
-    if (dot >= 0) text = `${text.slice(0, dot + 1)}${text.slice(dot + 1).replace(/\./g, '')}`;
-    if (text.startsWith('.')) text = `0${text}`;
-  } else {
-    text = text.replace(/\./g, '');
-  }
+  // 小数点は整数の欄でも消さない（「12.5」を「125」と別の金額にしないため）。整数の欄では、送る前に「整数で入力してください」で止める。
+  const dot = text.indexOf('.');
+  if (dot >= 0) text = `${text.slice(0, dot + 1)}${text.slice(dot + 1).replace(/\./g, '')}`;
+  if (text.startsWith('.')) text = `0${text}`;
   // 先頭の余分な0は取る（「007」→「7」、「0.5」はそのまま）。
   text = text.replace(/^0+(?=\d)/, '');
   return `${minus}${text}`;
