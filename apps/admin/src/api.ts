@@ -38,7 +38,7 @@ export async function createSpareAccessory(input: SpareAccessoryInput): Promise<
 }
 
 export async function findInventoryForSpare(serial: string): Promise<(Pick<ItemView, 'id' | 'sku' | 'title' | 'purchaser_id' | 'purchaser_name' | 'deliverer_id' | 'deliverer_name' | 'purchased_at' | 'cost_amount' | 'marketplace' | 'tracking_no' | 'asin' | 'model_no' | 'maker'> & { marketplace_item_id: string | null }) | null> {
-  const match = serial.trim().match(/^([0-9]+[a-z]*)$/i);
+  const match = serial.normalize('NFKC').trim().match(/^([0-9]+[a-z]*)$/i);
   if (!match) return null;
   const key = match[1]?.toUpperCase();
   if (!key) return null;
@@ -691,7 +691,7 @@ export type InventoryEdit = Pick<ItemView,
 > & Pick<InventoryItem, 'amazon_refund_amount' | 'non_amazon_refund_amount' | 'inventory_refund_amount' | 'marketplace_item_id'>;
 
 function normalizeInventoryAsin(value: string | null, productId: string | null): string | null {
-  const asin = value?.trim().toUpperCase();
+  const asin = value?.normalize('NFKC').trim().toUpperCase();
   if (!asin) {
     if (productId) throw new Error('商品リストに紐づく商品にはASINを入力してください。');
     return null;
@@ -768,7 +768,7 @@ export type SpareInventoryAccessory = Pick<ItemView,
 > & { marketplace_item_id: string | null };
 
 export async function findInventoryAccessoriesForSpare(serial: string): Promise<SpareInventoryAccessory[]> {
-  const match = serial.trim().match(/^(\d+)[a-z]*$/i);
+  const match = serial.normalize('NFKC').trim().match(/^(\d+)[a-z]*$/i);
   if (!match) return [];
   const lotSeq = Number(match[1]);
   if (!Number.isSafeInteger(lotSeq) || lotSeq <= 0) return [];
@@ -950,7 +950,7 @@ export async function amazonProductAmounts(asin: string, price: number, profitRa
 }
 
 export async function updateProductField(product: Product, field: ProductField, value: string): Promise<void> {
-  const next = field === 'asin' ? value.trim().toUpperCase() : value.trim();
+  const next = field === 'asin' ? value.normalize('NFKC').trim().toUpperCase() : value.trim();
   if (field === 'asin' && !/^[A-Z0-9]{10}$/.test(next)) throw new Error('ASINは英数字10文字で入力してください。');
   if (field === 'turnover' && next && !['高', '中', '低'].includes(next)) throw new Error('回転は高・中・低から選んでください。');
   if (field === 'note' && next.length > 500) throw new Error('メモは500文字までです。');
@@ -1083,7 +1083,7 @@ export async function updateProductNotifyMuted(product: Product, muted: boolean)
 }
 
 export async function updateProductDetails(product: Product, input: ProductDetailsInput): Promise<void> {
-  const asin = input.asin.trim().toUpperCase();
+  const asin = input.asin.normalize('NFKC').trim().toUpperCase();
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('ASINは英数字10文字で入力してください。');
   const parseNumber = (key: 'product_no'|'list_price'|'payout_estimate'|'target_cost', min: number) => {
     const raw = input[key].trim(); if (!raw) return null;
@@ -1129,7 +1129,7 @@ export async function updateProductDetails(product: Product, input: ProductDetai
 }
 
 export async function createProduct(input: ProductRegistrationInput): Promise<void> {
-  const asin = input.asin.trim().toUpperCase();
+  const asin = input.asin.normalize('NFKC').trim().toUpperCase();
   if (!/^[A-Z0-9]{10}$/.test(asin)) throw new Error('ASINは英数字10文字で入力してください。');
   const listPrice = input.list_price.trim() ? Number(input.list_price) : null;
   if (listPrice !== null && (!Number.isSafeInteger(listPrice) || listPrice < 0)) throw new Error('販売想定金額は0円以上の整数で入力してください。');

@@ -1,12 +1,14 @@
-import { useRef } from 'react';
-import type { ChangeEvent, FocusEvent, InputHTMLAttributes } from 'react';
+import { useRef, useState } from 'react';
+import type { ChangeEvent, CompositionEvent, FocusEvent, InputHTMLAttributes } from 'react';
 
 type DateInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | 'onBlur'> & {
   onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
   onBlur?: (event: FocusEvent<HTMLInputElement>) => void;
 };
 
-function normalizeDate(value: string, finalize = false) {
+function normalizeDate(input: string, finalize = false) {
+  // 2026-12-21 全角の数字・スラッシュ・ハイフン（２０２６／１２／２１）も半角に直して受け付ける。
+  const value = input.normalize('NFKC').replace(/[ー−‐]/g, '-');
   const parts = value.split(/[-/]/);
   const hasSeparator = parts.length > 1;
   if (hasSeparator) {
@@ -46,9 +48,13 @@ export default function DateInput({ onChange, onBlur, value, disabled, min, max,
   const pickerRef = useRef<HTMLInputElement>(null);
   const rawValue = value == null ? '' : String(value);
   const textValue = normalizeDate(rawValue);
+  // 日本語入力（IME）で打っている途中は書き換えず、確定したときに直す（途中で書き換えると数字が二重に入るため）。
+  const [composingText, setComposingText] = useState<string | null>(null);
 
   const handleTextChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const raw = event.currentTarget.value;
+    if ((event.nativeEvent as InputEvent).isComposing) { setComposingText(event.currentTarget.value); return; }
+    setComposingText(null);
+    const raw = event.currentTarget.value.normalize('NFKC');
     const formatted = normalizeDate(raw);
     const caret = event.currentTarget.selectionStart ?? raw.length;
     const digitsBeforeCaret = raw.slice(0, caret).replace(/\D/g, '').length;
@@ -84,9 +90,10 @@ export default function DateInput({ onChange, onBlur, value, disabled, min, max,
         inputMode="numeric"
         pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"
         placeholder={props.placeholder ?? 'YYYY-MM-DD'}
-        value={textValue}
+        value={composingText ?? textValue}
         disabled={disabled}
         onChange={handleTextChange}
+        onCompositionEnd={(event: CompositionEvent<HTMLInputElement>) => handleTextChange(event as unknown as ChangeEvent<HTMLInputElement>)}
         onBlur={handleTextBlur}
       />
       <button type="button" className="calendar-button" aria-label="カレンダーを開く" title="カレンダーを開く" disabled={disabled} onClick={openPicker}>

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type R
 import { productListingName, type DeliveryTask, type SellerDraft } from '@bussan/shared';
 import { fetchPhotoManufactureYear, fetchProductMaker, saveDeliveryDescription } from '../api';
 import { accessoryOptions, buildDescription, CONDITIONS_BY_TARGET, conditionForTarget, PRODUCT_TYPES, productLabel, SIZE_TIERS, storedCondition, withReportedDamage, type DescriptionTarget } from '../description';
+import NumberInput from './NumberInput';
 
 function initialTarget(task: DeliveryTask): DescriptionTarget {
   if (task.sales_channel === 'メルカリ') return 'mercari';
@@ -208,7 +209,7 @@ export default function DescriptionEditor({ task, listingSkus, onSaved, embedded
         <label>商品<select value={product} onChange={e => { setProduct(e.target.value); updateSelection(); }}><option value="">選択してください</option>{PRODUCT_TYPES.map(value => <option key={value} value={value}>{productLabel(value, task.work_stream)}</option>)}</select></label>
         <label>コンディション<ColoredSelect value={condition} onChange={e => { setCondition(e.target.value); updateSelection(); }}><option value="">選択してください</option>{CONDITIONS_BY_TARGET[target].map(value => <option key={value}>{value}</option>)}</ColoredSelect></label>
         {target !== 'amazon' && <label>メーカー<input value={manufacturer} onChange={e => { setManufacturer(e.target.value); updateSelection(); }} placeholder="商品リストから取得・必要に応じて修正" /></label>}
-        {target === 'amazon' && <label>製造年（任意）<input type="number" min={1900} max={2100} step={1} value={year} onChange={e => {
+        {target === 'amazon' && <label>製造年（任意）<NumberInput min={1900} max={2100} step={1} value={year} onChange={e => {
           yearEdited.current=true; setReadingYear(false); setYearStatus(''); setYear(e.target.value); setSaved(false); setNotice('');
         }} placeholder="例：2020" />{yearStatus&&<small role="status">{yearStatus}</small>}</label>}
       </div>);

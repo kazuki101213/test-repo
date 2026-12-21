@@ -14,6 +14,7 @@ import type {
 import { createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, findInventoryForAmazonReturn, fetchProduct, fetchProducts, fetchStaff, nextLotSeq } from '../api';
 import PurchaseDraftToSpare from '../components/PurchaseDraftToSpare';
 import { buildPurchaseUrl, parsePurchaseUrl } from '../purchaseUrl';
+import NumberInput, { halfWidthTextHandlers } from '../../../delivery/src/components/NumberInput';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const canAssignPurchase = (staff: Staff) => staff.is_active && (staff.role === 'admin' || staff.role === 'purchaser');
@@ -304,6 +305,10 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
       if (workStream === '付属品' && !/^[1-9][0-9]*[a-z]*$/.test(accessorySerial)) {
         throw new Error('付属品には本体と同じ通番号を入力してください（例：1894aa）。');
       }
+      // 2026-12-21 通番号の欄を数字専用（type="number"）から全角も入る文字の欄にしたので、数字以外が混ざったら止める。
+      if (workStream !== '付属品' && !isAmazonReturn && !isWorkingAmazonReturn && lotSeq.trim() !== '' && !/^[1-9][0-9]*$/.test(lotSeq.trim())) {
+        throw new Error('通番号は数字で入力してください。');
+      }
       if (workStream !== '付属品') {
         if (!delivererId) throw new Error('納品担当者を選択してください。');
         if (!marketplace) throw new Error('仕入先を選択してください。');
@@ -406,7 +411,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                 <DateInput className="registration-date" value={purchasedAt} onChange={(e) => setPurchasedAt(e.target.value)} required />
               </label>
               <label className="field"><span>仕入金額（円）</span>
-                <input type="number" min={0} value={cost} onChange={(e) => setCost(e.target.value === '' ? '' : Number(e.target.value))} required />
+                <NumberInput comma min={0} value={cost} onChange={(e) => setCost(e.target.value === '' ? '' : Number(e.target.value))} required />
               </label>
               <label className="field"><span>仕入先</span>
                 <ColoredSelect value={purchaseSource} onChange={(e) => { setPurchaseSource(e.target.value); setUrlOverride(null); }}>
@@ -458,10 +463,10 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                 </ColoredSelect>
               </label>
               <label className="field"><span>販売想定価格</span>
-                <input type="number" min={0} value={plannedPrice} onChange={(e) => setPlannedPrice(e.target.value === '' ? '' : Number(e.target.value))} />
+                <NumberInput comma min={0} value={plannedPrice} onChange={(e) => setPlannedPrice(e.target.value === '' ? '' : Number(e.target.value))} />
               </label>
               <label className="field"><span>振込想定金額</span>
-                <input type="number" min={0} value={plannedPayout} onChange={(e) => setPlannedPayout(e.target.value === '' ? '' : Number(e.target.value))} />
+                <NumberInput comma min={0} value={plannedPayout} onChange={(e) => setPlannedPayout(e.target.value === '' ? '' : Number(e.target.value))} />
               </label>
             </div>
             {overTarget && (
@@ -490,14 +495,14 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                 </select>
               </label>
               <label className="field"><span>{isAmazonReturn || isWorkingAmazonReturn ? '元商品の通番号' : '通番号'}</span>
+                {/* 2026-12-21 全角で打っても半角に直す（数字だけの通番号もカンマは付けない） */}
                 <input
-                  type={isAmazonReturn || isWorkingAmazonReturn || workStream === '付属品' ? 'text' : 'number'}
-                  min={isAmazonReturn || isWorkingAmazonReturn || workStream === '付属品' ? undefined : 1}
+                  type="text"
                   inputMode={isAmazonReturn || isWorkingAmazonReturn || workStream === '付属品' ? 'text' : 'numeric'}
-                  autoCapitalize="none" spellCheck={false}
+                  autoCapitalize="none" spellCheck={false} autoComplete="off"
                   placeholder={workStream === '付属品' ? '例：1894aa' : isAmazonReturn || isWorkingAmazonReturn ? '例：1z、1za' : undefined}
                   value={lotSeq}
-                  onChange={(e) => setLotSeq(e.target.value)}
+                  {...halfWidthTextHandlers(setLotSeq)}
                 />
               </label>
               {(isAmazonReturn || isWorkingAmazonReturn) && <p className="sub" role="status" style={{ gridColumn: '1 / -1', margin: 0 }}>{returnLookup || '元商品の通番号を入力すると、商品情報を読み込みます。'}</p>}
