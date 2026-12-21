@@ -70,6 +70,6 @@ export default function AmazonListingPrice({itemId,sku,salesChannel,productUrl}:
  }
  if(!supported)return <span>—</span>;
  return <div className="amazon-listing-price" ref={root}><form onSubmit={e=>{e.preventDefault();void save();}}><input aria-label={`${sku}のAmazon出品価格`} type="number" min={1} step={1} value={value} disabled={busy||!listing?.accountId} onChange={e=>setValue(e.target.value)} title={listing?.accountId==='amazon-2'?'Amazon2':'Amazon1'}/><button className="btn primary" type="submit" disabled={busy||!listing?.accountId||value===''}>{busy?'処理中':'反映'}</button></form>
-  {productUrl ? <a className="btn ghost amazon-listing-product-link" href={productUrl+PRICE_CARD_MARK} target="_blank" rel="noopener noreferrer" aria-label="Amazonの商品ページを別タブで開く">Amazon</a> : null}
+  {productUrl ? <a className="btn ghost amazon-listing-product-link" href={productUrl.split('#')[0]+PRICE_CARD_MARK} target="_blank" rel="noopener noreferrer" aria-label="Amazonの商品ページを別タブで開く">Amazon</a> : null}
   {listing?.accountId&&<small>{listing.accountId==='amazon-2'?'Amazon2':'Amazon1'}</small>}{error&&<div className="approved-price-error" role="alert">{error}<button type="button" className="inventory-cell-edit" disabled={busy} onClick={()=>void load()}>再取得</button></div>}{message&&<div role="status" className="approved-price-message">{message}</div>}</div>;
 }
