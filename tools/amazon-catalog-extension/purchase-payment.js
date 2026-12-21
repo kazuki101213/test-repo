@@ -82,7 +82,7 @@
     // 画面に出ていない選択肢（閉じた枠の中など）は見ない（Codex指摘）
     return [...document.querySelectorAll('input[type=radio]')].map(r => {
       const box = r.closest('label') || r.parentElement;
-      return { name: r.name || '', checked: r.checked, label: norm(box?.innerText || r.getAttribute('aria-label') || ''), shown: Boolean(box && box.getClientRects().length) };
+      return { name: r.name || '', checked: r.checked, label: norm(box?.innerText || r.getAttribute('aria-label') || ''), shown: Boolean(box && box.getClientRects().length && (typeof box.checkVisibility !== 'function' || box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))) };
     }).filter(r => r.shown);
   }
   function check() {
