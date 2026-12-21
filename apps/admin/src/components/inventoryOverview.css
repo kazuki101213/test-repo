@@ -64,7 +64,8 @@
 /* 2026-12-21 ユーザー指示：入力欄は金額（例 1,234,567）が収まる幅まで短くする。カンマ付きで右寄せ */
 .amazon-listing-price input { flex:0 0 auto; width:7.5em; max-width:calc(100% - 46px); min-width:0; height:32px; padding:2px 4px; font:inherit; text-align:right; background:var(--surface); }
 .amazon-listing-price .btn { min-height:var(--action-button-min-height,32px); font-size:12px; }
-.amazon-listing-price .amazon-listing-product-link { display:flex; width:max-content; margin:4px 0 0 auto; }
+.amazon-listing-price-actions { display:flex; flex-direction:column; align-items:flex-end; width:max-content; max-width:100%; }
+.amazon-listing-price .amazon-listing-product-link { display:flex; width:max-content; margin:4px 0 0; }
 .amazon-listing-price small { display:block; font-size:10px; color:var(--muted); }
 .approved-price-error,.approved-price-message { font-size:11px; line-height:16px; overflow-wrap:anywhere; }
 .approved-price-error { color:var(--danger); }
