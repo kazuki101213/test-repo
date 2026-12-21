@@ -19,7 +19,7 @@ export function caretAfterFormat(raw: string, caret: number, formatted: string):
   if (digitsBefore <= 0) return 0;
   let seen = 0;
   for (let i = 0; i < formatted.length; i++) {
-    if (/\d/.test(formatted[i]) && ++seen === digitsBefore) return i + 1;
+    if (/\d/.test(formatted.charAt(i)) && ++seen === digitsBefore) return i + 1;
   }
   return formatted.length;
 }
