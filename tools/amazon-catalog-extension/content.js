@@ -138,7 +138,11 @@ function mountAmazonCatalog(panelStyle) {
     const close = document.createElement('button');
     close.type = 'button';
     close.textContent = '閉じる';
-    close.addEventListener('click', () => priceHost.remove());
+    // 閉じても見出しだけ残し、「開く」で戻せる（Codex指摘：消すと同じ商品では出し直せない）。
+    close.addEventListener('click', () => {
+      const folded = card.classList.toggle('folded');
+      close.textContent = folded ? '開く' : '閉じる';
+    });
     header.append(close);
     // 価格変更のカードは自分だけで動かせる（登録のカードの位置は変えない）。
     let drag;
