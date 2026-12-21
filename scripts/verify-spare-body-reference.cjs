@@ -17,7 +17,7 @@ const component={exports:{},require:name=>/(^|\/)useSearchJump$/.test(name)?{use
 vm.runInNewContext(compile('apps/admin/src/pages/Spares.tsx'),component);
 function all(node,out=[]){if(Array.isArray(node))node.forEach(n=>all(n,out));else if(node&&typeof node==='object'){out.push(node);all(node.props?.children,out)}return out}
 async function settle(){for(let n=0;n<25;n++){if(dirty){cursor=0;dirty=false;tree=component.exports.default({me:{id:'AA',role:'admin'}});pending.splice(0).forEach(fn=>fn())}await Promise.resolve()}}
-function field(label){const row=all(tree).find(n=>n.type==='label'&&all(n).some(child=>child.type==='span'&&child.props.children===label));return all(row).find(n=>n.type==='input')}
+function field(label){const row=all(tree).find(n=>n.type==='label'&&all(n).some(child=>child.type==='span'&&child.props.children===label));return all(row).find(n=>(n.type==='input'||(n.type===undefined&&n.props&&'value' in n.props)))}
 (async()=>{
  const [source, second]=await api.exports.findInventoryAccessoriesForSpare('2398');assert.equal(source.maker,'SHARP');assert.equal(source.purchaser_id,'EE');assert.equal(source.cost_amount,1450);assert.equal(source.deliverer_id,'MM');assert.equal(source.marketplace_item_id,'source-id-1');assert.equal(second.marketplace_item_id,'source-id-2');
  const [returned]=await api.exports.findInventoryAccessoriesForSpare('2398a');assert.equal(returned.id,'remote-a');assert.equal(returned.maker,'SONY');assert.equal(returned.deliverer_id,'II');
