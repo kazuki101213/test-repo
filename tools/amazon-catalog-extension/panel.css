@@ -213,13 +213,19 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 #registration .battery-cell { display: flex; flex: 1 1 0; min-width: 0; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 #registration .battery-cell input { flex: 1 1 0; width: 0; min-width: 0; text-align: right; }
 
-/* 2026-12-21 出品中の在庫の価格（入力・相場のボタン・反映） */
-#listing-prices { margin: 6px 0; padding: 6px; border: 1px solid #c9d6cd; border-radius: 6px; background: #f7fbf8; }
-#listing-prices .listing-title { margin: 0 0 2px; font-weight: 700; }
-#listing-prices .listing-row { margin: 4px 0 0; padding-top: 4px; border-top: 1px dashed #d5dfd8; }
-#listing-prices .listing-head { margin: 0; font-size: 12px; }
-#listing-prices .listing-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0; }
-#listing-prices .listing-chip { padding: 2px 6px; font-size: 11px; line-height: 1.4; border: 1px solid #a5b4aa; border-radius: 6px; background: white; }
-#listing-prices .listing-input { display: flex; align-items: center; gap: 4px; }
-#listing-prices .listing-input input { width: 7em; }
-#listing-prices p[role=status] { margin: 2px 0 0; }
+/* 2026-12-21 価格変更のカード（登録のカードの下に別の枠） */
+.price-card { margin-top: 8px; background: #f6f7f3; border: 1px solid #a5b4aa; border-radius: 10px; box-shadow: 0 4px 20px #172a2326; overflow: hidden; }
+.price-card[hidden], .price-card.closed { display: none; }
+.price-card header { padding: 4px 8px; background: #e6eef6; }
+.price-card h2 { margin: 0; font-size: 13px; }
+.price-card-body { padding: 2px 8px 8px; max-height: 38vh; overflow: auto; scrollbar-width: none; }
+:host(.with-price) #catalog-panel-body { max-height: min(42vh, calc(100vh - 72px)); }
+.price-card .listing-row { margin: 4px 0 0; padding-top: 4px; border-top: 1px dashed #d5dfd8; }
+.price-card .listing-row:first-child { border-top: 0; }
+.price-card .listing-head { margin: 0; font-size: 12px; }
+.price-card .listing-chips { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0; }
+.price-card .listing-chip { padding: 2px 5px; font-size: 11px; line-height: 1.4; border: 1px solid #a5b4aa; border-radius: 6px; background: white; }
+.price-card .listing-input { display: flex; align-items: center; gap: 4px; }
+.price-card .listing-input input { width: 7em; }
+.price-card p[role=status] { margin: 2px 0 0; }
+.price-card p[role=status]:empty { display: none; }

@@ -13,6 +13,7 @@ function mountAmazonCatalog(panelStyle) {
   let view;
   let main;
   let openButton;
+  let priceCard;
   let closed = false;
   let side = 'right';
   let position;
@@ -78,6 +79,7 @@ function mountAmazonCatalog(panelStyle) {
     host.classList.toggle('on-left', side === 'left');
     host.classList.toggle('panel-closed', closed);
     main.hidden = closed;
+    priceCard.classList.toggle('closed', closed);
     openButton.hidden = !closed;
     placePanel();
     if (!closed && !view) view = mountCatalogView(root);
@@ -116,7 +118,11 @@ function mountAmazonCatalog(panelStyle) {
     });
     openButton.className = 'panel-open primary';
     openButton.id = 'panel-show';
-    root.replaceChildren(main, openButton);
+    priceCard = createPriceCardMarkup();
+    const priceHeader = priceCard.querySelector('header');
+    priceHeader.title = 'ドラッグで移動';
+    enableDrag(priceHeader);
+    root.replaceChildren(main, priceCard, openButton);
     updateLayout();
   }
 
