@@ -20,12 +20,14 @@ for(const mode of ['anonymous','nonadmin','read','duplicate','stale','wrongAsin'
  const json=(body:unknown,status=200)=>Promise.resolve(new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}}));
  try{
   Deno.env.set('SUPABASE_URL','https://test.supabase.co');Deno.env.set('SUPABASE_ANON_KEY','test-key');for(const prefix of ['AMAZON_','AMAZON_2_'])for(const field of ['LWA_CLIENT_ID','LWA_CLIENT_SECRET','LWA_REFRESH_TOKEN','SELLER_ID'])Deno.env.set(prefix+field,prefix==='AMAZON_'?'one':'two');
+  const logs:any[]=[];
   globalThis.fetch=((input:RequestInfo|URL,init?:RequestInit)=>{const url=String(input);urls.push(url);
    if(url.includes('/auth/v1/user'))return json({id:'admin',aud:'authenticated'});
    if(url.includes('/rpc/is_admin'))return json(mode!=='nonadmin');
    if(url.includes('/rest/v1/items'))return json([{id,sku,asin:'B000TEST01',sales_channel:linked?'自己発送2':mode==='wrongAccount'?'FBA1':'FBA',
     status:++itemReads>1&&mode==='stateChanged'?'販売済':'出品中',is_accessory:!linked}]);
    if(url.includes('/rest/v1/amazon_listing_submissions'))return json([]);
+   if(url.includes('/rest/v1/amazon_price_updates')){logs.push(JSON.parse(String(init?.body)));return json([],201);}
    if(url.includes('/rest/v1/item_sku_aliases'))return json(linked&&!(++aliasReads>1&&mode==='changedLinkedSku')?[{item_id:id,sku:linkedSku}]:[]);
    if(url.includes('/auth/o2/token'))return json({access_token:new URLSearchParams(String(init?.body)).get('client_id')});
    amazonCalls++;assert(url.startsWith('https://sellingpartnerapi-fe.amazon.com/'),'wrong endpoint');const second=url.includes('/two');
@@ -45,8 +47,8 @@ for(const mode of ['anonymous','nonadmin','read','duplicate','stale','wrongAsin'
   assert(!JSON.stringify(data).includes('private-token'),'upstream secrets must not be echoed');
   if(['anonymous','nonadmin'].includes(mode)){assert(result.status===(mode==='anonymous'?401:403));assert(amazonCalls===0)}
   else if(read){assert(result.status===200);assert(data.rows[0].accountId===(['read','linkedSkuRead'].includes(mode)?'amazon-2':undefined));if(mode==='linkedSkuRead')assert(data.rows[0].sellerSku===linkedSku&&data.rows[0].sku===sku);assert(patches===0)}
-  else if(['accepted','pending','verifyFails','linkedSkuWrite'].includes(mode)){assert(result.status===200);assert(patches===1,'accepted writes never retried');assert(data.verified===['accepted','linkedSkuWrite'].includes(mode));assert((patchBody as any).patches[0].value[1].our_price[0].schedule[0].value_with_tax===900)}
-  else{assert(result.status>=400,mode+' must fail');assert(patches===(mode==='rejected'?1:0),'unexpected write')}
+  else if(['accepted','pending','verifyFails','linkedSkuWrite'].includes(mode)){assert(result.status===200);assert(patches===1,'accepted writes never retried');assert(data.verified===['accepted','linkedSkuWrite'].includes(mode));assert((patchBody as any).patches[0].value[1].our_price[0].schedule[0].value_with_tax===900);const log=Array.isArray(logs[0])?logs[0][0]:logs[0];assert(logs.length===1&&log.item_id===id&&log.price===1200&&log.verified===data.verified&&log.source==='app','accepted write must be logged once')}
+  else{assert(result.status>=400,mode+' must fail');assert(logs.length===0,'failed writes must not be logged');assert(patches===(mode==='rejected'?1:0),'unexpected write')}
  }finally{globalThis.fetch=originalFetch;keys.forEach((k,i)=>originalEnv[i]===undefined?Deno.env.delete(k):Deno.env.set(k,originalEnv[i]!))}
 });
 
