@@ -8,12 +8,20 @@ function mountAmazonCatalog(panelStyle) {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(panelStyle);
   root.adoptedStyleSheets = [sheet];
+  // 2026-12-21 ユーザー指示：価格変更は登録のカードとは別のカード。登録のカードの位置・高さ・中身を変えないよう、
+  // 別の枠（別のshadow root）にして画面の反対側に出す。出品中の在庫があるときだけ見える。
+  const priceHost = document.createElement('div');
+  priceHost.id = id + '-price';
+  const priceRoot = priceHost.attachShadow({ mode: 'closed' });
+  const priceSheet = new CSSStyleSheet();
+  priceSheet.replaceSync(':host { inset: 50% auto auto 16px !important; } :host(.on-left) { inset: 50% 16px auto auto !important; }');
+  priceRoot.adoptedStyleSheets = [sheet, priceSheet];
+  let pricePosition;
 
   let currentAsin;
   let view;
   let main;
   let openButton;
-  let priceCard;
   let closed = false;
   let side = 'right';
   let position;
@@ -30,6 +38,7 @@ function mountAmazonCatalog(panelStyle) {
     view?.dispose();
     if (chrome.runtime?.id) chrome.runtime.onMessage.removeListener(onMessage);
     host.remove();
+    priceHost.remove();
     sizeObserver.disconnect();
     window.removeEventListener('resize', placePanel);
     clearInterval(timer);
@@ -79,10 +88,9 @@ function mountAmazonCatalog(panelStyle) {
     host.classList.toggle('on-left', side === 'left');
     host.classList.toggle('panel-closed', closed);
     main.hidden = closed;
-    priceCard.classList.toggle('closed', closed);
     openButton.hidden = !closed;
     placePanel();
-    if (!closed && !view) view = mountCatalogView(root);
+    if (!closed && !view) view = mountCatalogView(root, priceRoot);
   }
 
   function updatePreference(message) {
@@ -118,12 +126,42 @@ function mountAmazonCatalog(panelStyle) {
     });
     openButton.className = 'panel-open primary';
     openButton.id = 'panel-show';
-    priceCard = createPriceCardMarkup();
-    const priceHeader = priceCard.querySelector('header');
-    priceHeader.title = 'ドラッグで移動';
-    enableDrag(priceHeader);
-    root.replaceChildren(main, priceCard, openButton);
+    root.replaceChildren(main, openButton);
+    mountPriceCard();
     updateLayout();
+  }
+
+  function mountPriceCard() {
+    const card = createPriceCardMarkup();
+    const header = card.querySelector('header');
+    header.title = 'ドラッグで移動';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '閉じる';
+    close.addEventListener('click', () => priceHost.remove());
+    header.append(close);
+    // 価格変更のカードは自分だけで動かせる（登録のカードの位置は変えない）。
+    let drag;
+    header.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0 || event.target.closest('button, a')) return;
+      const box = priceHost.getBoundingClientRect();
+      drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: box.left, y: box.top };
+      header.setPointerCapture(event.pointerId);
+    });
+    header.addEventListener('pointermove', event => {
+      if (drag?.id !== event.pointerId) return;
+      pricePosition = {
+        x: Math.max(0, Math.min(drag.x + event.clientX - drag.startX, document.documentElement.clientWidth - priceHost.offsetWidth)),
+        y: Math.max(0, Math.min(drag.y + event.clientY - drag.startY, document.documentElement.clientHeight - priceHost.offsetHeight)),
+      };
+      priceHost.classList.add('positioned');
+      priceHost.style.setProperty('--panel-x', pricePosition.x + 'px');
+      priceHost.style.setProperty('--panel-y', pricePosition.y + 'px');
+    });
+    header.addEventListener('lostpointercapture', () => { drag = undefined; });
+    priceRoot.replaceChildren(card);
+    priceHost.classList.toggle('on-left', side === 'left');
+    if (!priceHost.isConnected) document.documentElement.append(priceHost);
   }
 
   function syncProduct() {
@@ -157,6 +195,7 @@ function mountAmazonCatalog(panelStyle) {
       mountPanel();
     } else {
       host.remove();
+      priceHost.remove();
     }
   }
   const timer = setInterval(syncProduct, 750);

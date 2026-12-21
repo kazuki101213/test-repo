@@ -213,13 +213,13 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 #registration .battery-cell { display: flex; flex: 1 1 0; min-width: 0; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 #registration .battery-cell input { flex: 1 1 0; width: 0; min-width: 0; text-align: right; }
 
-/* 2026-12-21 価格変更のカード（登録のカードの下に別の枠） */
-.price-card { margin-top: 8px; background: #f6f7f3; border: 1px solid #a5b4aa; border-radius: 10px; box-shadow: 0 4px 20px #172a2326; overflow: hidden; }
+/* 2026-12-21 価格変更のカード（登録のカードとは別の枠・反対側） */
+.price-card { background: #f6f7f3; border: 1px solid #a5b4aa; border-radius: 10px; box-shadow: 0 4px 20px #172a2326; overflow: hidden; }
 .price-card[hidden], .price-card.closed { display: none; }
-.price-card header { padding: 4px 8px; background: #e6eef6; }
+.price-card header { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; background: #e6eef6; cursor: grab; user-select: none; touch-action: none; }
+.price-card header button { padding: 2px 6px; font-size: 12px; }
 .price-card h2 { margin: 0; font-size: 13px; }
-.price-card-body { padding: 2px 8px 8px; max-height: 38vh; overflow: auto; scrollbar-width: none; }
-:host(.with-price) #catalog-panel-body { max-height: min(42vh, calc(100vh - 72px)); }
+.price-card-body { padding: 2px 8px 8px; max-height: min(65vh, calc(100vh - 72px)); overflow: auto; scrollbar-width: none; }
 .price-card .listing-row { margin: 4px 0 0; padding-top: 4px; border-top: 1px dashed #d5dfd8; }
 .price-card .listing-row:first-child { border-top: 0; }
 .price-card .listing-head { margin: 0; font-size: 12px; }

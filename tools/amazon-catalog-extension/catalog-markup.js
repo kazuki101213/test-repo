@@ -139,7 +139,7 @@ export function createCatalogMarkup() {
 }
 
 // 2026-12-21 ユーザー指示：登録のカードと価格変更のカードを分ける（一緒だと分からなくなる）。
-// 価格変更のカードは登録のカードの下に別の枠で出す。このASINで出品中の在庫があるときだけ出す。
+// 価格変更のカードは別の枠（content.js の priceHost）で、登録のカードの反対側に出す。このASINで出品中の在庫があるときだけ出す。
 export function createPriceCardMarkup() {
   const element = (tag, attributes = {}, ...children) => {
     const node = document.createElement(tag);
