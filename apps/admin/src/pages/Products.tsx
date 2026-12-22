@@ -323,7 +323,8 @@ export default function Products({ me }: { me: Staff }) {
               {activeOptions(p).map(option => {
                 const editOption = (field: ProductOptionField) => setOptionEditing({ option, asin: p.asin, turnover: p.turnover ?? null, field, value: String(option[field] ?? '') });
                 return <tr key={option.id} className="product-option-row">
-                  <td className="num">{productNumberLabel(p.product_no)}</td>
+                  {/* 2026-12-22 通りは自分の品番（商品と重ならない番号）を出す */}
+                  <td className="num">{productNumberLabel(option.product_no ?? null)}</td>
                   <td className="sub">{p.asin}</td><td className="sub">{p.model_no ?? ''}</td><td />
                   <td className={option.color?.trim() ? '' : 'sub'}>{option.color?.trim() || p.color?.trim() || ''}</td>
                   <td><button className="inventory-cell-edit" onClick={() => editOption('label')}>{option.label || '—'}</button></td>

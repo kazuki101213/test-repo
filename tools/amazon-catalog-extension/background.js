@@ -1,5 +1,5 @@
 import { asinFromUrl, readAmazonProduct } from './amazon.js';
-import { adminCall, catalogInsight, draftFillAddress, openAdminToken, catalogLookup, catalogNumberPreview, catalogOwnerPreference, catalogPayout, catalogRegister, moveCatalogNumber, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
+import { adminCall, catalogInsight, draftFillAddress, openAdminToken, catalogLookup, catalogNumberPreview, catalogOwnerPreference, catalogPayout, catalogRegister, moveCatalogNumber, moveOptionNumber, catalogOptionNumberPreview, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
 import { lookupKeepa } from './keepa.js';
 import { listingPrices, writeListingPrice } from './listing-price.js';
 import { bidStock } from './bid-stock.js';
@@ -303,6 +303,14 @@ async function handle(message, sender) {
   if (message.type === 'catalog-move-number') {
     await verifySelection(tabId, message.pageAsin ?? message.asin);
     return moveCatalogNumber(message.asin, message);
+  }
+  if (message.type === 'catalog-option-number-preview') {
+    await verifySelection(tabId, message.pageAsin ?? message.asin);
+    return catalogOptionNumberPreview(message.productId);
+  }
+  if (message.type === 'catalog-move-option-number') {
+    await verifySelection(tabId, message.pageAsin ?? message.asin);
+    return moveOptionNumber(message);
   }
   if (message.type === 'catalog-number-preview') {
     await verifySelection(tabId, message.asin);

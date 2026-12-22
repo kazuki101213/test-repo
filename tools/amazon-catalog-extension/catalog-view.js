@@ -355,10 +355,26 @@ export function mountCatalogView(root, priceRoot = null) {
   fillChoices(priceForm);
   fillChoices(optionForm);
   // 通りの追加の欄：型番〜サイズ区分は元の商品の値（触れない欄）。
+  // 2026-12-22 通りを追加したら付く品番を出す（手で変えたら、追加の後にその番号へ移す）。
+  const optionNumber = optionForm.elements.product_no;
+  optionNumber.addEventListener('input', () => { if (optionNumber.value === '') delete optionNumber.dataset.edited; else optionNumber.dataset.edited = '1'; });
+  let optionNumberTicket = 0;
+  async function refreshOptionNumber() {
+    if (!catalogItem?.id || !product || optionNumber.dataset.edited === '1') return;
+    const ticket = ++optionNumberTicket;
+    try {
+      const next = await send('catalog-option-number-preview', { asin: product.asin, productId: catalogItem.id });
+      if (ticket === optionNumberTicket && optionNumber.dataset.edited !== '1') optionNumber.value = next ?? '';
+    } catch {
+      if (ticket === optionNumberTicket && optionNumber.dataset.edited !== '1') optionNumber.value = '';
+    }
+  }
   function fillInherited() {
     const target = optionForm.elements;
     for (const name of ['model_no', 'maker', 'genre', 'shipping_category']) target[name].value = catalogItem?.[name] ?? '';
     setTierLabel(target.shipping_category, catalogItem?.amazon_size_tier);
+    if (optionForm.dataset.itemId !== (catalogItem?.id ?? '')) { delete optionNumber.dataset.edited; optionForm.dataset.itemId = catalogItem?.id ?? ''; }
+    void refreshOptionNumber();
   }
   let group = null;
 
@@ -400,7 +416,7 @@ export function mountCatalogView(root, priceRoot = null) {
   function entryBlock(entry, item) {
     const isOption = entry.kind === 'option';
     const owner = isOption ? (group?.items.find(other => other.kind === 'product' && other.id === entry.product_id) ?? item ?? {}) : entry;
-    const block = createEntryForm({ asin: owner.asin ?? '', withNumber: !isOption, inherit: isOption });
+    const block = createEntryForm({ asin: owner.asin ?? '', withNumber: true, inherit: isOption });
     block.dataset.key = entry.kind + ':' + entry.id;
     block.addEventListener('input', () => { block.dataset.edited = '1'; });
     enhanceNumberInputs(block);
@@ -438,6 +454,11 @@ export function mountCatalogView(root, priceRoot = null) {
             // 回転を空にした通りは元の商品の回転を使う（Codex指摘：計算も同じ回転で）。
             turnover: ('turnover' in changes ? changes.turnover || owner.turnover : entry.turnover ?? owner.turnover) ?? null, changes,
           });
+          // 2026-12-22 通りの品番を変えたら、その番号へ移す（間の番号は1つずつずれる）。
+          const wanted = Number(el.product_no.value);
+          if (el.product_no.value !== '' && Number.isSafeInteger(wanted) && wanted >= 1 && wanted !== entry.product_no) {
+            await send('catalog-move-option-number', { pageAsin: product.asin, asin: product.asin, id: entry.id, userId, to: wanted });
+          }
         } else {
           const updated = await send('catalog-update-price', {
             pageAsin: product.asin, asin: entry.asin, id: entry.id, userId, previousPrice: entry.list_price ?? null, price: el.list_price.value,
@@ -766,6 +787,11 @@ export function mountCatalogView(root, priceRoot = null) {
         asin: product.asin, userId, ownerId, product: { ...values, model_no: catalogItem.model_no ?? '', maker: catalogItem.maker ?? '' },
       });
       if (!result.option) throw new Error([values.color, values.variant_label].map(v => String(v ?? '').trim()).filter(Boolean).join(' ') + 'は登録済みです。');
+      const wantedNo = Number(optionNumber.value);
+      if (optionNumber.dataset.edited === '1' && Number.isSafeInteger(wantedNo) && wantedNo >= 1 && wantedNo !== result.option.product_no) {
+        await send('catalog-move-option-number', { asin: product.asin, id: result.option.id, userId, to: wantedNo });
+      }
+      delete optionNumber.dataset.edited;
       optionForm.reset();
       fillInherited();
       delete optionForm.elements.list_price.dataset.edited;

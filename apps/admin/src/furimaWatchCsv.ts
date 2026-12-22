@@ -41,7 +41,11 @@ export function furimaWatchCsvRows(products: readonly Product[], stock: Readonly
       : first.color?.trim() || first.variant_label?.trim()
         ? [head, first.color?.trim(), first.variant_label?.trim()].filter(Boolean).join(' ')
         : first.maker ?? '';
-    const number = group.length > 1 ? group.map(product => product.product_no ?? '').join('・') : (first.product_no ?? '') + (count > 1 ? '・' + count + '通り' : '');
+    // 2026-12-22 通りにも自分の品番が付いた。通りがあるときは、商品と通りの品番を並べる（例：684・685）。
+    const optionNumbers = group.flatMap(product => (product.product_options ?? []).filter(option => option.is_active && option.product_no != null).map(option => option.product_no as number));
+    const number = group.length > 1 ? group.map(product => product.product_no ?? '').join('・')
+      : optionNumbers.length ? [first.product_no ?? '', ...optionNumbers].join('・')
+      : (first.product_no ?? '') + (count > 1 ? '・' + count + '通り' : '');
     const name = [
       first.turnover ?? '', held, roundUpHundred(top.cost), model, maker,
       group.some(product => product.has_sold_before) ? '有' : '無',
