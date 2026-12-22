@@ -107,6 +107,10 @@ header { padding: 4px 8px; }
 .variant-row input { width: 56px; min-height: 22px; padding: 1px 3px; text-align: right; }
 .variant-row input.rate { width: 38px; }
 .variant-row button { padding: 1px 6px; }
+/* 2026-12-22 ユーザー指示：通りの行の「変更」が縦に折れないよう、横1行で出す（欄の幅を少し詰める）。 */
+.variant-row button { flex: 0 0 44px; width: 44px; padding: 1px 0; white-space: nowrap; }
+.variant-row input { flex: 0 1 56px; min-width: 0; }
+.variant-row input.rate { flex-basis: 38px; }
 .panel-controls button { white-space: nowrap; }
 #settings { font-size: 11px; padding: 2px 4px; }
 .compact-fields .rate { flex-basis: 44px; }
