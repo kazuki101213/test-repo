@@ -67,8 +67,6 @@ export function mountCatalogView(root, priceRoot = null) {
   const yen = value => value === null ? '—' : format.format(value) + '円';
   let product;
   let catalogItem;
-  // 追加した直後は、金額・利益率の変更欄を出さずに「追加しました」だけ表示する（ページを開き直すと出る）。
-  let justAddedId = null;
 
   let userId;
   let ownerId = '';
@@ -85,6 +83,7 @@ export function mountCatalogView(root, priceRoot = null) {
   let checking = false;
   let saving = false;
   let checkAgain = false;
+  let checkedOnce = false; // 登録状況を1回でも確かめたか
   let keepaMessage = '';
   // 2026-11-30 出品○×・相場・振込想定・仕入れ目標（商品ページを開いたときに1回だけ読み込む）。
   const insight = $('#amazon-insight');
@@ -458,7 +457,7 @@ export function mountCatalogView(root, priceRoot = null) {
 
   function showCatalog(item) {
     catalogItem = item;
-    priceForm.hidden = !item?.is_active || item.id === justAddedId;
+    priceForm.hidden = !item?.is_active;
     // 2026-11-30 ユーザー指示：画面に戻るたびの読み直しで、手で入れた品番・金額・利益率を元に戻さない。
     // 同じ商品のあいだは手で変えた欄をそのまま残し、商品が変わったか「変更」で保存したときだけ入れ直す。
     const sameItem = Boolean(item) && priceForm.dataset.itemId === item.id;
@@ -518,7 +517,9 @@ export function mountCatalogView(root, priceRoot = null) {
     }
     checking = true;
     $('#register').disabled = true;
-    $('#catalog-message').textContent = '登録状況を確認しています…';
+    // 2026-12-22 画面に戻ったときの確かめ直しでは、この1行を出さない（出すとパネルの高さが変わって位置がずれ、
+    // 「閉じる」などの1回目の押しが外れていた）。最初の確認のときだけ出す。
+    if (!checkedOnce) $('#catalog-message').textContent = '登録状況を確認しています…';
     try {
       const result = await send('catalog-lookup', { asin: product.asin });
       if (!Array.isArray(result?.owners)) {
@@ -551,6 +552,7 @@ export function mountCatalogView(root, priceRoot = null) {
       $('#catalog-message').textContent = error.message;
     } finally {
       checking = false;
+      checkedOnce = true; // 失敗しても、次からの確かめ直しでは「確認しています」を出さない（Codex指摘）
       $('#register').disabled = false;
       if (checkAgain) {
         checkAgain = false;
@@ -741,7 +743,7 @@ export function mountCatalogView(root, priceRoot = null) {
           battery: $('#battery-row').dataset.edited === '1' ? { count: fields.battery_count.value, weightGrams: fields.battery_weight.value } : null,
         },
       });
-      if (result.created) justAddedId = result.product.id;
+      // 2026-12-22 ユーザー指示：追加したら、ページを読み直さなくても、すぐ登録済みの形（変更＋追加）にする。
       showCatalog(result.product);
       if (result.created) $('#catalog-message').textContent = '商品リストに追加しました。';
     } catch (error) {
