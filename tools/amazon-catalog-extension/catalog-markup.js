@@ -21,8 +21,9 @@ export function createCatalogMarkup() {
   const status = (id, label = '') => element('p', { id, role: 'status' }, label);
   const field = (label, tag, name, attributes = {}, className = '') =>
     element('label', className ? { class: className } : {}, label, element(tag, { name, ...attributes }));
-  const rateAttributes = { type: 'number', min: '0', max: '99', step: '1', inputmode: 'numeric' };
-  const priceAttributes = { type: 'number', min: '0', max: '2147483647', step: '1', inputmode: 'numeric' };
+  const rateAttributes = { 'data-number': 'integer', maxlength: '2' };
+  const priceAttributes = { 'data-number': 'money', maxlength: '11' }; // 999,999,999円まで（DBの上限21億より下）
+  // 2026-12-22 数字の欄は data-number（number-input.js で全角→半角、金額はカンマ付き）。
   // 2026-12-07 ユーザー指示：品番・金額・利益率・追加（変更）の下の1行にメモ。管理アプリの商品リストのメモと同じ値。
   const memo = () => element('div', { class: 'reg-row memo-row' },
     element('textarea', { name: 'note', rows: '1', maxlength: '500', placeholder: 'メモ（任意）', 'aria-label': 'メモ' }));
@@ -58,7 +59,7 @@ export function createCatalogMarkup() {
           element('div', { class: 'line' },
             element('span', { class: 'target-label' },
               element('span', { id: 'insight-target-label' }, '仕入目標価格'),
-              element('input', { type: 'number', min: '0', max: '99', step: '1', inputmode: 'numeric', id: 'insight-rate', name: 'insight_rate', 'aria-label': '仕入目標価格の利益率（%）' }),
+              element('input', { 'data-number': 'integer', maxlength: '2', id: 'insight-rate', name: 'insight_rate', 'aria-label': '仕入目標価格の利益率（%）' }),
               element('span', { 'aria-hidden': 'true' }, '%')),
             element('b', { id: 'insight-target' })),
           element('p', { id: 'insight-status', class: 'meta', role: 'status' })),
@@ -75,7 +76,7 @@ export function createCatalogMarkup() {
         element('form', { id: 'catalog-price-form', class: 'money-row', hidden: '' },
           element('span', { class: 'money-cell' },
             // 2026-11-30 ユーザー指示：登録済みでも金額の左に品番。変えて「変更」でその番号へ移す。
-            element('input', { type: 'number', min: '1', max: '99999', step: '1', inputmode: 'numeric', name: 'product_no', class: 'number', placeholder: '品番', 'aria-label': '品番' }),
+            element('input', { 'data-number': 'integer', maxlength: '5', name: 'product_no', class: 'number', placeholder: '品番', 'aria-label': '品番' }),
             element('input', { ...priceAttributes, name: 'list_price', class: 'money', 'aria-label': '販売想定金額（円）' }),
             element('span', { class: 'unit', 'aria-hidden': 'true' }, '円')),
           element('span', { class: 'rate-cell' },
@@ -115,9 +116,9 @@ export function createCatalogMarkup() {
           // 2026-12-19 ユーザー指示：Amazonの出品に電池の情報が要る商品だけ出す。値は自動で入る（直したいときだけ直す）。
           element('div', { class: 'reg-row base-row', id: 'battery-row', hidden: '' },
             element('span', { class: 'battery-cell' }, '電池',
-              element('input', { name: 'battery_count', type: 'number', min: '1', max: '100', step: '1', inputmode: 'numeric', placeholder: '自動', 'aria-label': '電池の数' }), '個'),
+              element('input', { name: 'battery_count', 'data-number': 'integer', maxlength: '3', placeholder: '自動', 'aria-label': '電池の数' }), '個'),
             element('span', { class: 'battery-cell' }, '電池の合計',
-              element('input', { name: 'battery_weight', type: 'number', min: '0.01', max: '10000', step: '0.01', inputmode: 'decimal', placeholder: '自動', 'aria-label': '電池の重量（合計グラム）' }), 'g')),
+              element('input', { name: 'battery_weight', 'data-number': 'decimal', maxlength: '8', placeholder: '自動', 'aria-label': '電池の重量（合計グラム）' }), 'g')),
           element('div', { class: 'reg-row' },
             field('付属品・状態', 'input', 'variant_label', { maxlength: '80', placeholder: '付属品・状態（任意）' }, 'label-field'),
             field('色', 'input', 'color', { maxlength: '40', placeholder: '色（任意）' }, 'color-field'),
@@ -126,7 +127,7 @@ export function createCatalogMarkup() {
           // 右端を上の行にそろえる：品番＋金額＋円は付属品・状態の幅、利益率＋%は色の幅、追加は回転の幅。
           element('div', { class: 'reg-row money-row' },
             element('span', { class: 'money-cell' },
-              field('品番', 'input', 'product_no', { type: 'number', min: '1', max: '99999', step: '1', inputmode: 'numeric', placeholder: '品番' }, 'number-field'),
+              field('品番', 'input', 'product_no', { 'data-number': 'integer', maxlength: '5', placeholder: '品番' }, 'number-field'),
               field('販売想定金額（円）', 'input', 'list_price', { ...priceAttributes, placeholder: '金額' }, 'money-field'),
               element('span', { class: 'unit', 'aria-hidden': 'true' }, '円')),
             element('span', { class: 'rate-cell' },

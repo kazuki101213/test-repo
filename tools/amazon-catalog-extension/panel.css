@@ -161,6 +161,8 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 .money-row > .rate, .money-row > .rate-field { flex: 0 0 52px !important; width: 52px; }
 .money-row > .unit { flex: 0 0 auto; }
 #option-form input[type=number] { appearance: textfield; text-align: right; }
+/* 2026-12-22 数字の欄は文字の欄になった（全角→半角・金額のカンマ）。数字はどの欄も右寄せ。 */
+input[data-number-kind] { text-align: right; }
 #option-form input[type=number]::-webkit-inner-spin-button { appearance: none; margin: 0; }
 #catalog-price-form { gap: 3px; }
 #catalog-price-form input[name="list_price"] { flex: 1 1 auto; }
