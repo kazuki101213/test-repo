@@ -165,6 +165,8 @@ export interface PurchaseDraft {
   // 2026-12-18：作業ライン（商品リストのサイズ区分・題名で DB が決める。決まらなければ null）
   work_stream?: WorkStream | null;
   remote_reason?: string | null;
+  /** 2026-12-22: 出品ページで読んだ送料の設定（arrival＝着払い。読めていなければ null） */
+  shipping_input?: 'arrival' | 'now' | 'later' | null;
   state: 'draft' | 'registered' | 'dismissed';
   registered_item_id: string | null;
   first_seen_at: string;

@@ -11,7 +11,7 @@ import type {
   ItemCondition, ItemInsert, Marketplace, Product, Staff, WorkStream,
   PurchaseDraft, SpareAccessory,
 } from '@bussan/shared';
-import { amazonPayoutFor, createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, fetchPurchasePaymentHint, learnPaymentCardNumber, type PurchasePaymentHint, findInventoryForAmazonReturn, fetchProduct, fetchProducts, fetchStaff, nextLotSeq } from '../api';
+import { amazonPayoutFor, createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, fetchPurchasePaymentHint, fetchPurchaseDraftCod, learnPaymentCardNumber, type PurchasePaymentHint, findInventoryForAmazonReturn, fetchProduct, fetchProducts, fetchStaff, nextLotSeq } from '../api';
 import PurchaseDraftToSpare from '../components/PurchaseDraftToSpare';
 import { buildPurchaseUrl, parsePurchaseUrl } from '../purchaseUrl';
 import NumberInput from '../../../delivery/src/components/NumberInput';
@@ -22,8 +22,17 @@ const halfWidthSerial = (value: string) => value.replace(/[０-９Ａ-Ｚａ-ｚ
 const today = () => new Date().toISOString().slice(0, 10);
 const canAssignPurchase = (staff: Staff) => staff.is_active && (staff.role === 'admin' || staff.role === 'purchaser');
 const workStreamLabels = WORK_STREAM_LABELS;
+const COD_NOTE = '着払いです。';
+// 申し送りから自動で入れた「着払いです。」の行だけを除く（別の行を選び直したとき用）。
+const hasCodNote = (note: string) => note.split('\n').some(line => line.trim() === COD_NOTE);
+// 自動で足すのは最後の行なので、最後に出てくる「着払いです。」の1行だけを外す（手で同じ文を書き足していても1行は残る）。
+const withoutCodNote = (note: string) => {
+  const lines = note.split('\n');
+  const index = lines.map(line => line.trim()).lastIndexOf(COD_NOTE);
+  return index < 0 ? note : lines.filter((_, i) => i !== index).join('\n').replace(/\n+$/, '');
+};
 const handoffTemplates = [
-  '着払いです。',
+  COD_NOTE,
   '動作確認は出来る環境があればやってください。\nできなければ大丈夫です。',
   '付属品は揃っていますか。',
 ];
@@ -102,6 +111,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   const [cardId, setCardId] = useState('');
   // 2026-12-21 購入手続きの画面で拡張機能が控えた支払い方法（あれば）
   const [paymentHint, setPaymentHint] = useState<PurchasePaymentHint | null>(null);
+  const autoCodNote = useRef(false);
   const defaultCardId = useRef('');
   const keepCardEmpty = useRef(false);
   const [condition, setCondition] = useState<ItemCondition | ''>('非常に良い');
@@ -117,6 +127,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   const [payoutNote, setPayoutNote] = useState('');
   const resetPayoutFollow = () => { priceEdited.current = false; payoutForPrice.current = null; setPayoutNote(''); };
   const [note, setNote] = useState('');
+  const noteNow = useRef(note);
+  noteNow.current = note;
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const noteInput = useRef<HTMLTextAreaElement>(null);
 
@@ -175,6 +187,15 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     if (accessoryTitle) setTitle(accessoryTitle);
     if (draft.deliverer_id) setDelivererId(draft.deliverer_id);
     let active=true;
+    // 2026-12-22 ユーザー指示「着払いの時は納品担当者への申し送りのところに着払いを書くようにして、自動的に」：
+    // ヤフオクの出品ページの送料の設定が着払いなら「着払いです。」を足す。前の行で自動で足した分は、行を選び直したら外す。
+    if (autoCodNote.current) { autoCodNote.current = false; setNote(current => withoutCodNote(current)); }
+    if (draft.marketplace === 'ヤフオク') fetchPurchaseDraftCod(draft.id).then(cod => {
+      // 手で書いた「着払いです。」があれば何もしない（自動で足した分だけを、あとで外す対象にする。Codex指摘）
+      if (!active || cod !== true || hasCodNote(noteNow.current)) return;
+      autoCodNote.current = true;
+      setNote(current => hasCodNote(current) ? current : current.trim() ? `${current.trimEnd()}\n${COD_NOTE}` : COD_NOTE);
+    }).catch(() => undefined);
     // 2026-12-21 ユーザー指示「支払い方法ってサイトごとで読めないかな」：購入手続きの画面で控えたカードを入れる。
     // 対応の分からない下4桁なら空にして選んでもらう（アメックスのまま登録されないように）。控えが無ければ今までどおり。
     setPaymentHint(null);
@@ -454,7 +475,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
       // 続けて同じ商品の仕入れを登録できるよう、通番号と担当者は残す
       setTitle(''); setAsin(''); setProductSearch(''); setCost(''); setMarketplaceItemId(''); setTrackingNo(''); setUrlOverride(null);
       if (isAmazonReturn || isWorkingAmazonReturn) { setLotSeq(''); setReturnSku(null); setReturnLookup(''); }
-      setProductId(''); setNote(''); setTemplatesOpen(false); resetPayoutFollow();
+      setProductId(''); setNote(''); autoCodNote.current = false; setTemplatesOpen(false); resetPayoutFollow();
       onSaved?.();
     } catch (e2) {
       setError(errorMessage(e2));
@@ -498,10 +519,6 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                   <option value="">—</option>
                   {cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
-                {draft && paymentHint && <small className={paymentHint.method === 'card' && !paymentHint.card_id ? 'purchase-payment-hint warn' : 'purchase-payment-hint'} role="status">
-                  購入時：{paymentHint.method === 'card' ? `カード 下4桁${paymentHint.card_last4}` : paymentHint.label}
-                  {paymentHint.card_name ? `（${paymentHint.card_name}）` : paymentHint.method === 'card' ? '（どのカードか未登録。選ぶと次から自動で入ります）' : ''}
-                </small>}
               </label>
               <label className="field"><span>{isWorkingAmazonReturn ? 'ENA' : '商品ID'}</span>
                 <input type="text" value={marketplaceItemId} onChange={(e) => changeItemId(e.target.value)} />

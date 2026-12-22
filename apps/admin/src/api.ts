@@ -635,6 +635,13 @@ export async function createItem(input: ItemInsert, spareId?: string): Promise<{
 
 // 2026-12-21 ユーザー指示「支払い方法ってサイトごとで読めないかな」：拡張機能が購入手続きの画面で控えた支払い方法。
 export interface PurchasePaymentHint { method: 'card' | 'balance' | 'other'; card_last4: string | null; label: string; card_id: string | null; card_name: string | null; observed_at: string }
+// 2026-12-22 ユーザー指示：ヤフオクで着払いなら、納品担当者への申し送りに「着払いです。」を自動で入れる。
+// 出品ページの送料の設定をサーバー（Edge関数）で読む。読めなければ null。
+export async function fetchPurchaseDraftCod(draftId: string): Promise<boolean | null> {
+  const { data, error } = await getSupabase().functions.invoke<{ cod: boolean | null }>('purchase-draft-shipping', { body: { draftId } });
+  if (error) throw error;
+  return typeof data?.cod === 'boolean' ? data.cod : null;
+}
 export async function fetchPurchasePaymentHint(marketplace: string, itemId: string): Promise<PurchasePaymentHint | null> {
   const { data, error } = await getSupabase().rpc('purchase_payment_hint', { p_marketplace: marketplace, p_item_id: itemId });
   if (error) throw error;
