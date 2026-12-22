@@ -64,7 +64,7 @@ jobs:
         run: node scripts/verify-fba-selection.cjs && deno test --no-config --no-lock --node-modules-dir=none --allow-env supabase/functions/amazon-fba-inbound/index_test.ts
 
       - name: Yahoo buyer receipt resume safety
-        run: node --test scripts/extension-tests/yahoo-workflow.test.mjs scripts/extension-tests/buyer-receipt-repair.test.mjs scripts/extension-tests/yahoo-rating-audit-runtime.test.mjs tools/amazon-catalog-extension/bid-stock.test.mjs tools/amazon-catalog-extension/required.test.mjs tools/amazon-catalog-extension/listing-price.test.mjs tools/amazon-catalog-extension/price-mark.test.mjs && node tools/amazon-catalog-extension/yahoo-bid.test.mjs && node tools/amazon-catalog-extension/yahoo-address-fill.test.mjs && node tools/amazon-catalog-extension/update-files.test.mjs && node tools/amazon-catalog-extension/purchase-payment.test.mjs
+        run: node --test scripts/extension-tests/yahoo-workflow.test.mjs scripts/extension-tests/buyer-receipt-repair.test.mjs scripts/extension-tests/yahoo-rating-audit-runtime.test.mjs tools/amazon-catalog-extension/bid-stock.test.mjs tools/amazon-catalog-extension/required.test.mjs tools/amazon-catalog-extension/listing-price.test.mjs tools/amazon-catalog-extension/price-mark.test.mjs && node tools/amazon-catalog-extension/yahoo-bid.test.mjs && node tools/amazon-catalog-extension/yahoo-address-fill.test.mjs && node tools/amazon-catalog-extension/update-files.test.mjs && node tools/amazon-catalog-extension/purchase-payment.test.mjs && node tools/amazon-catalog-extension/number-input.test.mjs
 
       - name: アスクルの経費（注文者・住所での担当者の照合）
         run: node --experimental-strip-types --test scripts/askul-expense-csv.test.mjs scripts/askul-material-purchases.test.mjs

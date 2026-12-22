@@ -2,6 +2,7 @@ import {
   PRODUCT_GENRES, PRODUCT_TURNOVER, PRODUCT_SHIPPING_CATEGORIES, genreForCategory,
 } from './product-estimates.js';
 import { catalogShippingSize, missingCatalogFields, shippingCategory, sizeTier } from './shipping.js';
+import { enhanceNumberInput, enhanceNumberInputs, formValues } from './number-input.js';
 
 // 2026-12-02 型番からメルカリの検索結果のURLを作る。Amazonの型番に混じる見えない文字（向きの印など）は除く。
 // 2026-12-04 ユーザー指示：相場価格が入っていたら、自作フリマウォッチのような範囲と並びにする。
@@ -50,6 +51,8 @@ export function tidyAccessories(value) {
 export function mountCatalogView(root, priceRoot = null) {
   const $ = selector => root.querySelector(selector);
   const $price = selector => priceRoot?.querySelector(selector) ?? null; // 価格変更のカード（別の枠）
+  // 2026-12-22 数字の欄：全角でも半角で入り、金額はカンマが付く（number-input.js）。
+  enhanceNumberInputs(root);
   const form = $('#registration');
   const fields = form.elements;
   const priceForm = $('#catalog-price-form');
@@ -349,8 +352,10 @@ export function mountCatalogView(root, priceRoot = null) {
       text.textContent = variantText(entry);
       row.append(no, text);
       if (mine && entry.kind === 'option' && entry.product_id === item.id) {
-        const price = Object.assign(document.createElement('input'), { type: 'number', min: '0', step: '1', value: entry.list_price ?? '' });
-        const rate = Object.assign(document.createElement('input'), { type: 'number', min: '0', max: '99', step: '1', value: entry.target_profit_rate ?? '', placeholder: '利益率', className: 'rate' });
+        const price = enhanceNumberInput(document.createElement('input'), 'money');
+        price.value = entry.list_price ?? '';
+        const rate = Object.assign(enhanceNumberInput(document.createElement('input'), 'integer'), { maxLength: 2, placeholder: '利益率', className: 'rate' });
+        rate.value = entry.target_profit_rate ?? '';
         price.setAttribute('aria-label', '販売想定金額（円）');
         rate.setAttribute('aria-label', '利益率（%）');
         const save = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: '変更' });
@@ -668,7 +673,7 @@ export function mountCatalogView(root, priceRoot = null) {
   optionForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (!product || !catalogItem?.is_active || !userId || checking || saving) return;
-    const values = Object.fromEntries(new FormData(optionForm));
+    const values = formValues(optionForm);
     if (!String(values.variant_label ?? '').trim() && !String(values.color ?? '').trim()) {
       $('#option-status').textContent = '付属品・状態か色を入れてください。';
       return;
@@ -709,7 +714,7 @@ export function mountCatalogView(root, priceRoot = null) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!product || !userId || !ownerId || !canRegister || checking || saving) return;
-    const missing = missingCatalogFields(Object.fromEntries(new FormData(form)));
+    const missing = missingCatalogFields(formValues(form));
     if (missing.length) {
       $('#catalog-message').textContent = missing.join('・') + 'を入れてください（入札計算ツールで計算できないため追加できません）。';
       return;
@@ -720,7 +725,7 @@ export function mountCatalogView(root, priceRoot = null) {
     try {
       const result = await send('catalog-register', {
         asin: product.asin, userId, ownerId, product: {
-          ...Object.fromEntries(new FormData(form)),
+          ...formValues(form),
           shipping_size: catalogShippingSize(fields.shipping_category.value, packageInfo),
           package_info: amazonPackage ?? null,
           battery: $('#battery-row').dataset.edited === '1' ? { count: fields.battery_count.value, weightGrams: fields.battery_weight.value } : null,
@@ -772,8 +777,8 @@ export function mountCatalogView(root, priceRoot = null) {
       const head = document.createElement('p');
       head.className = 'listing-head';
       head.textContent = row.serial + '　' + (row.condition || 'コンディション不明') + '　' + (row.salesChannel || '') + '　今 ' + (row.price == null ? '—' : yen(row.price));
-      const input = document.createElement('input');
-      Object.assign(input, { type: 'number', min: '1', step: '1', inputMode: 'numeric', value: row.price == null ? '' : String(row.price) });
+      const input = enhanceNumberInput(document.createElement('input'), 'money');
+      input.value = row.price == null ? '' : String(row.price);
       input.setAttribute('aria-label', row.serial + 'のAmazon出品価格（円）');
       const chips = document.createElement('div');
       chips.className = 'listing-chips';
