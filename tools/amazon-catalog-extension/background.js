@@ -301,7 +301,7 @@ async function handle(message, sender) {
     return catalogPayout(message.asin, message.price);
   }
   if (message.type === 'catalog-move-number') {
-    await verifySelection(tabId, message.asin);
+    await verifySelection(tabId, message.pageAsin ?? message.asin);
     return moveCatalogNumber(message.asin, message);
   }
   if (message.type === 'catalog-number-preview') {
@@ -314,7 +314,8 @@ async function handle(message, sender) {
       (await storage.get('catalogOwner')).catalogOwner);
   }
   if (message.type === 'catalog-update-price') {
-    await verifySelection(tabId, message.asin);
+    // 2026-12-22 同じ型番の別のASIN（一覧の1件）も、このページから直せる。確かめるのは開いているページのASIN。
+    await verifySelection(tabId, message.pageAsin ?? message.asin);
     return updateCatalogPrice(message.asin, message);
   }
   // 2026-12-21 ユーザー指示：Amazonの商品ページで出品中の在庫の価格を入れて反映する（アプリと同じ公式APIの仕組み）。
@@ -336,7 +337,7 @@ async function handle(message, sender) {
     }, adminCall);
   }
   if (message.type === 'catalog-update-option') {
-    await verifySelection(tabId, message.asin);
+    await verifySelection(tabId, message.pageAsin ?? message.asin);
     return updateOptionPrice(message.asin, message);
   }
   throw new Error('操作を確認できませんでした。');

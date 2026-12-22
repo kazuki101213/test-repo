@@ -27,10 +27,7 @@ export function createCatalogMarkup() {
   // 2026-12-07 ユーザー指示：品番・金額・利益率・追加（変更）の下の1行にメモ。管理アプリの商品リストのメモと同じ値。
   const memo = () => element('div', { class: 'reg-row memo-row' },
     element('textarea', { name: 'note', rows: '1', maxlength: '500', placeholder: 'メモ（任意）', 'aria-label': 'メモ' }));
-  // 2026-12-22 ユーザー指示：登録済みの変更の行は、メモを半分にして左に型番（今の型番が入り、直して「変更」で保存）。
-  const modelMemo = () => element('div', { class: 'reg-row memo-row model-memo-row' },
-    element('input', { name: 'model_no', maxlength: '160', placeholder: '型番', 'aria-label': '型番' }),
-    element('textarea', { name: 'note', rows: '1', maxlength: '500', placeholder: 'メモ（任意）', 'aria-label': 'メモ' }));
+  const entryRows = (buttonId, buttonLabel, withNumber, inherit = false) => buildEntryRows(element, memo, priceAttributes, rateAttributes, buttonId, buttonLabel, withNumber, inherit);
 
   return element('main', {},
     element('header', {},
@@ -76,40 +73,17 @@ export function createCatalogMarkup() {
             element('a', { id: 'chart', target: '_blank', rel: 'noopener noreferrer' }, 'Keepaのグラフ')),
           status('keepa-status'),
           element('dl', { id: 'keepa-metrics', hidden: '' })),
-        // 2026-11-30 変更の行も、下の追加の行と同じ幅（金額＋円｜利益率＋%｜ボタン）にそろえる。
-        element('form', { id: 'catalog-price-form', class: 'money-row', hidden: '' },
-          element('span', { class: 'money-cell' },
-            // 2026-11-30 ユーザー指示：登録済みでも金額の左に品番。変えて「変更」でその番号へ移す。
-            element('input', { 'data-number': 'integer', maxlength: '5', name: 'product_no', class: 'number', placeholder: '品番', 'aria-label': '品番' }),
-            element('input', { ...priceAttributes, name: 'list_price', class: 'money', 'aria-label': '販売想定金額（円）' }),
-            element('span', { class: 'unit', 'aria-hidden': 'true' }, '円')),
-          element('span', { class: 'rate-cell' },
-            element('input', { ...rateAttributes, name: 'target_profit_rate', class: 'catalog-rate rate', placeholder: '利益率', 'aria-label': '利益率（%）' }),
-            element('span', { class: 'unit', 'aria-hidden': 'true' }, '%')),
-          element('button', { id: 'save-catalog-price', type: 'submit', class: 'primary' }, '変更'), // 2026-11-30 ユーザー指示：保存→変更
-          modelMemo()),
-        // 2026-11-30 追加の行は2行（付属品・状態｜色｜回転／金額 円｜利益率 %｜追加）。色違い（別ASIN）の追加と同じ並び。
-        element('form', { id: 'option-form', class: 'add-rows', hidden: '' },
-          element('div', { class: 'reg-row' },
-            element('input', { name: 'variant_label', maxlength: '80', placeholder: '付属品・状態（任意）', 'aria-label': '付属品・状態' }),
-            element('input', { name: 'color', maxlength: '40', placeholder: '色（任意）', 'aria-label': '色' }),
-            element('select', { name: 'turnover', class: 'fit', 'aria-label': '回転' })),
-          // 2026-11-30 右端を上の行にそろえる：金額＋円は付属品・状態の幅、利益率＋%は色の幅、追加は回転の幅。
-          element('div', { class: 'reg-row money-row' },
-            element('span', { class: 'money-cell' },
-              element('input', { ...priceAttributes, name: 'list_price', class: 'money', placeholder: '金額', 'aria-label': '販売想定金額（円）' }),
-              element('span', { class: 'unit', 'aria-hidden': 'true' }, '円')),
-            element('span', { class: 'rate-cell' },
-              element('input', { ...rateAttributes, name: 'target_profit_rate', class: 'rate', placeholder: '利益率', 'aria-label': '利益率（%）' }),
-              element('span', { class: 'unit', 'aria-hidden': 'true' }, '%')),
-            element('button', { id: 'add-option', type: 'submit', class: 'primary fit' }, '追加')),
-          memo()),
+        // 2026-12-22 ユーザー指示：登録の欄（C）を基本に、変更・追加の欄も同じ5行にそろえる。
+        // 型番｜メーカー／ジャンル｜サイズ区分／付属品・状態｜色｜回転／メモ／品番｜金額 円｜利益率 %｜ボタン
+        element('form', { id: 'catalog-price-form', class: 'entry', hidden: '' }, ...entryRows('save-catalog-price', '変更', true)),
+        // 付属品・状態の通りの追加：型番〜サイズ区分は元の商品のもの（通りは商品の型番などをそのまま使う）。
+        element('form', { id: 'option-form', class: 'entry add-rows', hidden: '' }, ...entryRows('add-option', '追加', false, true)),
         status('option-status'),
         status('catalog-message'),
         element('a', { id: 'catalog-login', href: 'https://test-repo-delivery.vercel.app/', target: '_blank',
           rel: 'noopener noreferrer', hidden: '' }, '管理アプリでログイン'),
         status('catalog-price-status'),
-        element('form', { id: 'registration', hidden: '' },
+        element('form', { id: 'registration', class: 'entry', hidden: '' },
           // 2026-11-30 並び：型番｜メーカー／ジャンル｜サイズ区分／付属品・状態｜色｜回転／金額｜利益率｜追加。回転と追加は同じ幅。
           element('div', { class: 'reg-row base-row' },
             field('型番', 'input', 'model_no', { maxlength: '160', placeholder: '型番' }, 'base-field'),
@@ -127,6 +101,8 @@ export function createCatalogMarkup() {
             field('付属品・状態', 'input', 'variant_label', { maxlength: '80', placeholder: '付属品・状態（任意）' }, 'label-field'),
             field('色', 'input', 'color', { maxlength: '40', placeholder: '色（任意）' }, 'color-field'),
             field('回転', 'select', 'turnover', {}, 'fit')),
+          // 2026-12-22 ユーザー指示：メモの行は品番・金額の行の上。
+          memo(),
           // 2026-11-30 ユーザー指示：登録される品番を金額の左に出し、変えられるようにする（4桁が入る幅）。
           // 右端を上の行にそろえる：品番＋金額＋円は付属品・状態の幅、利益率＋%は色の幅、追加は回転の幅。
           element('div', { class: 'reg-row money-row' },
@@ -137,8 +113,7 @@ export function createCatalogMarkup() {
             element('span', { class: 'rate-cell' },
               field('利益率（%）', 'input', 'target_profit_rate', { ...rateAttributes, placeholder: '利益率' }, 'rate-field'),
               element('span', { class: 'unit', 'aria-hidden': 'true' }, '%')),
-            element('button', { id: 'register', type: 'submit', class: 'primary fit' }, '追加')),
-          memo()),
+            element('button', { id: 'register', type: 'submit', class: 'primary fit' }, '追加'))),
         // 通りの一覧は、どのページでも追加の行の下。
         element('div', { id: 'catalog-variants', hidden: '' }))));
 }
@@ -158,4 +133,49 @@ export function createPriceCardMarkup() {
       element('div', { id: 'listing-market', class: 'meta' }),
       element('div', { id: 'listing-price-rows' }),
       element('p', { id: 'listing-price-status', role: 'status' })));
+}
+
+// 2026-12-22 ユーザー指示：登録の欄（C）を基本に、変更・追加・一覧の1件を同じ5行にそろえる。
+// 型番｜メーカー／ジャンル｜サイズ区分／付属品・状態｜色｜回転／メモ／品番｜金額 円｜利益率 %｜ボタン。
+// inherit は型番〜サイズ区分を触れない欄にする（通りは元の商品の値をそのまま使うため）。
+function buildEntryRows(element, memo, priceAttributes, rateAttributes, buttonId, buttonLabel, withNumber, inherit) {
+  const lock = inherit ? { disabled: '', 'data-inherit': '' } : {};
+  return [
+    element('div', { class: 'reg-row base-row' },
+      element('input', { name: 'model_no', maxlength: '160', placeholder: '型番', 'aria-label': '型番', ...lock }),
+      element('input', { name: 'maker', maxlength: '160', placeholder: 'メーカー', 'aria-label': 'メーカー', ...lock })),
+    element('div', { class: 'reg-row base-row' },
+      element('select', { name: 'genre', 'aria-label': 'ジャンル', ...lock }),
+      element('select', { name: 'shipping_category', 'aria-label': 'サイズ区分', ...lock })),
+    element('div', { class: 'reg-row' },
+      element('input', { name: 'variant_label', maxlength: '80', placeholder: '付属品・状態（任意）', 'aria-label': '付属品・状態' }),
+      element('input', { name: 'color', maxlength: '40', placeholder: '色（任意）', 'aria-label': '色' }),
+      element('select', { name: 'turnover', class: 'fit', 'aria-label': '回転' })),
+    memo(),
+    element('div', { class: 'reg-row money-row' },
+      element('span', { class: 'money-cell' },
+        ...(withNumber ? [element('input', { 'data-number': 'integer', maxlength: '5', name: 'product_no', class: 'number', placeholder: '品番', 'aria-label': '品番' })] : []),
+        element('input', { ...priceAttributes, name: 'list_price', class: 'money', placeholder: '金額', 'aria-label': '販売想定金額（円）' }),
+        element('span', { class: 'unit', 'aria-hidden': 'true' }, '円')),
+      element('span', { class: 'rate-cell' },
+        element('input', { ...rateAttributes, name: 'target_profit_rate', class: 'rate', placeholder: '利益率', 'aria-label': '利益率（%）' }),
+        element('span', { class: 'unit', 'aria-hidden': 'true' }, '%')),
+      element('button', { ...(buttonId ? { id: buttonId } : {}), type: 'submit', class: 'primary fit' }, buttonLabel)),
+  ];
+}
+
+// 一覧の1件（同じ型番の別のASIN・付属品の通り）。上にASINだけを出し、下は変更の欄と同じ5行。
+export function createEntryForm({ asin, withNumber, inherit }) {
+  const element = (tag, attributes = {}, ...children) => {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    node.append(...children);
+    return node;
+  };
+  const memo = () => element('div', { class: 'reg-row memo-row' },
+    element('textarea', { name: 'note', rows: '1', maxlength: '500', placeholder: 'メモ（任意）', 'aria-label': 'メモ' }));
+  return element('form', { class: 'entry variant-entry' },
+    element('p', { class: 'entry-asin meta' }, asin ?? ''),
+    ...buildEntryRows(element, memo, { 'data-number': 'money', maxlength: '11' }, { 'data-number': 'integer', maxlength: '2' }, '', '変更', withNumber, inherit),
+    element('p', { class: 'entry-status meta', role: 'status' }));
 }

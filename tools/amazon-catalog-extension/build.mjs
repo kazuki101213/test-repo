@@ -19,7 +19,7 @@ const [style, panelStyle, amazon, shipping, numberInput, markup, view, content] 
 );
 // Chrome loads a manifest content script as a classic script. Keep these local
 // modules in a private scope and include their CSS at build time.
-const sharedView = view.replace(/^import \{[\s\S]*?\} from '\.\/(?:product-estimates|shipping|number-input)\.js';\s*/gm, '');
+const sharedView = view.replace(/^import \{[\s\S]*?\} from '\.\/(?:product-estimates|shipping|number-input|catalog-markup)\.js';\s*/gm, '');
 const scripts = [estimates, amazon, shipping, numberInput, markup, sharedView, content]
   .map(script => script.replace(/^export (?=(?:const|function) )/gm, ''));
 const panelCss = style.replace(':root', ':host') + panelStyle;

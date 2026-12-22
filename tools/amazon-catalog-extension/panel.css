@@ -86,11 +86,6 @@ header { padding: 4px 8px; }
 #registration label { font-size: 0; gap: 0; }
 #registration label > * { font-size: 12px; }
 #registration input, #registration select, .compact-fields input { min-height: 24px; padding: 2px 4px; }
-#registration[data-mode="group"] .base-field { display: none; }
-#registration[data-mode="group"] .color-field { grid-column: span 3; }
-#registration[data-mode="group"] .label-field { grid-column: span 4; }
-#registration[data-mode="group"] .money-field { grid-column: span 3; }
-#registration[data-mode="group"] .rate-field { grid-column: span 2; }
 #registration .label-field { grid-column: span 6; }
 #register { width: auto; margin: 4px 0 0 auto; display: block; padding: 2px 10px; }
 .compact-fields { display: flex; gap: 3px; margin-top: 4px; }
@@ -141,7 +136,6 @@ header #catalog-destination { margin: 0 4px 0 auto; font-size: 12px; }
 #registration .reg-row > .fit { flex: 0 0 44px; width: 44px; }
 #registration .reg-row > label.fit select { padding-right: 0; }
 #registration #register.fit { margin: 0; padding: 2px 0; display: block; }
-#registration[data-mode="group"] .base-row { display: none; }
 /* 2026-11-30 保存の行の欄・ボタンの高さを、追加の行と同じにする。 */
 #catalog-price-form input { min-height: 24px; padding: 2px 4px; }
 #catalog-price-form button { padding: 2px 8px; }
@@ -222,7 +216,7 @@ input[data-number-kind] { text-align: right; }
 #catalog-price-form:not([hidden]) ~ #option-form:not([hidden]),
 #catalog-price-form:not([hidden]) ~ #registration:not([hidden]) { margin-top: 16px !important; }
 #catalog-variants:not([hidden]) { margin-top: 12px; }
-.memo-row textarea { flex: 1 1 auto; min-width: 0; box-sizing: border-box; min-height: 26px; height: 26px; resize: vertical; padding: 3px 5px; font: inherit; font-size: 12px; line-height: 1.4; }
+.memo-row textarea { flex: 1 1 auto; min-width: 0; box-sizing: border-box; min-height: 26px; height: 26px; resize: none; padding: 3px 5px; font: inherit; font-size: 12px; line-height: 1.4; }
 /* 2026-12-19 電池の数・重量（Amazonの出品に要る商品だけ出る） */
 #registration .battery-cell { display: flex; flex: 1 1 0; min-width: 0; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 #registration .battery-cell input { flex: 1 1 0; width: 0; min-width: 0; text-align: right; }
@@ -245,3 +239,30 @@ input[data-number-kind] { text-align: right; }
 .price-card p[role=status] { margin: 2px 0 0; }
 .price-card p[role=status]:empty { display: none; }
 #listing-market:empty { display: none; }
+
+/* 2026-12-22 ユーザー指示：登録の欄（C）を基本に、変更・追加・一覧の1件を同じ5行にそろえる。
+   型番｜メーカー／ジャンル｜サイズ区分／付属品・状態｜色｜回転／メモ／品番｜金額 円｜利益率 %｜ボタン。どの欄も高さ26px。 */
+form.entry { display: block !important; margin-left: 0; }
+form.entry[hidden] { display: none !important; }
+form.entry .reg-row { display: flex; gap: 3px; margin-top: 3px; align-items: center; }
+form.entry .reg-row > input, form.entry .reg-row > select, form.entry .reg-row > label > input, form.entry .reg-row > label > select,
+form.entry .money-cell > input, form.entry .money-cell input, form.entry .rate-cell input, form.entry .memo-row textarea {
+  box-sizing: border-box; min-height: 26px; height: 26px; padding: 2px 5px; font-size: 12px; }
+form.entry .reg-row > input, form.entry .reg-row > select { flex: 1 1 0; min-width: 0; width: auto; }
+form.entry .reg-row > input[name="variant_label"], form.entry .reg-row > .label-field { flex: 0 0 calc(50% - 1.5px) !important; }
+form.entry .reg-row > .fit, form.entry .reg-row > select.fit { flex: 0 0 44px !important; width: 44px; padding-right: 0; }
+form.entry .money-row { display: grid !important; grid-template-columns: calc(50% - 1.5px) minmax(0, 1fr) 44px; gap: 3px; align-items: center; }
+form.entry .money-cell > input.money, form.entry .rate-cell > input.rate { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; text-align: right; }
+form.entry .money-cell > input.number { flex: 0 0 46px !important; width: 46px !important; padding: 2px 3px; text-align: right; }
+form.entry .money-row > button { width: 44px; height: 26px; padding: 0; margin: 0; }
+form.entry input[disabled][data-inherit], form.entry select[disabled][data-inherit] { color: inherit; background: #f1f3ef; opacity: 1; }
+#catalog-price-form .memo-row { margin-top: 3px; }
+/* Keepaのボタンと型番の行のあいだを空ける。 */
+.keepa { margin-bottom: 8px; }
+/* 一覧の1件：上にASINだけ。1件ごとに線で区切る。 */
+#catalog-variants:not([hidden]) { display: block; margin-top: 12px; border-top: 1px solid #dde3dc; padding-top: 6px; }
+.variant-entry + .variant-entry { margin-top: 8px; padding-top: 6px; border-top: 1px dashed #dde3dc; }
+.variant-entry .entry-asin { margin: 0; font-size: 11px; color: #67786f; }
+.variant-entry .entry-status { margin: 2px 0 0; }
+.variant-entry .entry-status:empty { display: none; }
+form.entry input:not([data-number-kind]) { text-align: left !important; }
