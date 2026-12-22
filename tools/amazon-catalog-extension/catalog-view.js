@@ -59,6 +59,7 @@ export function mountCatalogView(root, priceRoot = null) {
   const priceInput = priceForm.elements.list_price;
   const rateInput = priceForm.elements.target_profit_rate;
   const noteInput = priceForm.elements.note;
+  const modelInput = priceForm.elements.model_no; // 2026-12-22 登録済みの型番を直す欄
   const savePrice = $('#save-catalog-price');
   const loginLink = $('#catalog-login');
   const format = new Intl.NumberFormat('ja-JP');
@@ -305,7 +306,7 @@ export function mountCatalogView(root, priceRoot = null) {
   // 2026-12-04 回転を選び直したら、決まりの利益率（振込5万円超は低回転20%）を出し直す。
   fields.turnover.addEventListener('change', showInsightAmounts);
   // 登録済みの変更の行：手で触った欄に印を付ける（読み直しで戻さないため）。
-  for (const input of [priceForm.elements.product_no, priceForm.elements.list_price, priceForm.elements.target_profit_rate, noteInput]) {
+  for (const input of [priceForm.elements.product_no, priceForm.elements.list_price, priceForm.elements.target_profit_rate, noteInput, modelInput]) {
     input.addEventListener('input', () => { input.dataset.edited = '1'; });
   }
   function fillBottomDefaults() {
@@ -471,6 +472,8 @@ export function mountCatalogView(root, priceRoot = null) {
     put(priceInput, item?.list_price ?? product.amazonPrice ?? '');
     put(priceForm.elements.product_no, item?.product_no ?? '');
     put(noteInput, item?.note ?? '');
+    put(modelInput, item?.model_no ?? '');
+    modelInput.hidden = !item;
     priceForm.elements.product_no.hidden = !item;
     // 2026-12-04 ユーザー指示：変更の左の利益率は、今の値を表示する。個別の登録がない（空欄）ときは、
     // 仕入れ目標の計算に使っている決まりの利益率を表示し、触らずに「変更」したときは空欄（決まりに従う）のまま送る。
@@ -597,8 +600,14 @@ export function mountCatalogView(root, priceRoot = null) {
     if (!catalogItem?.is_active || checking || saving) return;
     saving = true;
     const numberField = priceForm.elements.product_no;
-    const controls = [numberField, priceInput, rateInput, noteInput, savePrice];
-    const saved = () => { for (const input of [numberField, priceInput, rateInput, noteInput]) delete input.dataset.edited; };
+    const controls = [numberField, priceInput, rateInput, noteInput, modelInput, savePrice];
+    const saved = () => { for (const input of [numberField, priceInput, rateInput, noteInput, modelInput]) delete input.dataset.edited; };
+    // 2026-12-22 型番は空にできない（入札計算ツールで探せなくなるため）。
+    if (!modelInput.value.trim()) {
+      $('#catalog-price-status').textContent = '型番を入れてください。';
+      saving = false;
+      return;
+    }
     for (const control of controls) control.disabled = true;
     const status = $('#catalog-price-status');
     status.textContent = '変更しています…';
@@ -608,6 +617,7 @@ export function mountCatalogView(root, priceRoot = null) {
         previousRate: catalogItem.target_profit_rate ?? null,
         rate: rateInput.dataset.rule && rateInput.dataset.edited !== '1' && rateInput.value === rateInput.dataset.rule ? '' : rateInput.value,
         payout: catalogItem.payout_estimate ?? null, turnover: catalogItem.turnover ?? null, note: noteInput.value,
+        previousModel: catalogItem.model_no ?? null, model: modelInput.value,
       });
       // 2026-11-30 品番を変えたら、その番号へ移す（間の商品は1つずつずれる）。
       const wanted = Number(numberField.value);

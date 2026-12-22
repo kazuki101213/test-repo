@@ -493,8 +493,13 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
 // 画面から来た回転は 高・中・低 のどれかだけ使う（それ以外は未設定と同じ）。
 const turnoverOf = value => ['高', '中', '低'].includes(value) ? value : null;
 
-export async function updateCatalogPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null, turnover = null, note }) {
+export async function updateCatalogPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null, turnover = null, note, previousModel = null, model }) {
   validateAsin(asin);
+  // 2026-12-22 ユーザー指示：変更の行で型番も直せる。変えたときだけ送る（空にはしない）。
+  const modelText = typeof model === 'string' ? model.replace(/\s+/g, ' ').trim() : null;
+  if (modelText !== null && !modelText) throw new Error('型番を入れてください。');
+  if (modelText !== null && modelText.length > 160) throw new Error('型番は160文字までで入れてください。');
+  const modelChanged = modelText !== null && modelText !== String(previousModel ?? '').trim();
   const listPrice = parseListPrice(price);
   const profitRate = parseProfitRate(rate);
   const priceChanged = listPrice !== null && listPrice > 0 && listPrice !== previousPrice;
@@ -517,6 +522,7 @@ export async function updateCatalogPrice(asin, { id, userId, previousPrice, pric
       target_profit_rate: profitRate,
       // 2026-12-07 メモも「変更」で一緒に保存する（古い画面から来てメモが無いときは触らない）。
       ...(typeof note === 'string' ? { note: noteOf(note) } : {}),
+      ...(modelChanged ? { model_no: modelText } : {}),
       // 価格を変えた時だけAPIで計算し直す（同じ価格・空欄・0円なら振込はそのまま）。
       // 利益率だけ変えた時は、今の振込想定金額から仕入れ目標金額を計算し直す。
       ...(priceChanged ? await estimateAmounts(asin, listPrice, session, profitRate, turnoverOf(turnover))

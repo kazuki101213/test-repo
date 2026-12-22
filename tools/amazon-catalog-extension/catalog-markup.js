@@ -27,6 +27,10 @@ export function createCatalogMarkup() {
   // 2026-12-07 ユーザー指示：品番・金額・利益率・追加（変更）の下の1行にメモ。管理アプリの商品リストのメモと同じ値。
   const memo = () => element('div', { class: 'reg-row memo-row' },
     element('textarea', { name: 'note', rows: '1', maxlength: '500', placeholder: 'メモ（任意）', 'aria-label': 'メモ' }));
+  // 2026-12-22 ユーザー指示：登録済みの変更の行は、メモを半分にして左に型番（今の型番が入り、直して「変更」で保存）。
+  const modelMemo = () => element('div', { class: 'reg-row memo-row model-memo-row' },
+    element('input', { name: 'model_no', maxlength: '160', placeholder: '型番', 'aria-label': '型番' }),
+    element('textarea', { name: 'note', rows: '1', maxlength: '500', placeholder: 'メモ（任意）', 'aria-label': 'メモ' }));
 
   return element('main', {},
     element('header', {},
@@ -83,7 +87,7 @@ export function createCatalogMarkup() {
             element('input', { ...rateAttributes, name: 'target_profit_rate', class: 'catalog-rate rate', placeholder: '利益率', 'aria-label': '利益率（%）' }),
             element('span', { class: 'unit', 'aria-hidden': 'true' }, '%')),
           element('button', { id: 'save-catalog-price', type: 'submit', class: 'primary' }, '変更'), // 2026-11-30 ユーザー指示：保存→変更
-          memo()),
+          modelMemo()),
         // 2026-11-30 追加の行は2行（付属品・状態｜色｜回転／金額 円｜利益率 %｜追加）。色違い（別ASIN）の追加と同じ並び。
         element('form', { id: 'option-form', class: 'add-rows', hidden: '' },
           element('div', { class: 'reg-row' },
