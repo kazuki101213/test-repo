@@ -147,3 +147,6 @@ verify_jwt = false
 
 [functions.amazon-fba-removal-request]
 verify_jwt = false
+
+[functions.purchase-draft-shipping]
+verify_jwt = false
