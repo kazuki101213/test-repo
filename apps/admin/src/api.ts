@@ -917,7 +917,7 @@ export async function updateInventoryField(item: InventoryItem, field: Inventory
   const priceAsin = payoutAsin(item.asin);
   if (field === 'planned_price' && typeof next === 'number' && next > 0 && next !== item.planned_price && priceAsin && !item.is_accessory) {
     patch.planned_payout = await amazonPayoutFor(priceAsin, next);
-  }
+  } else if (field === 'planned_price' && next === null) patch.planned_payout = null;
   const { data, error } = await getSupabase().from('items').update(patch).eq('id', item.id).eq('updated_at', item.updated_at).select('id').maybeSingle();
   if (error) throw error;
   if (!data) throw new Error('他の画面で変更されたか、編集権限がありません。在庫を読み直してください。');
@@ -962,6 +962,7 @@ function parseProfitRate(raw: string): number | null {
 }
 
 export async function amazonPayoutFor(asin: string, price: number): Promise<number> {
+  if (!Number.isSafeInteger(price) || price <= 0) throw new Error('販売想定価格は1円以上の整数で入力してください。');
   const { data, error } = await getSupabase().functions.invoke<{ payout?: number }>('amazon-catalog-estimate', { body: { asin, price } });
   if (error) {
     const message = await error.context?.json?.().then((body: { error?: string }) => body.error).catch(() => null);

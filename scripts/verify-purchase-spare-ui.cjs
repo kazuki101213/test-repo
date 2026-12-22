@@ -42,8 +42,13 @@ function field(label){const node=all(tree).find(n=>n.type==='label'&&all(n.props
  all(tree).find(n=>n.type==='input'&&n.props.name==='purchase-spare'&&n.props.value==='spare').props.onChange();await settle();
  for(const [label,value] of [['納品担当者','DD'],['型番','本体型番'],['ASIN','B000000001'],['仕入金額（円）',43210],['商品ID','body-id'],['追跡番号','body-track']])assert.equal(field(label).props.value,value,label+' must stay unchanged');
  assert.deepEqual(all(field('納品担当者')).filter(n=>n.type==='option'&&n.props.value).map(n=>n.props.value),assigneeCodes);
+ // 2026-12-22：販売想定価格を手で変えたら、振込想定金額がAmazonの手数料APIの値に変わり、その値で登録される。
+ const payoutCalls=[];api.amazonPayoutFor=async(asin,price)=>{payoutCalls.push([asin,price]);return price-3000;};
+ field('販売想定価格').props.onChange({target:{value:'20000'}});await settle();
+ assert.deepEqual(payoutCalls,[['B000000001',20000]]);assert.equal(field('振込想定金額').props.value,17000);
  await all(tree).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await settle();
  assert(saved);assert.equal(saved.id,'spare');assert.equal(saved.payload.title,'本体型番');assert.equal(saved.payload.cost_amount,43210);assert.equal(saved.payload.is_accessory,false);
+ assert.equal(saved.payload.planned_price,20000);assert.equal(saved.payload.planned_payout,17000);assert.equal(payoutCalls.length,1,'計算済みなら登録時にもう一度呼ばない');
  // A reserve allocated in another screen is rejected before registration, without clearing body inputs.
  hooks.splice(0);cursor=0;pending=[];saved=undefined;dirty=true;await settle();
  for(const [label,value] of [['納品担当者','DD'],['型番','維持する本体'],['ASIN','B000000002'],['仕入金額（円）','24409'],['商品ID','c1243675380'],['追跡番号','body-track']]){field(label).props.onChange({target:{value}});await settle();}
