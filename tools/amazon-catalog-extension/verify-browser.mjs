@@ -318,7 +318,9 @@ try {
   await waitPanel('#keepa-status', /トークンの回復待ち/);
   assert.match(await panelMarkup('#keepa'), /disabled/);
   await clickPanel('#registration [name="list_price"]');
-  await amazon.keyboard.type('20000');
+  // 2026-12-22 全角で打っても半角の数字で入る。
+  await amazon.keyboard.type('２００００');
+  assert.equal(await panelValue('#registration [name="list_price"]'), '20000');
   assert.equal(await panelNode('#estimate'), 0);
   assert.equal(await worker.evaluate(() => testLog.feeRequests), 0);
   await clickPanel('#register');
@@ -419,6 +421,19 @@ try {
   await writeFile(pending, JSON.stringify({ ...manifest, version: nextVersion }));
   await rename(pending, manifestPath);
   await worker.evaluate(() => chrome.alarms.create('local-build-update', { delayInMinutes: 0.05 }));
+  // 2026-12-22 ユーザー指示：パネルで打ってから30分は、新しい版に切り替えない（入力が消える・書き換わるため）。
+  await new Promise(resolve => setTimeout(resolve, 6000));
+  assert.notEqual(await amazon.evaluate(() => document.documentElement.dataset.testBuild), 'updated');
+  const held = await worker.evaluate(() => chrome.storage.local.get('localUpdateCheck').then(saved => saved.localUpdateCheck));
+  assert.equal(held.result, 'waiting');
+  assert.equal(held.typing, true);
+  assert.equal(held.found, nextVersion);
+  // 最後に打ってから30分たった扱いにすると切り替わる。
+  await worker.evaluate(async () => {
+    const saved = await chrome.storage.session.get(null);
+    for (const key of Object.keys(saved)) if (key.startsWith('typing:')) await chrome.storage.session.set({ [key]: Date.now() - 31 * 60 * 1000 });
+    await chrome.alarms.create('local-build-update', { delayInMinutes: 0.05 });
+  });
   await amazon.waitForFunction(() => document.documentElement.dataset.testBuild === 'updated', null, { timeout: 12000 });
   await host.waitFor();
   const updatedSettings = await context.newPage();
