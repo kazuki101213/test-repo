@@ -3,6 +3,7 @@ import {
 } from './product-estimates.js';
 import { catalogShippingSize, missingCatalogFields, shippingCategory, sizeTier } from './shipping.js';
 import { enhanceNumberInput, enhanceNumberInputs, formValues } from './number-input.js';
+import { createEntryForm } from './catalog-markup.js';
 
 // 2026-12-02 型番からメルカリの検索結果のURLを作る。Amazonの型番に混じる見えない文字（向きの印など）は除く。
 // 2026-12-04 ユーザー指示：相場価格が入っていたら、自作フリマウォッチのような範囲と並びにする。
@@ -249,12 +250,22 @@ export function mountCatalogView(root, priceRoot = null) {
     fillBottomDefaults();
   });
 
-  function options(name, values, placeholder) {
-    fields[name].add(new Option(placeholder, ''));
-    for (const item of values) {
-      fields[name].add(typeof item === 'string' ? new Option(item, item) : new Option(item.label, item.value));
-    }
+  // 2026-12-22 ユーザー指示：サイズ区分は短く「モニター」「ブルーレイ」「Amazon（標準）」のように出す（Amazonは箱の大きさの区分）。
+  const SHIPPING_SHORT = { モ: 'モニター', ブ: 'ブルーレイ', 小: 'Amazon' };
+  const CHOICES = { genre: [PRODUCT_GENRES, 'ジャンル'], turnover: [PRODUCT_TURNOVER, '回転'], shipping_category: [PRODUCT_SHIPPING_CATEGORIES, 'サイズ区分'] };
+  function fillSelect(select, name) {
+    if (!select || select.options.length) return;
+    const [values, placeholder] = CHOICES[name];
+    select.add(new Option(placeholder, ''));
+    for (const item of values) select.add(typeof item === 'string' ? new Option(item, item) : new Option(SHIPPING_SHORT[item.value] ?? item.label, item.value));
   }
+  function fillChoices(target) { for (const name of Object.keys(CHOICES)) fillSelect(target.elements[name], name); }
+  // 登録済みの商品のAmazonの区分（小型・標準・大型・特大型）を「Amazon（標準）」の形で出す。
+  function setTierLabel(select, tier) {
+    const option = [...select.options].find(entry => entry.value === '小');
+    if (option) option.textContent = tier ? 'Amazon（' + tier + '）' : 'Amazon';
+  }
+  function options(name) { fillSelect(fields[name], name); }
   options('genre', PRODUCT_GENRES, 'ジャンル');
   // 2026-12-07 ジャンルの決め方：ページの表示（パンくず）で仮に入れ、AmazonのAPI（カタログのカテゴリ）が届いたらそちらで決め直す。
   // 手で選んだジャンルと、同じ型番の登録済みジャンルは変えない。
@@ -305,12 +316,26 @@ export function mountCatalogView(root, priceRoot = null) {
   // 2026-12-04 回転を選び直したら、決まりの利益率（振込5万円超は低回転20%）を出し直す。
   fields.turnover.addEventListener('change', showInsightAmounts);
   // 登録済みの変更の行：手で触った欄に印を付ける（読み直しで戻さないため）。
-  for (const input of [priceForm.elements.product_no, priceForm.elements.list_price, priceForm.elements.target_profit_rate, noteInput, modelInput]) {
+  for (const input of priceForm.elements) {
+    if (input.tagName === 'BUTTON') continue;
     input.addEventListener('input', () => { input.dataset.edited = '1'; });
   }
+  // 2026-12-22 ユーザー指示：追加の欄の金額・利益率は、元の商品（同じ型番の商品）の値を最初から入れる。無ければ相場。
+  const basePrice = input => input === optionForm.elements.list_price ? catalogItem?.list_price
+    : input === fields.list_price && !catalogItem ? group?.first?.list_price : null;
+  const baseRate = input => input === optionForm.elements.target_profit_rate ? catalogItem?.target_profit_rate
+    : input === fields.target_profit_rate && !catalogItem ? group?.first?.target_profit_rate : null;
   function fillBottomDefaults() {
-    for (const input of bottomPrices()) if (input.dataset.edited !== '1') input.value = marketInput.value;
+    for (const input of bottomPrices()) {
+      if (input.dataset.edited === '1') continue;
+      const base = basePrice(input);
+      input.value = base != null && base > 0 ? String(base) : marketInput.value;
+    }
     fillBottomRates();
+    for (const input of bottomRates()) {
+      const base = baseRate(input);
+      if (input.dataset.edited !== '1' && base != null) input.value = String(base);
+    }
     fillAccessoryMemo();
   }
   // 2026-12-07 ユーザー指示（石嶋さんだけ）：メモの初めの値に、Amazonのカタログ（API）から読んだ付属品を入れる。
@@ -327,66 +352,28 @@ export function mountCatalogView(root, priceRoot = null) {
       input.dataset.accessoryDefault = product.asin;
     }
   }
-  optionForm.elements.turnover.add(new Option('回転', ''));
-  for (const item of PRODUCT_TURNOVER) optionForm.elements.turnover.add(typeof item === 'string' ? new Option(item, item) : new Option(item.label, item.value));
+  fillChoices(priceForm);
+  fillChoices(optionForm);
+  // 通りの追加の欄：型番〜サイズ区分は元の商品の値（触れない欄）。
+  function fillInherited() {
+    const target = optionForm.elements;
+    for (const name of ['model_no', 'maker', 'genre', 'shipping_category']) target[name].value = catalogItem?.[name] ?? '';
+    setTierLabel(target.shipping_category, catalogItem?.amazon_size_tier);
+  }
   let group = null;
-  // 2026-11-30 ユーザー指示：番号はハイフン（95-2など）を付けず、品番だけ。
-  const entryLabel = entry => String((entry.kind === 'product' ? entry.product_no : entry.base_no ?? group?.productNo) ?? '');
-  const variantText = item => [item.color, item.label, item.turnover].map(value => String(value ?? '').trim()).filter(Boolean).join('　');
 
   // 同じ番号の通りを並べる。このASINの付属品・状態の通りは金額・利益率をその場で保存できる。
   function showGroup(item) {
     const list = $('#catalog-variants');
-    const count = group?.items.length ?? 0;
     // 2026-11-30 別の管理者の商品も、自分の商品と同じように保存・追加できる。
     const mine = Boolean(item?.is_active);
     const rows = (group?.items ?? []).filter(entry => !(item && entry.kind === 'product' && entry.id === item.id));
-    list.replaceChildren(...(count > 1 || !item ? rows : []).map(entry => {
-      const row = document.createElement('div');
-      row.className = 'variant-row';
-      const no = document.createElement('span');
-      no.className = 'no';
-      no.textContent = entryLabel(entry);
-      const text = document.createElement('span');
-      text.className = 'text';
-      text.textContent = variantText(entry);
-      row.append(no, text);
-      if (mine && entry.kind === 'option' && entry.product_id === item.id) {
-        const price = enhanceNumberInput(document.createElement('input'), 'money');
-        price.value = entry.list_price ?? '';
-        const rate = Object.assign(enhanceNumberInput(document.createElement('input'), 'integer'), { maxLength: 2, placeholder: '利益率', className: 'rate' });
-        rate.value = entry.target_profit_rate ?? '';
-        price.setAttribute('aria-label', '販売想定金額（円）');
-        rate.setAttribute('aria-label', '利益率（%）');
-        const save = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: '変更' });
-        save.addEventListener('click', async () => {
-          if (saving || checking) return;
-          saving = true;
-          save.disabled = true;
-          $('#option-status').textContent = '変更しています…';
-          try {
-            const updated = await send('catalog-update-option', {
-              asin: product.asin, id: entry.id, userId, previousPrice: entry.list_price ?? null, price: price.value,
-              previousRate: entry.target_profit_rate ?? null, rate: rate.value, payout: entry.payout_estimate ?? null,
-              turnover: entry.turnover ?? item.turnover ?? null,
-            });
-            Object.assign(entry, updated);
-            $('#option-status').textContent = '変更しました。';
-          } catch (error) {
-            $('#option-status').textContent = error.message;
-          } finally {
-            saving = false;
-            save.disabled = false;
-          }
-        });
-        row.append(price, rate, save);
-      } else {
-        const price = document.createElement('span');
-        price.className = 'price';
-        price.textContent = entry.list_price == null ? '' : format.format(entry.list_price) + '円';
-        row.append(price);
-      }
-      return row;
+    // 2026-12-22 ユーザー指示：一覧の1件も、変更の欄と同じ5行。上にASINだけを出す。
+    // 画面に戻るたびの読み直しで、打ちかけの1件は作り直さない（打った文字を消さない）。
+    const kept = new Map([...list.querySelectorAll('.variant-entry')].map(block => [block.dataset.key, block]));
+    list.replaceChildren(...rows.map(entry => {
+      const old = kept.get(entry.kind + ':' + entry.id);
+      return old?.dataset.edited === '1' ? old : entryBlock(entry, item);
     }));
     list.hidden = !list.childElementCount;
     optionForm.hidden = !mine || !canRegister;
@@ -403,13 +390,87 @@ export function mountCatalogView(root, priceRoot = null) {
       if (first.genre) { fields.genre.value = first.genre; genreSource = 'saved'; }
       if (first.turnover) fields.turnover.value = first.turnover;
       if (first.shipping_category) fields.shipping_category.value = first.shipping_category;
-      // 2026-11-30 同じ型番の別ASIN（色違いなど）も、登録済みと同じ「品番」の表示にする。保存の行も出し、保存で登録する。
-      $('#catalog-status').textContent = '品番 ' + group.productNo;
-      $('#catalog-status').dataset.registration = 'registered';
-      priceForm.hidden = !canRegister;
-      if (!priceInput.value && first.list_price) priceInput.value = first.list_price;
+      // 2026-12-22 ユーザー指示：同じ型番の別ASINのページも「未登録」のまま、登録の欄（C）で追加する。下に同じ型番の商品を並べる。
     }
     $('#register').textContent = '追加';
+  }
+
+  // 一覧の1件（同じ型番の別のASINの商品、付属品の通り）。「変更」でその商品・通りを直す。
+  const sameText = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
+  function entryBlock(entry, item) {
+    const isOption = entry.kind === 'option';
+    const owner = isOption ? (group?.items.find(other => other.kind === 'product' && other.id === entry.product_id) ?? item ?? {}) : entry;
+    const block = createEntryForm({ asin: owner.asin ?? '', withNumber: !isOption, inherit: isOption });
+    block.dataset.key = entry.kind + ':' + entry.id;
+    block.addEventListener('input', () => { block.dataset.edited = '1'; });
+    enhanceNumberInputs(block);
+    fillChoices(block);
+    const el = block.elements;
+    const shown = {
+      model_no: owner.model_no ?? '', maker: owner.maker ?? '', genre: owner.genre ?? '', shipping_category: owner.shipping_category ?? '',
+      variant_label: (isOption ? entry.label : entry.variant_label) ?? '', color: entry.color ?? '', turnover: entry.turnover ?? '',
+      note: entry.note ?? '', list_price: entry.list_price ?? '', target_profit_rate: entry.target_profit_rate ?? '',
+    };
+    for (const [name, value] of Object.entries(shown)) el[name].value = value;
+    if (el.product_no) el.product_no.value = entry.product_no ?? '';
+    setTierLabel(el.shipping_category, owner.amazon_size_tier);
+    const status = block.querySelector('.entry-status');
+    if (!canRegister) for (const control of el) control.disabled = true;
+    block.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (saving || !canRegister || !(await waitIdle()) || saving) return;
+      const changes = {};
+      for (const name of isOption ? ['variant_label', 'color', 'turnover', 'note'] : ['maker', 'genre', 'shipping_category', 'variant_label', 'color', 'turnover']) {
+        if (!sameText(el[name].value, shown[name])) changes[name] = el[name].value;
+      }
+      if (!isOption && 'shipping_category' in changes) changes.shipping_size = catalogShippingSize(changes.shipping_category, null) || null;
+      if (isOption && !el.variant_label.value.trim() && !el.color.value.trim()) { status.textContent = '付属品・状態か色を入れてください。'; return; }
+      if (!isOption && !el.model_no.value.trim()) { status.textContent = '型番を入れてください。'; return; }
+      saving = true;
+      const controls = [...el].filter(control => !control.hasAttribute('data-inherit'));
+      for (const control of controls) control.disabled = true;
+      status.textContent = '変更しています…';
+      try {
+        if (isOption) {
+          await send('catalog-update-option', {
+            pageAsin: product.asin, asin: owner.asin ?? product.asin, id: entry.id, userId, previousPrice: entry.list_price ?? null, price: el.list_price.value,
+            previousRate: entry.target_profit_rate ?? null, rate: el.target_profit_rate.value, payout: entry.payout_estimate ?? null,
+            // 回転を空にした通りは元の商品の回転を使う（Codex指摘：計算も同じ回転で）。
+            turnover: ('turnover' in changes ? changes.turnover || owner.turnover : entry.turnover ?? owner.turnover) ?? null, changes,
+          });
+        } else {
+          const updated = await send('catalog-update-price', {
+            pageAsin: product.asin, asin: entry.asin, id: entry.id, userId, previousPrice: entry.list_price ?? null, price: el.list_price.value,
+            previousRate: entry.target_profit_rate ?? null, rate: el.target_profit_rate.value, payout: entry.payout_estimate ?? null,
+            turnover: entry.turnover ?? null, note: el.note.value, previousModel: entry.model_no ?? null, model: el.model_no.value, changes,
+          });
+          const wanted = Number(el.product_no.value);
+          if (el.product_no.value !== '' && Number.isSafeInteger(wanted) && wanted >= 1 && wanted !== updated.product_no) {
+            await send('catalog-move-number', { pageAsin: product.asin, asin: entry.asin, id: entry.id, userId, to: wanted });
+          }
+        }
+        status.textContent = '変更しました。';
+        delete block.dataset.edited;
+        checkAgain = true;
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        saving = false;
+        for (const control of controls) control.disabled = false;
+        if (checkAgain) {
+          checkAgain = false;
+          void check();
+        }
+      }
+    });
+    return block;
+  }
+
+  // 2026-12-22 押したときに登録状況の読み直し中でも、終わるのを待ってから保存する（1回目の押しを無視しない）。
+  async function waitIdle() {
+    for (let i = 0; i < 600 && checking; i += 1) await new Promise(resolve => setTimeout(resolve, 50));
+    if (checking) $('#catalog-message').textContent = '登録状況の確認が終わらないため保存できませんでした。もう一度押してください。';
+    return !checking;
   }
 
   async function send(type, payload = {}) {
@@ -443,7 +504,7 @@ export function mountCatalogView(root, priceRoot = null) {
   function showSizeTier() {
     const option = [...fields.shipping_category.options].find(entry => entry.value === '小');
     const tier = sizeTier(amazonPackage);
-    if (option) option.textContent = tier ? tier + '（Amazonの区分）' : amazonPackage === undefined ? 'Amazonの区分（読み込み中…）' : 'Amazonの区分（登録すると自動で入ります）';
+    if (option) option.textContent = tier ? 'Amazon（' + tier + '）' : amazonPackage === undefined ? 'Amazon（読み込み中…）' : 'Amazon（自動）';
   }
 
   // 2026-12-19 ユーザー指示：Amazonの出品に要る電池の数・重量。要る商品だけ、自動で決めた値を入れて出す。
@@ -472,6 +533,10 @@ export function mountCatalogView(root, priceRoot = null) {
     put(priceForm.elements.product_no, item?.product_no ?? '');
     put(noteInput, item?.note ?? '');
     put(modelInput, item?.model_no ?? '');
+    // 2026-12-22 ユーザー指示：変更の欄も登録の欄と同じ項目（メーカー・ジャンル・サイズ区分・付属品・状態・色・回転）を出して直せる。
+    for (const name of ['maker', 'genre', 'shipping_category', 'variant_label', 'color', 'turnover']) put(priceForm.elements[name], item?.[name] ?? '');
+    setTierLabel(priceForm.elements.shipping_category, item?.amazon_size_tier);
+    fillInherited();
     modelInput.hidden = !item;
     priceForm.elements.product_no.hidden = !item;
     // 2026-12-04 ユーザー指示：変更の左の利益率は、今の値を表示する。個別の登録がない（空欄）ときは、
@@ -591,19 +656,16 @@ export function mountCatalogView(root, priceRoot = null) {
 
   priceForm.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!catalogItem && form.dataset.mode === 'group') {
-      // 同じ型番の別ASIN：保存の行の金額・利益率で、このASINを登録する。
-      fields.list_price.value = priceInput.value;
-      fields.target_profit_rate.value = rateInput.value;
-      fields.note.value = noteInput.value;
-      form.requestSubmit();
-      return;
-    }
-    if (!catalogItem?.is_active || checking || saving) return;
+    if (saving || !(await waitIdle()) || saving || !catalogItem?.is_active) return;
     saving = true;
     const numberField = priceForm.elements.product_no;
-    const controls = [numberField, priceInput, rateInput, noteInput, modelInput, savePrice];
-    const saved = () => { for (const input of [numberField, priceInput, rateInput, noteInput, modelInput]) delete input.dataset.edited; };
+    const controls = [...priceForm.elements];
+    const saved = () => { for (const input of controls) delete input.dataset.edited; };
+    const changes = {};
+    for (const name of ['maker', 'genre', 'shipping_category', 'variant_label', 'color', 'turnover']) {
+      if (!sameText(priceForm.elements[name].value, catalogItem[name])) changes[name] = priceForm.elements[name].value;
+    }
+    if ('shipping_category' in changes) changes.shipping_size = catalogShippingSize(changes.shipping_category, packageInfo) || null;
     // 2026-12-22 型番は空にできない（入札計算ツールで探せなくなるため）。
     if (!modelInput.value.trim()) {
       $('#catalog-price-status').textContent = '型番を入れてください。';
@@ -619,7 +681,7 @@ export function mountCatalogView(root, priceRoot = null) {
         previousRate: catalogItem.target_profit_rate ?? null,
         rate: rateInput.dataset.rule && rateInput.dataset.edited !== '1' && rateInput.value === rateInput.dataset.rule ? '' : rateInput.value,
         payout: catalogItem.payout_estimate ?? null, turnover: catalogItem.turnover ?? null, note: noteInput.value,
-        previousModel: catalogItem.model_no ?? null, model: modelInput.value,
+        previousModel: catalogItem.model_no ?? null, model: modelInput.value, changes,
       });
       // 2026-11-30 品番を変えたら、その番号へ移す（間の商品は1つずつずれる）。
       const wanted = Number(numberField.value);
@@ -630,7 +692,7 @@ export function mountCatalogView(root, priceRoot = null) {
       }
       saved();
       showCatalog(item);
-      status.textContent = moved ? '品番を' + item.product_no + 'に変え、販売想定金額・利益率も保存しました。' : '商品リストの販売想定金額・利益率・メモを変更しました。';
+      status.textContent = moved ? '品番を' + item.product_no + 'に変え、販売想定金額・利益率も保存しました。' : '商品リストを変更しました。';
     } catch (error) {
       status.textContent = error.message;
     } finally {
@@ -684,7 +746,7 @@ export function mountCatalogView(root, priceRoot = null) {
 
   optionForm.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!product || !catalogItem?.is_active || !userId || checking || saving) return;
+    if (saving || !(await waitIdle()) || saving || !product || !catalogItem?.is_active || !userId) return;
     const values = formValues(optionForm);
     if (!String(values.variant_label ?? '').trim() && !String(values.color ?? '').trim()) {
       $('#option-status').textContent = '付属品・状態か色を入れてください。';
@@ -705,6 +767,7 @@ export function mountCatalogView(root, priceRoot = null) {
       });
       if (!result.option) throw new Error([values.color, values.variant_label].map(v => String(v ?? '').trim()).filter(Boolean).join(' ') + 'は登録済みです。');
       optionForm.reset();
+      fillInherited();
       delete optionForm.elements.list_price.dataset.edited;
       delete optionForm.elements.target_profit_rate.dataset.edited;
       fillBottomDefaults();
@@ -725,7 +788,7 @@ export function mountCatalogView(root, priceRoot = null) {
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!product || !userId || !ownerId || !canRegister || checking || saving) return;
+    if (saving || !(await waitIdle()) || saving || !product || !userId || !ownerId || !canRegister) return;
     const missing = missingCatalogFields(formValues(form));
     if (missing.length) {
       $('#catalog-message').textContent = missing.join('・') + 'を入れてください（入札計算ツールで計算できないため追加できません）。';

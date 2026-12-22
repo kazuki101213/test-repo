@@ -14,7 +14,7 @@ const sessionKey = 'sb-' + new URL(API).hostname.split('.')[0] + '-auth-token';
 const loginRequired = () => Object.assign(
   new Error('管理アプリのログインが必要です。'), { code: 'login-required' });
 const adminPatterns = adminOrigins.map(origin => origin + '/*');
-const columns = 'id,asin,product_no,model_no,maker,genre,turnover,list_price,payout_estimate,target_profit_rate,is_active,owner_staff_id,color,variant_label,variant_no,shipping_category,shipping_size,note';
+const columns = 'id,asin,product_no,model_no,maker,genre,turnover,list_price,payout_estimate,target_profit_rate,is_active,owner_staff_id,color,variant_label,variant_no,shipping_category,shipping_size,amazon_size_tier,note';
 const optionColumns = 'id,product_id,variant_no,label,color,turnover,list_price,payout_estimate,target_profit_rate,is_active,note';
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 let sessionLookup;
@@ -490,11 +490,49 @@ export async function catalogRegister(asin, input, userId, ownerId, preference) 
   return { product: rows[0], created: true };
 }
 
+// 2026-12-22 変更の欄で直した項目（変えた欄だけ）を、DBに入れる形に整える。決まった選択肢以外は受け付けない。
+const textOrNull = (value, max, label) => {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (text.length > max) throw new Error(label + 'は' + max + '文字までで入れてください。');
+  return text || null;
+};
+export function productChanges(changes) {
+  if (!changes || typeof changes !== 'object') return {};
+  const out = {};
+  // 入札計算ツールで要る項目（メーカー・ジャンル・サイズ区分・回転）は空にできない（Codex指摘）。
+  for (const [name, label] of [['maker', 'メーカー'], ['genre', 'ジャンル'], ['shipping_category', 'サイズ区分'], ['turnover', '回転']]) {
+    if (name in changes && !String(changes[name] ?? '').trim()) throw new Error(label + 'を入れてください。');
+  }
+  if ('maker' in changes) out.maker = textOrNull(changes.maker, 160, 'メーカー');
+  if ('genre' in changes) out.genre = optionalChoice(changes.genre || '', PRODUCT_GENRES, 'ジャンル');
+  if ('shipping_category' in changes) {
+    out.shipping_category = optionalChoice(changes.shipping_category || '', PRODUCT_SHIPPING_CATEGORIES.map(option => option.value), 'サイズ区分');
+    if (changes.shipping_size) out.shipping_size = optionalChoice(changes.shipping_size, PRODUCT_SHIPPING_SIZES, '配送サイズ');
+  }
+  if ('variant_label' in changes) out.variant_label = textOrNull(changes.variant_label, 80, '付属品・状態');
+  if ('color' in changes) out.color = textOrNull(changes.color, 40, '色');
+  if ('turnover' in changes) out.turnover = optionalChoice(changes.turnover || '', PRODUCT_TURNOVER, '回転');
+  return out;
+}
+export function optionChanges(changes) {
+  if (!changes || typeof changes !== 'object') return {};
+  const out = {};
+  if ('variant_label' in changes) out.label = String(changes.variant_label ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if ('color' in changes) out.color = textOrNull(changes.color, 40, '色');
+  if ('turnover' in changes && !String(changes.turnover ?? '').trim()) throw new Error('回転を入れてください。');
+  if ('turnover' in changes) out.turnover = optionalChoice(changes.turnover || '', PRODUCT_TURNOVER, '回転');
+  if ('note' in changes) out.note = noteOf(changes.note);
+  return out;
+}
+
 // 画面から来た回転は 高・中・低 のどれかだけ使う（それ以外は未設定と同じ）。
 const turnoverOf = value => ['高', '中', '低'].includes(value) ? value : null;
 
-export async function updateCatalogPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null, turnover = null, note, previousModel = null, model }) {
+export async function updateCatalogPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null, turnover = null, note, previousModel = null, model, changes = null }) {
   validateAsin(asin);
+  // 2026-12-22 ユーザー指示：変更の欄で、メーカー・ジャンル・サイズ区分・付属品・状態・色・回転も直せる（変えた欄だけ来る）。
+  const extra = productChanges(changes);
+  if ('turnover' in extra) turnover = extra.turnover;
   // 2026-12-22 ユーザー指示：変更の行で型番も直せる。変えたときだけ送る（空にはしない）。
   const modelText = typeof model === 'string' ? model.replace(/\s+/g, ' ').trim() : null;
   if (modelText !== null && !modelText) throw new Error('型番を入れてください。');
@@ -523,10 +561,11 @@ export async function updateCatalogPrice(asin, { id, userId, previousPrice, pric
       // 2026-12-07 メモも「変更」で一緒に保存する（古い画面から来てメモが無いときは触らない）。
       ...(typeof note === 'string' ? { note: noteOf(note) } : {}),
       ...(modelChanged ? { model_no: modelText } : {}),
+      ...extra,
       // 価格を変えた時だけAPIで計算し直す（同じ価格・空欄・0円なら振込はそのまま）。
       // 利益率だけ変えた時は、今の振込想定金額から仕入れ目標金額を計算し直す。
       ...(priceChanged ? await estimateAmounts(asin, listPrice, session, profitRate, turnoverOf(turnover))
-        : profitRate !== previousRate && Number.isSafeInteger(payout) && Number.isSafeInteger(listPrice) ? { target_cost: targetCostFor(listPrice, payout, profitRate, turnoverOf(turnover)) } : {}),
+        : (profitRate !== previousRate || 'turnover' in extra) && Number.isSafeInteger(payout) && Number.isSafeInteger(listPrice) ? { target_cost: targetCostFor(listPrice, payout, profitRate, turnoverOf(turnover)) } : {}),
     }),
   });
   if (rows.length !== 1 || rows[0].id !== id || rows[0].list_price !== listPrice) {
@@ -536,8 +575,11 @@ export async function updateCatalogPrice(asin, { id, userId, previousPrice, pric
 }
 
 // 付属品・状態の通りの販売想定金額・利益率を保存する（商品の行と同じ計算）。
-export async function updateOptionPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null, turnover = null }) {
+export async function updateOptionPrice(asin, { id, userId, previousPrice, price, previousRate = null, rate, payout = null, turnover = null, changes = null }) {
   validateAsin(asin);
+  // 2026-12-22 通りの付属品・状態・色・回転・メモも「変更」で直せる（変えた欄だけ来る）。
+  const extra = optionChanges(changes);
+  if ('turnover' in extra && extra.turnover) turnover = extra.turnover;
   const listPrice = parseListPrice(price);
   const profitRate = parseProfitRate(rate);
   const priceChanged = listPrice !== null && listPrice > 0 && listPrice !== previousPrice;
@@ -557,8 +599,9 @@ export async function updateOptionPrice(asin, { id, userId, previousPrice, price
     body: JSON.stringify({
       list_price: listPrice,
       target_profit_rate: profitRate,
+      ...extra,
       ...(priceChanged ? await estimateAmounts(asin, listPrice, session, profitRate, turnoverOf(turnover))
-        : profitRate !== previousRate && Number.isSafeInteger(payout) && Number.isSafeInteger(listPrice) ? { target_cost: targetCostFor(listPrice, payout, profitRate, turnoverOf(turnover)) } : {}),
+        : (profitRate !== previousRate || 'turnover' in extra) && Number.isSafeInteger(payout) && Number.isSafeInteger(listPrice) ? { target_cost: targetCostFor(listPrice, payout, profitRate, turnoverOf(turnover)) } : {}),
     }),
   });
   if (rows.length !== 1 || rows[0].id !== id) throw new Error('商品リストが変更されたか、編集権限がありません。登録状況を確認してください。');
