@@ -22,7 +22,13 @@ main {
   border-radius: 10px;
   box-shadow: 0 4px 20px #172a2326;
   overflow: hidden;
+  /* 2026-12-22 ユーザー指示：パネルの大きさは最大で幅268px・高さ392px（見出しを含む全体）。入りきらない分はパネルの中でスクロール。 */
+  display: flex;
+  flex-direction: column;
+  max-height: min(392px, calc(100vh - 24px));
 }
+main[hidden] { display: none; }
+main > header { flex: 0 0 auto; }
 header { padding: 7px 10px; background: #eaf0e9; cursor: grab; user-select: none; touch-action: none; }
 header:active { cursor: grabbing; }
 header h1 { display: flex; align-items: center; gap: 7px; font-size: 15px; margin: 0; white-space: nowrap; }
@@ -36,6 +42,8 @@ header h1::before {
 .panel-controls button { padding: 4px 5px; font-size: 12px; }
 #catalog-panel-body {
   padding: 4px 10px 10px;
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: min(65vh, calc(100vh - 72px));
   overflow: auto;
   scrollbar-width: none;
