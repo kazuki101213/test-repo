@@ -29,6 +29,8 @@ try {
     ...(process.env.CATALOG_CHROME_PATH ? { executablePath: process.env.CATALOG_CHROME_PATH } : {}),
     args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
   });
+  // 2026-12-22 確認用のChromeが本物の管理アプリの「拡張機能の版の一覧」に行を作らないよう、版の報告は送らずに受け止める。
+  await context.route('https://xgoppuqoqeppckyunnvx.supabase.co/functions/v1/extension-report', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
   const oldWorker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
   const base = oldWorker.url().replace(/\/background\.js$/, '');
   const oldPopup = await context.newPage();
