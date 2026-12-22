@@ -742,6 +742,12 @@ export async function updateInventoryItem(item: InventoryItem, fields: Inventory
   }
   const { asin, ...otherFields } = fields;
   const asinChange = asin !== item.asin ? { asin: normalizeInventoryAsin(asin, item.product_id) } : {};
+  // 2026-12-22 ユーザー指示：販売想定価格だけを変えたら、振込想定金額をAmazonの手数料APIで計算し直す（振込想定金額も手で変えたときはその値）。
+  const priceAsin = payoutAsin(asin);
+  if (fields.planned_price !== null && fields.planned_price > 0 && fields.planned_price !== item.planned_price
+      && fields.planned_payout === item.planned_payout && priceAsin && !fields.is_accessory) {
+    otherFields.planned_payout = await amazonPayoutFor(priceAsin, fields.planned_price);
+  }
   const { data, error } = await getSupabase().from('items').update({ ...otherFields, ...asinChange, title })
     .eq('id', item.id).eq('updated_at', item.updated_at).select('status').maybeSingle();
   if (error) throw error;
@@ -906,7 +912,12 @@ export async function updateInventoryField(item: InventoryItem, field: Inventory
   if (field === 'cost_amount' && !text) throw new Error('仕入金額を入力してください。');
   const requiredText = new Set<InventoryField>(['title', 'status', 'marketplace']);
   const next = field === 'asin' ? normalizeInventoryAsin(text, item.product_id) : numbers.has(field) ? (text ? Number(text) : field === 'refund_amount' || field === 'inventory_refund_amount' || field === 'amazon_refund_amount' || field === 'non_amazon_refund_amount' ? 0 : null) : requiredText.has(field) ? text : text || null;
-  const patch = field === 'sales_channel' ? salesDestinationFields(text) : field === 'marketplace' ? purchaseSourceFields(text) : { [field]: next };
+  const patch: Record<string, unknown> = field === 'sales_channel' ? salesDestinationFields(text) : field === 'marketplace' ? purchaseSourceFields(text) : { [field]: next };
+  // 2026-12-22 ユーザー指示：販売想定価格を変えたら、振込想定金額も同じ計算（商品リスト登録と同じAmazonの手数料API）で変える。
+  const priceAsin = payoutAsin(item.asin);
+  if (field === 'planned_price' && typeof next === 'number' && next > 0 && next !== item.planned_price && priceAsin && !item.is_accessory) {
+    patch.planned_payout = await amazonPayoutFor(priceAsin, next);
+  } else if (field === 'planned_price' && next === null) patch.planned_payout = null;
   const { data, error } = await getSupabase().from('items').update(patch).eq('id', item.id).eq('updated_at', item.updated_at).select('id').maybeSingle();
   if (error) throw error;
   if (!data) throw new Error('他の画面で変更されたか、編集権限がありません。在庫を読み直してください。');
@@ -950,7 +961,8 @@ function parseProfitRate(raw: string): number | null {
   return value;
 }
 
-export async function amazonProductAmounts(asin: string, price: number, profitRate: number | null = null, turnover: string | null = null): Promise<{ payout_estimate: number; target_cost: number }> {
+export async function amazonPayoutFor(asin: string, price: number): Promise<number> {
+  if (!Number.isSafeInteger(price) || price <= 0) throw new Error('販売想定価格は1円以上の整数で入力してください。');
   const { data, error } = await getSupabase().functions.invoke<{ payout?: number }>('amazon-catalog-estimate', { body: { asin, price } });
   if (error) {
     const message = await error.context?.json?.().then((body: { error?: string }) => body.error).catch(() => null);
@@ -958,7 +970,18 @@ export async function amazonProductAmounts(asin: string, price: number, profitRa
   }
   const payout = data?.payout;
   if (!Number.isSafeInteger(payout) || payout! < 0 || payout! > price) throw new Error('Amazonの手数料見積もりを確認できませんでした。');
-  return { payout_estimate: payout!, target_cost: targetCostFor(price, payout!, profitRate, turnover) };
+  return payout!;
+}
+
+export async function amazonProductAmounts(asin: string, price: number, profitRate: number | null = null, turnover: string | null = null): Promise<{ payout_estimate: number; target_cost: number }> {
+  const payout = await amazonPayoutFor(asin, price);
+  return { payout_estimate: payout, target_cost: targetCostFor(price, payout, profitRate, turnover) };
+}
+
+/** 在庫の販売想定価格から振込想定金額を出せるASIN（半角英数字10文字）か。出せなければ null。 */
+export function payoutAsin(asin: string | null | undefined): string | null {
+  const value = asin?.normalize('NFKC').trim().toUpperCase() ?? '';
+  return /^[A-Z0-9]{10}$/.test(value) ? value : null;
 }
 
 export async function updateProductField(product: Product, field: ProductField, value: string): Promise<void> {

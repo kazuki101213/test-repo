@@ -626,6 +626,7 @@ function InventoryFieldDialog({ item, field, staff, onClose, onSaved, onFullEdit
         <label className="field"><span>振込金額（任意）</span><NumberInput comma min={0} step={1} value={sale.payout} disabled={busy} onChange={e => setSale({ ...sale, payout: e.target.value })} /></label>
       </>}
       {changingRecordedSale && <p className="muted">販売日と販売価格が登録されています。商品情報編集で販売記録と販売状態を一緒に変更してください。</p>}
+      {field === 'planned_price' && !item.is_accessory && <p className="muted">{item.asin ? '振込想定金額も、この価格に合わせて自動で計算し直します。' : 'ASINがないため、振込想定金額は自動で変わりません。'}</p>}
       {field === 'is_accessory' && value === 'true' && !item.is_accessory && <p className="muted">付属品に変更すると、販売価格と振込金額は自動で空欄になります。</p>}
       {error && <div className="error" role="alert">{error}</div>}
       <div className="toolbar inventory-edit-actions">

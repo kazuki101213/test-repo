@@ -11,7 +11,7 @@ import type {
   ItemCondition, ItemInsert, Marketplace, Product, Staff, WorkStream,
   PurchaseDraft, SpareAccessory,
 } from '@bussan/shared';
-import { createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, fetchPurchasePaymentHint, learnPaymentCardNumber, type PurchasePaymentHint, findInventoryForAmazonReturn, fetchProduct, fetchProducts, fetchStaff, nextLotSeq } from '../api';
+import { amazonPayoutFor, createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, fetchPurchasePaymentHint, learnPaymentCardNumber, type PurchasePaymentHint, findInventoryForAmazonReturn, fetchProduct, fetchProducts, fetchStaff, nextLotSeq } from '../api';
 import PurchaseDraftToSpare from '../components/PurchaseDraftToSpare';
 import { buildPurchaseUrl, parsePurchaseUrl } from '../purchaseUrl';
 import NumberInput from '../../../delivery/src/components/NumberInput';
@@ -27,6 +27,12 @@ const handoffTemplates = [
   '動作確認は出来る環境があればやってください。\nできなければ大丈夫です。',
   '付属品は揃っていますか。',
 ];
+
+/** 振込想定金額を自動で出せるASIN（半角英数字10文字）。出せなければ null。 */
+function payoutAsinOf(asin: string): string | null {
+  const value = asin.normalize('NFKC').trim().toUpperCase();
+  return /^[A-Z0-9]{10}$/.test(value) ? value : null;
+}
 
 function errorMessage(cause: unknown): string {
   if (cause instanceof Error) return cause.message;
@@ -102,6 +108,14 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   const [salesChannel, setSalesChannel] = useState('FBA2');
   const [plannedPrice, setPlannedPrice] = useState<number | ''>('');
   const [plannedPayout, setPlannedPayout] = useState<number | ''>('');
+  // 2026-12-22 ユーザー指示：販売想定価格を手で変えたら、振込想定金額を自動で計算し直す（商品リスト登録と同じAmazonの手数料API）。
+  const priceEdited = useRef(false);
+  // 振込想定金額がどのASIN・価格の組で決まったか（「ASIN:価格」）。手で直したときもその組を入れる。
+  const payoutForPrice = useRef<string | null>(null);
+  // 計算中に振込想定金額を手で直したら、その計算の結果は使わない。
+  const payoutRequest = useRef(0);
+  const [payoutNote, setPayoutNote] = useState('');
+  const resetPayoutFollow = () => { priceEdited.current = false; payoutForPrice.current = null; setPayoutNote(''); };
   const [note, setNote] = useState('');
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const noteInput = useRef<HTMLTextAreaElement>(null);
@@ -150,6 +164,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setAsin(draft.asin ?? '');
     setPlannedPrice(draft.planned_price ?? '');
     setPlannedPayout(draft.planned_payout ?? '');
+    resetPayoutFollow();
     setProductId(draft.product_id ?? '');
     // 2026-12-09：仕入れリストのうちに読んだ追跡番号を入れておく（空ならそのまま空）。
     setTrackingNo(draft.tracking_no ?? '');
@@ -210,6 +225,28 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   }, [productSearch, productId, isWorkingAmazonReturn, asin]);
 
   const product = products.find((p) => p.id === productId);
+  useEffect(() => {
+    if (!priceEdited.current || workStream === '付属品') return;
+    const price = plannedPrice === '' ? 0 : Number(plannedPrice);
+    if (!(price > 0)) { setPayoutNote(''); if (plannedPrice === '') setPlannedPayout(''); return; }
+    const targetAsin = payoutAsinOf(asin);
+    if (!targetAsin) { setPayoutNote('ASINがないため、振込想定金額は自動で計算できません。'); return; }
+    const key = `${targetAsin}:${price}`;
+    if (payoutForPrice.current === key) return;
+    let active = true;
+    setPayoutNote('振込想定金額を計算しています…');
+    const timer = setTimeout(() => {
+      const request = ++payoutRequest.current;
+      amazonPayoutFor(targetAsin, price).then(payout => {
+        if (!active || request !== payoutRequest.current) return;
+        setPlannedPayout(payout);
+        payoutForPrice.current = key;
+        setPayoutNote('販売想定価格に合わせて計算しました。');
+      }).catch(cause => { if (active && request === payoutRequest.current) setPayoutNote(`振込想定金額を計算できませんでした：${errorMessage(cause)}`); });
+    }, 700);
+    return () => { active = false; clearTimeout(timer); };
+  }, [plannedPrice, asin, workStream]);
+
   const returnProduct = isWorkingAmazonReturn ? products.find(p => p.asin.trim() === asin.trim().toUpperCase()) : undefined;
 
   // 商品マスタを選んだら、想定販売価格と振込額を引き継ぐ
@@ -219,6 +256,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setAsin(product.asin || '');
     setPlannedPrice(product.list_price ?? '');
     setPlannedPayout(product.payout_estimate ?? '');
+    resetPayoutFollow();
   }, [product]);
   function fillAccessoryPurchase(spare: SpareAccessory) {
     setProductId('');
@@ -227,6 +265,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setAsin('');
     setPlannedPrice('');
     setPlannedPayout('');
+    resetPayoutFollow();
     if (spare.purchased_at) setPurchasedAt(spare.purchased_at);
     setCost(spare.cost_amount);
     setTrackingNo(spare.tracking_no ?? '');
@@ -278,6 +317,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
       setCondition(source.condition ?? '');
       setPlannedPrice(source.planned_price ?? '');
       setPlannedPayout(source.planned_payout ?? '');
+      resetPayoutFollow();
       setSalesChannel(accountLabelFor(source.sales_channel, source.sales_account_label) || salesChannelLabel(source.sales_channel ?? 'FBA2'));
       setMarketplaceItemId(source.marketplace_item_id ?? '');
       setTrackingNo('');
@@ -356,6 +396,16 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
         assignedReturnSku = parts.join('-');
       }
 
+      let payoutToSave: number | '' = plannedPayout;
+      const priceToSave = plannedPrice === '' ? 0 : Number(plannedPrice);
+      const asinForPayout = priceEdited.current && workStream !== '付属品' && priceToSave > 0 ? payoutAsinOf(asin) : null;
+      if (asinForPayout && payoutForPrice.current !== `${asinForPayout}:${priceToSave}`) {
+        // 自動計算がまだ・失敗のときは、ここで計算する（失敗したら登録しない）。
+        payoutToSave = await amazonPayoutFor(asinForPayout, priceToSave);
+        setPlannedPayout(payoutToSave);
+        payoutForPrice.current = `${asinForPayout}:${priceToSave}`;
+      }
+
       const payload: ItemInsert = {
         ...(!isAmazonReturn && !isWorkingAmazonReturn && workStream === '付属品' && /[a-z]/.test(accessorySerial) ? {
           sku: buildSku({ lotSeq: accessorySerial, purchaserCode: purchaser.code,
@@ -380,7 +430,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
         asin: asin.trim().toUpperCase() || null,
         condition: condition || null,
         planned_price: plannedPrice === '' ? null : Number(plannedPrice),
-        planned_payout: plannedPayout === '' ? null : Number(plannedPayout),
+        planned_payout: payoutToSave === '' ? null : Number(payoutToSave),
         ...salesDestinationFields(salesChannel),
         memo: note || null,
         ...(draft ? { source_purchase_draft_id: draft.id } : {}),
@@ -404,7 +454,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
       // 続けて同じ商品の仕入れを登録できるよう、通番号と担当者は残す
       setTitle(''); setAsin(''); setProductSearch(''); setCost(''); setMarketplaceItemId(''); setTrackingNo(''); setUrlOverride(null);
       if (isAmazonReturn || isWorkingAmazonReturn) { setLotSeq(''); setReturnSku(null); setReturnLookup(''); }
-      setProductId(''); setNote(''); setTemplatesOpen(false);
+      setProductId(''); setNote(''); setTemplatesOpen(false); resetPayoutFollow();
       onSaved?.();
     } catch (e2) {
       setError(errorMessage(e2));
@@ -492,10 +542,11 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                 </ColoredSelect>
               </label>
               <label className="field"><span>販売想定価格</span>
-                <NumberInput comma min={0} value={plannedPrice} onChange={(e) => setPlannedPrice(e.target.value === '' ? '' : Number(e.target.value))} />
+                <NumberInput comma min={0} value={plannedPrice} onChange={(e) => { priceEdited.current = true; setPlannedPrice(e.target.value === '' ? '' : Number(e.target.value)); }} />
               </label>
               <label className="field"><span>振込想定金額</span>
-                <NumberInput comma min={0} value={plannedPayout} onChange={(e) => setPlannedPayout(e.target.value === '' ? '' : Number(e.target.value))} />
+                <NumberInput comma min={0} value={plannedPayout} onChange={(e) => { payoutRequest.current++; setPayoutNote(''); const handAsin = payoutAsinOf(asin); payoutForPrice.current = handAsin && plannedPrice !== '' ? `${handAsin}:${Number(plannedPrice)}` : null; setPlannedPayout(e.target.value === '' ? '' : Number(e.target.value)); }} />
+                {payoutNote && <small className="muted">{payoutNote}</small>}
               </label>
             </div>
             {overTarget && (
