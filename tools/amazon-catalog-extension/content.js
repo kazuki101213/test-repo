@@ -35,6 +35,7 @@ function mountAmazonCatalog(panelStyle) {
   let main;
   let openButton;
   let closed = false;
+  let priceWanted = false; // 価格変更のカードを出すページか
   let side = 'right';
   let position;
   let layoutRequest;
@@ -101,6 +102,11 @@ function mountAmazonCatalog(panelStyle) {
     host.classList.toggle('panel-closed', closed);
     main.hidden = closed;
     openButton.hidden = !closed;
+    // 2026-12-22 ユーザー指示：「閉じる」1回で全部閉じる。価格変更のカードも一緒に閉じ、「商品リストを表示」で一緒に戻す。
+    if (priceWanted) {
+      if (closed) priceHost.remove();
+      else if (!priceHost.isConnected) document.documentElement.append(priceHost);
+    }
     placePanel();
     if (!closed && !view) view = mountCatalogView(root, priceHost.isConnected ? priceRoot : null);
   }
@@ -114,7 +120,10 @@ function mountAmazonCatalog(panelStyle) {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = label;
-      button.addEventListener('click', onClick);
+      // 2026-12-22 押した瞬間（ボタンを下げたとき）に動かす。離すまでのあいだにパネルの位置が変わっても1回で効く。
+      // キーボード（Enter・スペース）は click で動かす。
+      button.addEventListener('pointerdown', event => { if (event.isPrimary && event.button === 0) { event.preventDefault(); onClick(); } });
+      button.addEventListener('click', event => { if (event.detail === 0) onClick(); });
       return button;
     };
     main = createCatalogMarkup();
@@ -139,7 +148,8 @@ function mountAmazonCatalog(panelStyle) {
     openButton.className = 'panel-open primary';
     openButton.id = 'panel-show';
     root.replaceChildren(main, openButton);
-    if (priceCardWanted(currentAsin)) mountPriceCard();
+    priceWanted = priceCardWanted(currentAsin);
+    if (priceWanted) mountPriceCard();
     else priceHost.remove();
     updateLayout();
   }
@@ -151,11 +161,10 @@ function mountAmazonCatalog(panelStyle) {
     const close = document.createElement('button');
     close.type = 'button';
     close.textContent = '閉じる';
-    // 閉じても見出しだけ残し、「開く」で戻せる（Codex指摘：消すと同じ商品では出し直せない）。
-    close.addEventListener('click', () => {
-      const folded = card.classList.toggle('folded');
-      close.textContent = folded ? '開く' : '閉じる';
-    });
+    // 2026-12-22 ユーザー指示：「閉じる」1回で、登録のカードも価格変更のカードも閉じる（「商品リストを表示」で両方戻る）。
+    const closeAll = () => { closed = true; updateLayout(); openButton?.focus(); };
+    close.addEventListener('pointerdown', event => { if (event.isPrimary && event.button === 0) { event.preventDefault(); closeAll(); } });
+    close.addEventListener('click', event => { if (event.detail === 0) closeAll(); });
     header.append(close);
     // 価格変更のカードは自分だけで動かせる（登録のカードの位置は変えない）。
     let drag;
