@@ -77,7 +77,8 @@ export function createCatalogMarkup() {
         // 型番｜メーカー／ジャンル｜サイズ区分／付属品・状態｜色｜回転／メモ／品番｜金額 円｜利益率 %｜ボタン
         element('form', { id: 'catalog-price-form', class: 'entry', hidden: '' }, ...entryRows('save-catalog-price', '変更', true)),
         // 付属品・状態の通りの追加：型番〜サイズ区分は元の商品のもの（通りは商品の型番などをそのまま使う）。
-        element('form', { id: 'option-form', class: 'entry add-rows', hidden: '' }, ...entryRows('add-option', '追加', false, true)),
+        // 2026-12-22 通りにも重ならない品番が付く（追加すると付く番号を出し、変えればその番号へ移す）。
+        element('form', { id: 'option-form', class: 'entry add-rows', hidden: '' }, ...entryRows('add-option', '追加', true, true)),
         status('option-status'),
         status('catalog-message'),
         element('a', { id: 'catalog-login', href: 'https://test-repo-delivery.vercel.app/', target: '_blank',

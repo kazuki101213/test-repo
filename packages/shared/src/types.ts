@@ -100,6 +100,8 @@ export interface ProductOption {
   /** メモ（2026-12-07） */
   note?: string | null;
   is_active: boolean;
+  /** 2026-12-22 通りの品番（商品と同じ並びの通し番号。商品とも通りどうしとも重ならない） */
+  product_no?: number | null;
 }
 
 /** app.items の書き込み用（SKU は DB 側で採番されるので任意） */

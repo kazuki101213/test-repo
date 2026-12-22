@@ -15,7 +15,7 @@ const loginRequired = () => Object.assign(
   new Error('管理アプリのログインが必要です。'), { code: 'login-required' });
 const adminPatterns = adminOrigins.map(origin => origin + '/*');
 const columns = 'id,asin,product_no,model_no,maker,genre,turnover,list_price,payout_estimate,target_profit_rate,is_active,owner_staff_id,color,variant_label,variant_no,shipping_category,shipping_size,amazon_size_tier,note';
-const optionColumns = 'id,product_id,variant_no,label,color,turnover,list_price,payout_estimate,target_profit_rate,is_active,note';
+const optionColumns = 'id,product_id,variant_no,label,color,turnover,list_price,payout_estimate,target_profit_rate,is_active,note,product_no';
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 let sessionLookup;
 let retryInBackgroundAfter = 0;
@@ -289,8 +289,8 @@ async function catalogGroup(product, ownerId, model, session) {
       const owner = rows.find(row => row.id === option.product_id);
       return { kind: 'option', ...option, asin: owner?.asin, color: option.color ?? owner?.color, turnover: option.turnover ?? owner?.turnover, owner_staff_id: owner?.owner_staff_id, base_no: owner?.product_no };
     }),
-  ].sort((a, b) => ((a.kind === 'product' ? a.product_no : a.base_no) ?? 0) - ((b.kind === 'product' ? b.product_no : b.base_no) ?? 0)
-    || (a.variant_no ?? 1) - (b.variant_no ?? 1));
+  // 2026-12-22 通りにも自分の品番が付いた。商品も通りも品番の順に並べる。
+  ].sort((a, b) => (a.product_no ?? a.base_no ?? 0) - (b.product_no ?? b.base_no ?? 0));
   return { productNo: rows[0].product_no, first: rows[0], items };
 }
 
@@ -614,6 +614,25 @@ export async function catalogNumberPreview(ownerId, model, maker) {
   return request('/rest/v1/rpc/preview_product_catalog_number', await getSession(), {
     method: 'POST',
     body: JSON.stringify({ p_owner: ownerId, p_model_no: String(model ?? '').trim() || null, p_maker: String(maker ?? '').trim() || null }),
+  });
+}
+
+// 2026-12-22 通りを追加したら付く品番（DBの決まりと同じ：同じ型番の最後の次）を、追加の前に出す。
+export async function catalogOptionNumberPreview(productId) {
+  if (!uuidPattern.test(String(productId ?? ''))) throw new Error('登録状況を確認してください。');
+  return request('/rest/v1/rpc/preview_product_option_number', await getSession(), {
+    method: 'POST', body: JSON.stringify({ p_product_id: productId }),
+  });
+}
+
+// 2026-12-22 通りの品番を指定の番号へ移す（間の番号は1つずつずれる）。移した後の番号を返す。
+export async function moveOptionNumber({ id, userId, to }) {
+  const session = await getSession();
+  if (session.userId !== userId) throw new Error('ログイン先が変わりました。登録状況を確認してください。');
+  if (!uuidPattern.test(String(id ?? ''))) throw new Error('登録状況を確認してから変更してください。');
+  if (!Number.isSafeInteger(to) || to < 1) throw new Error('品番は1以上の数字で入れてください。');
+  return request('/rest/v1/rpc/move_option_catalog_number', session, {
+    method: 'POST', body: JSON.stringify({ p_option_id: id, p_to: to }),
   });
 }
 
