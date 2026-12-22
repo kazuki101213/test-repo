@@ -256,6 +256,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setAsin(product.asin || '');
     setPlannedPrice(product.list_price ?? '');
     setPlannedPayout(product.payout_estimate ?? '');
+    resetPayoutFollow();
   }, [product]);
   function fillAccessoryPurchase(spare: SpareAccessory) {
     setProductId('');
@@ -264,6 +265,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setAsin('');
     setPlannedPrice('');
     setPlannedPayout('');
+    resetPayoutFollow();
     if (spare.purchased_at) setPurchasedAt(spare.purchased_at);
     setCost(spare.cost_amount);
     setTrackingNo(spare.tracking_no ?? '');
