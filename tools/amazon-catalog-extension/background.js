@@ -24,6 +24,38 @@ function busy(now = Date.now()) {
   return false;
 }
 
+// 2026-12-22 ユーザー指示：入力している途中に新しい版へ切り替わると、パネルが入れ直されて打った内容が消えたり書き換わったりする。
+// パネルで最後に打ってから30分は切り替えを待つ（タブごとに記録。タブを閉じれば外す）。30分打たなければ切り替える。
+const TYPING_HOLD_MS = 30 * 60 * 1000;
+// タブごとに別のキー（typing:<タブ番号>）に残す。1つの一覧を読み書きすると、タブを閉じた処理と入力の記録が重なったとき
+// 新しい記録まで消えることがあるため（Codex指摘）。chrome.storage.session は service worker が止まっても残る。
+const TYPING_PREFIX = 'typing:';
+async function typingRecords() {
+  const saved = await chrome.storage.session.get(null).catch(() => ({}));
+  return Object.entries(saved ?? {}).filter(([key]) => key.startsWith(TYPING_PREFIX));
+}
+async function typingHold(now = Date.now()) {
+  for (const [key, at] of await typingRecords()) {
+    if (!(Number.isFinite(at) && at <= now && now - at < TYPING_HOLD_MS)) continue;
+    // 閉じたタブの記録が残っていたら外す（閉じた処理と入力の記録が重なったとき。Codex指摘）。
+    const open = await chrome.tabs.get(Number(key.slice(TYPING_PREFIX.length))).then(() => true, () => false);
+    if (open) return true;
+    await chrome.storage.session.remove(key).catch(() => {});
+  }
+  return false;
+}
+async function markTyping(tabId, now = Date.now()) {
+  if (!Number.isInteger(tabId)) return;
+  const key = TYPING_PREFIX + tabId;
+  await chrome.storage.session.set({ [key]: now }).catch(() => {});
+  // 30分より古い記録（ほかのタブ）を片づける。自分のキーは触らない。
+  const stale = (await typingRecords()).filter(([other, at]) => other !== key && (!Number.isFinite(at) || now - at >= TYPING_HOLD_MS)).map(([other]) => other);
+  if (stale.length) await chrome.storage.session.remove(stale).catch(() => {});
+}
+chrome.tabs.onRemoved.addListener(tabId => {
+  void chrome.storage.session.remove(TYPING_PREFIX + tabId).catch(() => {});
+});
+
 // 2026-12-12：OneDriveはファイルを順番どおりに届けない。Macで manifest.json（新しい版の番号）だけが先に届き、
 // yahoo-address-fill.js が4分遅れたため、古い中身のまま読み込み直して「新しい版」になっていた。
 // 配置するときに全部のファイルの指紋（SHA-256）の一覧 build-files.json を作り、一覧の版が新しい版と同じで、
@@ -67,6 +99,7 @@ async function checkLocalUpdate() {
   let found = null;
   let result = 'same';
   let ready = null;
+  let typing = false;
   const { localUpdateWait: wait = null, localUpdateIncomplete: incomplete = null } = await storage.get(['localUpdateWait', 'localUpdateIncomplete']).catch(() => ({}));
   let nextWait = null;
   let nextIncomplete = incomplete === current ? current : null;
@@ -91,21 +124,23 @@ async function checkLocalUpdate() {
       if (ready === 'ok') { result = 'reloading'; nextIncomplete = null; }
     }
     if (result === 'reloading' && busy()) result = 'waiting';
+    if (result === 'reloading' && await typingHold()) { result = 'waiting'; typing = true; }
   } catch (error) {
     result = 'error: ' + (error?.message || error);
     nextWait = wait;
   }
   if (result === 'reloading') nextWait = null;
   // 最後に確かめた時刻と結果を残す（ボタンの画面に出す）
-  await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result, files: ready, pending: pending.size }, localUpdateWait: nextWait, localUpdateIncomplete: nextIncomplete }).catch(() => {});
+  await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result, files: ready, pending: pending.size, typing }, localUpdateWait: nextWait, localUpdateIncomplete: nextIncomplete }).catch(() => {});
   if (result !== 'reloading') {
     // 待たずに送る（通信が遅くても更新の確認を遅らせない。Codex指摘）
     void reportInstall({ running: current, result, files: ready }).catch(() => {});
     return;
   }
-  if (busy()) {
+  const typingNow = await typingHold();
+  if (busy() || typingNow) {
     // 保存している間に新しい処理が始まっていたら、今回は切り替えず「待機中」に直しておく（Codex指摘）
-    await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result: 'waiting', files: ready, pending: pending.size } }).catch(() => {});
+    await storage.set({ localUpdateCheck: { at: Date.now(), running: current, found, result: 'waiting', files: ready, pending: pending.size, typing: typingNow } }).catch(() => {});
     return;
   }
   chrome.runtime.reload();
@@ -283,6 +318,7 @@ async function handle(message, sender) {
   }
   if (message.type === 'open-options') return chrome.runtime.openOptionsPage();
   const tabId = sender.tab?.id;
+  if (message.type === 'panel-typing') return markTyping(tabId);
   if (message.type === 'read-page') return amazonProduct(tabId);
   if (message.type === 'catalog-lookup') {
     const current = await verifySelection(tabId, message.asin);

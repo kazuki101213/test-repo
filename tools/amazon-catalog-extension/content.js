@@ -17,6 +17,20 @@ function mountAmazonCatalog(panelStyle) {
   priceSheet.replaceSync(':host { inset: 50% auto auto 16px !important; } :host(.on-left) { inset: 50% 16px auto auto !important; }');
   priceRoot.adoptedStyleSheets = [sheet, priceSheet];
   let pricePosition;
+  // 2026-12-22 ユーザー指示：入力している途中に新しい版へ自動で切り替わらないよう、パネルで打ったことを知らせる
+  // （background.js が最後に打ってから30分は切り替えを待つ）。知らせるのは20秒に1回まで。
+  let typingSent = 0;
+  const noteTyping = event => {
+    if (!event.isTrusted) return;
+    const now = Date.now();
+    if (now - typingSent < 20000) return;
+    typingSent = now;
+    void chrome.runtime.sendMessage({ type: 'panel-typing' }).catch(() => {});
+  };
+  for (const target of [root, priceRoot]) {
+    target.addEventListener('input', noteTyping, true);
+    target.addEventListener('compositionstart', noteTyping, true);
+  }
   // 2026-12-21 ユーザー指示：価格変更のカードは、管理アプリの在庫の価格欄の「Amazon」ボタンから開いたとき
   // （URLの最後が #bussan-price）だけ出す。読み直してもそのタブでは出るよう、ASINごとにタブの記憶（sessionStorage）に残す。
   function priceCardWanted(asin) {

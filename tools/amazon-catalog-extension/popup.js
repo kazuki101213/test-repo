@@ -11,7 +11,7 @@ chrome.storage.local.get('localUpdateCheck').then(({ localUpdateCheck: c }) => {
   if (!c) { line.textContent = `版 ${running}（自動更新の確認はまだ）`; }
   else {
     const at = new Date(c.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    const state = c.result === 'same' ? '最新' : c.result === 'waiting' ? `新しい版 ${c.found} を待機中（処理中のため）` : c.result === 'reloading' ? `新しい版 ${c.found} に切り替え中` : `確認できない：${c.result.replace(/^error: /, '')}`;
+    const state = c.result === 'same' ? '最新' : c.result === 'waiting' ? `新しい版 ${c.found} を待機中（${c.typing ? '入力中のため。打ち終わって30分後に切り替え' : '処理中のため'}）` : c.result === 'reloading' ? `新しい版 ${c.found} に切り替え中` : `確認できない：${c.result.replace(/^error: /, '')}`;
     line.textContent = `版 ${running}・最後の確認 ${at}・${state}`;
   }
   document.querySelector('main').append(line);
