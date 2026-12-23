@@ -9,7 +9,9 @@ Deno.test('reads the Amazon TSV, Tokyo date, quoted comments and identical dupli
   const result = parseCustomerReturns('\uFEFF' + header + '\r\n' + row + '\r\n' + row, '2026-11-16');
   assert(result.length === 1);
   assert(result[0].returned_on === '2026-11-16' && result[0].quantity === 1 && result[0].reason === 'DEFECTIVE');
-  assert(!result[0].conflict && !('customer_comments' in result[0]));
+  // 購入者のコメントも取り込む（改行・タブは空白1つにまとめる）
+  assert(!result[0].conflict && result[0].customer_comments === 'one "quoted" word and a tab inside');
+  assert(parseCustomerReturns(header + '\n' + first, '2026-11-16')[0].customer_comments === '');
   assert(parseCustomerReturns(header + '\n' + row, '2026-11-17').length === 0);
 });
 

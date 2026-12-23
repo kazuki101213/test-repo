@@ -11,6 +11,8 @@ export type CustomerReturn = {
   disposition: string;
   amazon_status: string;
   lpn: string;
+  // 購入者が返品のときに書いた詳しい理由（2026-12-23 ユーザー指示で取り込む）。
+  customer_comments: string;
   conflict: boolean;
 };
 
@@ -102,6 +104,7 @@ export function parseCustomerReturns(tsv: string, importFrom: string): CustomerR
       disposition: field('detailed-disposition').slice(0, 100),
       amazon_status: field('status').slice(0, 100),
       lpn: field('license-plate-number').slice(0, 100),
+      customer_comments: field('customer-comments').replace(/\s+/g, ' ').trim().slice(0, 1000),
       conflict: false,
     };
     const key = JSON.stringify([amazon_order_id, source_sku]);
