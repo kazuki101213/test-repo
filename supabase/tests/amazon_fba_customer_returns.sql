@@ -36,6 +36,12 @@ begin
   'reason','UNWANTED_ITEM','disposition','SELLABLE','lpn','LPN2'));
  result:=app.import_amazon_fba_customer_returns('amazon-1',lease,'fixture',payload);
  if result->>'imported'<>'1' then raise exception 'Small item return did not register: %',result; end if;
+ -- 登録したあとで購入者のコメントが届いたら、保存して返品理由に付ける。そのあと空のレポートが来ても消さない。
+ payload:=jsonb_set(payload,'{0,customer_comments}','"電源が入らない"');
+ result:=app.import_amazon_fba_customer_returns('amazon-1',lease,'fixture',payload);
+ payload:=jsonb_set(payload,'{0,customer_comments}','""');
+ result:=app.import_amazon_fba_customer_returns('amazon-1',lease,'fixture',payload);
+ if result->>'imported'<>'0' then raise exception 'Comment update registered the return twice'; end if;
 end;
 $$;
 
@@ -49,14 +55,25 @@ begin
   or exists(select 1 from app.items where lot_seq=998845 and marketplace='Amazon返品' and
     (sku not in ('998845a-AAII-'||sku_day||'-1234','998845aa-AAII-'||sku_day||'-1234')
       or status<>'Amazon返送依頼' or tracking_no is not null or amazon_returned_on is not null
-      or purchased_at is distinct from return_day or return_reason is distinct from 'DEFECTIVE'
+      or purchased_at is distinct from return_day or return_reason is distinct from '不良品（DEFECTIVE）'
       or deliverer_id is distinct from (select id from app.staff where code='II'))) then
   raise exception 'Amazon return numbering or workflow differs from the normal return';
  end if;
  if not exists(select 1 from app.items where lot_seq=998846 and marketplace='Amazon返品'
     and sku='998846a-AADD-'||sku_day||'-567' and purchased_at=return_day
-    and return_reason='UNWANTED_ITEM' and deliverer_id=(select id from app.staff where code='DD')) then
+    and return_reason='不要になった（UNWANTED_ITEM）｜購入者のコメント：電源が入らない'
+    and deliverer_id=(select id from app.staff where code='DD')) then
   raise exception 'Small item return uses the wrong date, assignee, reason or SKU';
+ end if;
+ if (select customer_comments from app.amazon_fba_customer_returns where amazon_order_id='111-1234567-4321234') is distinct from '電源が入らない' then
+  raise exception 'Customer comment was not saved or was erased by a later blank report';
+ end if;
+ -- 人が書いた理由は消さずに、購入者のコメントを付け足す
+ if app.amazon_return_reason_merge('ランプ点滅','DEFECTIVE','音が出ない',null,null) <> 'ランプ点滅｜購入者のコメント：音が出ない'
+  or app.amazon_return_reason_merge('ランプ点滅｜購入者のコメント：音が出ない','DEFECTIVE','音が出ない',null,null) <> 'ランプ点滅｜購入者のコメント：音が出ない'
+  or app.amazon_return_reason_merge('DEFECTIVE','DEFECTIVE','音が出ない','DEFECTIVE',null) <> '不良品（DEFECTIVE）｜購入者のコメント：音が出ない'
+  or app.amazon_return_reason_merge(null,'DEFECTIVE',null,null,null) <> '不良品（DEFECTIVE）' then
+  raise exception 'Return reason merge overwrote a typed reason or missed the comment';
  end if;
  if has_function_privilege('authenticated','app.import_amazon_fba_customer_returns(text,uuid,text,jsonb)','EXECUTE')
   or has_function_privilege('anon','app.claim_amazon_fba_return_sync(text)','EXECUTE') then
