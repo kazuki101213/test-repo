@@ -169,7 +169,12 @@ export async function handler(req: Request): Promise<Response> {
       runReport(db, account.id, config, getToken).catch(() => ({
         state: 'error', error: `${config.name}の処理状態を更新できません`,
       }));
-    const returnResult = await run(returns);
+    let returnResult: Row = await run(returns);
+    // 前の回に頼んだレポートを受け取り終えたら、同じ実行ですぐ次のレポートを頼む（毎時の実行で1時間ごとに取り込む）。
+    if (returnResult.state === 'completed' || returnResult.state === 'no_data') {
+      const next = await run(returns);
+      returnResult = { ...returnResult, next: next.state };
+    }
     const tracking = await run(removals);
     return { account_id: account.id, ...returnResult, tracking };
   }));
