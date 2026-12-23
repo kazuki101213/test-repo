@@ -77,3 +77,18 @@ Deno.test("送り主が本物か：Gmailの DMARC の結果で確かめる", () 
   assertEquals(authenticated("evil.example; dmarc=pass header.from=mail.saisoncard.co.jp", "セゾン"), false);
   assertEquals(authenticated("", "セゾン"), false);
 });
+
+Deno.test("PayPayカード：Apps Script の本文（請求金額：N円（確定））も読む。仮確定（予定）は読まない", () => {
+  const body = "2026年12月の請求金額のお知らせ\n――――――――\n請求金額：223,245円（確定）\n――――――――\n利用カード：PayPayカード（Visa）\n支払い日：2026年12月28日（月）\n支払い口座：楽天銀行";
+  assertEquals(parseCardBill("<paypaycard-info@mail.paypay-card.co.jp>", "12月の請求金額のお知らせ", body), {
+    cardGroup: "PayPayカード", cardName: "PayPayカード（Visa）", withdrawalDate: "2026-12-28", prepareBy: null, amount: 223245,
+  });
+  assertEquals(parseCardBill("<paypaycard-info@mail.paypay-card.co.jp>", "12月の請求金額のお知らせ", body.replace("（確定）", "（仮確定）")), null);
+});
+
+Deno.test("セゾン：Apps Script の本文（見出しの後ろで改行、CRLF）を読む", () => {
+  const body = "長部　一輝 様\r\nこちらのメールはお支払いに関する大切なご連絡です。\r\n次回のお支払金額をお知らせいたします。\r\n\r\n◆――――\r\n\r\nいつもご利用いただきありがとうございます。\r\n【対象カード】\r\nセゾンプラチナ・アメリカン・エキスプレス・カード\r\n【お支払日】\r\n2027年1月4日(月)\r\n【口座へのご準備期日】\r\n2026年12月30日(水)\r\n【お支払金額】\r\n747,777円\r\n\r\n<今月のお支払金額を変更したい方へ>";
+  assertEquals(parseCardBill("\"セゾンカード\" <namr@mail.saisoncard.co.jp>", "1月お支払金額のお知らせ", body), {
+    cardGroup: "セゾン", cardName: "セゾンプラチナ・アメリカン・エキスプレス・カード", withdrawalDate: "2027-01-04", prepareBy: "2026-12-30", amount: 747777,
+  });
+});

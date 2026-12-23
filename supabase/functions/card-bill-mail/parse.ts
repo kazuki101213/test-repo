@@ -73,9 +73,10 @@ export function parseCardBill(from: string, subject: string, body: string): Card
     // 「請求予定金額のお知らせ」は確定前なので取り込まない（確定のメールを使う）
     if (!/請求金額のお知らせ/.test(subject) || /予定/.test(subject)) return null;
     const date = toDate(text.match(after("支払い日", DATE)));
-    const amount = toYen(text.match(new RegExp(`確定\\s*${YEN}`))?.[1]);
+    // 2026-12-23 Apps Script の本文は「請求金額：223,245円（確定）」、HTMLから起こした本文は「確定 223,245円」の形
+    const amount = toYen(text.match(new RegExp(`確定\\s*${YEN}`))?.[1] ?? text.match(new RegExp(`請求金額[：: ]*${YEN}\\s*[（(]確定[）)]`))?.[1]);
     if (!date || amount == null) return null;
-    const card = text.match(/利用カード\s*([^\n]+?)\s*(?:\n|支払い日)/)?.[1] ?? "PayPayカード";
+    const card = text.match(/利用カード[：: ]*([^\n]+?)\s*(?:\n|支払い日)/)?.[1] ?? "PayPayカード";
     return { cardGroup: group, cardName: card.trim().slice(0, 80), withdrawalDate: date, prepareBy: null, amount };
   }
   // アメックス：「口座振替のお知らせ」だけ。金額の無い「ご請求金額確定のご案内」などは読まない。
