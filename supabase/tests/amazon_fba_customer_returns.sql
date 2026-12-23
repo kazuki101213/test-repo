@@ -81,4 +81,18 @@ begin
  end if;
 end;
 $$;
+-- 1時間ごと：その日に1回取り込み終えたあとでも、次の実行で新しいレポートを頼める（受け取り待ちの間は頼まない）
+set local role service_role;
+do $$
+declare job jsonb;
+begin
+ update app.amazon_fba_return_sync set report_id=null,requested_at=null,lease_id=null,lease_until=null,retry_at=null,
+   completed_at=now(),last_completed_on=(now() at time zone 'Asia/Tokyo')::date where account_id='amazon-1';
+ job:=app.claim_amazon_fba_return_sync('amazon-1');
+ if job is null or job->>'report_id' is not null then raise exception 'Return sync does not run again after today''s import'; end if;
+ update app.amazon_fba_return_sync set report_id='waiting',lease_id=null,lease_until=null where account_id='amazon-1';
+ job:=app.claim_amazon_fba_return_sync('amazon-1');
+ if job->>'report_id' is distinct from 'waiting' then raise exception 'Return sync requested a new report while one is waiting'; end if;
+end;
+$$;
 rollback;
