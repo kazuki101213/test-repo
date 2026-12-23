@@ -32,6 +32,9 @@ jobs:
         with:
           deno-version: v2.5.6
 
+      - name: Card bill mails and payout due dates
+        run: deno test --no-config --no-lock --node-modules-dir=none --unstable-sloppy-imports apps/admin/tests/card_due_test.ts apps/admin/tests/payout_due_test.ts supabase/functions/card-bill-mail/parse_test.ts
+
       - name: Amazon price follow for same ASIN and condition
         run: deno test --no-config --no-lock --node-modules-dir=none apps/admin/tests/price_follow_test.ts packages/shared/tests/numberInput_test.ts
 
