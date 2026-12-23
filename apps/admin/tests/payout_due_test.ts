@@ -54,3 +54,15 @@ Deno.test('手数料の分（1,000円まで）の不足は受け取り済み、�
   assertEquals(short[0]!.open, 2);
   assertEquals(short[0]!.amounts.AA, 1001 + 106875);
 });
+
+Deno.test('受け取りを入力しなくても、着金期限が過ぎた回は振り込んでもらった前提で受け取り済みにする', () => {
+  // 12/23 時点：12/3 期限の回は過ぎたので 0、12/25 期限の回はまだなので残る
+  const rows = dueRows(fixture, cycles, [], '2026-12-23');
+  assertEquals(rows.map(r => r.amounts.AA), [0, 1210179, 0, 0]);
+  // 12/26 になれば 12/25 期限の回も受け取り済み
+  assertEquals(dueRows(fixture, cycles, [], '2026-12-26').map(r => r.amounts.AA), [0, 0, 0, 0]);
+  // 期限の当日はまだ残す
+  assertEquals(dueRows(fixture, cycles, [], '2026-12-25')[1]!.amounts.AA, 1210179);
+  // 受け取りの記録があれば先に古い回へ充てる（12/2の¥143,804は12/3期限の回に充たり、12/25期限の回からは引かない）
+  assertEquals(dueRows(fixture, cycles, [{ date: '2026-12-02', amount: 143804 }], '2026-12-23')[1]!.amounts.AA, 1210179);
+});

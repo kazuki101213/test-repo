@@ -92,3 +92,10 @@ Deno.test("セゾン：Apps Script の本文（見出しの後ろで改行、CRL
     cardGroup: "セゾン", cardName: "セゾンプラチナ・アメリカン・エキスプレス・カード", withdrawalDate: "2027-01-04", prepareBy: "2026-12-30", amount: 747777,
   });
 });
+
+Deno.test("アメックス：見出しの次の行に値がある形（口座振替金額／314,408 円、口座振替日／2026年12月28日）", () => {
+  const body = "「オンライン・サービス」にログインして口座振替金額をご確認ください。\n次回の口座振替情報をお知らせいたします。\n次回口座振替情報:\nカード番号（下5桁）\n41004\n口座振替金額\n314,408 円\n口座振替日\n2026年12月28日\n※本Eメールは送信専用Eメールアドレスから配信されています。";
+  assertEquals(parseCardBill("American Express <AmericanExpress@welcome.americanexpress.com>", "【American Express】次回口座振替のお知らせ", body), {
+    cardGroup: "アメックス", cardName: "アメックス 41004", withdrawalDate: "2026-12-28", prepareBy: null, amount: 314408,
+  });
+});
