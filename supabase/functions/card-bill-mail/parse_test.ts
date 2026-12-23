@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { cardGroupOf, parseCardBill } from "./parse.ts";
+import { authenticated, cardGroupOf, parseCardBill } from "./parse.ts";
 
 // 実際のメールの形（2026-11-19・12-20・12-22に届いたもの。名前・口座は除いた）
 const SAISON_TEXT = `こちらのメールはお支払いに関する大切なご連絡です。
@@ -61,4 +61,19 @@ Deno.test("アメックス：金額の無い「ご請求金額確定」は読ま
 Deno.test("ありえない日付・金額は読まない", () => {
   assertEquals(parseCardBill("<namr@mail.saisoncard.co.jp>", "お支払金額のお知らせ", "お支払日 2026年2月30日 お支払金額 100円"), null);
   assertEquals(parseCardBill("<namr@mail.saisoncard.co.jp>", "お支払金額のお知らせ", "お支払日 2026年2月3日 お支払金額 1,234,567,890円"), null);
+});
+
+Deno.test("金額が無いときに、後ろの日付や別の項目の数字を金額として読まない", () => {
+  assertEquals(parseCardBill("<namr@mail.saisoncard.co.jp>", "お支払金額のお知らせ", "お支払金額\nお支払日 2026年12月4日\nご利用件数 3件 100円"), null);
+  assertEquals(parseCardBill("<namr@mail.saisoncard.co.jp>", "お支払金額のお知らせ", "お支払金額 未確定\n\n\nお支払日\n2026年12月4日 5,000円"), null);
+});
+
+Deno.test("送り主が本物か：Gmailの DMARC の結果で確かめる", () => {
+  const saison = "mx.google.com;\n dkim=pass header.i=@mail.saisoncard.co.jp header.s=s1;\n spf=pass smtp.mailfrom=x@em7896.mail.saisoncard.co.jp;\n dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=mail.saisoncard.co.jp";
+  assertEquals(authenticated(saison, "セゾン"), true);
+  assertEquals(authenticated(saison, "アメックス"), false);
+  assertEquals(authenticated(saison.replace("dmarc=pass", "dmarc=fail"), "セゾン"), false);
+  assertEquals(authenticated("mx.google.com; dmarc=pass header.from=saisoncard.co.jp.evil.example", "セゾン"), false);
+  assertEquals(authenticated("evil.example; dmarc=pass header.from=mail.saisoncard.co.jp", "セゾン"), false);
+  assertEquals(authenticated("", "セゾン"), false);
 });

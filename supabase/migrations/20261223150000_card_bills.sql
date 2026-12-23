@@ -46,8 +46,14 @@ begin
   if v_secret is null or p_token is null or p_token <> v_secret then
     raise exception '合言葉が違います' using errcode = '42501';
   end if;
-  if p_source_id is null or p_received_at is null or p_withdrawal_date is null
-     or p_withdrawal_date not between current_date - 120 and current_date + 120 then
+  -- 2026-12-23 Codexの指摘：Edge関数を通らずに呼ばれても、形の違うものは入れない
+  if p_source_id is null or length(p_source_id) not between 1 and 200
+     or p_card_group is null or p_card_group not in ('セゾン', 'PayPayカード', 'アメックス')
+     or nullif(btrim(p_card_name), '') is null
+     or p_amount is null or p_amount not between 0 and 99999999
+     or p_withdrawal_date is null or p_withdrawal_date not between current_date - 120 and current_date + 120
+     or (p_prepare_by is not null and p_prepare_by not between p_withdrawal_date - 20 and p_withdrawal_date)
+     or p_received_at is null or p_received_at not between now() - interval '120 days' and now() + interval '1 day' then
     raise exception 'カードの請求の形が違います';
   end if;
   -- 合言葉が漏れても際限なく増えないように、直近1日で100件まで

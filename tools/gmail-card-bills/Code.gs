@@ -20,24 +20,35 @@ function setup() {
 function sendCardBills() {
   const props = PropertiesService.getScriptProperties();
   const sent = JSON.parse(props.getProperty('sentIds') || '[]');
-  for (const thread of GmailApp.search(QUERY, 0, 100)) {
-    for (const message of thread.getMessages()) {
-      const id = message.getId();
-      if (sent.includes(id) || !SENDER.test(message.getFrom())) continue;
-      const response = UrlFetchApp.fetch(ENDPOINT, {
-        method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-        headers: { 'x-card-bill-token': TOKEN },
-        payload: JSON.stringify({
-          sourceId: 'gmail:' + id, account: ACCOUNT, from: message.getFrom(), subject: message.getSubject(),
-          body: message.getPlainBody().slice(0, 15000), receivedAt: message.getDate().toISOString(),
-        }),
-      });
-      const code = response.getResponseCode();
-      if (code === 401) throw new Error('合言葉が違います。TOKEN を確かめてください。');
-      // 読めなかったメール（広告など）も 200 で返るので、二度送らないように覚える
-      if (code === 200) sent.push(id);
-      else console.warn('送れませんでした', code, response.getContentText().slice(0, 200));
+  const startedAt = Date.now();
+  // 100件ずつ、最大500件まで順に見る（2026-12-23 Codexの指摘：100件より後ろのメールを取りこぼさない）。5分で打ち切り、残りは次の回。
+  for (let start = 0; start < 500 && Date.now() - startedAt < 5 * 60 * 1000; start += 100) {
+    const threads = GmailApp.search(QUERY, start, 100);
+    for (const thread of threads) {
+      for (const message of thread.getMessages()) {
+        const id = message.getId();
+        if (sent.includes(id) || !SENDER.test(message.getFrom())) continue;
+        const response = UrlFetchApp.fetch(ENDPOINT, {
+          method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+          headers: { 'x-card-bill-token': TOKEN },
+          payload: JSON.stringify({
+            sourceId: 'gmail:' + id, account: ACCOUNT, from: message.getFrom(), subject: message.getSubject(),
+            // Gmail が付けた送り主の確かめの結果。アプリ側で DMARC が pass か見る
+            auth: String(message.getHeader('Authentication-Results') || '').slice(0, 4000),
+            body: message.getPlainBody().slice(0, 15000), receivedAt: message.getDate().toISOString(),
+          }),
+        });
+        const code = response.getResponseCode();
+        if (code === 401) { props.setProperty('sentIds', JSON.stringify(sent.slice(-1000))); throw new Error('合言葉が違います。TOKEN を確かめてください。'); }
+        // 読めなかったメール（広告など）も 200 で返るので、二度送らないように覚える。
+        // 返事が届かなかったときは覚えないので次の回にもう一度送るが、アプリ側が同じメールを二度記録しない。
+        if (code === 200) {
+          sent.push(id);
+          if (response.getContentText().indexOf('"authenticated":false') >= 0) console.warn('送り主を確かめられなかったので記録しませんでした', message.getFrom(), message.getSubject());
+        } else console.warn('送れませんでした', code, response.getContentText().slice(0, 200));
+      }
     }
+    if (threads.length < 100) break;
   }
   props.setProperty('sentIds', JSON.stringify(sent.slice(-1000)));
 }

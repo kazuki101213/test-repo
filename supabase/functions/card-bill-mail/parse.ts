@@ -31,16 +31,30 @@ function toYen(text: string | undefined): number | null {
   if (!/^\d{1,9}$/.test(digits)) return null;
   return Number(digits);
 }
-/** 見出しの後ろ（改行・記号をはさんでよい、80文字以内）にある値を探す。 */
-const after = (label: string, value: string) => new RegExp(`${label}[】\\]\\s:：]*[^0-9０-９]{0,20}?${value}`);
+/** 見出しの後ろ（記号と改行1つまでをはさんでよい）にある値を探す。別の行の別の項目まではまたがない（2026-12-23 Codexの指摘）。 */
+const after = (label: string, value: string) => new RegExp(`${label}[】\\]:： ]*\\n?[】\\]:： ]*[^0-9０-９\\n年月日円]{0,12}?${value}`);
 
-export function cardGroupOf(from: string): CardGroup | null {
-  const address = (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase();
-  const domain = address.split("@")[1] ?? "";
+function groupOfDomain(domain: string): CardGroup | null {
   if (domain === "saisoncard.co.jp" || domain.endsWith(".saisoncard.co.jp")) return "セゾン";
   if (domain === "paypay-card.co.jp" || domain.endsWith(".paypay-card.co.jp")) return "PayPayカード";
   if (domain === "americanexpress.com" || domain.endsWith(".americanexpress.com") || domain === "aexp.com" || domain.endsWith(".aexp.com")) return "アメックス";
   return null;
+}
+
+export function cardGroupOf(from: string): CardGroup | null {
+  const address = (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase();
+  return groupOfDomain(address.split("@")[1] ?? "");
+}
+
+/**
+ * Gmail（mx.google.com）が付けた Authentication-Results で、送り主が本物か確かめる（2026-12-23 Codexの指摘）。
+ * DMARC が pass で、その header.from がカード会社のドメインのときだけ本物とする。From 欄だけを装ったメールは取り込まない。
+ */
+export function authenticated(authResults: string, group: CardGroup): boolean {
+  const text = authResults.replace(/\s+/g, " ").toLowerCase();
+  if (!text.trim().startsWith("mx.google.com")) return false;
+  const domain = text.match(/dmarc=pass\b[^;]*?header\.from=([a-z0-9.-]+)/)?.[1];
+  return !!domain && groupOfDomain(domain) === group;
 }
 
 export function parseCardBill(from: string, subject: string, body: string): CardBill | null {

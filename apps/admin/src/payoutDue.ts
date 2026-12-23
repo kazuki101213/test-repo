@@ -20,37 +20,42 @@ const requestedAt = (payout: AmazonPayout) => payout.group_end ?? payout.fund_tr
 
 /**
  * 振込ごとに、銀行に入る見込みの日から回を決めて、人ごとに足す。
- * 受け取った額は、古い振込から順に引く（まとめて送ってもらっても、分けて送ってもらっても合う）。
- * 引くときは、表の左の人（AA）の分から先に引く。
+ * 受け取った額は、受け取った日までに入っていた振込に、古い順に充てる（2026-12-23 Codexの指摘で日付も見るようにした）。
+ * まとめて送ってもらっても、分けて送ってもらっても合う。余った分は、次に受け取った日に、それまでに入った振込へ充てる。
+ * 1回の振込の残りが FEE_TOLERANCE 以下なら、振込手数料の分として受け取り済みにする。
+ * 充てた額は、表の左の人（AA）の分から先に引く。
  */
 export function dueRows(summary: AmazonPayoutSummary, cycles: CardCycle[], transfers: OwnerTransfer[]): DueRow[] {
   const rows = new Map(cycles.map(cycle => [cycle.key, { cycle, amounts: Object.fromEntries(summary.owners.map(o => [o.code, 0])), open: 0 } as DueRow]));
-  let credit = transfers.reduce((sum, t) => sum + Math.max(0, t.amount), 0);
   const payouts = summary.payouts.flatMap(payout => {
     const at = requestedAt(payout);
     // カードからの引き落とし（マイナス）と、銀行への振込に失敗した回（次の振込に足し戻される）は入れない。
     if (!at || (payout.total ?? 0) <= 0 || payout.fund_transfer_status === 'Failed') return [];
     const arrival = expectedArrival(at);
-    return arrival >= COUNT_FROM ? [{ payout, arrival }] : [];
-  }).sort((a, b) => a.arrival.localeCompare(b.arrival) || String(requestedAt(a.payout)).localeCompare(String(requestedAt(b.payout))));
-  for (const { payout, arrival } of payouts) {
-    const total = payout.total ?? 0;
-    const byOwner: Record<string, number> = {};
-    for (const line of payout.lines) if (line.owner_code) byOwner[line.owner_code] = (byOwner[line.owner_code] ?? 0) + (line.amount ?? 0);
-    let paid = 0;
-    if (credit > 0) {
-      if (credit + FEE_TOLERANCE >= total) { paid = total; credit = Math.max(0, credit - total); }
-      else { paid = credit; credit = 0; }
+    return arrival >= COUNT_FROM ? [{ payout, arrival, at, rest: payout.total ?? 0 }] : [];
+  }).sort((a, b) => a.arrival.localeCompare(b.arrival) || a.at.localeCompare(b.at));
+  let pool = 0;
+  for (const transfer of [...transfers].sort((a, b) => a.date.localeCompare(b.date))) {
+    pool += Math.max(0, transfer.amount);
+    for (const item of payouts) {
+      if (item.rest <= 0) continue;
+      if (item.arrival > transfer.date || pool <= 0) break;
+      if (pool + FEE_TOLERANCE >= item.rest) { pool = Math.max(0, pool - item.rest); item.rest = 0; }
+      else { item.rest -= pool; pool = 0; }
     }
-    if (paid >= total) continue; // 受け取り済み
+  }
+  for (const { payout, arrival, rest } of payouts) {
+    if (rest <= 0) continue; // 受け取り済み
     const row = rows.get(cycleForArrival(arrival).key);
     if (!row) continue;
     row.open += 1;
-    let rest = paid;
+    let paid = (payout.total ?? 0) - rest;
+    const byOwner: Record<string, number> = {};
+    for (const line of payout.lines) if (line.owner_code) byOwner[line.owner_code] = (byOwner[line.owner_code] ?? 0) + (line.amount ?? 0);
     for (const owner of summary.owners) {
       const amount = byOwner[owner.code] ?? 0;
-      const take = Math.min(Math.max(amount, 0), rest);
-      rest -= take;
+      const take = Math.min(Math.max(amount, 0), paid);
+      paid -= take;
       row.amounts[owner.code] = (row.amounts[owner.code] ?? 0) + amount - take;
     }
   }

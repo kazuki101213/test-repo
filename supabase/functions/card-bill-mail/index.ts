@@ -4,7 +4,7 @@
 // 合言葉（x-card-bill-token）は app.record_card_bill が vault の card_bill_ingest_token と照らし合わせる。
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { parseCardBill } from "./parse.ts";
+import { authenticated, parseCardBill } from "./parse.ts";
 
 const HEADERS = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: HEADERS });
@@ -27,6 +27,8 @@ Deno.serve(async (request) => {
   const bill = parseCardBill(from, subject, str(body.body, 50000));
   // 請求のメールでない・読めない形のときは、何も記録せずに「読めなかった」と返す（Apps Script はもう送らない）
   if (!bill) return reply({ ok: true, parsed: false });
+  // 送り主が本物と確かめられないメールは記録しない（Apps Script には知らせて、ログに残させる）
+  if (!authenticated(str(body.auth, 4000), bill.cardGroup)) return reply({ ok: true, parsed: false, authenticated: false });
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const { data, error } = await admin.schema("app").rpc("record_card_bill", {
     p_token: token, p_source_id: sourceId, p_account_label: str(body.account, 40) || null,
