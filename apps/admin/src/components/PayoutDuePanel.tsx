@@ -1,6 +1,6 @@
 import { STAFF_DISPLAY_NAMES, yen } from '@bussan/shared';
 import type { AmazonPayoutSummary } from '../api';
-import { dayLabel as fullDayLabel, daysUntil, jstDate, previousCycle, upcomingCycles, type CardCycle } from '../cardDue';
+import { addDays, dayLabel as fullDayLabel, daysUntil, jstDate, previousCycle, upcomingCycles, type CardCycle } from '../cardDue';
 import { dueRows, type CardBill, type OwnerTransfer } from '../payoutDue';
 
 // 2026-12-23 ユーザー指示：名前は「アルファベット＋名前」（AA 長部 一輝、OO 石嶋 俊紀）。
@@ -17,11 +17,15 @@ export type { CardBill, OwnerTransfer } from '../payoutDue';
 // スマホで名前の見出しを1行に収めるため、曜日のかっこは半角にする（2026-12-23）
 const dayLabel = (value: string) => fullDayLabel(value).replace('（', '(').replace('）', ')');
 const shortCard = (card: string) => card === 'PayPayカード' ? 'PayPay' : card;
+/** 2026-12-23 ユーザー指示：アメックスの「口座振替のお知らせ」は引き落としの3日前に届く設定。金額が届くまでは届く日の目安を出す。 */
+export const AMEX_NOTICE_DAYS_BEFORE = 3;
+const monthDay = (value: string) => `${Number(value.slice(5, 7))}/${Number(value.slice(8, 10))}`;
 
-function Withdrawals({ cycle, bills }: { cycle: CardCycle; bills: CardBill[] }) {
+function Withdrawals({ cycle, bills, today }: { cycle: CardCycle; bills: CardBill[]; today: string }) {
   return <>{cycle.withdrawals.map(w => {
     const bill = bills.find(b => b.card === w.card && b.date === w.actual);
-    return <div key={w.card} className="payout-due-line"><span className="payout-due-day">{dayLabel(w.actual)}</span> <span className="payout-due-card">{shortCard(w.card)}{bill && <span className="payout-due-bill"> {bill.amount == null ? '未確定' : yen(bill.amount)}</span>}</span></div>;
+    const notice = bill?.amount == null && w.card === 'アメックス' && today <= w.actual ? addDays(w.actual, -AMEX_NOTICE_DAYS_BEFORE) : null;
+    return <div key={w.card} className="payout-due-line"><span className="payout-due-day">{dayLabel(w.actual)}</span> <span className="payout-due-card">{shortCard(w.card)}{bill?.amount != null && <span className="payout-due-bill"> {yen(bill.amount)}</span>}{notice && <span className="payout-due-bill muted"> 金額は{monthDay(notice)}ごろ</span>}</span></div>;
   })}</>;
 }
 
@@ -35,7 +39,7 @@ export default function PayoutDuePanel({ summary, transfers = [], bills = [] }: 
   const today = jstDate(new Date().toISOString());
   const upcoming = upcomingCycles(today, 3) as [CardCycle, ...CardCycle[]];
   const cycles = [previousCycle(upcoming[0].deadline), ...upcoming];
-  const list = dueRows(summary, cycles, transfers);
+  const list = dueRows(summary, cycles, transfers, today);
   const current = upcoming[0].key;
   return <section className="payout-due-table" aria-label="引き落とし日ごとの振込額">
     <div className="scroll" tabIndex={0} role="region" aria-label="引き落とし日ごとの振込額の表"><table>
@@ -46,7 +50,7 @@ export default function PayoutDuePanel({ summary, transfers = [], bills = [] }: 
         const left = daysUntil(today, row.cycle.deadline);
         return <tr key={row.cycle.key} className={isNow ? 'payout-due-now' : ''}>
           <td>{dayLabel(row.cycle.deadline)}{isNow && <div className="payout-due-left">{left > 0 ? `あと${left}日` : left === 0 ? '今日まで' : ''}</div>}</td>
-          <td className="payout-due-cards"><Withdrawals cycle={row.cycle} bills={bills} /></td>
+          <td className="payout-due-cards"><Withdrawals cycle={row.cycle} bills={bills} today={today} /></td>
           {summary.owners.map(o => <td className="num" key={o.code}>
             {future && row.open === 0 ? <span className="muted">—</span> : <Amount value={row.amounts[o.code] ?? 0} />}
           </td>)}
