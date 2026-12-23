@@ -1,7 +1,8 @@
 import { yen } from '@bussan/shared';
 import { isPlainObject, readDeviceCache, writeDeviceCache } from '@bussan/shared';
 import { useEffect, useState } from 'react';
-import { fetchAmazonPayoutSummary, type AmazonPayout, type AmazonPayoutSummary } from '../api';
+import { fetchAmazonPayoutSummary, fetchCardPaymentInfo, type AmazonPayout, type AmazonPayoutSummary, type CardPaymentInfo } from '../api';
+import PayoutDuePanel, { ownerLabel, type CardBill, type OwnerTransfer } from './PayoutDuePanel';
 
 const ACCOUNTS = ['Amazon1', 'Amazon2'] as const;
 const FEE_LABELS: Record<string, string> = {
@@ -12,8 +13,11 @@ const FEE_DESCRIPTIONS: Record<string, string> = {
   Subscription: '月額利用料', FBAPostInboundTransportation: 'FBA納品送料', DebtPayment: 'カード等での精算',
 };
 
-// 名字だけを出す（長部一輝 → 長部、石嶋俊紀 → 石嶋）。
-const surname = (name: string) => name.replace(/\s/g, '').slice(0, 2);
+// 2026-12-23 ユーザー指示：名前は名字だけでなく「AA 長部 一輝」の形で出す。
+const nameOf = (owners: AmazonPayoutSummary['owners'], code: string | null, name: string | null) => {
+  const owner = owners.find(o => o.code === code);
+  return owner ? ownerLabel(owner) : name ?? '—';
+};
 const day = (value: string | null) => value ? new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'numeric', day: 'numeric' }).format(new Date(value)) : '';
 // プルダウンは横に並べるので短く（今年は月/日だけ）。
 const shortDay = (value: string | null) => {
@@ -43,7 +47,7 @@ function PayoutBlock({ payout, owners, open }: { payout: AmazonPayout; owners: A
     </div>
     <div className="dashboard-comparison">
       {owners.map(owner => <div className="dashboard-comparison-panel" key={owner.code}>
-        <h4>{surname(owner.name)}</h4>
+        <h4>{ownerLabel(owner)}</h4>
         <div className="kpi-value">{amount(owner.code) < 0 ? <><span className="payout-card-charge">カード請求</span> {yen(Math.abs(amount(owner.code)))}</> : yen(amount(owner.code))} <span className="dashboard-kpi-count">{items(owner.code)} 点</span></div>
       </div>)}
     </div>
@@ -63,7 +67,7 @@ function PayoutBlock({ payout, owners, open }: { payout: AmazonPayout; owners: A
               <td>{line.serial || '—'}</td>
               {/* 配送料は型番の代わりに「配送料」と出す（2026-11-29 ユーザー指定）。 */}
               <td>{line.type === 'ShippingService' ? <>{note}{resent ? `（${resent}）` : ''}</> : <>{line.product || notes || '—'}{line.product && notes ? `（${notes}）` : ''}</>}</td>
-              <td>{line.owner_name ? surname(line.owner_name) : '—'}</td>
+              <td>{line.owner_name ? nameOf(owners, line.owner_code, line.owner_name) : '—'}</td>
               <td>{payout.account}</td>
               <td className={`num${value < 0 ? ' payout-negative' : ''}`}>{signed(value)}</td>
             </tr>;
@@ -74,7 +78,8 @@ function PayoutBlock({ payout, owners, open }: { payout: AmazonPayout; owners: A
   </section>;
 }
 
-export default function AmazonPayoutCard({ cacheUser }: { cacheUser?: string }) {
+// 2026-12-23 カードの請求額（メールから取り込み）と石嶋さんからの振込は read_card_payment_info で読む。手元の見本では props で渡す。
+export default function AmazonPayoutCard({ cacheUser, transfers, bills }: { cacheUser?: string; transfers?: OwnerTransfer[]; bills?: CardBill[] }) {
   // 2026-12-02：前回の振込の表示をすぐ見せ、裏で最新に読み直す。
   const [summary, setSummary] = useState<AmazonPayoutSummary | null>(() => readDeviceCache<AmazonPayoutSummary>(cacheUser, 'amazon-payout', (v): v is AmazonPayoutSummary =>
     isPlainObject(v) && Array.isArray(v.payouts) && Array.isArray(v.owners)));
@@ -90,6 +95,15 @@ export default function AmazonPayoutCard({ cacheUser }: { cacheUser?: string }) 
     return () => { active = false; };
   }, [cacheUser]);
 
+  const [cardInfo, setCardInfo] = useState<CardPaymentInfo | null>(null);
+  useEffect(() => {
+    if (transfers || bills) return;
+    let active = true;
+    // 読めなくても振込の表示は出す（請求額の欄が空になるだけ）
+    fetchCardPaymentInfo().then(data => { if (active) setCardInfo(data); }).catch(() => { if (active) setCardInfo({ bills: [], transfers: [] }); });
+    return () => { active = false; };
+  }, [cacheUser, transfers, bills]);
+
   const payouts = summary?.payouts ?? [];
   // 最初は一番新しい振込のアカウントを選ぶ（振込は新しい順に届く）。
   const selectedAccount = account || payouts[0]?.account || 'Amazon2';
@@ -104,6 +118,8 @@ export default function AmazonPayoutCard({ cacheUser }: { cacheUser?: string }) 
     {error && <p className="error" role="alert">{error}</p>}
     {!error && !summary && <p className="muted">読み込み中…</p>}
     {summary && <>
+      {/* 受け取り済みの額を読む前に出すと、一瞬多い額が出るので待つ */}
+      {(transfers || bills || cardInfo) && <PayoutDuePanel summary={summary} transfers={transfers ?? cardInfo?.transfers ?? []} bills={bills ?? cardInfo?.bills ?? []} />}
       <div className="payout-selects">
         <label>販売先 <select value={selectedAccount} onChange={event => { setAccount(event.target.value); setGroupId(''); }}>
           {ACCOUNTS.map(name => <option key={name} value={name}>{name}</option>)}

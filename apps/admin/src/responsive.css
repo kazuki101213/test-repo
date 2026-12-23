@@ -402,3 +402,19 @@
 @media screen and (min-width:1024px) {
  .layout .management-dashboard > .extension-installs-card { grid-column:1 / -1; grid-row:7; margin-top:0 !important; }
 }
+
+/* 2026-12-23 ユーザー指示：カードの引き落とし（4日・26日/27日）の前の営業日までの着金期限と、人ごとの振込額。案A・案Bを見比べる。 */
+.payout-due-table { margin-bottom:14px; }
+.payout-due-table table { width:100%; font-size:12px; }
+.payout-due-table :is(th,td) { padding:5px 4px; white-space:nowrap; vertical-align:top; }
+.payout-due-table td.payout-due-cards { white-space:normal; line-height:1.5; }
+.payout-due-table tr.payout-due-now td { background:#fff8ec; font-weight:700; }
+.payout-due-table .payout-due-left { color:#b86b12; font-size:12px; }
+.payout-due-bill { color:var(--muted); font-weight:400; }
+.payout-due-line > span, .payout-due-nw { white-space:nowrap; }
+@media (min-width:481px) { .payout-due-line { white-space:nowrap; } }
+@media (max-width:480px) { .payout-due-day { display:block; } .payout-due-line + .payout-due-line { margin-top:4px; } }
+@media (max-width:480px) { .payout-due-table th { white-space:nowrap; } .payout-due-table table { font-size:11px; } .payout-due-table :is(th,td) { padding:4px 2px; } }
+.payout-due-amount { font-variant-numeric:tabular-nums; font-weight:600; }
+.payout-due-zero { color:var(--muted); }
+.payout-due-negative { color:var(--danger); }

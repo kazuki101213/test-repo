@@ -1391,6 +1391,15 @@ export async function fetchAmazonPayoutSummary(): Promise<AmazonPayoutSummary> {
   }
 }
 
+/** 2026-12-23 カード会社の請求額（メールから取り込み）と、石嶋さんから受け取った振込。管理者だけ。 */
+export interface CardPaymentInfo { bills: { card: string; date: string; amount: number | null }[]; transfers: { date: string; amount: number }[] }
+export async function fetchCardPaymentInfo(): Promise<CardPaymentInfo> {
+  const { data, error } = await getSupabase().rpc('read_card_payment_info');
+  if (error) throw new Error(error.code === '42501' ? 'カードの請求額は管理者だけが見られます。' : 'カードの請求額を読み込めませんでした。');
+  const value = (data ?? {}) as Partial<CardPaymentInfo>;
+  return { bills: Array.isArray(value.bills) ? value.bills : [], transfers: Array.isArray(value.transfers) ? value.transfers : [] };
+}
+
 export type DashboardSellThrough = { from: string; to: string } & Record<DashboardScope, { items: number; sold: number }>;
 
 /** はけ率：31〜60日前に仕入れた本体のうち、仕入れから30日以内に売れた割合（全体・担当者）。 */
