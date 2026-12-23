@@ -53,7 +53,9 @@ begin
      or p_amount is null or p_amount not between 0 and 99999999
      or p_withdrawal_date is null or p_withdrawal_date not between current_date - 120 and current_date + 120
      or (p_prepare_by is not null and p_prepare_by not between p_withdrawal_date - 20 and p_withdrawal_date)
-     or p_received_at is null or p_received_at not between now() - interval '120 days' and now() + interval '1 day' then
+     or p_received_at is null or p_received_at not between now() - interval '120 days' and now() + interval '1 day'
+     or p_subject is null or length(p_subject) not between 1 and 300
+     or (p_account_label is not null and length(p_account_label) > 40) then
     raise exception 'カードの請求の形が違います';
   end if;
   -- 合言葉が漏れても際限なく増えないように、直近1日で100件まで

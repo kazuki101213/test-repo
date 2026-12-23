@@ -8,7 +8,7 @@
 const ENDPOINT = 'https://xgoppuqoqeppckyunnvx.supabase.co/functions/v1/card-bill-mail';
 const TOKEN = 'ここに合言葉';
 const ACCOUNT = '';  // 例：'kooo' / 'kazuki'。空でもよい
-const QUERY = '{from:saisoncard.co.jp from:paypay-card.co.jp from:americanexpress.com} newer_than:30d';
+const QUERY = '{from:saisoncard.co.jp from:paypay-card.co.jp from:americanexpress.com}';
 const SENDER = /@([a-z0-9-]+\.)*(saisoncard\.co\.jp|paypay-card\.co\.jp|americanexpress\.com)>?\s*$/i;
 
 function setup() {
@@ -21,9 +21,13 @@ function sendCardBills() {
   const props = PropertiesService.getScriptProperties();
   const sent = JSON.parse(props.getProperty('sentIds') || '[]');
   const startedAt = Date.now();
-  // 100件ずつ、最大500件まで順に見る（2026-12-23 Codexの指摘：100件より後ろのメールを取りこぼさない）。5分で打ち切り、残りは次の回。
-  for (let start = 0; start < 500 && Date.now() - startedAt < 5 * 60 * 1000; start += 100) {
-    const threads = GmailApp.search(QUERY, start, 100);
+  // 2026-12-23 Codexの指摘：取りこぼさないよう、前回すべて見終わった日時（の1日前）より後のメールだけを探す。最初は30日分。
+  // メールに印は付けない（受信箱を変えない）。5分で打ち切ったときは見終わった日時を進めず、次の回に同じ範囲をもう一度見る。
+  const since = Number(props.getProperty('doneUntil') || 0);
+  const query = QUERY + (since ? ' after:' + Math.floor(since / 1000 - 86400) : ' newer_than:30d');
+  let finished = false;
+  for (let start = 0; Date.now() - startedAt < 5 * 60 * 1000; start += 100) {
+    const threads = GmailApp.search(query, start, 100);
     for (const thread of threads) {
       for (const message of thread.getMessages()) {
         const id = message.getId();
@@ -48,7 +52,8 @@ function sendCardBills() {
         } else console.warn('送れませんでした', code, response.getContentText().slice(0, 200));
       }
     }
-    if (threads.length < 100) break;
+    if (threads.length < 100) { finished = true; break; }
   }
   props.setProperty('sentIds', JSON.stringify(sent.slice(-1000)));
+  if (finished) props.setProperty('doneUntil', String(startedAt));
 }
