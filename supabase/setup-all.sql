@@ -45101,7 +45101,7 @@ select cron.schedule('amazon-fba-removal-request', '0 1 * * *', $job$
 $job$);
 
 
--- ▼▼▼ 20261223170000_card_bills.sql ▼▼▼
+-- ▼▼▼ 20261223180000_card_bills.sql ▼▼▼
 
 -- 2026-12-23 ユーザー指示：PayPayカード・セゾン・アメックスの請求額をメールから取り込み、
 -- ダッシュボード「Amazonペイメント」の表（着金期限ごとの振込額）に出す。
