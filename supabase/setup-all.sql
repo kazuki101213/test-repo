@@ -45811,7 +45811,189 @@ end $function$;
 notify pgrst, 'reload schema';
 
 
--- ▼▼▼ 20261224170000_screen_equals_column.sql ▼▼▼
+-- ▼▼▼ 20261224180000_stalled_items_exclude_shipped.sql ▼▼▼
+
+-- 2026-12-24 ユーザー指示：「作業が止まっている品物」の商品登録前に、FBA納品で発送済みの品物を入れない。
+-- 発送したら、あとはAmazonに届くのを待つだけで、担当者に頼む作業はない。
+-- 発送済みは items.shipped_on（FBA納品の発送で入る出荷日）で見分ける。
+create or replace function app.stalled_items_text(p_staff uuid)
+ returns text
+ language plpgsql
+ stable security definer
+ set search_path to ''
+as $function$
+declare
+  first_event timestamptz;
+  section record;
+  line record;
+  head_top constant text := 'お疲れさまです。'||E'\n'||'管理アプリで、作業が止まっている品物をまとめました。';
+  head_ask constant text := E'\n'||'お手数ですが、ご確認のうえ作業をお願いします。'||E'\n'||
+    'すでに作業が終わっているものは、アプリの状態の更新をお願いします。';
+  head constant text := head_top||head_ask;
+  total integer := 0;
+  foot constant text := E'\n\n'||'よろしくお願いいたします。';
+  body text := '';
+  shown integer;
+  entry text;
+begin
+  select min(created_at) into first_event from app.inventory_workflow_events;
+  for section in
+    with cur as (
+      select split_part(i.sku,'-',1) as serial, i.status::text as st, i.created_at,
+        nullif(trim(p.model_no),'') as model,
+        (select max(e.created_at) from app.inventory_workflow_events e
+          where e.item_id=i.id and e.to_status=i.status) as ev_at
+      from app.items i left join app.products p on p.id=i.product_id
+      where i.deliverer_id=p_staff and i.status::text in ('検品中','商品登録前','Amazon返送依頼','受取前')
+        -- 商品登録前でも、FBA納品で発送済み（出荷日あり）のものは担当者の作業が残っていないので出さない
+        and not (i.status::text='商品登録前' and i.shipped_on is not null)
+    ), g as (
+      select st, serial,
+        coalesce(string_agg(distinct model,'・' order by model),'型番なし') as models,
+        floor(extract(epoch from now()-min(coalesce(ev_at,created_at)))/86400)::int as days,
+        bool_or(ev_at is null and (first_event is null or created_at<first_event)) as before_data
+      from cur group by st, serial
+    ), s as (
+      select st, count(*) as n,
+        jsonb_agg(jsonb_build_object('t',models||'、'||serial||'（'||days||'日'||case when before_data then '以上' else '' end||'）')
+          order by days desc, serial) as lines
+      from g where days >= case when st='受取前' then 5 else 3 end
+      group by st
+    )
+    select a.st, coalesce(s.n,0) as n, coalesce(s.lines,'[]'::jsonb) as lines
+    from unnest(array['検品中','商品登録前','Amazon返送依頼','受取前']) with ordinality a(st,ord)
+    left join s on s.st=a.st
+    order by a.ord
+  loop
+    total := total+section.n;
+    body := body||E'\n\n'||section.st||'（'||section.n||'件）';
+    shown := 0;
+    for line in select value->>'t' as t from jsonb_array_elements(section.lines) loop
+      exit when shown >= 30;
+      entry := E'\n　'||line.t;
+      exit when char_length(head||body||entry||foot) > 4600;
+      body := body||entry;
+      shown := shown+1;
+    end loop;
+    if section.n > shown then body := body||E'\n　ほか'||(section.n-shown)||'件'; end if;
+  end loop;
+  -- 全部0件なら、作業のお願いの2行は出さない
+  if total=0 then return head_top||body||foot; end if;
+  return head||body||foot;
+end $function$;
+
+
+-- ▼▼▼ 20261224190000_staff_line_notice.sql ▼▼▼
+
+-- 2026-12-24 ユーザー指示：「作業が止まっている品物」を、請求書の承認とは別に公式LINEで担当者へ送る。
+-- 文は送る時点の app.stalled_items_text を控える。送るのは管理者がキューに入れた分だけ。
+create table app.staff_line_notice_outbox (
+  id uuid primary key default gen_random_uuid(),
+  staff_id uuid not null references app.staff(id),
+  body text not null check (char_length(btrim(body)) between 1 and 4800),
+  link_id uuid,
+  retry_key uuid not null unique default gen_random_uuid(),
+  state text not null default 'pending' check (state in ('pending','sending','sent','failed','link_changed')),
+  attempts integer not null default 0,
+  created_at timestamptz not null default now(),
+  next_attempt_at timestamptz not null default now(),
+  first_attempt_at timestamptz,
+  sent_at timestamptz,
+  last_status integer,
+  lease uuid
+);
+create index staff_line_notice_due on app.staff_line_notice_outbox(next_attempt_at)
+  where state in ('pending','sending');
+alter table app.staff_line_notice_outbox enable row level security;
+revoke all on app.staff_line_notice_outbox from public,anon,authenticated;
+grant select,update on app.staff_line_notice_outbox to service_role;
+
+-- 管理者だけ：担当者の今の「作業が止まっている品物」を送る列に入れる。
+create function app.queue_stalled_items_line(p_staff uuid) returns uuid
+language plpgsql security definer set search_path='' as $$
+declare v_id uuid; v_link uuid;
+begin
+  if auth.uid() is not null and not (select app.is_admin()) then
+    raise exception '管理者だけが送れます';
+  end if;
+  select l.id into v_link from app.delivery_line_links l
+    join app.staff s on s.id=l.staff_id and s.is_active
+    where l.staff_id=p_staff and not l.blocked;
+  if v_link is null then raise exception 'この担当者は公式LINEとつながっていません'; end if;
+  insert into app.staff_line_notice_outbox(staff_id,body,link_id)
+    values (p_staff, app.stalled_items_text(p_staff), v_link) returning id into v_id;
+  return v_id;
+end $$;
+
+create function app.claim_staff_line_notice()
+returns table(id uuid,lease uuid,retry_key uuid,body text)
+language plpgsql security invoker set search_path='' as $$
+begin
+  update app.staff_line_notice_outbox o set state='link_changed',lease=null
+  where o.state in ('pending','sending') and o.next_attempt_at<=now()
+    and not exists(select 1 from app.delivery_line_links l where l.staff_id=o.staff_id and l.id=o.link_id and not l.blocked);
+  update app.staff_line_notice_outbox o set state='failed',lease=null
+  where o.state in ('pending','sending') and o.next_attempt_at<=now()
+    and (o.attempts>=5 or o.first_attempt_at<=now()-interval '23 hours'
+      or not exists(select 1 from app.staff s where s.id=o.staff_id and s.is_active));
+  return query with due as (
+    select o.id from app.staff_line_notice_outbox o
+    join app.delivery_line_links l on l.id=o.link_id and l.staff_id=o.staff_id and not l.blocked
+    join app.staff s on s.id=o.staff_id and s.is_active
+    where o.state in ('pending','sending') and o.next_attempt_at<=now()
+    order by o.next_attempt_at,o.id limit 5 for update of o skip locked
+  ), claimed as (
+    update app.staff_line_notice_outbox o
+    set state='sending',lease=gen_random_uuid(),attempts=o.attempts+1,
+      first_attempt_at=coalesce(o.first_attempt_at,now()),next_attempt_at=now()+interval '2 minutes'
+    from due d where o.id=d.id
+    returning o.id,o.lease,o.retry_key,o.body
+  ) select c.id,c.lease,c.retry_key,c.body from claimed c;
+end $$;
+
+create function app.staff_line_notice_recipient(p_id uuid,p_lease uuid) returns text
+language sql security invoker set search_path='' as $$
+  select l.line_user_id from app.staff_line_notice_outbox o
+  join app.delivery_line_links l on l.id=o.link_id and l.staff_id=o.staff_id and not l.blocked
+  join app.staff s on s.id=o.staff_id and s.is_active
+  where o.id=p_id and o.lease=p_lease and o.state='sending' and o.next_attempt_at>now();
+$$;
+
+create function app.finish_staff_line_notice(p_id uuid,p_lease uuid,p_state text,p_status integer)
+returns void language sql security invoker set search_path='' as $$
+  update app.staff_line_notice_outbox
+  set state=p_state,last_status=p_status,lease=null,
+    sent_at=case when p_state='sent' then now() end,
+    next_attempt_at=now()+interval '1 minute'*power(2,attempts-1)
+  where id=p_id and lease=p_lease and state='sending' and p_state in ('pending','sent','failed');
+$$;
+
+create function app.kick_staff_line_notice() returns bigint
+language plpgsql security invoker set search_path='' as $$
+declare dispatch_token text; project_url text; request_id bigint;
+begin
+  if not exists(select 1 from app.staff_line_notice_outbox o
+    where o.state in ('pending','sending') and o.next_attempt_at<=now()) then return null; end if;
+  select decrypted_secret into dispatch_token from vault.decrypted_secrets where name='delivery_push_dispatch_token';
+  select decrypted_secret into project_url from vault.decrypted_secrets where name='delivery_push_project_url';
+  if dispatch_token is null or project_url is null then return null; end if;
+  select net.http_post(url:=project_url||'/functions/v1/delivery-line',
+    headers:=jsonb_build_object('Content-Type','application/json','x-delivery-dispatch',dispatch_token),
+    body:='{"action":"dispatch-staff-notices"}'::jsonb,timeout_milliseconds:=35000) into request_id;
+  return request_id;
+end $$;
+
+revoke all on function app.queue_stalled_items_line(uuid),app.claim_staff_line_notice(),
+  app.staff_line_notice_recipient(uuid,uuid),app.finish_staff_line_notice(uuid,uuid,text,integer),
+  app.kick_staff_line_notice() from public,anon,authenticated;
+grant execute on function app.queue_stalled_items_line(uuid) to authenticated;
+grant execute on function app.claim_staff_line_notice(),app.staff_line_notice_recipient(uuid,uuid),
+  app.finish_staff_line_notice(uuid,uuid,text,integer) to service_role;
+select cron.schedule('staff-line-notice','* * * * *','select app.kick_staff_line_notice();');
+notify pgrst,'reload schema';
+
+
+-- ▼▼▼ 20261224203000_screen_equals_column.sql ▼▼▼
 
 -- 2026-12-24 ユーザー指示：「裏でこういうルール・こういうデータ、というのをやめて。全部確認して直して」「言ったこと以外のルールは作らないで」。
 -- 画面の欄が、その欄のデータではなく別の列から作った値を出していた所を、「欄に本当の値を入れて、画面は欄をそのまま出す」形にそろえる。
@@ -46057,187 +46239,5 @@ update app.items a set sales_account_id=p.sales_account_id
    and not app.is_standalone_accessory_serial(a.sku,a.lot_seq)
    and a.sales_channel is not distinct from p.sales_channel
    and a.sales_account_id is distinct from p.sales_account_id and p.sales_account_id is not null;
-
-
--- ▼▼▼ 20261224180000_stalled_items_exclude_shipped.sql ▼▼▼
-
--- 2026-12-24 ユーザー指示：「作業が止まっている品物」の商品登録前に、FBA納品で発送済みの品物を入れない。
--- 発送したら、あとはAmazonに届くのを待つだけで、担当者に頼む作業はない。
--- 発送済みは items.shipped_on（FBA納品の発送で入る出荷日）で見分ける。
-create or replace function app.stalled_items_text(p_staff uuid)
- returns text
- language plpgsql
- stable security definer
- set search_path to ''
-as $function$
-declare
-  first_event timestamptz;
-  section record;
-  line record;
-  head_top constant text := 'お疲れさまです。'||E'\n'||'管理アプリで、作業が止まっている品物をまとめました。';
-  head_ask constant text := E'\n'||'お手数ですが、ご確認のうえ作業をお願いします。'||E'\n'||
-    'すでに作業が終わっているものは、アプリの状態の更新をお願いします。';
-  head constant text := head_top||head_ask;
-  total integer := 0;
-  foot constant text := E'\n\n'||'よろしくお願いいたします。';
-  body text := '';
-  shown integer;
-  entry text;
-begin
-  select min(created_at) into first_event from app.inventory_workflow_events;
-  for section in
-    with cur as (
-      select split_part(i.sku,'-',1) as serial, i.status::text as st, i.created_at,
-        nullif(trim(p.model_no),'') as model,
-        (select max(e.created_at) from app.inventory_workflow_events e
-          where e.item_id=i.id and e.to_status=i.status) as ev_at
-      from app.items i left join app.products p on p.id=i.product_id
-      where i.deliverer_id=p_staff and i.status::text in ('検品中','商品登録前','Amazon返送依頼','受取前')
-        -- 商品登録前でも、FBA納品で発送済み（出荷日あり）のものは担当者の作業が残っていないので出さない
-        and not (i.status::text='商品登録前' and i.shipped_on is not null)
-    ), g as (
-      select st, serial,
-        coalesce(string_agg(distinct model,'・' order by model),'型番なし') as models,
-        floor(extract(epoch from now()-min(coalesce(ev_at,created_at)))/86400)::int as days,
-        bool_or(ev_at is null and (first_event is null or created_at<first_event)) as before_data
-      from cur group by st, serial
-    ), s as (
-      select st, count(*) as n,
-        jsonb_agg(jsonb_build_object('t',models||'、'||serial||'（'||days||'日'||case when before_data then '以上' else '' end||'）')
-          order by days desc, serial) as lines
-      from g where days >= case when st='受取前' then 5 else 3 end
-      group by st
-    )
-    select a.st, coalesce(s.n,0) as n, coalesce(s.lines,'[]'::jsonb) as lines
-    from unnest(array['検品中','商品登録前','Amazon返送依頼','受取前']) with ordinality a(st,ord)
-    left join s on s.st=a.st
-    order by a.ord
-  loop
-    total := total+section.n;
-    body := body||E'\n\n'||section.st||'（'||section.n||'件）';
-    shown := 0;
-    for line in select value->>'t' as t from jsonb_array_elements(section.lines) loop
-      exit when shown >= 30;
-      entry := E'\n　'||line.t;
-      exit when char_length(head||body||entry||foot) > 4600;
-      body := body||entry;
-      shown := shown+1;
-    end loop;
-    if section.n > shown then body := body||E'\n　ほか'||(section.n-shown)||'件'; end if;
-  end loop;
-  -- 全部0件なら、作業のお願いの2行は出さない
-  if total=0 then return head_top||body||foot; end if;
-  return head||body||foot;
-end $function$;
-
-
--- ▼▼▼ 20261224190000_staff_line_notice.sql ▼▼▼
-
--- 2026-12-24 ユーザー指示：「作業が止まっている品物」を、請求書の承認とは別に公式LINEで担当者へ送る。
--- 文は送る時点の app.stalled_items_text を控える。送るのは管理者がキューに入れた分だけ。
-create table app.staff_line_notice_outbox (
-  id uuid primary key default gen_random_uuid(),
-  staff_id uuid not null references app.staff(id),
-  body text not null check (char_length(btrim(body)) between 1 and 4800),
-  link_id uuid,
-  retry_key uuid not null unique default gen_random_uuid(),
-  state text not null default 'pending' check (state in ('pending','sending','sent','failed','link_changed')),
-  attempts integer not null default 0,
-  created_at timestamptz not null default now(),
-  next_attempt_at timestamptz not null default now(),
-  first_attempt_at timestamptz,
-  sent_at timestamptz,
-  last_status integer,
-  lease uuid
-);
-create index staff_line_notice_due on app.staff_line_notice_outbox(next_attempt_at)
-  where state in ('pending','sending');
-alter table app.staff_line_notice_outbox enable row level security;
-revoke all on app.staff_line_notice_outbox from public,anon,authenticated;
-grant select,update on app.staff_line_notice_outbox to service_role;
-
--- 管理者だけ：担当者の今の「作業が止まっている品物」を送る列に入れる。
-create function app.queue_stalled_items_line(p_staff uuid) returns uuid
-language plpgsql security definer set search_path='' as $$
-declare v_id uuid; v_link uuid;
-begin
-  if auth.uid() is not null and not (select app.is_admin()) then
-    raise exception '管理者だけが送れます';
-  end if;
-  select l.id into v_link from app.delivery_line_links l
-    join app.staff s on s.id=l.staff_id and s.is_active
-    where l.staff_id=p_staff and not l.blocked;
-  if v_link is null then raise exception 'この担当者は公式LINEとつながっていません'; end if;
-  insert into app.staff_line_notice_outbox(staff_id,body,link_id)
-    values (p_staff, app.stalled_items_text(p_staff), v_link) returning id into v_id;
-  return v_id;
-end $$;
-
-create function app.claim_staff_line_notice()
-returns table(id uuid,lease uuid,retry_key uuid,body text)
-language plpgsql security invoker set search_path='' as $$
-begin
-  update app.staff_line_notice_outbox o set state='link_changed',lease=null
-  where o.state in ('pending','sending') and o.next_attempt_at<=now()
-    and not exists(select 1 from app.delivery_line_links l where l.staff_id=o.staff_id and l.id=o.link_id and not l.blocked);
-  update app.staff_line_notice_outbox o set state='failed',lease=null
-  where o.state in ('pending','sending') and o.next_attempt_at<=now()
-    and (o.attempts>=5 or o.first_attempt_at<=now()-interval '23 hours'
-      or not exists(select 1 from app.staff s where s.id=o.staff_id and s.is_active));
-  return query with due as (
-    select o.id from app.staff_line_notice_outbox o
-    join app.delivery_line_links l on l.id=o.link_id and l.staff_id=o.staff_id and not l.blocked
-    join app.staff s on s.id=o.staff_id and s.is_active
-    where o.state in ('pending','sending') and o.next_attempt_at<=now()
-    order by o.next_attempt_at,o.id limit 5 for update of o skip locked
-  ), claimed as (
-    update app.staff_line_notice_outbox o
-    set state='sending',lease=gen_random_uuid(),attempts=o.attempts+1,
-      first_attempt_at=coalesce(o.first_attempt_at,now()),next_attempt_at=now()+interval '2 minutes'
-    from due d where o.id=d.id
-    returning o.id,o.lease,o.retry_key,o.body
-  ) select c.id,c.lease,c.retry_key,c.body from claimed c;
-end $$;
-
-create function app.staff_line_notice_recipient(p_id uuid,p_lease uuid) returns text
-language sql security invoker set search_path='' as $$
-  select l.line_user_id from app.staff_line_notice_outbox o
-  join app.delivery_line_links l on l.id=o.link_id and l.staff_id=o.staff_id and not l.blocked
-  join app.staff s on s.id=o.staff_id and s.is_active
-  where o.id=p_id and o.lease=p_lease and o.state='sending' and o.next_attempt_at>now();
-$$;
-
-create function app.finish_staff_line_notice(p_id uuid,p_lease uuid,p_state text,p_status integer)
-returns void language sql security invoker set search_path='' as $$
-  update app.staff_line_notice_outbox
-  set state=p_state,last_status=p_status,lease=null,
-    sent_at=case when p_state='sent' then now() end,
-    next_attempt_at=now()+interval '1 minute'*power(2,attempts-1)
-  where id=p_id and lease=p_lease and state='sending' and p_state in ('pending','sent','failed');
-$$;
-
-create function app.kick_staff_line_notice() returns bigint
-language plpgsql security invoker set search_path='' as $$
-declare dispatch_token text; project_url text; request_id bigint;
-begin
-  if not exists(select 1 from app.staff_line_notice_outbox o
-    where o.state in ('pending','sending') and o.next_attempt_at<=now()) then return null; end if;
-  select decrypted_secret into dispatch_token from vault.decrypted_secrets where name='delivery_push_dispatch_token';
-  select decrypted_secret into project_url from vault.decrypted_secrets where name='delivery_push_project_url';
-  if dispatch_token is null or project_url is null then return null; end if;
-  select net.http_post(url:=project_url||'/functions/v1/delivery-line',
-    headers:=jsonb_build_object('Content-Type','application/json','x-delivery-dispatch',dispatch_token),
-    body:='{"action":"dispatch-staff-notices"}'::jsonb,timeout_milliseconds:=35000) into request_id;
-  return request_id;
-end $$;
-
-revoke all on function app.queue_stalled_items_line(uuid),app.claim_staff_line_notice(),
-  app.staff_line_notice_recipient(uuid,uuid),app.finish_staff_line_notice(uuid,uuid,text,integer),
-  app.kick_staff_line_notice() from public,anon,authenticated;
-grant execute on function app.queue_stalled_items_line(uuid) to authenticated;
-grant execute on function app.claim_staff_line_notice(),app.staff_line_notice_recipient(uuid,uuid),
-  app.finish_staff_line_notice(uuid,uuid,text,integer) to service_role;
-select cron.schedule('staff-line-notice','* * * * *','select app.kick_staff_line_notice();');
-notify pgrst,'reload schema';
 
 
