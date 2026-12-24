@@ -1,6 +1,6 @@
 import { productModelText } from '@bussan/shared';
 import type { InventoryItem } from './api';
-import { productSerial } from './inventory';
+import { shownInventorySerial } from './inventoryFilters';
 
 export const inventorySearchFields = [
   { value: 'serial', label: '通番号' },
@@ -33,7 +33,7 @@ export function matchesSerialFamily(candidate: string, query: string): boolean {
 export function matchesInventorySearch(item: InventoryItem, field: InventorySearchField, query: string): boolean {
   const needle = query.trim().toLocaleLowerCase();
   if (!needle) return true;
-  const value = field === 'serial' ? productSerial(item.sku, item.lot_seq)
+  const value = field === 'serial' ? shownInventorySerial(item)
     : field === 'model' ? (item.is_accessory ? item.title : productModelText(item))
     : field === 'accessory_name' ? (item.is_accessory ? item.title : '')
     : item[field];

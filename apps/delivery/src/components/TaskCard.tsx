@@ -76,7 +76,9 @@ export default function TaskCard({ readOnly = false, showAssignee = false, task,
   return params.get('openMessages')==='1'?'messages':'photos';
  });
  const [actionError,setActionError]=useState<string|null>(null);
- const productIdFor=(item:DeliveryTask)=>(item.is_accessory||item.marketplace==='動作品Amazon返品'?item.marketplace_item_id:originalMarketplaceIds.get(item.id)||item.marketplace_item_id)||'—';
+ // 2026-12-24：画面の商品IDはその行の欄をそのまま出す。仕入先の商品ページを開くボタンは、a行なら元の行の商品IDのページを開く。
+ const productIdFor=(item:DeliveryTask)=>item.marketplace_item_id||'—';
+ const sourceProductIdFor=(item:DeliveryTask)=>(item.is_accessory||item.marketplace==='動作品Amazon返品'?item.marketplace_item_id:originalMarketplaceIds.get(item.id)||item.marketplace_item_id)||'—';
  const modelFor=productModelText;
  const itemIdLabel=(item:DeliveryTask)=>item.marketplace==='動作品Amazon返品'?'ENA':'商品ID';
  const trackingLabel=(item:DeliveryTask)=>item.marketplace==='動作品Amazon返品'?'FNSKU':'追跡番号';
@@ -95,7 +97,7 @@ export default function TaskCard({ readOnly = false, showAssignee = false, task,
   ['仕入担当者',staffDisplayName(item.purchaser_name)||'—',true],
   ['納品担当者',staffDisplayName(item.deliverer_name||(item.deliverer_id===staff.id?staffDisplayName(staff):''))||'未設定',true],['仕入先',item.purchase_account_label||siteDisplayName(item.marketplace),false],['販売先',item.sales_account_label||salesChannelLabel(item.sales_channel)||'—',false],
  ].map(([label,value,person])=><div key={String(label)}><small>{label}</small><span className="inventory-label" style={person?inventoryStaffStyle(String(value)):inventorySiteStyle(String(value))}>{value}</span>{label==="販売先"&&item.flea_listing_account_label&&<span className="inventory-label" style={inventorySiteStyle(item.flea_listing_account_label)}>{item.flea_listing_account_label}（出品記録）</span>}</div>)}</div>;
- const sourceLink=(item:DeliveryTask)=>{const url=noticeProductUrl(item.marketplace,productIdFor(item),item.marketplace_url);return <button type="button" className="task-item-page-link inventory-inline-link" aria-label="仕入先の商品ページを開く" disabled={!isAllowedMarketplaceUrl(item.marketplace,url)} title={isAllowedMarketplaceUrl(item.marketplace,url)?'仕入先の商品ページを開く':'登録されたURLは対応フリマサイトの商品ページではありません'} onClick={()=>{if(isAllowedMarketplaceUrl(item.marketplace,url))window.open(url!,'_blank','noopener,noreferrer');}}><span className="external-link-arrow" aria-hidden="true" /></button>;};
+ const sourceLink=(item:DeliveryTask)=>{const url=noticeProductUrl(item.marketplace,sourceProductIdFor(item),item.marketplace_url);return <button type="button" className="task-item-page-link inventory-inline-link" aria-label="仕入先の商品ページを開く" disabled={!isAllowedMarketplaceUrl(item.marketplace,url)} title={isAllowedMarketplaceUrl(item.marketplace,url)?'仕入先の商品ページを開く':'登録されたURLは対応フリマサイトの商品ページではありません'} onClick={()=>{if(isAllowedMarketplaceUrl(item.marketplace,url))window.open(url!,'_blank','noopener,noreferrer');}}><span className="external-link-arrow" aria-hidden="true" /></button>;};
  // 2026-11-30 ユーザー指示：追跡番号の右に「↗」。押すと配送業者を自動で判断して追跡ページを開く。番号を押すと今までどおりコピー。
  const tracking=(item:DeliveryTask)=>{const copy=<CopyableText label={trackingLabel(item)} value={item.tracking_no||'—'}/>;if(item.marketplace==='動作品Amazon返品'||!trackingDigits(item.tracking_no))return copy;return <span className="tracking-link-line">{copy}<button type="button" className="task-item-page-link inventory-inline-link" aria-label="配達状況を開く" title="配達状況を開く（配送業者は自動で判断）" onClick={()=>void openTracking(item.tracking_no,item.purchased_at)}><span className="external-link-arrow" aria-hidden="true"/></button></span>;};
  // 2026-12-15 ユーザー指示：納品アプリからも追跡番号とコンディションを変えられるように（担当の商品だけ。履歴は audit_log に担当者つきで残る）

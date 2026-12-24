@@ -1,5 +1,5 @@
 import {salesChannelLabel,siteDisplayName} from '@bussan/shared';
-import { productModelText, staffDisplayName } from '@bussan/shared';
+import { isSeparateAccessory, productModelText, staffDisplayName } from '@bussan/shared';
 import type { InventoryItem } from './api';
 import { productSerial } from './inventory';
 
@@ -9,14 +9,17 @@ export const AMAZON_PRICE_REVISION_FILTERS = { sales_channel: ['FBA1', 'FBA2', '
 export interface ColumnFilter { values: string[] | null; from: string; to: string }
 export type ColumnFilters = Record<string, ColumnFilter>;
 export interface InventoryColumn { label: string; kind?: 'number' | 'date'; value: (item: InventoryItem) => string | number | null | undefined }
-export const salePrice = (i: InventoryItem) => i.is_accessory || i.product_sale_conflict ? i.sold_price : i.product_sold_price;
-export const salePayout = (i: InventoryItem) => i.is_accessory || i.product_sale_conflict ? i.payout_amount : i.product_payout_amount;
-export const saleDays = (i: InventoryItem):number|null => i.status==='返品処理' ? null : i.product_sold_on && i.purchased_at
-  ? Math.round((Date.parse(i.product_sold_on+'T00:00:00Z')-Date.parse(i.purchased_at+'T00:00:00Z'))/86400000)
+// 2026-12-24 ユーザー指示「裏のルールをやめて、全部直して」：販売日・販売価格・振込金額・販売日数は、その行の欄をそのまま出す（通番号グループの値に置き換えない）。
+export const salePrice = (i: InventoryItem) => i.sold_price;
+export const salePayout = (i: InventoryItem) => i.payout_amount;
+export const saleDays = (i: InventoryItem):number|null => i.status==='返品処理' ? null : i.sold_on && i.purchased_at
+  ? Math.round((Date.parse(i.sold_on+'T00:00:00Z')-Date.parse(i.purchased_at+'T00:00:00Z'))/86400000)
   : i.days_in_stock ?? i.days_to_sell;
+// 2026-12-24：通番号の検索・絞り込みは、画面に出している通番号（同梱の付属品は本体の番号）で行う。
+export const shownInventorySerial = (i: InventoryItem) => i.is_accessory && !isSeparateAccessory(i) && i.inventory_parent_serial ? i.inventory_parent_serial.toLowerCase() : productSerial(i.sku, i.lot_seq);
 export const inventoryColumns: Record<string, InventoryColumn> = {
   photo: { label: 'Amazonの写真', value: i => i.amazon_image_url ? 'あり' : 'なし' },
-  serial: { label: '通番号', value: i => productSerial(i.sku, i.lot_seq) },
+  serial: { label: '通番号', value: i => shownInventorySerial(i) },
   product_no: { label: '品番', kind: 'number', value: i => i.product_no },
   sku: { label: 'SKU', value: i => i.sku },
   asin: { label: 'ASIN', value: i => i.asin },
@@ -36,7 +39,7 @@ export const inventoryColumns: Record<string, InventoryColumn> = {
   planned_payout: { label: '振込想定金額', kind: 'number', value: i => i.planned_payout },
   expected_profit: { label: '予定利益額', kind: 'number', value: i => i.expected_profit },
   expected_rate: { label: '予定利益率', kind: 'number', value: i => i.planned_price && i.expected_profit !== null ? Number((i.expected_profit / i.planned_price * 100).toFixed(1)) : null },
-  sold_on: { label: '販売日', kind: 'date', value: i => i.product_sale_conflict ? i.sold_on : i.product_sold_on },
+  sold_on: { label: '販売日', kind: 'date', value: i => i.sold_on },
   sold_days: { label: '販売日数', kind: 'number', value: saleDays },
   sold_price: { label: '販売価格', kind: 'number', value: salePrice },
   payout: { label: '振込金額', kind: 'number', value: salePayout },

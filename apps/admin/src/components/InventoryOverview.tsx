@@ -18,7 +18,7 @@ export default function InventoryOverview({items,canPrice,openPhotosFor,heading,
   <div className="approved-inventory-head approved-inventory-row" role="row">{headers.map((keys,n)=><div role="columnheader" key={n}>{n===4?'Amazon出品価格（円）':n===0?[['status'],['photo','serial','product_no'],['model'],['sku'],['asin','registration']].map((line,index)=><div className="approved-heading-line" key={index}>{line.map(k=><span key={k}>{heading(k)}</span>)}</div>):keys.map(k=><div key={k}>{heading(k)}</div>)}</div>)}</div>
   {items.map(i=>{
    const separate=isSeparateAccessory(i),accessory=i.is_accessory,parent=accessory&&!separate?parents.get(serialOf(i)):undefined;
-   const saleItem=accessory&&!separate&&!i.product_sale_conflict?{...i,sold_on:i.product_sold_on}:i;
+   const saleItem=i;
    const edit=(field:InventoryField)=>onEdit(['sold_on','sold_price','payout_amount','sales_channel'].includes(field)?saleItem:i,field);
    const inherits=accessory&&!separate;
    const statusLabel = inventoryStatusText(i.status);
