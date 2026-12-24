@@ -136,7 +136,7 @@ insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_
   marketplace_item_id,purchase_account_id,sales_channel,status,malfunction_reported,supplier_contact_requested_at)
 select fixture.lot_seq,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),
   current_date-5,'return notice test',1000,'メルカリ',fixture.item_id,fixture.account_id,'ヤフオク','動作不良',true,now()
-from (values (998309,'m12000000001','mercari-1'),(998310,'m12000000002',null)) fixture(lot_seq,item_id,account_id);
+from (values (998309,'m12000000001','mercari-2'),(998310,'m12000000002',null)) fixture(lot_seq,item_id,account_id);
 set local role authenticated;
 set local request.jwt.claim.sub='22222222-2222-2222-2222-222222222222';
 do $$
@@ -166,19 +166,19 @@ begin
   if not app.extension_claim_supplier_operation((notice->>'id')::uuid,'auctions-2') then
     raise exception 'Yahoo return could not be claimed after completion';
   end if;
-  select value into notice from jsonb_array_elements(app.extension_supplier_queue(array['mercari-1']))
+  select value into notice from jsonb_array_elements(app.extension_supplier_queue(array['mercari-2']))
     where value->>'item_id'=mercari_item::text;
   if notice is null or notice->>'external_id'<>'m12000000001' or notice->>'kind'<>'send' then
     raise exception 'Mercari return purchase route missing';
   end if;
-  if app.extension_claim_supplier_operation((notice->>'id')::uuid,'mercari-2') or
-    not app.extension_claim_supplier_operation((notice->>'id')::uuid,'mercari-1') then
+  if app.extension_claim_supplier_operation((notice->>'id')::uuid,'mercari-1') or
+    not app.extension_claim_supplier_operation((notice->>'id')::uuid,'mercari-2') then
     raise exception 'Mercari return account claim failed';
   end if;
   perform app.extension_finish_supplier_operation((notice->>'id')::uuid,'succeeded','[]'::jsonb,'Test only');
   perform app.perform_inventory_action(mercari_item,'supplier_return_cancel','返品処理');
   perform app.complete_supplier_return(mercari_item,current_date,'123456789012',gen_random_uuid());
-  if exists(select 1 from jsonb_array_elements(app.extension_supplier_queue(array['mercari-1']))
+  if exists(select 1 from jsonb_array_elements(app.extension_supplier_queue(array['mercari-2']))
     where value->>'item_id'=mercari_item::text) then raise exception 'Already sent notice was queued again'; end if;
 end $$;
 rollback;
