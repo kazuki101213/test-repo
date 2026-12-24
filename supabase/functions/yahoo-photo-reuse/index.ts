@@ -73,7 +73,9 @@ async function gemini(key: string, model: string, body: unknown, ms: number, dea
     if (left < 5000) throw Error('時間切れ');
     response = await fetch(`${GEMINI}/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(Math.min(ms, left)), body: JSON.stringify(body) });
     if (response.ok || (response.status !== 429 && response.status < 500)) break;
-    const wait = Math.min(20000, Math.max(retryAfterMs(response.headers.get('retry-after')), (attempt + 1) * 4000)) + Math.floor(Math.random() * 1000);
+    const asked = retryAfterMs(response.headers.get('retry-after'));
+    if (asked > 20000) break; // 指定より早くやり直さない（待てる時間を超えるときは止める）
+    const wait = Math.max(asked, (attempt + 1) * 4000) + Math.floor(Math.random() * 1000);
     await response.body?.cancel().catch(() => {});
     if (attempt === 5 || Date.now() + wait + 10000 > deadlineAt) break;
     await new Promise(r => setTimeout(r, wait));
@@ -91,11 +93,11 @@ async function judge(key: string, model: string, photo: Photo, deadline: number)
 }
 
 let imageModelCache: string | null = null;
-async function imageModel(key: string): Promise<string> {
+async function imageModel(key: string, timeoutMs: number): Promise<string> {
   const fixed = Deno.env.get('GEMINI_IMAGE_MODEL');
   if (fixed) { if (!/^gemini-[a-z0-9.-]+$/.test(fixed)) throw new RequestError(503, 'Geminiの画像モデル設定を確認してください。'); return fixed; }
   if (imageModelCache) return imageModelCache;
-  const r = await fetch(`${GEMINI}/models?pageSize=200`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(10000) });
+  const r = await fetch(`${GEMINI}/models?pageSize=200`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(timeoutMs) });
   if (!r.ok) throw new RequestError(503, 'Geminiの画像モデルを確認できません。');
   const names: string[] = ((await r.json()).models ?? []).filter((m: any) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
     .map((m: any) => String(m.name).replace(/^models\//, '')).filter((n: string) => /^gemini-[a-z0-9.-]*image[a-z0-9.-]*$/.test(n) && !/tts|embedding/.test(n));
@@ -132,7 +134,14 @@ async function pool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>)
   return out;
 }
 
-export async function handler(req: Request): Promise<Response> {
+// 関数の制限時間（150秒）を超えないよう、全体を140秒で必ず打ち切る（認証・DB・保存が止まっても）。
+export function handler(req: Request): Promise<Response> {
+  let timer = 0;
+  const limit = new Promise<Response>(resolve => { timer = setTimeout(() => resolve(json(504, { error: '時間内に写真を準備できませんでした。もう一度お試しください。' })), 140000); });
+  return Promise.race([work(req), limit]).finally(() => clearTimeout(timer));
+}
+
+async function work(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (req.method !== 'POST') return json(405, { error: 'POSTのみ利用できます。' });
   // 関数の制限時間（150秒）に収めるため、受け付けた時から全体で130秒を締め切りにする（Codex指摘）。
@@ -171,24 +180,26 @@ export async function handler(req: Request): Promise<Response> {
     }
     const urls = listingImages(html, source);
     const downloaded = await pool(urls, 6, async (u, ) => {
-      try { const r = await fetch(u, { headers: { 'User-Agent': UA }, redirect: 'error', signal: AbortSignal.timeout(Math.min(15000, Math.max(1000, deadline - Date.now() - 60000))) }); const bytes = await bounded(r, MAX_IMAGE); const mime = imageType(bytes); return mime ? { bytes, mime } : null; }
+      const left = deadline - Date.now() - 60000; if (left < 1000) return null;
+      try { const r = await fetch(u, { headers: { 'User-Agent': UA }, redirect: 'error', signal: AbortSignal.timeout(Math.min(15000, left)) }); const bytes = await bounded(r, MAX_IMAGE); const mime = imageType(bytes); return mime ? { bytes, mime } : null; }
       catch { return null; }
     });
     const photos: Photo[] = downloaded.flatMap((d, i) => d ? [{ index: i, ...d }] : []).map((p, n) => ({ ...p, index: n }));
     if (!photos.length) throw new RequestError(422, '仕入れ先の写真を取れませんでした。');
 
-    const editModel = await imageModel(key);
+    const editModel = await imageModel(key, remain(10000));
+    const geminiDeadline = deadline - 15000; // 写真の保存に15秒残す
     type Outcome = { index: number; kind: 'original' | 'edited' | 'dropped'; photo?: Photo; reason?: string; accessories?: string[] };
     const outcomes = await pool(photos, 3, async (photo): Promise<Outcome> => {
       try {
-        if (Date.now() > deadline) return { index: photo.index, kind: 'dropped', reason: '時間切れ' };
-        const j = await judge(key, judgeModel, photo, deadline);
+        if (Date.now() > geminiDeadline - 10000) return { index: photo.index, kind: 'dropped', reason: '時間切れ' };
+        const j = await judge(key, judgeModel, photo, geminiDeadline);
         const plan = planFor(j);
         if (plan === 'keep') return { index: photo.index, kind: 'original', photo };
         if (plan === 'drop') return { index: photo.index, kind: 'dropped', reason: '付属品だけの写真', accessories: j.accessories };
-        if (Date.now() > deadline - 45000) return { index: photo.index, kind: 'dropped', reason: '時間切れ', accessories: j.accessories };
-        const edited = await edit(key, editModel, photo, deadline);
-        if (!(await verify(key, judgeModel, photo, edited, deadline))) return { index: photo.index, kind: 'dropped', reason: '付属品をきれいに消せなかった', accessories: j.accessories };
+        if (Date.now() > geminiDeadline - 45000) return { index: photo.index, kind: 'dropped', reason: '時間切れ', accessories: j.accessories };
+        const edited = await edit(key, editModel, photo, geminiDeadline);
+        if (!(await verify(key, judgeModel, photo, edited, geminiDeadline))) return { index: photo.index, kind: 'dropped', reason: '付属品をきれいに消せなかった', accessories: j.accessories };
         return { index: photo.index, kind: 'edited', photo: edited, accessories: j.accessories };
       } catch (e) {
         const msg = e instanceof Error ? e.message : '';
