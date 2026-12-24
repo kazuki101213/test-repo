@@ -194,14 +194,15 @@ export default function TaskDetail({
     finally { await reload(); setReflecting(false); photoOperation.current = false; }
   }
 
-  async function saveAllPhotosToAlbum() {
-    if (!task || savingPhotoId || photos.length === 0) return;
-    setSavingPhotoId('all');
+  // 2026-12-24 ヤフオク販売指示（写真転用）の写真もまとめて保存できるように、写真の一覧を受け取る形にした。
+  async function saveAllPhotosToAlbum(list: { url: string }[] = photos, saveId = 'all', label = '商品写真') {
+    if (!task || savingPhotoId || list.length === 0) return;
+    setSavingPhotoId(saveId);
     setPhotoSaveMessage('');
     try {
       const files: File[] = [];
-      for (let index = 0; index < photos.length; index++) {
-        const photo = photos[index];
+      for (let index = 0; index < list.length; index++) {
+        const photo = list[index];
         if (!photo) continue;
         const response = await fetch(photo.url);
         if (!response.ok) throw new Error('写真をダウンロードできませんでした。通信状態を確認してください。');
@@ -211,7 +212,7 @@ export default function TaskDetail({
       }
       if (navigator.share && navigator.canShare?.({ files })) {
         setPhotoSaveMessage('端末の共有メニューから「写真に保存」または「画像を保存」を選んでください。');
-        await navigator.share({ files, title: task.sku + ' 商品写真' });
+        await navigator.share({ files, title: task.sku + ' ' + label });
       } else {
         for (const file of files) {
           const url = URL.createObjectURL(file);
@@ -347,8 +348,11 @@ export default function TaskDetail({
             <div className="meta">{jpDate(c.created_at)} {new Date(c.created_at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}</div>
             <p style={{whiteSpace: 'pre-wrap', margin: '4px 0'}}>{c.body}</p>
             {c.photos?.length ? <div className="malfunction-comment-photos">{c.photos.map((photo, index) => <a key={photo.id} href={photo.url} target="_blank" rel="noreferrer"><img src={photo.url} alt={'返信写真 ' + (index + 1)} loading="lazy" /></a>)}</div> : null}
+            {c.photos && c.photos.length > 0 && <button type="button" className="btn comment-photo-save-all" disabled={savingPhotoId !== null}
+              onClick={() => void saveAllPhotosToAlbum(c.photos ?? [], 'comment-' + c.id, '指示の写真')}>{savingPhotoId === 'comment-' + c.id ? '保存中…' : '写真を全部保存'}</button>}
           </div>
         ))}
+        {photoSaveMessage && <p className="muted" role="status">{photoSaveMessage}</p>}
         <div className="row" style={{ marginTop: 10 }}>
           <textarea
             value={draft} placeholder="欠品や破損があればここに書いてください"
