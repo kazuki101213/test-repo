@@ -1,0 +1,114 @@
+// 2026-12-24 ユーザー指示：「メーカー×ヤフオク(写真転用)」で、仕入れ先の出品写真をそのまま使う。
+// ここは仕入れ先の出品ページのURLと写真URLの読み取りだけ（ネットにはつながない純粋な処理）。
+// おすすめ欄などほかの商品の写真を拾わないよう、サイトごとに「その出品の写真」と分かる場所だけを読む。
+export type Source = { site: 'ヤフオク' | 'メルカリ' | 'Yahoo!フリマ' | 'ラクマ'; id: string; page: string };
+
+export function listingSource(url: string | null | undefined): Source | null {
+  if (!url) return null;
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return null; }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) return null;
+  const host = parsed.hostname, path = parsed.pathname;
+  let m: RegExpMatchArray | null;
+  if (['auctions.yahoo.co.jp', 'page.auctions.yahoo.co.jp'].includes(host) && (m = path.match(/^\/jp\/auction\/([a-z]\d{8,12})\/?$/)))
+    return { site: 'ヤフオク', id: m[1], page: `https://auctions.yahoo.co.jp/jp/auction/${m[1]}` };
+  if (host === 'jp.mercari.com' && (m = path.match(/^\/(?:item|transaction)\/(m\d{8,16})\/?$/)))
+    return { site: 'メルカリ', id: m[1], page: `https://jp.mercari.com/item/${m[1]}` };
+  if (host === 'paypayfleamarket.yahoo.co.jp' && (m = path.match(/^\/item\/([a-z]\d{6,14})\/?$/)))
+    return { site: 'Yahoo!フリマ', id: m[1], page: `https://paypayfleamarket.yahoo.co.jp/item/${m[1]}` };
+  if (host === 'item.fril.jp' && (m = path.match(/^\/([0-9a-f]{32})\/?$/)))
+    return { site: 'ラクマ', id: m[1], page: `https://item.fril.jp/${m[1]}` };
+  return null;
+}
+
+function safeImage(value: unknown, hosts: string[]): string | null {
+  if (typeof value !== 'string' || value.length > 2000) return null;
+  try {
+    const url = new URL(value.replace(/&amp;/g, '&').replace(/\\u002[Ff]/g, '/'));
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash) return null;
+    if (!hosts.includes(url.hostname) || !/\.(?:jpe?g|png)$/i.test(url.pathname)) return null;
+    return url.href;
+  } catch { return null; }
+}
+
+function productNodes(html: string): any[] {
+  const nodes: any[] = [];
+  const visit = (node: any) => {
+    if (Array.isArray(node)) { node.forEach(visit); return; }
+    if (!node || typeof node !== 'object') return;
+    if ([node['@type']].flat().includes('Product')) nodes.push(node);
+    if (node['@graph']) visit(node['@graph']);
+  };
+  for (const match of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try { visit(JSON.parse(match[1])); } catch { /* ほかのJSONは無視 */ }
+  }
+  return nodes;
+}
+
+function productImages(html: string, hosts: string[]): string[] {
+  const found: string[] = [];
+  const nodes = productNodes(html);
+  if (nodes.length !== 1) return found; // 商品が1つと決まらないときは使わない
+  for (const v of [nodes[0].image].flat()) {
+    const url = safeImage(typeof v === 'string' ? v : v?.url || v?.contentUrl, hosts);
+    if (url && !found.includes(url)) found.push(url);
+  }
+  return found;
+}
+
+const YAHOO_HOSTS = ['auctions.c.yimg.jp', 'auctions.afimg.jp'];
+
+export function listingImages(html: string, source: Source): string[] {
+  const found: string[] = [];
+  const add = (url: string | null) => { if (url && !found.includes(url)) found.push(url); };
+  if (source.site === 'ヤフオク') {
+    // 出品の写真の並び（"img":[{"image":...}]）。ページに1つだけのときに使う。
+    const blocks = [...html.matchAll(/"img":(\[\{"image":[\s\S]*?\}\])/g)];
+    if (blocks.length >= 1) {
+      try { for (const row of JSON.parse(blocks[0][1])) add(safeImage(row?.image, YAHOO_HOSTS)); } catch { /* 下で読み直す */ }
+    }
+    if (!found.length) productImages(html, YAHOO_HOSTS).forEach(add);
+  } else if (source.site === 'Yahoo!フリマ') {
+    productImages(html, YAHOO_HOSTS).forEach(add);
+  } else if (source.site === 'メルカリ') {
+    // 写真の住所に出品IDが入っているので、ほかの商品の写真と混ざらない。
+    const re = new RegExp(`https://static\\.mercdn\\.net/item/detail/(?:orig|large)/photos/${source.id}_(\\d+)\\.jpg`, 'g');
+    const numbers = new Set<number>();
+    for (const m of html.replace(/\\u002[Ff]|\\\//g, '/').matchAll(re)) numbers.add(Number(m[1]));
+    // 1枚目しか出ていないことが多いので、1〜20を順に試す（無い番号は取り込み側で外す）。
+    const max = Math.max(20, ...numbers);
+    for (let n = 1; n <= Math.min(max, 20); n++) found.push(`https://static.mercdn.net/item/detail/orig/photos/${source.id}_${n}.jpg`);
+  } else if (source.site === 'ラクマ') {
+    const first = productImages(html, ['img.fril.jp'])[0];
+    const itemNo = first?.match(/^https:\/\/img\.fril\.jp\/img\/(\d+)\//)?.[1];
+    if (itemNo) {
+      const re = new RegExp(`https://img\\.fril\\.jp/img/${itemNo}/l/(\\d+)\\.jpg`, 'g');
+      for (const m of html.matchAll(re)) add(`https://img.fril.jp/img/${itemNo}/l/${m[1]}.jpg`);
+      if (!found.length && first) add(first);
+    }
+  }
+  return found.slice(0, 20);
+}
+
+// Geminiの判定結果。出品で付けるのは本体と電源ケーブルだけ。
+export type Judgement = { body_visible: boolean; only_accessories: boolean; accessories: string[] };
+export type Plan = 'keep' | 'edit' | 'drop';
+
+export function parseJudgement(value: unknown): Judgement {
+  const v = value as any;
+  if (!v || typeof v.body_visible !== 'boolean' || typeof v.only_accessories !== 'boolean' || !Array.isArray(v.accessories)) throw Error('判定形式不正');
+  const accessories = v.accessories.filter((a: unknown) => typeof a === 'string' && a.trim())
+    .map((a: string) => a.trim().slice(0, 40))
+    .filter((a: string) => !/電源(ケーブル|コード)/.test(a));
+  return { body_visible: v.body_visible, only_accessories: v.only_accessories, accessories };
+}
+
+export function planFor(j: Judgement): Plan {
+  if (!j.body_visible || j.only_accessories) return 'drop';
+  return j.accessories.length ? 'edit' : 'keep';
+}
+
+// 直したあとの確認。付属品が消え、本体が同じに見えるときだけ使う。
+export function editAccepted(after: Judgement, sameDevice: unknown): boolean {
+  return after.body_visible && !after.only_accessories && after.accessories.length === 0 && sameDevice === true;
+}

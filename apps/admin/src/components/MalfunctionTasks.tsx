@@ -21,7 +21,25 @@ const PHOTO_AUCTION_TEMPLATES = [
   'SHARP◯ヤフオク', 'SHARP×ヤフオク',
   'TOSHIBA◯ヤフオク', 'TOSHIBA×ヤフオク',
 ] as const;
-const AUCTION_TEMPLATES = [...PHOTO_AUCTION_TEMPLATES, 'ヤフオク その他'] as const;
+// 2026-12-24 ユーザー指示：仕入れ先の出品写真を転用する「×ヤフオク(写真転用)」（×だけ）。
+// 写真は仕入れ先から取り、Geminiでリモコン・B-CASカードなどを消す（サーバーの yahoo-photo-reuse）。
+export const REUSE_AUCTION_TEMPLATES = [
+  'Panasonic×ヤフオク(写真転用)', 'SONY×ヤフオク(写真転用)', 'SHARP×ヤフオク(写真転用)', 'TOSHIBA×ヤフオク(写真転用)',
+] as const;
+const AUCTION_TEMPLATES = [...PHOTO_AUCTION_TEMPLATES, ...REUSE_AUCTION_TEMPLATES, 'ヤフオク その他'] as const;
+const isReuseTemplate = (value: string) => (REUSE_AUCTION_TEMPLATES as readonly string[]).includes(value);
+type ReusePhoto = { index: number; kind: 'original' | 'edited'; accessories: string[]; url: string; name: string };
+type ReuseResult = { site: string; total: number; photos: ReusePhoto[]; dropped: { index: number; reason?: string; accessories: string[] }[]; overflow: number };
+export function reuseSummary(result: Pick<ReuseResult, 'site' | 'total' | 'photos' | 'dropped' | 'overflow'>): string {
+  const edited = result.photos.filter(photo => photo.kind === 'edited').length;
+  const parts = [result.site + 'の写真' + result.total + '枚から' + result.photos.length + '枚を使います'];
+  if (edited) parts.push('うち' + edited + '枚は付属品を消した写真');
+  const reasons = new Map<string, number>();
+  for (const row of result.dropped) reasons.set(row.reason || '使えない写真', (reasons.get(row.reason || '使えない写真') ?? 0) + 1);
+  for (const [reason, count] of reasons) parts.push(reason + 'のため' + count + '枚外しました');
+  if (result.overflow) parts.push('送れるのは10枚までなので' + result.overflow + '枚は入れていません');
+  return parts.join('。') + '。送る前に写真を確かめてください。';
+}
 const TASK_TEMPLATES = ['仕入先確認', ...AUCTION_TEMPLATES] as const;
 const RETURN_TEMPLATES = {
   '返送依頼(ヤフオク)': '着払いでお願いします。',
@@ -65,6 +83,7 @@ function templateBody(kind: ReplyTemplate, row: MalfunctionTask): string {
   const header = '【' + productSerial(row.sku, row.lot_seq) + '】【' + (row.marketplace_item_id || '商品ID未登録') + '】【' + model + '】';
   if (kind in RETURN_TEMPLATES) return header + '\n' + RETURN_TEMPLATES[kind as keyof typeof RETURN_TEMPLATES];
   if (kind === '仕入先確認') return header + '\n取引メッセージより仕入先へ連絡お願いします。';
+  if (isReuseTemplate(kind)) return header + '\nヤフオク販売お願いします。\n付属品は本体と電源ケーブルだけです。リモコンやB-CASカードは付けないでください。\n【写真に関して】\n写真は撮らなくて大丈夫です。\n添付の写真をそのまま使って出品してください。\n写真は納品アプリの「写真を全部保存」からも保存できます。';
   if (kind === 'ヤフオク その他') return header + '\nヤフオク販売お願いします。\n【写真に関して】\n付属品はすべてつけてください。\n撮影ボックスではなくて、床やテーブル等で撮ってください。\n電源が確認できるものであれば、確認できるような写真お願いします。';
   return header + '\nヤフオク販売お願いします。\nリモコンやB-CASカードや電源ケーブルは予備としてください。\n【写真に関して】\n見本の写真に付属品が写っていれば付属させてください。\n撮影ボックスで撮っていますが、床やテーブル等で撮ってください。\nランプや表示は写真の通りお願いします。\nトレイは開かない場合は開かなくて大丈夫です。\n写真は以下の通りです。';
 }
@@ -118,9 +137,17 @@ function MalfunctionConversation({ item, staff, onReplied, actions }: { item: Ma
   const [busy, setBusy] = useState(false);
   const [loadingTemplatePhotos, setLoadingTemplatePhotos] = useState(false);
   const [error, setError] = useState('');
+  const [photoNote, setPhotoNote] = useState('');
+  const [previews, setPreviews] = useState<string[]>([]);
   const [choosingYahooInstruction, setChoosingYahooInstruction] = useState(false);
   const yahooInstructionDialog = useRef<HTMLDialogElement>(null);
   const replyEditor = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const urls = photos.map(file => URL.createObjectURL(file));
+    setPreviews(urls);
+    return () => urls.forEach(url => URL.revokeObjectURL(url));
+  }, [photos]);
 
   useEffect(() => {
     if (choosingYahooInstruction) yahooInstructionDialog.current?.showModal();
@@ -148,8 +175,31 @@ function MalfunctionConversation({ item, staff, onReplied, actions }: { item: Ma
     setKind(value);
     setPhotos([]);
     setError('');
+    setPhotoNote('');
     if (!value) return;
     setDraft(templateBody(value, item));
+    if (isReuseTemplate(value)) {
+      setLoadingTemplatePhotos(true);
+      try {
+        const { data, error: reuseError } = await getSupabase().functions.invoke<ReuseResult>('yahoo-photo-reuse', { body: { itemId: item.id } });
+        if (reuseError) {
+          const response = reuseError.context instanceof Response ? await reuseError.context.json().catch(() => null) : null;
+          throw new Error(typeof response?.error === 'string' ? response.error : '仕入れ先の写真を準備できませんでした。');
+        }
+        if (!data?.photos?.length) throw new Error('使える仕入れ先の写真がありませんでした。');
+        const files = await Promise.all(data.photos.map(async photo => {
+          const response = await fetch(photo.url);
+          if (!response.ok) throw new Error('仕入れ先の写真を読み込めませんでした。');
+          const blob = await response.blob();
+          return new File([blob], photo.name, { type: blob.type || 'image/jpeg' });
+        }));
+        setPhotos(files);
+        setPhotoNote(reuseSummary(data));
+      } catch (cause) {
+        setError(messageOf(cause) + '（見本写真の「×ヤフオク」で送ることもできます）');
+      } finally { setLoadingTemplatePhotos(false); }
+      return;
+    }
     if (!(PHOTO_AUCTION_TEMPLATES as readonly string[]).includes(value)) return;
     setLoadingTemplatePhotos(true);
     try {
@@ -194,7 +244,7 @@ function MalfunctionConversation({ item, staff, onReplied, actions }: { item: Ma
       });
       if (insertError) throw insertError;
       saved = true;
-      setDraft(''); setKind(''); setPhotos([]);
+      setDraft(''); setKind(''); setPhotos([]); setPhotoNote('');
       await refreshComments();
       await onReplied();
     } catch (cause) {
@@ -211,7 +261,7 @@ function MalfunctionConversation({ item, staff, onReplied, actions }: { item: Ma
     if (!files) return;
     const selected = Array.from(files);
     if (selected.length > 10) { setError('写真は一度に10枚まで追加できます。'); return; }
-    setPhotos(selected); setError('');
+    setPhotos(selected); setError(''); setPhotoNote('');
   }
 
   return <div className="malfunction-conversation">
@@ -232,7 +282,13 @@ function MalfunctionConversation({ item, staff, onReplied, actions }: { item: Ma
       onClick={() => ask('納品担当者とのメッセージ：送信', sendReply)}>{busy ? '送信中…' : '送信'}</button></div>
     <div className="task-reply-editor"><textarea ref={replyEditor} aria-label="納品担当者への返信" value={draft} disabled={busy || pending} onChange={event => setDraft(event.target.value)}
       maxLength={2000} placeholder="納品担当者への返信を入力" />
-    <label className="btn photo-upload">{loadingTemplatePhotos ? '定型写真を読み込み中…' : ('写真追加（' + photos.length + '枚）')}
+    {previews.length > 0 && <div className="reply-photo-previews">{previews.map((url, index) => <figure key={url}>
+      <img src={url} alt={'送る写真 ' + (index + 1)} />
+      <button type="button" className="btn" aria-label={'送る写真 ' + (index + 1) + 'を外す'} disabled={busy || pending}
+        onClick={() => setPhotos(current => current.filter((_, at) => at !== index))}>外す</button>
+    </figure>)}</div>}
+    {photoNote && <p className="muted" role="status">{photoNote}</p>}
+    <label className="btn photo-upload">{loadingTemplatePhotos ? (isReuseTemplate(kind) ? '仕入れ先の写真を準備中…（1〜2分）' : '定型写真を読み込み中…') : ('写真追加（' + photos.length + '枚）')}
       <input type="file" aria-label="返信写真を追加" accept="image/*" multiple disabled={busy || pending || loadingTemplatePhotos} onChange={event => { choosePhotos(event.target.files); event.target.value = ''; }} />
     </label>
     {error && <p className="error" role="alert">メッセージ：{error}</p>}
@@ -245,7 +301,7 @@ function MalfunctionConversation({ item, staff, onReplied, actions }: { item: Ma
     <dialog ref={yahooInstructionDialog} className="admin-task-confirmation" aria-label="ヤフオク販売指示"
       onCancel={event => { event.preventDefault(); setChoosingYahooInstruction(false); }}>
       <h3>ヤフオク販売指示</h3>
-      <p>種類を選択すると、指示文と定型写真を準備します。内容を確認して「送信」を押してください。</p>
+      <p>種類を選択すると、指示文と定型写真を準備します。「写真転用」は仕入れ先の写真を使い、リモコンなどはGeminiで消します。内容を確認して「送信」を押してください。</p>
       <label className="field"><span>指示の種類</span><select aria-label="ヤフオク販売指示の種類" value="" onChange={event => {
         const value = event.target.value;
         if (!value) return;

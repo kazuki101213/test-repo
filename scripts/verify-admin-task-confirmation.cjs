@@ -32,6 +32,7 @@ const render=()=>{rt.reset();return context.exports.useTaskConfirmation();};
  const makers=['Panasonic◯','Panasonic×','SONY◯','SONY×','SHARP◯','SHARP×','TOSHIBA◯','TOSHIBA×'];
  const bodies=makers.map(m=>template.exports.templateBody(m+'ヤフオク',item));assert(bodies.every(b=>b===bodies[0]&&b.startsWith(prefix)));assert(bodies[0].includes('リモコンやB-CASカードや電源ケーブルは予備としてください。'));
  const other=template.exports.templateBody('ヤフオク その他',item);assert(other.startsWith(prefix));assert(other.includes('付属品はすべてつけてください。'));assert(!other.includes('予備としてください'));
+ for(const m of ['Panasonic','SONY','SHARP','TOSHIBA']){const reuse=template.exports.templateBody(m+'×ヤフオク(写真転用)',item);assert(reuse.startsWith(prefix));assert(reuse.includes('付属品は本体と電源ケーブルだけです。'));assert(reuse.includes('添付の写真をそのまま使って出品してください。'));assert(!reuse.includes('予備としてください'));}
  const returnTemplates=[['返送依頼(ヤフオク)','着払いでお願いします。'],['返送依頼(メルカリ)','返品くんで返品お願いします。']];
  for(const [name,body] of returnTemplates) assert.equal(template.exports.templateBody(name,item),prefix+body);
  const maker={exports:{}};vm.runInNewContext(compile('apps/admin/src/malfunctionMaker.ts'),maker);

@@ -341,6 +341,11 @@ input[type='month'] { padding: 4px 5px; border-radius: 8px; border: 1px solid va
 .malfunction-comment-photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,128px)); gap:8px; margin-top:8px; }
 .malfunction-comment-photos a { display:block; }
 .malfunction-comment-photos img { display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; background:var(--surface-2); }
+/* 2026-12-24 送る前の写真（写真転用で仕入れ先から取った写真を確かめて外せる） */
+.reply-photo-previews { display:grid; grid-template-columns:repeat(auto-fill,minmax(88px,112px)); gap:8px; margin:8px 0; }
+.reply-photo-previews figure { margin:0; display:grid; gap:4px; }
+.reply-photo-previews img { display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; background:var(--surface-2); }
+.reply-photo-previews .btn { min-height:28px; padding:2px 8px; font-size:12px; }
 
 .invoice-task-rows .malfunction-task-row {
   display:flex; align-items:flex-start; justify-content:space-between; gap:14px;
