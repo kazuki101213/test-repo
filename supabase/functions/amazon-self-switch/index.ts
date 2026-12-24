@@ -29,6 +29,30 @@ async function amazon(id:AmazonAccountId):Promise<SwitchApi>{
 // 2558で確かめた2つの手順を、別々のPATCHで順に送る：①自己発送（在庫1）を入れる ②FBAの配送設定だけを消す。
 export const addSelfPatch={op:'replace',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'DEFAULT',quantity:1}]};
 export const removeFbaPatch={op:'delete',path:'/attributes/fulfillment_availability',value:[{fulfillment_channel_code:'AMAZON_JP'}]};
+// 2026-12-24：自己発送の商品の説明文《配送》は、出品時（納品アプリ description.ts）と同じ「配送方法は出品ページをご確認ください。」にする。
+// FBAの1文（●Amazonの配送センターより配送される為、…）だけを置き換え、ほかの文・節には触らない。直す必要がなければ null。
+export const selfShippingLine='●配送方法は出品ページをご確認ください。';
+const fbaLine=/●Amazonの配送センターより配送される為、[^●《\r\n]*/;
+export function selfShippingNote(note:unknown):string|null{
+ if(typeof note!=='string'||!fbaLine.test(note))return null;
+ return note.replace(fbaLine,selfShippingLine);
+}
+// 日本の出品の説明文だけを書き換え、ほかの項目はそのまま残して送る。日本の項目が無ければ何もしない。
+function notePatch(remote:Obj):Obj|null{
+ const entries:Obj[]=Array.isArray(remote.attributes?.condition_note)?remote.attributes.condition_note:[];
+ const index=entries.findIndex((v:Obj)=>v?.marketplace_id===marketplace);
+ if(index<0)return null;
+ const value=selfShippingNote(entries[index].value);
+ if(value===null)return null;
+ return{op:'replace',path:'/attributes/condition_note',value:entries.map((v:Obj,i:number)=>i===index?{...v,value}:v)};
+}
+async function sendPatch(api:SwitchApi,sku:string,remote:Obj,patch:Obj,label:string){
+ let result:Obj|null;
+ try{result=await api.patch(sku,{productType:productType(remote),patches:[patch]});}
+ catch(e){throw new SafeError(e instanceof SafeError&&e.status<500?e.status:502,(e instanceof SafeError?e.message:'')+' Amazonの結果が分からない場合は、もう一度「自己発送に切り替え」を押してください。Amazonの状態を読み直してから進めます。');}
+ const errors=issues(result);
+ if(result?.status!=='ACCEPTED'||errors.length)throw new SafeError(422,'Amazonが'+label+'を受け付けませんでした。'+errors.join(' '));
+}
 export async function switchToSelf(svc:any,input:Obj,connect:(id:AmazonAccountId)=>Promise<SwitchApi>=amazon){
  if(!uuid(input?.itemId)||typeof input.expectedSku!=='string')throw new SafeError(400,'対象商品の指定が不正です。');
  const {data:item,error}=await svc.from('items').select('id,sku,asin,status,sales_channel').eq('id',input.itemId).single();
@@ -55,17 +79,14 @@ export async function switchToSelf(svc:any,input:Obj,connect:(id:AmazonAccountId
   const hasSelf=entries.some((v:Obj)=>v.fulfillment_channel_code==='DEFAULT'&&v.quantity===1);
   if(hasSelf&&!channels.includes('AMAZON_JP'))amazonResult='already';
   else{
-   const send=async(patch:Obj)=>{
-    let result:Obj|null;
-    try{result=await api.patch(item.sku,{productType:productType(remote),patches:[patch]});}
-    catch(e){throw new SafeError(e instanceof SafeError&&e.status<500?e.status:502,(e instanceof SafeError?e.message:'')+' Amazonの結果が分からない場合は、もう一度「自己発送に切り替え」を押してください。Amazonの状態を読み直してから進めます。');}
-    const errors=issues(result);
-    if(result?.status!=='ACCEPTED'||errors.length)throw new SafeError(422,'Amazonが自己発送への切り替えを受け付けませんでした。'+errors.join(' '));
-   };
+   const send=(patch:Obj)=>sendPatch(api,item.sku,remote,patch,'自己発送への切り替え');
    if(!hasSelf)await send(addSelfPatch);
    await send(removeFbaPatch);
    amazonResult='patched';
   }
+  // 説明文《配送》も自己発送の文に。失敗したらアプリは変えずに止める（もう一度押すと、配送方式は送り直さず説明文だけ直す）。
+  const note=notePatch(remote);
+  if(note)await sendPatch(api,item.sku,remote,note,'説明文の書き換え');
  }
  const {data:ok,error:switchError}=await svc.rpc('switch_item_to_self_shipping',{p_item:item.id,p_sku:item.sku,p_from:from,p_to:to});
  if(switchError||ok!==true)throw new SafeError(409,'Amazon側は自己発送に変わりましたが、アプリの販売先を変えられませんでした。画面を開き直して、もう一度「自己発送に切り替え」を押してください（Amazonへは送り直しません）。');
@@ -73,6 +94,28 @@ export async function switchToSelf(svc:any,input:Obj,connect:(id:AmazonAccountId
 }
 // 2026-12-24：運用の自動処理（Claude）も、Amazon定期処理と同じトークン（vault の amazon_daily_sync_token）で切り替えられるようにする。
 // ユーザー指示「私の作業はないようにして」。確かめ方は amazon-fba-returns などと同じ verify_amazon_cron_token。失敗したら何も変えない。
+// 2026-12-24：もう自己発送に切り替えてある商品（出品中・出品前）の説明文《配送》だけを直す（運用のトークン経路のみ）。
+export async function fixSelfDescription(svc:any,input:Obj,connect:(id:AmazonAccountId)=>Promise<SwitchApi>=amazon){
+ if(!uuid(input?.itemId)||typeof input.expectedSku!=='string')throw new SafeError(400,'対象商品の指定が不正です。');
+ const {data:item,error}=await svc.from('items').select('id,sku,asin,status,sales_channel').eq('id',input.itemId).single();
+ if(error||!item)throw new SafeError(404,'商品が見つかりません。');
+ if(item.sku!==input.expectedSku)throw new SafeError(409,'SKUが変更されています。');
+ const channel=String(item.sales_channel??'');
+ if(!['自己発送1','自己発送2'].includes(channel)||!['商品登録前','出品中'].includes(item.status))throw new SafeError(409,'出品前・出品中の自己発送の商品だけ説明文を直せます。');
+ const api=await connect(channel==='自己発送2'?'amazon-2':'amazon-1');
+ const remote=await api.get(item.sku);
+ let amazonResult='none';
+ if(remote){
+  const summary=remote.summaries?.find((v:Obj)=>v.marketplaceId===marketplace);
+  if(summary?.asin!==item.asin)throw new SafeError(409,'Amazonの出品のASINが在庫と一致しません。');
+  const note=notePatch(remote);
+  if(note){await sendPatch(api,item.sku,remote,note,'説明文の書き換え');amazonResult='patched';}
+  else amazonResult='already';
+ }
+ const {data:changed,error:dbError}=await svc.rpc('apply_self_shipping_description',{p_item:item.id,p_sku:item.sku});
+ if(dbError)throw new SafeError(409,'Amazonの説明文は直しましたが、アプリの記録を直せませんでした。もう一度実行してください（Amazonは読み直してから進めます）。');
+ return{fixed:true,amazon:amazonResult,appRows:changed};
+}
 export async function switchWithToken(svc:any,token:string,body:unknown,run:(svc:any,input:Obj)=>Promise<Obj>=switchToSelf){
  if(!/^[0-9a-f]{64}$/.test(token))throw new SafeError(401,'定期処理の認証が必要です。');
  const {data:verified,error}=await svc.rpc('verify_amazon_cron_token',{p_token:token});
@@ -88,7 +131,9 @@ export async function handler(req:Request):Promise<Response>{
   if(cronToken!==null){
    if(!/^[0-9a-f]{64}$/.test(cronToken))throw new SafeError(401,'定期処理の認証が必要です。');
    const svc=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,options);
-   return respond(200,await switchWithToken(svc,cronToken,await req.json().catch(()=>null)));
+   const input=await req.json().catch(()=>null);
+   if(input?.action==='fix-description')return respond(200,await switchWithToken(svc,cronToken,input,fixSelfDescription));
+   return respond(200,await switchWithToken(svc,cronToken,input));
   }
   const authorization=req.headers.get('authorization')??'';if(!/^Bearer\s+\S+$/i.test(authorization))throw new SafeError(401,'ログインが必要です。');
   const sb=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{...options,global:{headers:{Authorization:authorization}}});
