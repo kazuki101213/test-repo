@@ -1,10 +1,10 @@
 // 2026-12-24 ユーザー指示：「メーカー×ヤフオク(写真転用)」。仕入れ先の出品写真を取り、
-// Geminiで本体と電源ケーブル以外（リモコン・B-CASカードなど）が写っているかを判定して、
-// 一緒に写っている写真は付属品だけ消す。付属品だけの写真は使わない。直した写真はもう一度確かめる。
+// Geminiで何が写っているかを判定し、「リモコンだけ」「B-CASカードだけ」の写真だけ外す（2026-12-24 ユーザー指示：
+// 写真は消さずにそのまま使う。本体と一緒にリモコンなどが写っている写真はそのまま使ってよい）。
 // 写真は一時的に item-photos の {SKU}/reuse/ に置き、署名つきURLで返す（送信は管理アプリの今の流れ）。
 // Geminiに渡すのは写真だけ（担当者・SKU・取引の情報は渡さない）。
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { editAccepted, type Judgement, listingImages, listingSource, parseJudgement, planFor } from './sources.ts';
+import { type Judgement, listingImages, listingSource, parseJudgement, planFor } from './sources.ts';
 
 const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers });
@@ -53,10 +53,6 @@ const JUDGE_PROMPT = 'ブルーレイ・DVDレコーダーの中古出品写真�
   + 'accessories：本体と電源ケーブル以外に写っている物の名前（リモコン、B-CASカード、miniB-CASカード、説明書、箱、HDMIケーブル、アンテナケーブル、電池、'
   + '出品者が置いた札・POP・案内カード・メモ・値札など）。本体に印刷・刻印された文字や本体の銘板ラベルは本体の一部なので含めない。無ければ空。';
 const judgeSchema = { type: 'OBJECT', properties: { body_visible: { type: 'BOOLEAN' }, only_accessories: { type: 'BOOLEAN' }, accessories: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['body_visible', 'only_accessories', 'accessories'] };
-const verifySchema = { type: 'OBJECT', properties: { ...judgeSchema.properties, same_device: { type: 'BOOLEAN' } }, required: [...judgeSchema.required, 'same_device'] };
-const EDIT_PROMPT = 'この写真から、レコーダー本体と電源ケーブル以外の物（リモコン、B-CASカード、説明書、箱、その他のケーブルや付属品、出品者が置いた札・POP・案内カード・メモ・値札）だけを消して、その部分は周りの床や背景で自然に埋めてください。'
-  + '本体の形・色・ロゴ・文字・ボタン・表示窓・ランプ・傷・汚れ、写真の構図・向き・明るさ・大きさは一切変えないでください。新しい物を足さないでください。';
-
 // 2026-12-24 本番の試しで、1分あたりの回数の上限（429）で写真が外れた。読み取れない写真を出さないよう、
 // 上限・一時的な失敗は締め切りまで待ってやり直す（Retry-Afterがあればそれに従う）。
 // 締め切りは呼び出しごとに渡す（Codex指摘：同時に2件呼ばれても混ざらない）。
@@ -100,42 +96,6 @@ async function judge(key: string, model: string, photo: Photo, deadline: number)
     generationConfig: { temperature: 0, maxOutputTokens: 512, responseMimeType: 'application/json', responseSchema: judgeSchema } }, 30000, deadline);
   if (r?.candidates?.[0]?.finishReason !== 'STOP') throw Error('判定未完了');
   return parseJudgement(JSON.parse(textOf(r)));
-}
-
-let imageModelCache: string | null = null;
-async function imageModel(key: string, timeoutMs: number): Promise<string> {
-  const fixed = Deno.env.get('GEMINI_IMAGE_MODEL');
-  if (fixed) { if (!/^gemini-[a-z0-9.-]+$/.test(fixed)) throw new RequestError(503, 'Geminiの画像モデル設定を確認してください。'); return fixed; }
-  if (imageModelCache) return imageModelCache;
-  const r = await fetch(`${GEMINI}/models?pageSize=200`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(timeoutMs) });
-  if (!r.ok) throw new RequestError(503, 'Geminiの画像モデルを確認できません。');
-  const names: string[] = ((await r.json()).models ?? []).filter((m: any) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
-    .map((m: any) => String(m.name).replace(/^models\//, '')).filter((n: string) => /^gemini-[a-z0-9.-]*image[a-z0-9.-]*$/.test(n) && !/tts|embedding/.test(n));
-  const score = (n: string) => (n.includes('flash') ? 0 : 10) + (n.includes('preview') ? 1 : 0) - (Number(n.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] ?? 0));
-  const pick = names.sort((a, b) => score(a) - score(b))[0];
-  if (!pick) throw new RequestError(503, '写真を直せるGeminiのモデルがありません。');
-  return imageModelCache = pick;
-}
-
-async function edit(key: string, model: string, photo: Photo, deadline: number): Promise<Photo> {
-  const r = await gemini(key, model, { contents: [{ role: 'user', parts: [{ text: EDIT_PROMPT }, { inlineData: { mimeType: photo.mime, data: base64(photo.bytes) } }] }],
-    generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }, 90000, deadline);
-  const part = (r?.candidates?.[0]?.content?.parts ?? []).find((p: any) => p.inlineData?.data);
-  if (!part) throw Error('直した写真が返りません');
-  const bytes = Uint8Array.from(atob(part.inlineData.data), c => c.charCodeAt(0));
-  const mime = imageType(bytes); if (!mime || bytes.length > MAX_IMAGE) throw Error('直した写真の形式不正');
-  return { index: photo.index, bytes, mime };
-}
-
-async function verify(key: string, model: string, before: Photo, after: Photo, deadline: number): Promise<boolean> {
-  const r = await gemini(key, model, { contents: [{ role: 'user', parts: [
-    { text: JUDGE_PROMPT + ' 2枚目の写真について答えてください。same_device：1枚目と2枚目のレコーダー本体が同じ物に見えるか（形・色・ロゴ・文字・ボタン・表示窓・傷が変わっていない。付属品が消えたことは除く）。' },
-    { text: '1枚目（元）' }, { inlineData: { mimeType: before.mime, data: base64(before.bytes) } },
-    { text: '2枚目（直したもの）' }, { inlineData: { mimeType: after.mime, data: base64(after.bytes) } }] }],
-    generationConfig: { temperature: 0, maxOutputTokens: 512, responseMimeType: 'application/json', responseSchema: verifySchema } }, 30000, deadline);
-  if (r?.candidates?.[0]?.finishReason !== 'STOP') return false;
-  const out = JSON.parse(textOf(r));
-  return editAccepted(parseJudgement(out), out?.same_device);
 }
 
 async function pool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -197,27 +157,20 @@ async function work(req: Request): Promise<Response> {
     const photos: Photo[] = downloaded.flatMap((d, i) => d ? [{ index: i, ...d }] : []).map((p, n) => ({ ...p, index: n }));
     if (!photos.length) throw new RequestError(422, '仕入れ先の写真を取れませんでした。');
 
-    const editModel = await imageModel(key, remain(10000));
     const geminiDeadline = deadline - 15000; // 写真の保存に15秒残す
-    type Outcome = { index: number; kind: 'original' | 'edited' | 'dropped'; photo?: Photo; reason?: string; accessories?: string[] };
+    type Outcome = { index: number; kind: 'original' | 'dropped'; photo?: Photo; reason?: string; accessories?: string[] };
     const outcomes = await pool(photos, 3, async (photo): Promise<Outcome> => {
-      let stage = '判定', found: string[] = [];
       try {
-        if (Date.now() > geminiDeadline - 10000) return { index: photo.index, kind: 'dropped', reason: '時間切れ' };
+        // 時間が足りないときも外さずに使う（判定できなかった写真として案内に数える）。
+        if (Date.now() > geminiDeadline - 10000) return { index: photo.index, kind: 'original', photo, accessories: [], reason: '時間切れ' };
         const j = await judge(key, judgeModel, photo, geminiDeadline);
-        const plan = planFor(j); found = j.accessories;
-        if (plan === 'keep') return { index: photo.index, kind: 'original', photo };
-        if (plan === 'drop') return { index: photo.index, kind: 'dropped', reason: '付属品だけの写真', accessories: j.accessories };
-        if (Date.now() > geminiDeadline - 45000) return { index: photo.index, kind: 'dropped', reason: '時間切れ', accessories: j.accessories };
-        stage = '付属品を消す処理';
-        const edited = await edit(key, editModel, photo, geminiDeadline);
-        stage = '消したあとの確認';
-        if (!(await verify(key, judgeModel, photo, edited, geminiDeadline))) return { index: photo.index, kind: 'dropped', reason: '付属品をきれいに消せなかった', accessories: j.accessories };
-        return { index: photo.index, kind: 'edited', photo: edited, accessories: j.accessories };
+        if (planFor(j) === 'drop') return { index: photo.index, kind: 'dropped', reason: j.accessories.join('・') + 'だけの写真', accessories: j.accessories };
+        return { index: photo.index, kind: 'original', photo, accessories: j.accessories };
       } catch (e) {
+        // 判定できなかった写真は外さずに使う（リモコンだけの写真が混ざるかもしれないので、送る前に画面で確かめる）。
         const msg = e instanceof Error ? e.message : '';
-        const why = msg.includes('上限') ? `Geminiの利用上限（${stage}）` : msg.includes('時間切れ') || (e instanceof DOMException && e.name === 'TimeoutError') ? `時間切れ（${stage}）` : `${stage}ができなかった`;
-        return { index: photo.index, kind: 'dropped', reason: why, accessories: found };
+        console.error('yahoo-photo-reuse judge', photo.index, msg);
+        return { index: photo.index, kind: 'original', photo, accessories: [], reason: '判定できなかった' };
       }
     });
     const usable = outcomes.filter(o => o.photo).slice(0, MAX_SEND);
@@ -232,7 +185,8 @@ async function work(req: Request): Promise<Response> {
       return { index: o.index, kind: o.kind, accessories: o.accessories ?? [], url: signed.data.signedUrl, name: path.split('/').pop() };
     });
     return json(200, {
-      site: source.site, total: photos.length, model: editModel,
+      site: source.site, total: photos.length, model: judgeModel,
+      unjudged: outcomes.filter(o => o.kind === 'original' && o.reason).map(o => o.index),
       photos: result,
       dropped: outcomes.filter(o => o.kind === 'dropped').map(o => ({ index: o.index, reason: o.reason, accessories: o.accessories ?? [] })),
       overflow: Math.max(0, outcomes.filter(o => o.photo).length - MAX_SEND),
