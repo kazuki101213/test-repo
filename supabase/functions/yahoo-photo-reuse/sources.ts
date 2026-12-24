@@ -10,7 +10,7 @@ export function listingSource(url: string | null | undefined): Source | null {
   if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) return null;
   const host = parsed.hostname, path = parsed.pathname;
   let m: RegExpMatchArray | null;
-  if (['auctions.yahoo.co.jp', 'page.auctions.yahoo.co.jp'].includes(host) && (m = path.match(/^\/jp\/auction\/([a-z]\d{8,12})\/?$/)))
+  if (['auctions.yahoo.co.jp', 'page.auctions.yahoo.co.jp'].includes(host) && (m = path.match(/^\/jp\/auction\/([a-z]?\d{8,12})\/?$/)))
     return { site: 'ヤフオク', id: m[1], page: `https://auctions.yahoo.co.jp/jp/auction/${m[1]}` };
   if (host === 'jp.mercari.com' && (m = path.match(/^\/(?:item|transaction)\/(m\d{8,16})\/?$/)))
     return { site: 'メルカリ', id: m[1], page: `https://jp.mercari.com/item/${m[1]}` };

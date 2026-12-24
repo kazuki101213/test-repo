@@ -71,3 +71,8 @@ Deno.test('直した写真は、付属品が消えて本体が同じときだけ
   assertEquals(editAccepted(clean, 'true'), false);
   assertEquals(editAccepted(parseJudgement({ body_visible: true, only_accessories: false, accessories: ['B-CASカード'] }), true), false);
 });
+
+Deno.test('ヤフオク：数字だけのオークションIDも読む', () => {
+  assertEquals(listingSource('https://auctions.yahoo.co.jp/jp/auction/1252021472')?.id, '1252021472');
+  assertEquals(listingSource('https://auctions.yahoo.co.jp/jp/auction/12345'), null);
+});
