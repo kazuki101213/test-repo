@@ -165,4 +165,14 @@ begin
   end if;
   execute 'reset role';
 end $$;
+-- 2026-12-24 商品登録前でも、FBA納品で発送済み（出荷日あり）のものは出さない
+update app.items set shipped_on=current_date where title like '997005-%';
+do $$
+declare got text;
+begin
+  got:=app.stalled_items_text('99770000-0000-0000-0000-000000000001');
+  if got like '%997005%' or got not like '%商品登録前（0件）%' or got not like '%997001%' then
+    raise exception 'Shipped FBA item still listed: %',got;
+  end if;
+end $$;
 rollback;
