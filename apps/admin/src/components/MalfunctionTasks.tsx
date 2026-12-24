@@ -22,18 +22,17 @@ const PHOTO_AUCTION_TEMPLATES = [
   'TOSHIBA◯ヤフオク', 'TOSHIBA×ヤフオク',
 ] as const;
 // 2026-12-24 ユーザー指示：仕入れ先の出品写真を転用する「×ヤフオク(写真転用)」（×だけ）。
-// 写真は仕入れ先から取り、Geminiでリモコン・B-CASカードなどを消す（サーバーの yahoo-photo-reuse）。
+// 写真は仕入れ先から取り、Geminiで「リモコンだけ」「B-CASカードだけ」の写真を外す（サーバーの yahoo-photo-reuse）。写真は消さずにそのまま使う。
 export const REUSE_AUCTION_TEMPLATES = [
   'Panasonic×ヤフオク(写真転用)', 'SONY×ヤフオク(写真転用)', 'SHARP×ヤフオク(写真転用)', 'TOSHIBA×ヤフオク(写真転用)',
 ] as const;
 const AUCTION_TEMPLATES = [...PHOTO_AUCTION_TEMPLATES, ...REUSE_AUCTION_TEMPLATES, 'ヤフオク その他'] as const;
 const isReuseTemplate = (value: string) => (REUSE_AUCTION_TEMPLATES as readonly string[]).includes(value);
-type ReusePhoto = { index: number; kind: 'original' | 'edited'; accessories: string[]; url: string; name: string };
-type ReuseResult = { site: string; total: number; photos: ReusePhoto[]; dropped: { index: number; reason?: string; accessories: string[] }[]; overflow: number };
-export function reuseSummary(result: Pick<ReuseResult, 'site' | 'total' | 'photos' | 'dropped' | 'overflow'>): string {
-  const edited = result.photos.filter(photo => photo.kind === 'edited').length;
+type ReusePhoto = { index: number; kind: 'original'; accessories: string[]; url: string; name: string };
+type ReuseResult = { site: string; total: number; photos: ReusePhoto[]; dropped: { index: number; reason?: string; accessories: string[] }[]; overflow: number; unjudged?: number[] };
+export function reuseSummary(result: Pick<ReuseResult, 'site' | 'total' | 'photos' | 'dropped' | 'overflow' | 'unjudged'>): string {
   const parts = [result.site + 'の写真' + result.total + '枚から' + result.photos.length + '枚を使います'];
-  if (edited) parts.push('うち' + edited + '枚は付属品を消した写真');
+  if (result.unjudged?.length) parts.push(result.unjudged.length + '枚はGeminiで判定できなかったのでそのまま入れました');
   const reasons = new Map<string, number>();
   for (const row of result.dropped) reasons.set(row.reason || '使えない写真', (reasons.get(row.reason || '使えない写真') ?? 0) + 1);
   for (const [reason, count] of reasons) parts.push(reason + 'のため' + count + '枚外しました');
@@ -301,7 +300,7 @@ function MalfunctionConversation({ item, staff, onReplied, actions }: { item: Ma
     <dialog ref={yahooInstructionDialog} className="admin-task-confirmation" aria-label="ヤフオク販売指示"
       onCancel={event => { event.preventDefault(); setChoosingYahooInstruction(false); }}>
       <h3>ヤフオク販売指示</h3>
-      <p>種類を選択すると、指示文と定型写真を準備します。「写真転用」は仕入れ先の写真を使い、リモコンなどはGeminiで消します。内容を確認して「送信」を押してください。</p>
+      <p>種類を選択すると、指示文と定型写真を準備します。「写真転用」は仕入れ先の写真を使い、リモコンだけ・B-CASカードだけの写真はGeminiで外します。内容を確認して「送信」を押してください。</p>
       <label className="field"><span>指示の種類</span><select aria-label="ヤフオク販売指示の種類" value="" onChange={event => {
         const value = event.target.value;
         if (!value) return;

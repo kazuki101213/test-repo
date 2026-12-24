@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { editAccepted, listingImages, listingSource, parseJudgement, planFor } from './sources.ts';
+import { listingImages, listingSource, parseJudgement, planFor } from './sources.ts';
 
 Deno.test('仕入れ先のURLを読む（4サイト・ほかは使わない）', () => {
   assertEquals(listingSource('https://auctions.yahoo.co.jp/jp/auction/q1254896262')?.site, 'ヤフオク');
@@ -56,20 +56,18 @@ Deno.test('ラクマ：同じ商品番号の大きい写真だけ・重ねない
   assertEquals(listingImages(html, src), ['https://img.fril.jp/img/871920391/l/3033207198.jpg', 'https://img.fril.jp/img/871920391/l/3033207210.jpg']);
 });
 
-Deno.test('判定：本体だけは使う、付属品が一緒なら消す、付属品だけは外す', () => {
-  assertEquals(planFor(parseJudgement({ body_visible: true, only_accessories: false, accessories: [] })), 'keep');
-  assertEquals(planFor(parseJudgement({ body_visible: true, only_accessories: false, accessories: ['電源ケーブル'] })), 'keep');
-  assertEquals(planFor(parseJudgement({ body_visible: true, only_accessories: false, accessories: ['リモコン'] })), 'edit');
-  assertEquals(planFor(parseJudgement({ body_visible: false, only_accessories: true, accessories: ['リモコン'] })), 'drop');
-  assertEquals(planFor(parseJudgement({ body_visible: false, only_accessories: false, accessories: [] })), 'drop');
-});
-
-Deno.test('直した写真は、付属品が消えて本体が同じときだけ使う', () => {
-  const clean = parseJudgement({ body_visible: true, only_accessories: false, accessories: [] });
-  assertEquals(editAccepted(clean, true), true);
-  assertEquals(editAccepted(clean, false), false);
-  assertEquals(editAccepted(clean, 'true'), false);
-  assertEquals(editAccepted(parseJudgement({ body_visible: true, only_accessories: false, accessories: ['B-CASカード'] }), true), false);
+Deno.test('判定：リモコンだけ・B-CASカードだけの写真は外し、それ以外はそのまま使う', () => {
+  const p = (body_visible: boolean, only_accessories: boolean, accessories: string[]) => planFor(parseJudgement({ body_visible, only_accessories, accessories }));
+  assertEquals(p(true, false, []), 'keep');
+  assertEquals(p(true, false, ['電源ケーブル']), 'keep');
+  assertEquals(p(true, false, ['リモコン', 'B-CASカード']), 'keep'); // 本体と一緒ならそのまま
+  assertEquals(p(false, true, ['リモコン']), 'drop');
+  assertEquals(p(false, true, ['B-CASカード']), 'drop');
+  assertEquals(p(false, true, ['リモコン', '電池']), 'drop');
+  assertEquals(p(false, true, ['miniB-CASカード', 'リモコン']), 'drop');
+  assertEquals(p(false, true, ['説明書']), 'keep');
+  assertEquals(p(false, true, ['箱', 'リモコン']), 'keep');
+  assertEquals(p(false, false, []), 'keep'); // 銘板の近くの写真など
 });
 
 Deno.test('ヤフオク：数字だけのオークションIDも読む', () => {

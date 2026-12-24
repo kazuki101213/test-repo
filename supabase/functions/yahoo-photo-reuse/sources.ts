@@ -99,7 +99,7 @@ export function listingImages(html: string, source: Source): string[] {
 
 // Geminiの判定結果。出品で付けるのは本体と電源ケーブルだけ。
 export type Judgement = { body_visible: boolean; only_accessories: boolean; accessories: string[] };
-export type Plan = 'keep' | 'edit' | 'drop';
+export type Plan = 'keep' | 'drop';
 
 export function parseJudgement(value: unknown): Judgement {
   const v = value as any;
@@ -110,12 +110,11 @@ export function parseJudgement(value: unknown): Judgement {
   return { body_visible: v.body_visible, only_accessories: v.only_accessories, accessories };
 }
 
+// 2026-12-24 ユーザー指示：写真は消さずにそのまま使う。外すのは「リモコンだけ」「B-CASカードだけ」の写真だけ。
+// 本体が写っていて、リモコンなどが一緒に写っている写真はそのまま使ってよい。
+const REMOTE_OR_CARD = /リモコン|B-?CAS|ＢＣＡＳ|ビーキャス|カード|電池/i;
 export function planFor(j: Judgement): Plan {
-  if (!j.body_visible || j.only_accessories) return 'drop';
-  return j.accessories.length ? 'edit' : 'keep';
-}
-
-// 直したあとの確認。付属品が消え、本体が同じに見えるときだけ使う。
-export function editAccepted(after: Judgement, sameDevice: unknown): boolean {
-  return after.body_visible && !after.only_accessories && after.accessories.length === 0 && sameDevice === true;
+  const noBody = !j.body_visible || j.only_accessories;
+  if (noBody && j.accessories.length > 0 && j.accessories.every(a => REMOTE_OR_CARD.test(a))) return 'drop';
+  return 'keep';
 }
