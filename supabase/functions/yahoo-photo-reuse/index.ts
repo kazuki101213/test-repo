@@ -73,14 +73,24 @@ async function gemini(key: string, model: string, body: unknown, ms: number, dea
     if (left < 5000) throw Error('時間切れ');
     response = await fetch(`${GEMINI}/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(Math.min(ms, left)), body: JSON.stringify(body) });
     if (response.ok || (response.status !== 429 && response.status < 500)) break;
+    // 無料枠で使えないモデル（limit: 0）は待っても通らないので、すぐやめる。
+    if (response.status === 429) {
+      const text = await response.clone().text().catch(() => '');
+      if (/limit:\s*0\b/.test(text)) break;
+    }
     const asked = retryAfterMs(response.headers.get('retry-after'));
     if (asked > 20000) break; // 指定より早くやり直さない（待てる時間を超えるときは止める）
     const wait = Math.max(asked, (attempt + 1) * 4000) + Math.floor(Math.random() * 1000);
-    await response.body?.cancel().catch(() => {});
     if (attempt === 5 || Date.now() + wait + 10000 > deadlineAt) break;
+    await response.body?.cancel().catch(() => {});
     await new Promise(r => setTimeout(r, wait));
   }
-  if (!response?.ok) throw Error(response?.status === 429 ? 'Geminiの利用上限' : `Gemini HTTP ${response?.status}`);
+  if (!response?.ok) {
+    // 原因が分かるよう、Geminiの返事の先頭だけをログに残す（キーや写真は含まれない）。
+    const detail = response ? (await response.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 400) : '';
+    console.error('yahoo-photo-reuse gemini', model, response?.status, detail);
+    throw Error(response?.status === 429 ? 'Geminiの利用上限' : `Gemini HTTP ${response?.status}`);
+  }
   return await response.json();
 }
 const textOf = (r: any) => (r?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join('');
@@ -191,19 +201,23 @@ async function work(req: Request): Promise<Response> {
     const geminiDeadline = deadline - 15000; // 写真の保存に15秒残す
     type Outcome = { index: number; kind: 'original' | 'edited' | 'dropped'; photo?: Photo; reason?: string; accessories?: string[] };
     const outcomes = await pool(photos, 3, async (photo): Promise<Outcome> => {
+      let stage = '判定', found: string[] = [];
       try {
         if (Date.now() > geminiDeadline - 10000) return { index: photo.index, kind: 'dropped', reason: '時間切れ' };
         const j = await judge(key, judgeModel, photo, geminiDeadline);
-        const plan = planFor(j);
+        const plan = planFor(j); found = j.accessories;
         if (plan === 'keep') return { index: photo.index, kind: 'original', photo };
         if (plan === 'drop') return { index: photo.index, kind: 'dropped', reason: '付属品だけの写真', accessories: j.accessories };
         if (Date.now() > geminiDeadline - 45000) return { index: photo.index, kind: 'dropped', reason: '時間切れ', accessories: j.accessories };
+        stage = '付属品を消す処理';
         const edited = await edit(key, editModel, photo, geminiDeadline);
+        stage = '消したあとの確認';
         if (!(await verify(key, judgeModel, photo, edited, geminiDeadline))) return { index: photo.index, kind: 'dropped', reason: '付属品をきれいに消せなかった', accessories: j.accessories };
         return { index: photo.index, kind: 'edited', photo: edited, accessories: j.accessories };
       } catch (e) {
         const msg = e instanceof Error ? e.message : '';
-        return { index: photo.index, kind: 'dropped', reason: msg.includes('上限') ? 'Geminiの利用上限' : msg.includes('時間切れ') || (e instanceof DOMException && e.name === 'TimeoutError') ? '時間切れ' : '判定できなかった' };
+        const why = msg.includes('上限') ? `Geminiの利用上限（${stage}）` : msg.includes('時間切れ') || (e instanceof DOMException && e.name === 'TimeoutError') ? `時間切れ（${stage}）` : `${stage}ができなかった`;
+        return { index: photo.index, kind: 'dropped', reason: why, accessories: found };
       }
     });
     const usable = outcomes.filter(o => o.photo).slice(0, MAX_SEND);
