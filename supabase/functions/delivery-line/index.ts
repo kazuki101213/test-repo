@@ -71,6 +71,31 @@ async function dispatchInvoiceApprovals() {
   }
   return response(200, { processed: rows.length, sent });
 }
+// 2026-12-24：管理者が入れた担当者あての文（作業が止まっている品物）を1通ずつ送る。
+async function dispatchStaffNotices() {
+  if (!ready()) return response(503, { processed: 0 });
+  const rows = await rpc('claim_staff_line_notice');
+  let sent = 0;
+  for (const row of rows || []) {
+    const key = { p_id: row.id, p_lease: row.lease };
+    let status: number | null = null;
+    let state = 'pending';
+    try {
+      const text = typeof row.body === 'string' ? row.body.trim() : '';
+      if (!text || text.length > 4800) state = 'failed';
+      else {
+        const recipient = await rpc('staff_line_notice_recipient', key);
+        if (typeof recipient === 'string' && /^U[0-9a-f]{32}$/.test(recipient)) {
+          status = await pushLineMessage(recipient, [{ type: 'text', text }] as ReturnType<typeof shippingMessages>, row.retry_key);
+          state = dispatchState(status);
+        }
+      }
+    } catch { /* Leave the same retry key for network or database failures. */ }
+    await rpc('finish_staff_line_notice', { ...key, p_state: state, p_status: status });
+    if (state === 'sent') sent++;
+  }
+  return response(200, { processed: (rows || []).length, sent });
+}
 async function cleanupCodeImages() {
   // Event-based, bounded cleanup. Product photos and deduplication IDs remain.
   const {data,error} = await admin.from('delivery_line_outbox').select('id').in('state',['sent','cancelled','failed']).is('code_cleaned_at',null).lt('next_attempt_at',new Date(Date.now()-8*86400000).toISOString()).limit(20);
@@ -114,10 +139,11 @@ Deno.serve(async req => {
     // This public route is authenticated using LINE's signature, not user JWTs.
     if (new URL(req.url).pathname.endsWith('/webhook')) return await webhook(req);
     const body = await req.json();
-    if (body.action === 'dispatch' || body.action === 'dispatch-invoice-approvals' || body.action === 'connection' || body.action === 'recover-listing-photo-files' || body.action === 'select-line-photos') {
+    if (body.action === 'dispatch' || body.action === 'dispatch-invoice-approvals' || body.action === 'dispatch-staff-notices' || body.action === 'connection' || body.action === 'recover-listing-photo-files' || body.action === 'select-line-photos') {
       const config = await rpc('delivery_push_config');
       if (!req.headers.get('x-delivery-dispatch') || req.headers.get('x-delivery-dispatch') !== config.delivery_push_dispatch_token) return response(401, {});
       if (body.action === 'dispatch-invoice-approvals') return await dispatchInvoiceApprovals();
+      if (body.action === 'dispatch-staff-notices') return await dispatchStaffNotices();
       if (body.action === 'recover-listing-photo-files') return response(200, await recoverListingPhotoFiles({admin,itemId:body.itemId,sources:body.sources}));
       if (body.action === 'connection') return response(200, await botConnection());
       const selectPhotos = (itemId?:string) => selectLinePhotos({admin,itemId,apiKey:Deno.env.get('GEMINI_API_KEY'),model:Deno.env.get('GEMINI_PHOTO_MODEL')||Deno.env.get('GEMINI_KEYWORDS_MODEL')||'gemini-3.5-flash-lite'});
