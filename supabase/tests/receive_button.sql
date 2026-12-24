@@ -6,7 +6,7 @@ set local request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
 insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,sales_channel,tracking_no,marketplace_item_id,purchase_account_id)
 select 993001,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-3,'receive button body',1000,'ヤフオク','メルカリ','223344','x1300000001','auctions-2';
 insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,is_accessory,tracking_no,marketplace_item_id,purchase_account_id)
-select 993001,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-3,'receive button accessory',100,'メルカリ',true,'556677','m1300000002','mercari-1';
+select 993001,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-3,'receive button accessory',100,'メルカリ',true,'556677','m1300000002','mercari-2';
 -- 本体が届く前（追跡番号だけ）は受取前のまま
 do $$begin
  if exists(select 1 from app.items where lot_seq=993001 and status<>'受取前') then raise exception 'Tracking alone moved an item past 受取前';end if;
@@ -27,7 +27,7 @@ reset role;
 do $$begin
  if (select count(*) from app.supplier_operations where purpose='receipt' and item_id in (select id from app.items where lot_seq=993001))<>2 then raise exception 'Receipt messages were not queued once per purchase';end if;
  if not exists(select 1 from app.supplier_operations where purpose='receipt' and account_id='auctions-2' and external_id='x1300000001' and kind='send' and status='queued' and body like '%受取評価が少し遅れて%') then raise exception 'Yahoo receipt message missing';end if;
- if not exists(select 1 from app.supplier_operations where purpose='receipt' and account_id='mercari-1' and external_id='m1300000002') then raise exception 'Accessory receipt message missing';end if;
+ if not exists(select 1 from app.supplier_operations where purpose='receipt' and account_id='mercari-2' and external_id='m1300000002') then raise exception 'Accessory receipt message missing';end if;
 end $$;
 set local role authenticated;
 set local request.jwt.claim.sub='22222222-2222-2222-2222-222222222222';
@@ -41,7 +41,7 @@ end $$;
 -- 拡張機能の取り出し：受取済みの間は送ってよい
 set local request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
 do $$begin
- if jsonb_array_length(app.extension_supplier_queue(array['auctions-2','mercari-1']))<>2 then raise exception 'Extension cannot see receipt messages';end if;
+ if jsonb_array_length(app.extension_supplier_queue(array['auctions-2','mercari-2']))<>2 then raise exception 'Extension cannot see receipt messages';end if;
 end $$;
 -- 手で受取前に戻したら、送っていない受取メッセージは送らない
 update app.items set status='受取前' where lot_seq=993001 and not is_accessory;
@@ -52,7 +52,7 @@ end $$;
 
 -- 付属品の追跡番号がないときは受取できない（何も送らない）
 insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,sales_channel,tracking_no,marketplace_item_id,purchase_account_id)
-select 993002,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-3,'held body',1000,'メルカリ','メルカリ','998877','m1300000003','mercari-1';
+select 993002,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-3,'held body',1000,'メルカリ','メルカリ','998877','m1300000003','mercari-2';
 insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,is_accessory)
 select 993002,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-3,'untracked accessory',100,'メルカリ',true;
 set local request.jwt.claim.sub='22222222-2222-2222-2222-222222222222';

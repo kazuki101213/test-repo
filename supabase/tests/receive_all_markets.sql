@@ -6,7 +6,7 @@ insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_
 values
  (993101,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-3,'flea body',1000,'ヤフフリ','メルカリ','441101','z1300000101','flea-2'),
  (993102,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-3,'rakuma body',1000,'ラクマ','メルカリ','441102','r1300000102','rakuma-1'),
- (993103,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-3,'mercari body',1000,'メルカリ','メルカリ','441103','m1300000103','mercari-1'),
+ (993103,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-3,'mercari body',1000,'メルカリ','メルカリ','441103','m1300000103','mercari-2'),
  (993104,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-3,'mercari waiting',1000,'メルカリ','メルカリ','441104','m1300000104','mercari-2');
 
 -- 受取前のメルカリはまだ評価しない（配達済みの記録もない）
@@ -26,7 +26,7 @@ set local request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
 do $$begin
  if not exists(select 1 from app.supplier_operations where purpose='receipt' and marketplace='ヤフフリ' and account_id='flea-2' and external_id='z1300000101' and body like '%受取評価が少し遅れて%') then raise exception 'Yahoo flea receipt message missing';end if;
  if not exists(select 1 from app.supplier_operations where purpose='receipt' and marketplace='ラクマ' and account_id='rakuma-1' and external_id='r1300000102') then raise exception 'Rakuma receipt message missing';end if;
- if not exists(select 1 from app.supplier_operations where purpose='receipt' and marketplace='メルカリ' and account_id='mercari-1' and external_id='m1300000103') then raise exception 'Mercari receipt message missing';end if;
+ if not exists(select 1 from app.supplier_operations where purpose='receipt' and marketplace='メルカリ' and account_id='mercari-2' and external_id='m1300000103') then raise exception 'Mercari receipt message missing';end if;
  -- メルカリは受取を押した取引だけ受取評価の準備ができる
  if not app.mercari_received_ready((select i from app.items i where lot_seq=993103)) then raise exception 'Received Mercari item not ready';end if;
  if app.mercari_received_ready((select i from app.items i where lot_seq=993104)) then raise exception 'Unreceived Mercari item became ready';end if;
