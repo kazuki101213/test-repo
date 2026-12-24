@@ -15,6 +15,19 @@ Deno.test('仕入れ先のURLを読む（4サイト・ほかは使わない）',
 
 const y = (n: number) => `https://auctions.c.yimg.jp/images.auctions.yahoo.co.jp/image/dr000/a/i-img900x900-${n}.jpg`;
 
+Deno.test('ヤフオク：JSON-LDはこのオークションIDの商品だけ使う', () => {
+  const src = listingSource('https://auctions.yahoo.co.jp/jp/auction/q1254896262')!;
+  const ld = (id: string, imgs: string[]) => `<script type="application/ld+json">{"@type":"Product","url":"https://auctions.yahoo.co.jp/jp/auction/${id}","image":${JSON.stringify(imgs)}}</script>`;
+  assertEquals(listingImages(ld('q1254896262', [y(3), y(4)]) + ld('x9999999999', [y(8)]), src), [y(3), y(4)]);
+  assertEquals(listingImages(ld('x9999999999', [y(8)]), src), []);
+});
+
+Deno.test('ヤフオク：写真の並びが食い違うときは使わない', () => {
+  const src = listingSource('https://auctions.yahoo.co.jp/jp/auction/q1254896262')!;
+  const html = `{"img":[{"image":"${y(1)}"}]} {"img":[{"image":"${y(7)}"}]}`;
+  assertEquals(listingImages(html, src), []);
+});
+
 Deno.test('ヤフオク：出品の写真の並びどおり、おすすめは拾わない', () => {
   const html = `<script>{"img":[{"image":"${y(2)}","width":900},{"image":"${y(1)}","width":900}],"other":"${y(9)}"}</script>`
     + `<img src="https://auctions.c.yimg.jp/images.auctions.yahoo.co.jp/image/dr000/x/rec.jpg">`;

@@ -45,9 +45,9 @@ function productNodes(html: string): any[] {
   return nodes;
 }
 
-function productImages(html: string, hosts: string[]): string[] {
+function productImages(html: string, hosts: string[], identity?: (node: any) => boolean): string[] {
   const found: string[] = [];
-  const nodes = productNodes(html);
+  const nodes = productNodes(html).filter(node => !identity || identity(node));
   if (nodes.length !== 1) return found; // 商品が1つと決まらないときは使わない
   for (const v of [nodes[0].image].flat()) {
     const url = safeImage(typeof v === 'string' ? v : v?.url || v?.contentUrl, hosts);
@@ -62,12 +62,19 @@ export function listingImages(html: string, source: Source): string[] {
   const found: string[] = [];
   const add = (url: string | null) => { if (url && !found.includes(url)) found.push(url); };
   if (source.site === 'ヤフオク') {
-    // 出品の写真の並び（"img":[{"image":...}]）。ページに1つだけのときに使う。
-    const blocks = [...html.matchAll(/"img":(\[\{"image":[\s\S]*?\}\])/g)];
-    if (blocks.length >= 1) {
-      try { for (const row of JSON.parse(blocks[0][1])) add(safeImage(row?.image, YAHOO_HOSTS)); } catch { /* 下で読み直す */ }
+    // 1) 商品のJSON-LDのうち、URLがこのオークションIDのものだけ（Codex指摘：ほかの商品と混ぜない）。
+    const sameAuction = (node: any) => {
+      try { const u = new URL(String(node.url || node['@id'] || '')); return u.protocol === 'https:' && ['auctions.yahoo.co.jp', 'page.auctions.yahoo.co.jp'].includes(u.hostname) && u.pathname.replace(/\/$/, '') === `/jp/auction/${source.id}`; }
+      catch { return false; }
+    };
+    productImages(html, YAHOO_HOSTS, sameAuction).forEach(add);
+    // 2) 無いときは写真の並び（"img":[{"image":...}]）。ページの中の並びが全部同じときだけ使う。
+    if (!found.length) {
+      const lists = [...html.matchAll(/"img":(\[\{"image":[\s\S]*?\}\])/g)].map(m => {
+        try { return (JSON.parse(m[1]) as any[]).map(row => safeImage(row?.image, YAHOO_HOSTS)).filter((u): u is string => !!u); } catch { return null; }
+      });
+      if (lists.length && lists.every(l => l && l.length && l.join() === lists[0]!.join())) lists[0]!.forEach(add);
     }
-    if (!found.length) productImages(html, YAHOO_HOSTS).forEach(add);
   } else if (source.site === 'Yahoo!フリマ') {
     productImages(html, YAHOO_HOSTS).forEach(add);
   } else if (source.site === 'メルカリ') {

@@ -41,7 +41,7 @@ begin
    perform app.prepare_yahoo_auction_item(new.item_id);
    -- Preserve the explicit fault report on a newly registered, bundled (zero extra cost) remote.
    if not existing_spare and exists(select 1 from app.items where id=new.item_id
-    and malfunction_comment ~ 'リモコン[^。\\n]{0,30}(作動しない|動かない|不動|反応しない)') then
+    and malfunction_comment ~ 'リモコン[^。\n]{0,30}(作動しない|動かない|不動|反応しない)') then
     update app.spare_accessories s set title='リモコン（作動しないとの報告あり）'
     from app.items body where body.id=new.item_id and lower(app.usage_chain_last(s.usage_note))=lower(app.product_serial(body.sku,body.lot_seq))
      and s.source_sku is null and s.cost_amount=0 and s.used_for_item_id is null;
