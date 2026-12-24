@@ -5,6 +5,8 @@
 export type Candidate = {
   no: number; site: string; lots: string; days: number; statuses: string[]; inspected: boolean; open_task: boolean;
   item_id?: string; url?: string | null; skus?: string; models?: string; purchased_on?: string; received_on?: string | null;
+  /** 追跡番号が入った日（日本時間）。2026-12-24 ユーザー指示で、この2日後に届いたとみなす。 */
+  tracking_on?: string | null;
 };
 export type Level = '遅れ' | '注意' | '問題なし';
 export type Judgment = { no: number; level: Level; reason: string };
@@ -43,6 +45,12 @@ export function deadline(c: Candidate): { at: number; basis: string } | null {
     if (isMercariShops(c)) return null;
     // 届いた日が分かれば到着から2日（匿名配送）。分からなければ発送から9日（発送日の代わりに購入日）。
     // 発送が遅れた取引で購入日の9日後を使うと、まだ間に合うものを「終わった」とみなしてしまうため、早いほうは取らない。
+    // 届いた日は、納品アプリで受け取った日と「追跡番号が入った日＋2日」（配達はだいたい1〜2日で終わる）の早いほう。
+    const fromTracking = c.tracking_on ? jstAt(c.tracking_on, 2, 0) : null;
+    const fromReceived = c.received_on ? jstAt(c.received_on, 0, 0) : null;
+    if (fromTracking !== null && (fromReceived === null || fromTracking < fromReceived)) {
+      return { at: fromTracking + 2 * DAY + 13 * 3600000, basis: '追跡番号＋2日で到着とみなし、到着から2日' };
+    }
     if (c.received_on) return { at: jstAt(c.received_on, 2, 13), basis: '到着から2日' };
     return { at: jstAt(c.purchased_on, 9, 13), basis: '発送から9日' };
   }
