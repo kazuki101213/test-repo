@@ -47,7 +47,8 @@ begin
     and not exists(select 1 from app.delivery_line_links l where l.staff_id=o.staff_id and l.id=o.link_id and not l.blocked);
   update app.staff_line_notice_outbox o set state='failed',lease=null
   where o.state in ('pending','sending') and o.next_attempt_at<=now()
-    and (o.attempts>=5 or o.first_attempt_at<=now()-interval '23 hours');
+    and (o.attempts>=5 or o.first_attempt_at<=now()-interval '23 hours'
+      or not exists(select 1 from app.staff s where s.id=o.staff_id and s.is_active));
   return query with due as (
     select o.id from app.staff_line_notice_outbox o
     join app.delivery_line_links l on l.id=o.link_id and l.staff_id=o.staff_id and not l.blocked
