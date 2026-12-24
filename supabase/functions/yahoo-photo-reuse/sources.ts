@@ -112,7 +112,7 @@ export function parseJudgement(value: unknown): Judgement {
 
 // 2026-12-24 ユーザー指示：写真は消さずにそのまま使う。外すのは「リモコンだけ」「B-CASカードだけ」の写真だけ。
 // 本体が写っていて、リモコンなどが一緒に写っている写真はそのまま使ってよい。
-const REMOTE_OR_CARD = /リモコン|B-?CAS|ＢＣＡＳ|ビーキャス|カード|電池/i;
+const REMOTE_OR_CARD = /リモコン|B-?CAS|ＢＣＡＳ|ビーキャス|電池/i; // 「カード」だけでは外さない（Codex指摘）
 export function planFor(j: Judgement): Plan {
   const noBody = !j.body_visible || j.only_accessories;
   if (noBody && j.accessories.length > 0 && j.accessories.every(a => REMOTE_OR_CARD.test(a))) return 'drop';

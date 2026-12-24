@@ -66,6 +66,8 @@ Deno.test('判定：リモコンだけ・B-CASカードだけの写真は外し�
   assertEquals(p(false, true, ['リモコン', '電池']), 'drop');
   assertEquals(p(false, true, ['miniB-CASカード', 'リモコン']), 'drop');
   assertEquals(p(false, true, ['説明書']), 'keep');
+  assertEquals(p(false, true, ['ポイントカード']), 'keep');
+  assertEquals(p(false, true, ['BCASカード']), 'drop');
   assertEquals(p(false, true, ['箱', 'リモコン']), 'keep');
   assertEquals(p(false, false, []), 'keep'); // 銘板の近くの写真など
 });
