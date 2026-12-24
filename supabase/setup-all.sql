@@ -45652,6 +45652,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists items_push_sales_account_to_accessories on app.items;
 drop trigger if exists items_t_push_sales_account_to_accessories on app.items;
 create trigger items_t_push_sales_account_to_accessories after update of sales_account_id, sales_channel on app.items
   for each row execute function app.push_sales_account_to_accessories();
