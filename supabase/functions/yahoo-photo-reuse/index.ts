@@ -32,10 +32,10 @@ async function bounded(response: Response, limit: number): Promise<Uint8Array> {
 type Photo = { index: number; bytes: Uint8Array; mime: string };
 
 // Codex指摘：転送先のホストも毎回確かめる（4サイトの出品ページの住所のままのときだけ、3回まで転送に従う）。
-async function fetchListingPage(start: string): Promise<Response | null> {
+async function fetchListingPage(start: string, timeout: () => number): Promise<Response | null> {
   let url = start;
   for (let hop = 0; hop < 4; hop++) {
-    const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'ja' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+    const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'ja' }, redirect: 'manual', signal: AbortSignal.timeout(timeout()) });
     if (r.status < 300 || r.status >= 400) return r;
     const next = r.headers.get('location'); await r.body?.cancel().catch(() => {});
     if (!next) return null;
@@ -54,24 +54,28 @@ const JUDGE_PROMPT = 'ブルーレイ・DVDレコーダーの中古出品写真�
   + '出品者が置いた札・POP・案内カード・メモ・値札など）。本体に印刷・刻印された文字や本体の銘板ラベルは本体の一部なので含めない。無ければ空。';
 const judgeSchema = { type: 'OBJECT', properties: { body_visible: { type: 'BOOLEAN' }, only_accessories: { type: 'BOOLEAN' }, accessories: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['body_visible', 'only_accessories', 'accessories'] };
 const verifySchema = { type: 'OBJECT', properties: { ...judgeSchema.properties, same_device: { type: 'BOOLEAN' } }, required: [...judgeSchema.required, 'same_device'] };
-const EDIT_PROMPT = 'この写真から、レコーダー本体と電源ケーブル以外の物（リモコン、B-CASカード、説明書、箱、その他のケーブルや付属品、出品者が置いた札・POP・案内カード・メモ）だけを消して、その部分は周りの床や背景で自然に埋めてください。'
+const EDIT_PROMPT = 'この写真から、レコーダー本体と電源ケーブル以外の物（リモコン、B-CASカード、説明書、箱、その他のケーブルや付属品、出品者が置いた札・POP・案内カード・メモ・値札）だけを消して、その部分は周りの床や背景で自然に埋めてください。'
   + '本体の形・色・ロゴ・文字・ボタン・表示窓・ランプ・傷・汚れ、写真の構図・向き・明るさ・大きさは一切変えないでください。新しい物を足さないでください。';
 
 // 2026-12-24 本番の試しで、1分あたりの回数の上限（429）で写真が外れた。読み取れない写真を出さないよう、
 // 上限・一時的な失敗は締め切りまで待ってやり直す（Retry-Afterがあればそれに従う）。
-let deadlineAt = 0;
-async function gemini(key: string, model: string, body: unknown, ms: number): Promise<any> {
+// 締め切りは呼び出しごとに渡す（Codex指摘：同時に2件呼ばれても混ざらない）。
+function retryAfterMs(value: string | null): number {
+  if (!value) return 0;
+  const sec = Number(value); if (Number.isFinite(sec)) return Math.max(0, sec * 1000);
+  const at = Date.parse(value); return Number.isFinite(at) ? Math.max(0, at - Date.now()) : 0;
+}
+async function gemini(key: string, model: string, body: unknown, ms: number, deadlineAt: number): Promise<any> {
   let response: Response | null = null;
   for (let attempt = 0; attempt < 6; attempt++) {
     // 関数の制限時間（150秒）を超えないよう、締め切りまでの残りで打ち切る。
-    const left = deadlineAt ? deadlineAt - Date.now() - 3000 : ms;
+    const left = deadlineAt - Date.now() - 3000;
     if (left < 5000) throw Error('時間切れ');
     response = await fetch(`${GEMINI}/models/${model}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(Math.min(ms, left)), body: JSON.stringify(body) });
     if (response.ok || (response.status !== 429 && response.status < 500)) break;
-    const retryAfter = Number(response.headers.get('retry-after')) || 0;
-    const wait = Math.min(20000, Math.max(retryAfter * 1000, (attempt + 1) * 4000)) + Math.floor(Math.random() * 1000);
+    const wait = Math.min(20000, Math.max(retryAfterMs(response.headers.get('retry-after')), (attempt + 1) * 4000)) + Math.floor(Math.random() * 1000);
     await response.body?.cancel().catch(() => {});
-    if (attempt === 5 || (deadlineAt && Date.now() + wait + 10000 > deadlineAt)) break;
+    if (attempt === 5 || Date.now() + wait + 10000 > deadlineAt) break;
     await new Promise(r => setTimeout(r, wait));
   }
   if (!response?.ok) throw Error(response?.status === 429 ? 'Geminiの利用上限' : `Gemini HTTP ${response?.status}`);
@@ -79,9 +83,9 @@ async function gemini(key: string, model: string, body: unknown, ms: number): Pr
 }
 const textOf = (r: any) => (r?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join('');
 
-async function judge(key: string, model: string, photo: Photo): Promise<Judgement> {
+async function judge(key: string, model: string, photo: Photo, deadline: number): Promise<Judgement> {
   const r = await gemini(key, model, { contents: [{ role: 'user', parts: [{ text: JUDGE_PROMPT }, { inlineData: { mimeType: photo.mime, data: base64(photo.bytes) } }] }],
-    generationConfig: { temperature: 0, maxOutputTokens: 512, responseMimeType: 'application/json', responseSchema: judgeSchema } }, 30000);
+    generationConfig: { temperature: 0, maxOutputTokens: 512, responseMimeType: 'application/json', responseSchema: judgeSchema } }, 30000, deadline);
   if (r?.candidates?.[0]?.finishReason !== 'STOP') throw Error('判定未完了');
   return parseJudgement(JSON.parse(textOf(r)));
 }
@@ -101,9 +105,9 @@ async function imageModel(key: string): Promise<string> {
   return imageModelCache = pick;
 }
 
-async function edit(key: string, model: string, photo: Photo): Promise<Photo> {
+async function edit(key: string, model: string, photo: Photo, deadline: number): Promise<Photo> {
   const r = await gemini(key, model, { contents: [{ role: 'user', parts: [{ text: EDIT_PROMPT }, { inlineData: { mimeType: photo.mime, data: base64(photo.bytes) } }] }],
-    generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }, 90000);
+    generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }, 90000, deadline);
   const part = (r?.candidates?.[0]?.content?.parts ?? []).find((p: any) => p.inlineData?.data);
   if (!part) throw Error('直した写真が返りません');
   const bytes = Uint8Array.from(atob(part.inlineData.data), c => c.charCodeAt(0));
@@ -111,12 +115,12 @@ async function edit(key: string, model: string, photo: Photo): Promise<Photo> {
   return { index: photo.index, bytes, mime };
 }
 
-async function verify(key: string, model: string, before: Photo, after: Photo): Promise<boolean> {
+async function verify(key: string, model: string, before: Photo, after: Photo, deadline: number): Promise<boolean> {
   const r = await gemini(key, model, { contents: [{ role: 'user', parts: [
     { text: JUDGE_PROMPT + ' 2枚目の写真について答えてください。same_device：1枚目と2枚目のレコーダー本体が同じ物に見えるか（形・色・ロゴ・文字・ボタン・表示窓・傷が変わっていない。付属品が消えたことは除く）。' },
     { text: '1枚目（元）' }, { inlineData: { mimeType: before.mime, data: base64(before.bytes) } },
     { text: '2枚目（直したもの）' }, { inlineData: { mimeType: after.mime, data: base64(after.bytes) } }] }],
-    generationConfig: { temperature: 0, maxOutputTokens: 512, responseMimeType: 'application/json', responseSchema: verifySchema } }, 30000);
+    generationConfig: { temperature: 0, maxOutputTokens: 512, responseMimeType: 'application/json', responseSchema: verifySchema } }, 30000, deadline);
   if (r?.candidates?.[0]?.finishReason !== 'STOP') return false;
   const out = JSON.parse(textOf(r));
   return editAccepted(parseJudgement(out), out?.same_device);
@@ -131,6 +135,9 @@ async function pool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>)
 export async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (req.method !== 'POST') return json(405, { error: 'POSTのみ利用できます。' });
+  // 関数の制限時間（150秒）に収めるため、受け付けた時から全体で130秒を締め切りにする（Codex指摘）。
+  const started = Date.now(), deadline = started + 130000;
+  const remain = (cap: number) => { const left = deadline - Date.now() - 5000; if (left < 3000) throw new RequestError(504, '時間内に写真を準備できませんでした。もう一度お試しください。'); return Math.min(cap, left); };
   try {
     const authorization = req.headers.get('authorization') ?? '';
     if (!/^Bearer\s+\S+$/i.test(authorization)) throw new RequestError(401, 'ログインが必要です。');
@@ -158,31 +165,30 @@ export async function handler(req: Request): Promise<Response> {
 
     let html = '';
     if (source.site !== 'メルカリ') {
-      const page = await fetchListingPage(source.page).catch(() => null);
+      const page = await fetchListingPage(source.page, () => remain(15000)).catch(() => null);
       if (!page?.ok) throw new RequestError(422, '仕入れ先の出品ページを開けません（出品が消されている可能性があります）。');
       html = new TextDecoder().decode(await bounded(page, 4 * 1024 * 1024));
     }
     const urls = listingImages(html, source);
     const downloaded = await pool(urls, 6, async (u, ) => {
-      try { const r = await fetch(u, { headers: { 'User-Agent': UA }, redirect: 'error', signal: AbortSignal.timeout(15000) }); const bytes = await bounded(r, MAX_IMAGE); const mime = imageType(bytes); return mime ? { bytes, mime } : null; }
+      try { const r = await fetch(u, { headers: { 'User-Agent': UA }, redirect: 'error', signal: AbortSignal.timeout(Math.min(15000, Math.max(1000, deadline - Date.now() - 60000))) }); const bytes = await bounded(r, MAX_IMAGE); const mime = imageType(bytes); return mime ? { bytes, mime } : null; }
       catch { return null; }
     });
     const photos: Photo[] = downloaded.flatMap((d, i) => d ? [{ index: i, ...d }] : []).map((p, n) => ({ ...p, index: n }));
     if (!photos.length) throw new RequestError(422, '仕入れ先の写真を取れませんでした。');
 
-    const deadline = Date.now() + 120000; deadlineAt = deadline;
     const editModel = await imageModel(key);
     type Outcome = { index: number; kind: 'original' | 'edited' | 'dropped'; photo?: Photo; reason?: string; accessories?: string[] };
     const outcomes = await pool(photos, 3, async (photo): Promise<Outcome> => {
       try {
         if (Date.now() > deadline) return { index: photo.index, kind: 'dropped', reason: '時間切れ' };
-        const j = await judge(key, judgeModel, photo);
+        const j = await judge(key, judgeModel, photo, deadline);
         const plan = planFor(j);
         if (plan === 'keep') return { index: photo.index, kind: 'original', photo };
         if (plan === 'drop') return { index: photo.index, kind: 'dropped', reason: '付属品だけの写真', accessories: j.accessories };
         if (Date.now() > deadline - 45000) return { index: photo.index, kind: 'dropped', reason: '時間切れ', accessories: j.accessories };
-        const edited = await edit(key, editModel, photo);
-        if (!(await verify(key, judgeModel, photo, edited))) return { index: photo.index, kind: 'dropped', reason: '付属品をきれいに消せなかった', accessories: j.accessories };
+        const edited = await edit(key, editModel, photo, deadline);
+        if (!(await verify(key, judgeModel, photo, edited, deadline))) return { index: photo.index, kind: 'dropped', reason: '付属品をきれいに消せなかった', accessories: j.accessories };
         return { index: photo.index, kind: 'edited', photo: edited, accessories: j.accessories };
       } catch (e) {
         const msg = e instanceof Error ? e.message : '';
