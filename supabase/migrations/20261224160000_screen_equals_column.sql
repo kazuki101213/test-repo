@@ -99,6 +99,7 @@ drop trigger if exists items_zx_sync_accessory_sales_account on app.items;
 create trigger items_zx_sync_accessory_sales_account before insert on app.items
   for each row execute function app.sync_accessory_sales_account();
 
+-- 本体の販売先と同時に変わったときも、付属品の販売先の同期（items_sync_accessory_sale_date）が済んでから動くよう、名前を items_t_ にする（AFTER トリガーは名前順）。
 create or replace function app.push_sales_account_to_accessories()
 returns trigger language plpgsql security definer set search_path to 'pg_catalog', 'app' as $$
 begin
@@ -110,8 +111,8 @@ begin
   end if;
   return new;
 end $$;
-drop trigger if exists items_push_sales_account_to_accessories on app.items;
-create trigger items_push_sales_account_to_accessories after update of sales_account_id, sales_channel on app.items
+drop trigger if exists items_t_push_sales_account_to_accessories on app.items;
+create trigger items_t_push_sales_account_to_accessories after update of sales_account_id, sales_channel on app.items
   for each row execute function app.push_sales_account_to_accessories();
 
 -- ③ 画面の「仕入先」「販売先」は欄の値をそのまま出す（仕入れリスト・出品記録・既定アカウントからの補いをやめる）。
