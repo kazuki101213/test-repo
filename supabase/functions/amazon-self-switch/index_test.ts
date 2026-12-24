@@ -38,3 +38,19 @@ Deno.test('FBA item that cannot be sent to FBA switches to self-fulfilled on Ama
  const none=await run({remoteAsin:null});
  if(none.error||none.calls.some(c=>c[0]==='patch')||!none.calls.some(c=>c[0]==='switch_item_to_self_shipping'))throw new Error('no remote listing switches only the app');
 });
+Deno.test('a malformed operation token is refused before touching the database or Amazon',async()=>{
+ const {handler}=await import('./index.ts');
+ const res=await handler(new Request('http://x',{method:'POST',headers:{'x-amazon-cron-token':'not-a-token'},body:'{}'}));
+ if(res.status!==401)throw new Error('status '+res.status);
+ const noAuth=await handler(new Request('http://x',{method:'POST',body:'{}'}));
+ if(noAuth.status!==401)throw new Error('no auth status '+noAuth.status);
+});
+Deno.test('the operation token path switches only when the token is verified',async()=>{
+ const {switchWithToken}=await import('./index.ts');
+ const good='a'.repeat(64);
+ for(const [rpc,ok] of [[{data:true,error:null},true],[{data:false,error:null},false],[{data:null,error:{message:'x'}},false]] as const){
+  let ran=0;const svc={rpc:async(name:string,args:any)=>{if(name!=='verify_amazon_cron_token'||args.p_token!==good)throw new Error('rpc');return rpc;}};
+  const r=await switchWithToken(svc,good,{itemId:'x'},async()=>{ran++;return{switched:true};}).then(()=>'ok',(e:Error)=>e.message);
+  if(ok?(r!=='ok'||ran!==1):(r==='ok'||ran!==0))throw new Error('token '+JSON.stringify(rpc)+' '+r+' ran='+ran);
+ }
+});

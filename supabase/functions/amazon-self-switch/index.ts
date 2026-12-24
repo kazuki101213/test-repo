@@ -71,11 +71,25 @@ export async function switchToSelf(svc:any,input:Obj,connect:(id:AmazonAccountId
  if(switchError||ok!==true)throw new SafeError(409,'Amazon側は自己発送に変わりましたが、アプリの販売先を変えられませんでした。画面を開き直して、もう一度「自己発送に切り替え」を押してください（Amazonへは送り直しません）。');
  return{switched:true,salesChannel:to,amazon:amazonResult};
 }
+// 2026-12-24：運用の自動処理（Claude）も、Amazon定期処理と同じトークン（vault の amazon_daily_sync_token）で切り替えられるようにする。
+// ユーザー指示「私の作業はないようにして」。確かめ方は amazon-fba-returns などと同じ verify_amazon_cron_token。失敗したら何も変えない。
+export async function switchWithToken(svc:any,token:string,body:unknown,run:(svc:any,input:Obj)=>Promise<Obj>=switchToSelf){
+ if(!/^[0-9a-f]{64}$/.test(token))throw new SafeError(401,'定期処理の認証が必要です。');
+ const {data:verified,error}=await svc.rpc('verify_amazon_cron_token',{p_token:token});
+ if(error||verified!==true)throw new SafeError(401,'定期処理の認証に失敗しました。');
+ return run(svc,body as Obj);
+}
 export async function handler(req:Request):Promise<Response>{
  const respond=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers});
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});if(req.method!=='POST')return respond(405,{error:'POSTのみ利用できます。'});
  try{
   const options={auth:{persistSession:false,autoRefreshToken:false},db:{schema:'app'}};
+  const cronToken=req.headers.get('x-amazon-cron-token');
+  if(cronToken!==null){
+   if(!/^[0-9a-f]{64}$/.test(cronToken))throw new SafeError(401,'定期処理の認証が必要です。');
+   const svc=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,options);
+   return respond(200,await switchWithToken(svc,cronToken,await req.json().catch(()=>null)));
+  }
   const authorization=req.headers.get('authorization')??'';if(!/^Bearer\s+\S+$/i.test(authorization))throw new SafeError(401,'ログインが必要です。');
   const sb=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{...options,global:{headers:{Authorization:authorization}}});
   const {data:user,error:authError}=await sb.auth.getUser(authorization.replace(/^Bearer\s+/i,''));if(authError||!user.user)throw new SafeError(401,'ログインが無効です。');
