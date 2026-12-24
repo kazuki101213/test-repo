@@ -161,7 +161,8 @@ async function work(req: Request): Promise<Response> {
     type Outcome = { index: number; kind: 'original' | 'dropped'; photo?: Photo; reason?: string; accessories?: string[] };
     const outcomes = await pool(photos, 3, async (photo): Promise<Outcome> => {
       try {
-        if (Date.now() > geminiDeadline - 10000) return { index: photo.index, kind: 'dropped', reason: '時間切れ' };
+        // 時間が足りないときも外さずに使う（判定できなかった写真として案内に数える）。
+        if (Date.now() > geminiDeadline - 10000) return { index: photo.index, kind: 'original', photo, accessories: [], reason: '時間切れ' };
         const j = await judge(key, judgeModel, photo, geminiDeadline);
         if (planFor(j) === 'drop') return { index: photo.index, kind: 'dropped', reason: j.accessories.join('・') + 'だけの写真', accessories: j.accessories };
         return { index: photo.index, kind: 'original', photo, accessories: j.accessories };
