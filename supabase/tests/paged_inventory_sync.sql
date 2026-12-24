@@ -190,10 +190,12 @@ set local role authenticated;
 set local request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
 do $$declare page jsonb;begin
   page:=app.read_inventory_page('management','{"queryField":"serial","query":"990203"}',50,'{}');
-  if (select count(*) from jsonb_array_elements(page->'rows') d
-      where d->>'title' in ('parent grouping fixture','unrelated resale fixture')
-        and d->>'memo'='fixture purchase note' and d->>'latest_comment'='fixture fault report')<>2 then
-    raise exception 'Assignee report did not appear, or an unrelated/blank message displaced it';
+  -- 2026-12-25 ユーザー指示：納品担当者からのコメントには動作不良の報告を混ぜない（空白だけのコメントや他の人のコメントも出さない）。
+  if not exists(select 1 from jsonb_array_elements(page->'rows') d where d->>'title'='parent grouping fixture'
+        and d->>'memo'='fixture purchase note' and d->>'latest_comment'='fixture earlier deliverer message')
+     or not exists(select 1 from jsonb_array_elements(page->'rows') d where d->>'title'='unrelated resale fixture'
+        and d->>'memo'='fixture purchase note' and d->>'latest_comment' is null) then
+    raise exception 'The deliverer comment showed a fault report, a blank message or another person''s message';
   end if;
 end $$;
 

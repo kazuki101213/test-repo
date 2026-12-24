@@ -46239,3 +46239,22 @@ update app.items i set sales_account_id=null
    and not exists(select 1 from app.seller_operations o where o.item_id=i.id and o.account_id=i.sales_account_id);
 
 
+-- ▼▼▼ 20261225010000_deliverer_comment_only.sql ▼▼▼
+
+-- 2026-12-25 ユーザー指示：在庫の「納品担当者からのコメント」は、納品担当者のコメントだけにする（動作不良の報告を混ぜない）。
+do $$
+declare d text; n text; o text;
+begin
+  d:=pg_get_viewdef('app.v_inventory_display'::regclass,true);
+  o:='
+                UNION ALL
+                 SELECT raw.malfunction_comment,
+                    raw.malfunction_reported_at,
+                    NULL::uuid AS uuid
+                  WHERE raw.malfunction_reported_by = raw.deliverer_id AND raw.malfunction_comment ~ ''[^[:space:]]''::text';
+  if strpos(d,o)=0 then raise exception 'v_inventory_display の置き換え元が見つかりません'; end if;
+  n:=replace(d,o,'');
+  execute 'create or replace view app.v_inventory_display as '||n;
+end $$;
+
+
