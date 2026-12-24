@@ -59,15 +59,8 @@ async function hydrateDeliveryTasks(tasks: DeliveryTask[], includeAssignees: boo
     }
     return names;
   };
-  const [rows, names] = await Promise.all([resolveWorkingReturnTracking(tasks), loadNames()]);
+  const [rows, names] = await Promise.all([tasks, loadNames()]);
   return rows.map(task => includeAssignees ? { ...task, deliverer_name: names.get(task.deliverer_id ?? '') ?? null } : task);
-}
-
-function resolveWorkingReturnTracking(tasks: DeliveryTask[]): DeliveryTask[] {
-  return tasks.map(task => task.marketplace === '動作品Amazon返品' ? {
-    ...task,
-    tracking_no: task.tracking_no || (/^X[A-Z0-9]{9}$/.test(task.title.trim()) ? task.title.trim() : null),
-  } : task);
 }
 
 export interface DeliveryItemNotice {

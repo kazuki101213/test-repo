@@ -13,12 +13,12 @@ export const deliverySearchFields = [
 export type DeliverySearchField = typeof deliverySearchFields[number]['value'];
 export const normalizeSearch = (value: string) => value.normalize('NFKC').toLocaleLowerCase().replace(/[\s‐‑–—−ー]/g, '');
 
-export function deliverySearchValue(task: DeliveryTask, field: DeliverySearchField, originalIds: Map<string, string>): string {
+export function deliverySearchValue(task: DeliveryTask, field: DeliverySearchField, _originalIds?: Map<string, string>): string {
   if (field === 'serial') return task.sku.match(/^(\d+[a-z]*)-/i)?.[1]?.toLowerCase() ?? String(task.lot_seq ?? '');
   if (field === 'model') return productModelText(task);
   if (field === 'accessory_name') return task.is_accessory ? task.title : '';
-  if (field === 'marketplace_item_id') return (task.is_accessory || task.marketplace === '動作品Amazon返品'
-    ? task.marketplace_item_id : originalIds.get(task.id) || task.original_marketplace_item_id || task.marketplace_item_id) ?? '';
+  // 2026-12-24：商品IDの検索は、画面に出している商品ID（その行の欄）で行う。
+  if (field === 'marketplace_item_id') return task.marketplace_item_id ?? '';
   return task[field] ?? '';
 }
 

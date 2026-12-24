@@ -267,7 +267,7 @@ export default function Spares({ me }: { me: Staff }) {
       <td><EditableSpare row={row} field="marketplace" onEdit={setEditFor}><span className="inventory-label" style={inventorySiteStyle(row.marketplace)}>{row.purchase_account_label || siteDisplayName(row.marketplace) || '—'}</span></EditableSpare></td>
       <td><span className="reference-value"><EditableSpare row={row} field="marketplace_item_id" onEdit={setEditFor}>{row.marketplace_item_id || '—'}</EditableSpare><SpareLinks row={row} kind="product" /></span></td>
       <td><EditableSpare row={row} field="tracking_no" onEdit={setEditFor}>{row.tracking_no || '—'}</EditableSpare></td>
-      <td><span className="reference-value"><EditableSpare row={row} field="usage_note" onEdit={setEditFor}>{row.usage_note || (row.used_for_item_id ? '商品へ割当済み' : '—')}</EditableSpare><SpareLinks row={row} kind="usage" /></span></td>
+      <td><span className="reference-value"><EditableSpare row={row} field="usage_note" onEdit={setEditFor}>{row.usage_note || '—'}</EditableSpare><SpareLinks row={row} kind="usage" /></span></td>
       {me.role === 'admin' && <td>{selection(row)}</td>}
     </tr>)}</tbody></table></div></>}
     </div>
