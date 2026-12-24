@@ -29,8 +29,9 @@ for(const value of [null,0]) {
  assert.equal(filters.exports.salePrice({...accessory,sold_price:value}),value);
  assert.equal(filters.exports.salePayout({...accessory,payout_amount:value}),value);
 }
-assert.equal(filters.exports.salePrice({...row,product_sold_price:9999}),9999);
-assert.equal(filters.exports.salePayout({...row,product_payout_amount:8888}),8888);
+// 2026-12-24：販売価格・振込金額はその行の欄をそのまま出す（通番号グループの値に置き換えない）。
+assert.equal(filters.exports.salePrice({...row,sold_price:1500,product_sold_price:9999}),1500);
+assert.equal(filters.exports.salePayout({...row,payout_amount:1200,product_payout_amount:8888}),1200);
 assert.equal(apply(rows,{sold_price:f(['200'])})[0].id,'2');
 let cursor=0,dirty=true,pending=[],tree,lastRequest;const hooks=[];
 const react={useState(v){const i=cursor++;if(!hooks[i])hooks[i]={value:typeof v==='function'?v():v};return[hooks[i].value,n=>{hooks[i].value=typeof n==='function'?n(hooks[i].value):n;dirty=true;}];},useRef(v){return hooks[cursor++]??={current:v};},useMemo(fn,deps){const i=cursor++,h=hooks[i];if(!h||deps.some((d,j)=>d!==h.deps[j]))hooks[i]={value:fn(),deps};return hooks[i].value;},useCallback(fn,deps){return this.useMemo(()=>fn,deps);},useEffect(fn,deps){const i=cursor++,h=hooks[i];if(!h||deps.some((d,j)=>d!==h.deps[j])){h?.cleanup?.();const next=hooks[i]={deps};pending.push(()=>{next.cleanup=fn();});}}};
@@ -105,5 +106,5 @@ function all(n,out=[]){if(!n||typeof n!=='object')return out;if(Array.isArray(n)
 })().catch(e=>{console.error(e);process.exitCode=1;});
 
 for(const returned of [{...row,status:'返品処理',days_in_stock:100,days_to_sell:50},{...row,status:'返品処理',product_sold_on:'2026-10-20',purchased_at:'2026-10-01'}]){assert.equal(filters.exports.saleDays(returned),null);assert.equal(filters.exports.inventoryColumns.sold_days.value(returned),null);assert.equal(apply([returned],{sold_days:f(null,'1','200')}).length,0);}
-assert.equal(filters.exports.saleDays({...row,status:'出品中',product_sold_on:null,days_in_stock:10}),10);
-assert.equal(filters.exports.saleDays({...row,status:'販売済',product_sold_on:'2026-10-20',purchased_at:'2026-10-01'}),19);
+assert.equal(filters.exports.saleDays({...row,status:'出品中',sold_on:null,days_in_stock:10}),10);
+assert.equal(filters.exports.saleDays({...row,status:'販売済',sold_on:'2026-10-20',purchased_at:'2026-10-01'}),19);

@@ -1,5 +1,5 @@
 import {salesChannelLabel,siteDisplayName} from '@bussan/shared';
-import { isSeparateAccessory, productModelText, staffDisplayName } from '@bussan/shared';
+import { productModelText, staffDisplayName } from '@bussan/shared';
 import type { InventoryItem } from './api';
 import { productSerial } from './inventory';
 
@@ -16,7 +16,7 @@ export const saleDays = (i: InventoryItem):number|null => i.status==='返品処�
   ? Math.round((Date.parse(i.sold_on+'T00:00:00Z')-Date.parse(i.purchased_at+'T00:00:00Z'))/86400000)
   : i.days_in_stock ?? i.days_to_sell;
 // 2026-12-24：通番号の検索・絞り込みは、画面に出している通番号（同梱の付属品は本体の番号）で行う。
-export const shownInventorySerial = (i: InventoryItem) => i.is_accessory && !isSeparateAccessory(i) && i.inventory_parent_serial ? i.inventory_parent_serial.toLowerCase() : productSerial(i.sku, i.lot_seq);
+export const shownInventorySerial = (i: InventoryItem) => { const own = productSerial(i.sku, i.lot_seq); return i.is_accessory && !/^\d+c+$/i.test(own) && i.inventory_parent_serial ? i.inventory_parent_serial.toLowerCase() : own; };
 export const inventoryColumns: Record<string, InventoryColumn> = {
   photo: { label: 'Amazonの写真', value: i => i.amazon_image_url ? 'あり' : 'なし' },
   serial: { label: '通番号', value: i => shownInventorySerial(i) },

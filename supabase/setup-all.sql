@@ -46067,20 +46067,6 @@ drop trigger if exists seller_listings_fill_sales_account on app.seller_listings
 create trigger seller_listings_fill_sales_account after insert or update of active, account_id, verified_sale, channel
   on app.seller_listings for each row execute function app.fill_sales_account_from_listing();
 
--- 出品前（受取前・検品中・商品登録前、未販売）の本体で販売アカウントが空なら、出品するときに使うアカウント（listing_account_for：出品記録、なければ既定）をそのまま欄に入れる。
-create or replace function app.fill_planned_sales_account()
-returns trigger language plpgsql security definer set search_path to 'pg_catalog', 'app' as $$
-begin
-  if new.sales_account_id is null and new.sold_on is null and new.status in ('受取前','検品中','商品登録前')
-     and not (new.is_accessory and new.parent_item_id is not null and not app.is_standalone_accessory_serial(new.sku,new.lot_seq)) then
-    new.sales_account_id:=app.listing_account_for(new);
-  end if;
-  return new;
-end $$;
-drop trigger if exists zz_l_items_fill_planned_sales_account on app.items;
-create trigger zz_l_items_fill_planned_sales_account before insert or update of sales_channel, sales_account_id, status on app.items
-  for each row execute function app.fill_planned_sales_account();
-
 -- 同梱の付属品の販売アカウントは本体と同じ（2026-10-05 ユーザー指示：本体と付属品の販売情報は連動）。
 create or replace function app.sync_accessory_sales_account()
 returns trigger language plpgsql security definer set search_path to 'pg_catalog', 'app' as $$
@@ -46216,12 +46202,6 @@ from (
 ) src
 where i.id=src.id and src.account_id is not null;
 
--- 出品前の本体：出品するときに使うアカウントを欄に入れる（画面に出ていた値と同じ）。
-update app.items i set sales_account_id=app.listing_account_for(i)
- where i.sales_account_id is null and i.sold_on is null and i.status in ('受取前','検品中','商品登録前')
-   and not (i.is_accessory and i.parent_item_id is not null and not app.is_standalone_accessory_serial(i.sku,i.lot_seq))
-   and app.listing_account_for(i) is not null;
-
 -- 同梱の付属品：販売先を本体に合わせる（連動のルール。食い違っていたのは2649の付属品1件）。
 -- ほかの連動の欄（状態・日付・金額・担当者）が本体と全部同じ行だけ、販売先を本体に合わせる（本体の値は変わらない）。
 update app.items a set sales_channel=p.sales_channel
@@ -46239,5 +46219,23 @@ update app.items a set sales_account_id=p.sales_account_id
    and not app.is_standalone_accessory_serial(a.sku,a.lot_seq)
    and a.sales_channel is not distinct from p.sales_channel
    and a.sales_account_id is distinct from p.sales_account_id and p.sales_account_id is not null;
+
+
+-- ▼▼▼ 20261224204000_drop_planned_sales_account_fill.sql ▼▼▼
+
+-- 2026-12-24：出品前の商品に「既定の販売アカウント」を欄へ入れる処理（20261224203000 の fill_planned_sales_account）をやめる。
+-- 理由：既定のアカウントを先に欄へ入れると、あとで実際に別のアカウントで出品したときに欄が既定のまま残り、画面と実際の出品先がまたずれるため。
+-- 販売アカウントの欄には、実際の出品のアカウントか、人が選んだアカウントだけを入れる。
+drop trigger if exists zz_l_items_fill_planned_sales_account on app.items;
+drop function if exists app.fill_planned_sales_account();
+
+-- 上の処理で既定のアカウントが入った出品前の本体（2656・2618 の2件）を空に戻す（控えで空だった行、出品記録がない行だけ）。
+update app.items i set sales_account_id=null
+  from app.backup_20261224_screen_column_items b
+ where b.id=i.id and b.sales_account_id is null and i.sales_account_id is not null
+   and i.sold_on is null and i.status in ('受取前','検品中','商品登録前') and not i.is_accessory
+   and i.sales_account_id=app.default_marketplace_seller_account(i.sales_channel)
+   and not exists(select 1 from app.seller_listings l where l.item_id=i.id and l.account_id=i.sales_account_id)
+   and not exists(select 1 from app.seller_operations o where o.item_id=i.id and o.account_id=i.sales_account_id);
 
 

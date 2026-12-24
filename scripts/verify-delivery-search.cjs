@@ -13,8 +13,8 @@ for(const [field,query] of checks){assert(matches(task,field,query));assert(!mat
 assert.equal(deliverySearchValue({...task,model_no:null},'model',ids),'未登録');assert(!matches({...task,model_no:null},'model','X001EMTLVR'));
 assert(matches({...task,model_no:null,title:'iBasso Nunchaku'},'model','nunchaku'));
 ids.set(task.id,'ORIGINAL-ID');assert.equal(deliverySearchValue(task,'marketplace_item_id',ids),'ENA998');
-assert.equal(deliverySearchValue({...task,marketplace:'Amazon返品'},'marketplace_item_id',ids),'ORIGINAL-ID');
-assert(!matches({...task,marketplace:'Amazon返品'},'marketplace_item_id','ENA998'),'A hidden stale product ID should not match');
+assert.equal(deliverySearchValue({...task,marketplace:'Amazon返品'},'marketplace_item_id',ids),'ENA998'); // 2026-12-24：商品IDの検索は画面に出している商品ID（その行の欄）で行う。
+assert(!matches({...task,marketplace:'Amazon返品'},'marketplace_item_id','ORIGINAL-ID'),'A product ID that is not shown should not match');
 const accessory={...task,is_accessory:true,marketplace:'ヤフオク',title:'純正リモコン',marketplace_item_id:'ACCESSORY-ID',original_marketplace_item_id:'ORIGINAL-ID'};
 assert(matches(accessory,'accessory_name','リモコン'));
 assert(!matches({...accessory,is_accessory:false},'accessory_name','リモコン'));
