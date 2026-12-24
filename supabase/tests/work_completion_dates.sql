@@ -171,7 +171,7 @@ begin
   if notice is null or notice->>'external_id'<>'m12000000001' or notice->>'kind'<>'send' then
     raise exception 'Mercari return purchase route missing';
   end if;
-  if app.extension_claim_supplier_operation((notice->>'id')::uuid,'mercari-2') or
+  if app.extension_claim_supplier_operation((notice->>'id')::uuid,'mercari-1') or
     not app.extension_claim_supplier_operation((notice->>'id')::uuid,'mercari-2') then
     raise exception 'Mercari return account claim failed';
   end if;
