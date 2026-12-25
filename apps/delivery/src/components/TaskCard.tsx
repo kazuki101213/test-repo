@@ -12,7 +12,7 @@ import './approvedInventory.css';
 const SellerPanel=lazy(()=>import('./SellerPanel')); 
 
 const MARKETPLACE_HOSTS: Record<string, string[]> = {
-  'メルカリ': ['mercari.com'],
+  'メルカリ': ['mercari.com', 'mercari-shops.com'],
   'ヤフオク': ['auctions.yahoo.co.jp'],
   'ヤフフリ': ['paypayfleamarket.yahoo.co.jp'],
   'PayPayフリマ': ['paypayfleamarket.yahoo.co.jp'],
