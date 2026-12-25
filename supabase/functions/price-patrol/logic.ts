@@ -97,6 +97,18 @@ export function keepaPatrolPrice(offers: KeepaOffer[], nowMs: number, scope: Off
   return { ...soldResult, soldMedian: soldResult.price, liveLowest, price };
 }
 
+// 2026-12-25 ユーザー指示「売れた実績があるものは、自分で販売した過去の履歴60日間の中央値と3で出た数字の高い方」：
+//   自分たちがAmazon（FBA・自己発送）で60日以内に売った値段の中央値（上下は外さない）と、Keepaの売れた値段の中央値（上下1件ずつ外した）の高いほう。
+//   自分たちの売上が60日以内に無ければKeepaの中央値だけ。Keepaの売れた実績が3件未満なら今までどおり書き換えない。
+export const OWN_SALE_CHANNELS = ['FBA', 'FBA1', 'FBA2', '自己発送', '自己発送1', '自己発送2'];
+export function ownSoldMedian(prices: number[]) {
+  const ok = prices.filter(p => Number.isFinite(p) && p > 0);
+  return ok.length ? median(ok) : null;
+}
+export function withOwnSales(keepaPrice: number | null, ownMedian: number | null) {
+  return keepaPrice === null ? null : Math.max(keepaPrice, ownMedian ?? 0);
+}
+
 /** 比べるための記録：FBAだけ・全部で計算した値（反映には使わない） */
 export function keepaScopeCompare(offers: KeepaOffer[], nowMs: number) {
   const pick = (scope: OfferScope) => { const r = keepaPatrolPrice(offers, nowMs, scope); return { price: r.price, soldMedian: r.soldMedian, liveLowest: r.liveLowest, sold: r.prices.length }; };

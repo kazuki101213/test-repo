@@ -8,7 +8,7 @@
 //   差が10%以内なら（2026-12-01 25%から変更）販売想定金額を書き換え、振込想定金額・仕入れ目標金額も計算し直す。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
-import { amazonMarketPrice, decide, keepaPatrolPrice, keepaScopeCompare, nextTarget, MIN_SOLD, type AmazonOffer, type KeepaOffer } from './logic.ts';
+import { amazonMarketPrice, decide, keepaPatrolPrice, keepaScopeCompare, nextTarget, ownSoldMedian, withOwnSales, MIN_SOLD, OWN_SALE_CHANNELS, type AmazonOffer, type KeepaOffer } from './logic.ts';
 
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
@@ -162,9 +162,17 @@ async function keepaRound(service: Service, started: number, auth: { token: stri
     if (r.status === 429 || !body?.products) { tally['Keepaトークン待ち'] = (tally['Keepaトークン待ち'] ?? 0) + 1; return; }
     const offers = (body.products[0]?.offers ?? []) as KeepaOffer[];
     const now = Date.now();
-    const { price, prices, trimmed, soldMedian, liveLowest, enough } = keepaPatrolPrice(offers, now, 'prime');
+    const { price: keepaPrice, prices, trimmed, soldMedian, liveLowest, enough } = keepaPatrolPrice(offers, now, 'prime');
+    // 自分たちがAmazonで60日以内に売った値段（読めなければ相場を出さずに次の回へ：自分の売上を見ずに下げないため）
+    const since = new Date(now - 60 * 86400000 + 9 * 3600000).toISOString().slice(0, 10);
+    const own = await service.from('items').select('sold_price').eq('asin', row.asin).eq('status', '販売済')
+      .in('sales_channel', OWN_SALE_CHANNELS).gte('sold_on', since).not('sold_price', 'is', null);
+    if (own.error) throw new Error('自分たちの売上を読み込めませんでした');
+    const ownPrices = (own.data ?? []).map(x => Number(x.sold_price)).filter(p => p > 0).sort((a, b) => a - b);
+    const ownMedian = ownSoldMedian(ownPrices);
+    const price = withOwnSales(keepaPrice, ownMedian);
     const outcome = await settle(service, auth?.token ?? null, row, 'keepa', price,
-      { rule: 'Prime・良い以上・60日以内に売れた（消えた）3件以上の上下1件を外した中央値（今の最安値は記録だけ）', prices, trimmed, soldMedian, liveLowest, compare: keepaScopeCompare(offers, now), tokens: body.tokensConsumed, ...(row.gap_free === true ? { gapFree: true } : {}) },
+      { rule: 'Prime・良い以上・60日以内に売れた（消えた）3件以上の上下1件を外した中央値。自分たちがAmazonで60日以内に売った値段の中央値があれば高いほう（今の最安値は記録だけ）', prices, trimmed, soldMedian, ownPrices, ownMedian, liveLowest, compare: keepaScopeCompare(offers, now), tokens: body.tokensConsumed, ...(row.gap_free === true ? { gapFree: true } : {}) },
       undefined, !enough && prices.length > 0 ? `売れた実績${MIN_SOLD}件未満（反映しない）` : undefined);
     tally[outcome] = (tally[outcome] ?? 0) + 1;
     if (typeof body.tokensLeft === 'number' && body.tokensLeft < KEEPA_RESERVE + KEEPA_COST) return; // 次の1件分と拡張機能の分が無ければ次の回へ

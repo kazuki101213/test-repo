@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { amazonMarketPrice, decide, keepaFbaVeryGoodPrice, keepaMarketPrice, keepaMinutesToMs, keepaLiveLowest, keepaPatrolPrice, keepaScopeCompare, keepaSoldPrice, median, nextTarget } from './logic.ts';
+import { amazonMarketPrice, decide, keepaFbaVeryGoodPrice, keepaMarketPrice, keepaMinutesToMs, keepaLiveLowest, keepaPatrolPrice, keepaScopeCompare, keepaSoldPrice, median, nextTarget, ownSoldMedian, withOwnSales } from './logic.ts';
 
 const now = keepaMinutesToMs(8370000);
 const daysAgo = (d: number) => 8370000 - d * 1440;
@@ -130,4 +130,16 @@ Deno.test('2026-12-25 どちらもPrime：FBAもPrimeの自己発送も入れ、
   assertEquals(cmp.all, { price: 15500, soldMedian: 15500, liveLowest: 12000, sold: 6 }); // 8000〜18000の上下を外して 9000,15000,16000,17000 → 15500
   // FBAなのに Keepa で isPrime が付いていない出品も Prime に入れる
   assertEquals(keepaLiveLowest([o(true, false, 0, 13000), o(false, true, 0, 14000)], now), 13000);
+});
+
+Deno.test('2026-12-25 売れた実績があるものは自分たちの60日の売値の中央値とKeepaの中央値の高いほう', () => {
+  // BDZ-ZW550：自分たちのAmazonの売値 14,980×3・16,980 → 中央値14,980
+  const own = ownSoldMedian([14980, 14980, 14980, 16980]);
+  assertEquals(own, 14980);
+  assertEquals(withOwnSales(14740, own), 14980); // 自分の売値のほうが高い
+  assertEquals(withOwnSales(18000, own), 18000); // Keepaのほうが高い
+  assertEquals(withOwnSales(15000, null), 15000); // 60日以内に自分の売上が無い
+  assertEquals(withOwnSales(null, own), null); // Keepaの売れた実績3件未満なら書き換えない
+  assertEquals(ownSoldMedian([]), null);
+  assertEquals(ownSoldMedian([0, 12000, 14000]), 13000); // 0円は使わない
 });
