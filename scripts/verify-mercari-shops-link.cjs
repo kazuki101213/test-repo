@@ -1,6 +1,6 @@
 // 2026-12-25 ユーザー指示：メルカリShopsの「↗」は、買った人しか見られない注文画面ではなく、誰でも見られる商品ページを開く。
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const src=fs.readFileSync('packages/shared/src/noticeUrl.ts','utf8').replace(/^import .*\n/m,'').replace(/export function/,'function').replace(/:string\|null/g,'').replace(/:\[string\[\],RegExp,string\]\[\]/,'');
+const src=fs.readFileSync('packages/shared/src/noticeUrl.ts','utf8').replace(/export const shopsProductIds = new Map<string, string>\(\);\n/,'').replace(/export function/,'function').replace(/:string\|null/g,'').replace(/:\[string\[\],RegExp,string\]\[\]/,'');
 const shopsProductIds=new Map([['2Jb9BJppVtmPQu5AXJAFPA','2JXXXXabcdef1234567890']]);
 const noticeProductUrl=new Function('shopsProductIds',src+';return noticeProductUrl;')(shopsProductIds);
 assert.equal(noticeProductUrl('メルカリ','2Jb9BJppVtmPQu5AXJAFPA','https://mercari-shops.com/orders/2Jb9BJppVtmPQu5AXJAFPA'),'https://jp.mercari.com/shops/product/2JXXXXabcdef1234567890','商品番号があれば商品ページ');
