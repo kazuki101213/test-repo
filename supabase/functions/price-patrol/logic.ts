@@ -54,10 +54,12 @@ export function keepaFbaVeryGoodPrice(offers: KeepaOffer[], nowMs: number) {
 // 2026-12-25 ユーザー指示（BDZ-ZW550 が取り下げらしい9,904円などに引っぱられて14,740円になったため）：
 //   ・90日→60日
 //   ・売れた値段のいちばん高い1件と低い1件を外してから中央値
-//   ・今出ている「非常に良い」の最安値（Prime）と比べて、高いほうを相場にする（keepaPatrolPrice）
+//   ・（今出ている「非常に良い」の最安値と比べて高いほうを選ぶ決まりは、同じ日に「4番はなしで」でやめた。下を参照）
 //   ・今の商品リストの値段との差が10%以内なら反映（decide、今までどおり）
 // 2026-12-25 ユーザー指示「どっちもプライムにして」：売れた値段・今の最安値とも、実績のあり・なしに関係なく Prime の出品（FBA と Prime の自己発送）で見る。
 //   差を確かめるため、FBAだけ・全部（Primeでない自己発送も入れる）でも同じ計算をして記録する（反映には使わない）。
+// 2026-12-25 ユーザー指示「4番はなしで」：今の「非常に良い」の最安値と比べて高いほうを選ぶのはやめる。
+//   相場は売れた値段（上下1件ずつ外した中央値）だけ。今の最安値は記録として残すだけで、相場には使わない。
 export const SOLD_DAYS = 60;
 export const GONE_DAYS = 2;
 export const MIN_SOLD = 3;
@@ -87,11 +89,11 @@ export function keepaLiveLowest(offers: KeepaOffer[], nowMs: number, scope: Offe
   return prices.length ? Math.min(...prices) : null;
 }
 
-/** 巡回の相場：売れた値段（上下1件ずつ外した中央値）と今の「非常に良い」の最安値の高いほう。売れた実績が3件未満なら null（書き換えない）。 */
+/** 巡回の相場：売れた値段（上下1件ずつ外した中央値）だけ。売れた実績が3件未満なら null（書き換えない）。今の最安値は記録用で相場には使わない。 */
 export function keepaPatrolPrice(offers: KeepaOffer[], nowMs: number, scope: OfferScope = 'prime') {
   const soldResult = keepaSoldPrice(offers, nowMs, scope);
   const liveLowest = keepaLiveLowest(offers, nowMs, scope);
-  const price = soldResult.price === null ? null : Math.max(soldResult.price, liveLowest ?? 0);
+  const price = soldResult.price;
   return { ...soldResult, soldMedian: soldResult.price, liveLowest, price };
 }
 
