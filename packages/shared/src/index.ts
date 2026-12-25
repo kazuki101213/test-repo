@@ -26,6 +26,8 @@ export * from './workflow';
 export * from './seller';
 
 export * from './noticeUrl';
+export * from './shopsProducts';
+export * from './shopsProductIds';
 
 export * from './sessionReads';
 export * from './readCache';

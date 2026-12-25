@@ -1,4 +1,5 @@
 import { applicationModeKey, canOpenManagement, canUseBidCalculator, isAppOwner, opensManagementByDefault, switchApplication, staffDisplayName } from '@bussan/shared';
+import { loadShopsProducts } from '@bussan/shared';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { loadSession, signOut } from '@bussan/shared';
 import type { Session } from '@bussan/shared';
@@ -50,6 +51,9 @@ function ApprovedInvoiceLink({ target, staff, onNavigationChange }: {
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
+  // 2026-12-25：メルカリShopsの商品ページ番号をログイン後に読み込み、読めたら画面を描き直す（↗を商品ページにするため）。
+  const [, setShopsProductsVersion] = useState(0);
+  useEffect(() => { if (!session) return; let live = true; void loadShopsProducts().then(ok => { if (live && ok) setShopsProductsVersion(v => v + 1); }); return () => { live = false; }; }, [session?.user.id]);
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fbaSelectedIds,setFbaSelectedIds] = useState<string[]>([]);

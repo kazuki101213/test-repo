@@ -1,10 +1,13 @@
-// 2026-12-25 ユーザー指示：メルカリShopsの注文番号を商品IDにした行でも、↗で仕入先（注文画面）を開ける。
+// 2026-12-25 ユーザー指示：メルカリShopsの「↗」は、買った人しか見られない注文画面ではなく、誰でも見られる商品ページを開く。
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const src=fs.readFileSync('packages/shared/src/noticeUrl.ts','utf8').replace(/export function/,'function').replace(/:string\|null/g,'').replace(/:\[string\[\],RegExp,string\]\[\]/,'');
-const noticeProductUrl=new Function(src+';return noticeProductUrl;')();
-assert.equal(noticeProductUrl('メルカリ','2Jb9BJppVtmPQu5AXJAFPA',null),'https://mercari-shops.com/orders/2Jb9BJppVtmPQu5AXJAFPA');
+const src=fs.readFileSync('packages/shared/src/noticeUrl.ts','utf8').replace(/^import .*\n/m,'').replace(/export function/,'function').replace(/:string\|null/g,'').replace(/:\[string\[\],RegExp,string\]\[\]/,'');
+const shopsProductIds=new Map([['2Jb9BJppVtmPQu5AXJAFPA','2JXXXXabcdef1234567890']]);
+const noticeProductUrl=new Function('shopsProductIds',src+';return noticeProductUrl;')(shopsProductIds);
+assert.equal(noticeProductUrl('メルカリ','2Jb9BJppVtmPQu5AXJAFPA','https://mercari-shops.com/orders/2Jb9BJppVtmPQu5AXJAFPA'),'https://jp.mercari.com/shops/product/2JXXXXabcdef1234567890','商品番号があれば商品ページ');
+assert.equal(noticeProductUrl('メルカリ','2Jb3xtEwXyi7DGgE52jmgG','https://mercari-shops.com/orders/2Jb3xtEwXyi7DGgE52jmgG'),null,'商品番号がまだ無ければ注文画面に飛ばさず矢印なし');
 assert.equal(noticeProductUrl('メルカリ','m12345678901',null),'https://jp.mercari.com/item/m12345678901');
-assert.equal(noticeProductUrl('ヤフオク','2Jb9BJppVtmPQu5AXJAFPA',null),null,'ほかのサイトには当てない');
-assert.equal(noticeProductUrl('メルカリ','2Jb9BJpp',null),null,'長さが違うものは当てない');
-assert.match(fs.readFileSync('apps/delivery/src/components/TaskCard.tsx','utf8'),/'メルカリ': \['mercari\.com', 'mercari-shops\.com'\]/);
-console.log('PASS: mercari shops link');
+assert.equal(noticeProductUrl('メルカリ','order_2JShPrHFbkfV4FVJfJm2UA','https://jp.mercari.com/shops/product/2JK2Dw74VNvQiiz8wGDNHH'),'https://jp.mercari.com/shops/product/2JK2Dw74VNvQiiz8wGDNHH','昔の行は保存した商品ページ');
+assert.doesNotMatch(fs.readFileSync('packages/shared/src/noticeUrl.ts','utf8'),/mercari-shops\.com\/orders/);
+assert.doesNotMatch(fs.readFileSync('apps/delivery/src/components/TaskCard.tsx','utf8'),/mercari-shops\.com/);
+for(const p of ['apps/admin/src/App.tsx','apps/delivery/src/App.tsx'])assert.match(fs.readFileSync(p,'utf8'),/loadShopsProducts\(\)/);
+console.log('PASS: mercari shops product link');
