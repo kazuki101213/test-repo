@@ -49,9 +49,14 @@ export function keepaFbaVeryGoodPrice(offers: KeepaOffer[], nowMs: number) {
 //   2026-12-02 の「7日以内に出ている出品の中央値」は、まだ売れていない言い値を相場にしていたためやめた。
 //   ・Amazonから消えた出品（＝売れた出品）の、最後の値段だけを使う。今も出ている出品は使わない
 //   ・取り寄せると今の出品は最終確認が今日になるので、最終確認から2日以上たった出品を「消えた」とみなす
-//   ・90日以内。ほぼ新品／非常に良い／良い（実績ありはFBA、実績なしはPrime）。自分たちの出品も入れる
-//   ・3件以上あるときだけ中央値。2件以下は書き換えない
-export const SOLD_DAYS = 90;
+//   ・ほぼ新品／非常に良い／良い（実績ありはFBA、実績なしはPrime）。自分たちの出品も入れる
+//   ・3件以上あるときだけ。2件以下は書き換えない
+// 2026-12-25 ユーザー指示（BDZ-ZW550 が取り下げらしい9,904円などに引っぱられて14,740円になったため）：
+//   ・90日→60日
+//   ・売れた値段のいちばん高い1件と低い1件を外してから中央値
+//   ・今出ている「非常に良い」の最安値（実績ありはFBA、実績なしはPrime）と比べて、高いほうを相場にする（keepaPatrolPrice）
+//   ・今の商品リストの値段との差が10%以内なら反映（decide、今までどおり）
+export const SOLD_DAYS = 60;
 export const GONE_DAYS = 2;
 export const MIN_SOLD = 3;
 export function keepaSoldPrice(offers: KeepaOffer[], nowMs: number, sold: boolean) {
@@ -62,7 +67,27 @@ export function keepaSoldPrice(offers: KeepaOffer[], nowMs: number, sold: boolea
     .map(o => lastOfferPrice(o.offerCSV))
     .filter((p): p is number => p !== null)
     .sort((a, b) => a - b);
-  return { price: prices.length >= MIN_SOLD ? median(prices) : null, prices, enough: prices.length >= MIN_SOLD };
+  const enough = prices.length >= MIN_SOLD;
+  const trimmed = enough ? prices.slice(1, -1) : [];
+  return { price: enough ? median(trimmed) : null, prices, trimmed, enough };
+}
+
+/** 今出ている（最終確認が2日以内の）「非常に良い」の最安値。実績ありはFBA、実績なしはPrime。自分たちの出品も入れる。 */
+export function keepaLiveLowest(offers: KeepaOffer[], nowMs: number, sold: boolean) {
+  const newest = nowMs - GONE_DAYS * 86400000;
+  const prices = offers
+    .filter(o => (sold ? o.isFBA === true : o.isPrime === true) && o.condition === 3 && o.lastSeen && keepaMinutesToMs(o.lastSeen) > newest)
+    .map(o => lastOfferPrice(o.offerCSV))
+    .filter((p): p is number => p !== null);
+  return prices.length ? Math.min(...prices) : null;
+}
+
+/** 巡回の相場：売れた値段（上下1件ずつ外した中央値）と今の「非常に良い」の最安値の高いほう。売れた実績が3件未満なら null（書き換えない）。 */
+export function keepaPatrolPrice(offers: KeepaOffer[], nowMs: number, sold: boolean) {
+  const soldResult = keepaSoldPrice(offers, nowMs, sold);
+  const liveLowest = keepaLiveLowest(offers, nowMs, sold);
+  const price = soldResult.price === null ? null : Math.max(soldResult.price, liveLowest ?? 0);
+  return { ...soldResult, soldMedian: soldResult.price, liveLowest, price };
 }
 
 export type AmazonOffer = {
