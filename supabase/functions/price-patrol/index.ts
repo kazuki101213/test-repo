@@ -2,12 +2,13 @@
 //   2026-12-01 ユーザー指定：全部Keepaで4日に1回。
 //   2026-12-19 ユーザー指示：売れた実績で決める。90日以内にAmazonから消えた出品（自社も入れる）が3件以上あるときだけ中央値（logic.ts の keepaSoldPrice）
 //   2026-12-25 ユーザー指示：60日以内・売れた値段の上下1件を外した中央値と、今の「非常に良い」の最安値の高いほう（logic.ts の keepaPatrolPrice）。差10%以内なら反映
+//   2026-12-25 ユーザー指示：実績のあり・なしとも Prime の出品で見る。FBAだけ・全部の値も detail.compare に記録（比べるだけ）
 //   （Amazon SP-APIの最安値で見る amazonRound は、only:'amazon' を付けて手で呼んだときだけ動く）
 //   2026-12-19 ユーザー指示：新しい決まりで一回りするまでは10%の制限を外す（印 app.price_patrol_gap_free がある商品だけ。1回確かめたら印が消える）
 //   差が10%以内なら（2026-12-01 25%から変更）販売想定金額を書き換え、振込想定金額・仕入れ目標金額も計算し直す。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
-import { amazonMarketPrice, decide, keepaPatrolPrice, nextTarget, MIN_SOLD, type AmazonOffer, type KeepaOffer } from './logic.ts';
+import { amazonMarketPrice, decide, keepaPatrolPrice, keepaScopeCompare, nextTarget, MIN_SOLD, type AmazonOffer, type KeepaOffer } from './logic.ts';
 
 const marketplace = 'A1VC38T7YXB528';
 const endpoint = 'https://sellingpartnerapi-fe.amazon.com';
@@ -160,10 +161,10 @@ async function keepaRound(service: Service, started: number, auth: { token: stri
     const body = await r.json().catch(() => ({}));
     if (r.status === 429 || !body?.products) { tally['Keepaトークン待ち'] = (tally['Keepaトークン待ち'] ?? 0) + 1; return; }
     const offers = (body.products[0]?.offers ?? []) as KeepaOffer[];
-    const sold = row.has_sold_before === true;
-    const { price, prices, trimmed, soldMedian, liveLowest, enough } = keepaPatrolPrice(offers, Date.now(), sold);
+    const now = Date.now();
+    const { price, prices, trimmed, soldMedian, liveLowest, enough } = keepaPatrolPrice(offers, now, 'prime');
     const outcome = await settle(service, auth?.token ?? null, row, 'keepa', price,
-      { rule: sold ? '実績あり：FBA・良い以上・60日以内に売れた（消えた）3件以上の上下1件を外した中央値と、今のFBA非常に良いの最安値の高いほう' : '実績無し：Prime・良い以上・60日以内に売れた（消えた）3件以上の上下1件を外した中央値と、今のPrime非常に良いの最安値の高いほう', prices, trimmed, soldMedian, liveLowest, tokens: body.tokensConsumed, ...(row.gap_free === true ? { gapFree: true } : {}) },
+      { rule: 'Prime・良い以上・60日以内に売れた（消えた）3件以上の上下1件を外した中央値と、今のPrime非常に良いの最安値の高いほう', prices, trimmed, soldMedian, liveLowest, compare: keepaScopeCompare(offers, now), tokens: body.tokensConsumed, ...(row.gap_free === true ? { gapFree: true } : {}) },
       undefined, !enough && prices.length > 0 ? `売れた実績${MIN_SOLD}件未満（反映しない）` : undefined);
     tally[outcome] = (tally[outcome] ?? 0) + 1;
     if (typeof body.tokensLeft === 'number' && body.tokensLeft < KEEPA_RESERVE + KEEPA_COST) return; // 次の1件分と拡張機能の分が無ければ次の回へ
