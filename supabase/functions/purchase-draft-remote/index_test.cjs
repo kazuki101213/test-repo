@@ -163,21 +163,21 @@ test('2026-12-12: no remote in the title, the description or any photo is なし
  // 写真に写っていれば これまでどおり あり
  {const {request}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:2}});assert.equal((await (await request({draftId,description,photos})).json()).remote,'あり');}
 });// 2026-12-18 ユーザー指示「写真でも判断して」：同じ型番の色違いを、写真と説明文で候補から選ぶ（mode:'variant'）。
-function setupVariant({candidates=[{id:'00000000-0000-0000-0000-0000000000a1',label:'SONY 黒 本体',model_no:'NW-S313'},{id:'00000000-0000-0000-0000-0000000000a2',label:'SONY 青 本体',model_no:'NW-S313'}],verdict={choice:2,reason:'写真1枚目が青'},role='admin',productId=null,checked=null,http=200,image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
+function setupVariant({candidates=[{id:'00000000-0000-0000-0000-0000000000a1',label:'SONY 黒 本体',model_no:'NW-S313'},{id:'00000000-0000-0000-0000-0000000000a2',label:'SONY 青 本体',model_no:'NW-S313'}],verdict={choice:2,reason:'写真1枚目が青'},role='admin',productId=null,checked=null,modelNo='NW-S313',title='SONY ウォークマン NW-S313 動作確認済み',verdictSeq=null,http=200,image=()=>new Response(new Uint8Array([1,2,3]),{status:200,headers:{'content-type':'image/jpeg'}})}={}){
  const state={calls:[],rpcs:[],updates:[],logs:[]};
  const table=name=>{const q={select(){return q;},eq(){return q;},is(){return q;},update(v){state.updates.push(v);return q;},
-  maybeSingle:async()=>({data:name==='profiles'?{staff_id:'s'}:name==='staff'?{role,is_active:true}:{id:draftId,state:'draft',title:'SONY ウォークマン NW-S313 動作確認済み',product_id:productId,item_description:null,variant_checked_at:checked},error:null}),
+  maybeSingle:async()=>({data:name==='profiles'?{staff_id:'s'}:name==='staff'?{role,is_active:true}:{id:draftId,state:'draft',title,product_id:productId,model_no:modelNo,item_description:null,variant_checked_at:checked},error:null}),
   then(resolve){resolve({data:[{id:draftId}],error:null});}};return q;};
  const client={auth:{getUser:async()=>({data:{user:{id:'u'}},error:null})},from:table,rpc:async(name,args)=>{state.rpcs.push({name,args});
   if(name==='purchase_draft_variant_candidates')return {data:candidates,error:null};
-  if(name==='purchase_draft_variant_apply')return {data:true,error:null};
+  if(name==='purchase_draft_variant_apply'||name==='purchase_draft_model_apply')return {data:true,error:null};
   return {data:null,error:null};}};
  let source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
  const context={exports:{},createClient:()=>client,console:{error:(...a)=>state.logs.push(a.join(' '))},setTimeout:(f)=>setTimeout(f,0),AbortSignal,Response,Request,JSON,Date,URL,btoa,
   Deno:{env:{get:k=>k==='GEMINI_API_KEY'?'k':k==='SUPABASE_URL'?'https://x.invalid':k.startsWith('SUPABASE_')?'v':undefined}},
   fetch:async(url,init)=>{state.calls.push({url,init});
    if(!String(url).startsWith('https://generativelanguage.'))return image(String(url));
-   return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(verdict)}]}}]}),{status:http});}};
+   return new Response(JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(Array.isArray(verdictSeq)&&verdictSeq.length?verdictSeq.shift():verdict)}]}}]}),{status:http});}};
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
  const request=(body)=>context.exports.handler(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer t'},body:JSON.stringify(body)}));
  return {state,request,exports:context.exports};
@@ -208,4 +208,46 @@ test('2026-12-18: variant mode does nothing for non-admins, decided drafts, sing
  {const {request,state}=setupVariant({image:()=>new Response('no',{status:404,headers:{'content-type':'text/plain'}})});assert.equal((await request({draftId,mode:'variant',photos:variantPhotos})).status,502);
   assert(!state.rpcs.some(r=>r.name==='purchase_draft_variant_attempt'));assert(!state.calls.some(c=>String(c.url).startsWith('https://generativelanguage.')));}
  {const {request,state}=setupVariant({http:429});assert.equal((await request({draftId,mode:'variant',photos:variantPhotos})).status,429);assert(!state.rpcs.some(r=>r.name==='purchase_draft_variant_apply'));}
+});
+
+// 2026-12-25 ユーザー指示「仕組みを足して」：型番が決まらない本体の行は、写真の型番ラベルを読む（同じ variant の流れ）。
+const modelOpts=(extra={})=>({candidates:[],modelNo:null,title:'s*o様 傷あり。新品HDDへ交換！ Panasonic ディーガDMR-BCW',verdict:{model:'DMR-BCW560',photo:2},...extra});
+test('2026-12-25: model mode reads the label photo and lets the DB check and store it',async()=>{
+ const {request,state}=setupVariant(modelOpts());
+ const res=await request({draftId,mode:'variant',description:'付属品は本体のみ',photos:variantPhotos});assert.equal(res.status,200);
+ const body=await res.json();assert.equal(body.model,'DMR-BCW560');assert.equal(body.photo,2);
+ const gemini=state.calls.find(c=>String(c.url).startsWith('https://generativelanguage.'));const sent=JSON.parse(gemini.init.body);
+ assert(sent.systemInstruction.parts[0].text.includes('型番ラベル'));assert(JSON.stringify(sent).includes('inlineData'));
+ const apply=state.rpcs.find(r=>r.name==='purchase_draft_model_apply');assert.equal(apply.args.p_model,'DMR-BCW560');assert(apply.args.p_reason.includes('写真2枚目'));
+ assert(state.rpcs.findIndex(r=>r.name==='purchase_draft_variant_attempt')<state.rpcs.findIndex(r=>r.name==='purchase_draft_model_apply'));
+ assert(!state.rpcs.some(r=>r.name==='purchase_draft_variant_apply'));
+});
+test('2026-12-25: model mode stores "could not read" for null, bad shapes or photo numbers not seen',async()=>{
+ for(const verdict of [{model:null,photo:null},{model:'DMR-BCW560',photo:9},{model:'DMR-BCW560',photo:null},{model:'ABC',photo:1},{model:'12345',photo:1},{model:'DMR BCW560',photo:1}]){
+  const {request,state}=setupVariant(modelOpts({verdict}));const body=await (await request({draftId,mode:'variant',photos:variantPhotos})).json();
+  const apply=state.rpcs.find(r=>r.name==='purchase_draft_model_apply');
+  if(verdict.model==='DMR BCW560'){assert.equal(apply.args.p_model,'DMR-BCW560'.replace('-',''));continue;}
+  assert.equal(body.model,null);assert.equal(apply.args.p_model,null);assert.equal(apply.args.p_reason,'写真でも型番を読めず');}
+ for(const verdict of [{model:1,photo:1},{photo:1},'x']){
+  const {request,state}=setupVariant(modelOpts({verdict}));assert.equal((await request({draftId,mode:'variant',photos:variantPhotos})).status,502);
+  assert(!state.rpcs.some(r=>r.name==='purchase_draft_model_apply'));}
+});
+test('2026-12-25: model mode without photos marks the draft checked; unreachable photos, 429 and decided drafts do not',async()=>{
+ {const {request,state}=setupVariant(modelOpts());const body=await (await request({draftId,mode:'variant',photos:[]})).json();assert.equal(body.model,null);
+  const apply=state.rpcs.find(r=>r.name==='purchase_draft_model_apply');assert.equal(apply.args.p_reason,'写真がなく型番を読めず');assert(!state.calls.some(c=>String(c.url).startsWith('https://generativelanguage.')));}
+ {const {request,state}=setupVariant(modelOpts({image:()=>new Response('no',{status:404,headers:{'content-type':'text/plain'}})}));assert.equal((await request({draftId,mode:'variant',photos:variantPhotos})).status,502);
+  assert(!state.rpcs.some(r=>r.name==='purchase_draft_variant_attempt'||r.name==='purchase_draft_model_apply'));}
+ {const {request,state}=setupVariant(modelOpts({http:429}));assert.equal((await request({draftId,mode:'variant',photos:variantPhotos})).status,429);assert(!state.rpcs.some(r=>r.name==='purchase_draft_model_apply'));}
+ {let n=0;const {request,state}=setupVariant(modelOpts({verdict:{model:null,photo:null},image:()=>++n===1?new Response(new Uint8Array([1]),{status:200,headers:{'content-type':'image/jpeg'}}):new Response('no',{status:500,headers:{'content-type':'text/plain'}})}));
+  const body=await (await request({draftId,mode:'variant',photos:variantPhotos})).json();assert.equal(body.stored,false);assert(!state.rpcs.some(r=>r.name==='purchase_draft_model_apply'));}
+ {const {request,state}=setupVariant(modelOpts({checked:'2026-12-25T00:00:00Z'}));assert.equal((await (await request({draftId,mode:'variant',photos:variantPhotos})).json()).cached,true);assert.equal(state.calls.length,0);}
+});
+test('2026-12-25: the label is read twice (second time from the label photo only); a mismatch is stored as not decided',async()=>{
+ {const {request,state}=setupVariant(modelOpts());await request({draftId,mode:'variant',photos:variantPhotos});
+  const gem=state.calls.filter(c=>String(c.url).startsWith('https://generativelanguage.'));assert.equal(gem.length,2);
+  const second=JSON.parse(gem[1].init.body);assert.equal(JSON.stringify(second).split('inlineData').length-1,1);assert(second.systemInstruction.parts[0].text.includes('1文字ずつ'));}
+ {const {request,state}=setupVariant(modelOpts({verdictSeq:[{model:'DMR-BCW560',photo:2},{model:'DMR-BCW660'}]}));const body=await (await request({draftId,mode:'variant',photos:variantPhotos})).json();
+  assert.equal(body.model,null);const apply=state.rpcs.find(r=>r.name==='purchase_draft_model_apply');assert.equal(apply.args.p_model,null);assert(apply.args.p_reason.includes('食い違う'));assert(apply.args.p_reason.includes('DMR-BCW660'));}
+ {const {request,state}=setupVariant(modelOpts({verdictSeq:[{model:'DMR-BCW560',photo:2},{model:null}]}));await request({draftId,mode:'variant',photos:variantPhotos});
+  const apply=state.rpcs.find(r=>r.name==='purchase_draft_model_apply');assert.equal(apply.args.p_model,null);assert(apply.args.p_reason.includes('読めず'));}
 });
