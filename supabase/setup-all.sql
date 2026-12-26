@@ -46545,7 +46545,7 @@ create or replace function app.extension_report_login_required(p_site text, p_de
 returns boolean
 language plpgsql security definer set search_path = ''
 as $function$
-declare notice_id uuid; jst timestamp := now() at time zone 'Asia/Tokyo';
+declare notice_id uuid; jst timestamp := clock_timestamp() at time zone 'Asia/Tokyo';
 begin
   if auth.uid() is null or not app.is_admin() then
     raise exception '管理者認証が必要です' using errcode = '42501';
@@ -46561,7 +46561,7 @@ begin
   end if;
   insert into app.sale_notices(source_key, item_id, message)
   values (
-    jsonb_build_array('login-required', p_site, to_char(jst, 'YYYY-MM-DD HH24:MI:SS'))::text,
+    jsonb_build_array('login-required', p_site, to_char(jst, 'YYYY-MM-DD HH24:MI:SS.US'))::text,
     null,
     p_site || 'のログインが切れています（' || left(regexp_replace(coalesce(p_detail, ''), '\s+', ' ', 'g'), 120) || '）')
   on conflict (source_key) do nothing
