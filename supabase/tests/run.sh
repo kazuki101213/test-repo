@@ -230,4 +230,5 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/catalog_amazon_price_final_serial
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/catalog_amazon_price_exclude_zero.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/listing_notes_service_grant.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/askul_login_to_sns_notify.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/marketplace_login_alerts.sql"
 echo "listing_notes_service_grant ok"
