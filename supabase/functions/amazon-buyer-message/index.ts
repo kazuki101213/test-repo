@@ -43,14 +43,14 @@ Deno.serve(async (request) => {
 async function attachDraft(admin: any, id: string, buyerName: string | null, message: string) {
   try {
     const { data: row } = await admin.schema("app").from("buyer_messages").select("item_id").eq("id", id).maybeSingle();
-    let item: { title?: string | null; condition?: string | null; products?: { model_no?: string | null } | Array<{ model_no?: string | null }> | null } | null = null;
+    let item: { title?: string | null; condition?: string | null; sales_channel?: string | null; products?: { model_no?: string | null } | Array<{ model_no?: string | null }> | null } | null = null;
     if (row?.item_id) {
-      const { data } = await admin.schema("app").from("items").select("title,condition,products(model_no)").eq("id", row.item_id).maybeSingle();
+      const { data } = await admin.schema("app").from("items").select("title,condition,sales_channel,products(model_no)").eq("id", row.item_id).maybeSingle();
       item = data;
     }
     const product = Array.isArray(item?.products) ? item?.products[0] : item?.products;
     const draft = await makeDraft(
-      { buyerName, message, modelNo: product?.model_no ?? null, title: item?.title?.replace(/【[^】]*】/g, "").trim() ?? null, condition: item?.condition ?? null },
+      { buyerName, message, modelNo: product?.model_no ?? null, title: item?.title?.replace(/【[^】]*】/g, "").trim() ?? null, condition: item?.condition ?? null, fba: item ? /^FBA[0-9]*$/.test(item.sales_channel ?? "") : null },
       { key: Deno.env.get("GEMINI_API_KEY"), model: Deno.env.get("GEMINI_MESSAGE_MODEL") || Deno.env.get("GEMINI_KEYWORDS_MODEL") },
     );
     if (draft) await admin.schema("app").from("buyer_messages").update({ reply_draft: draft, reply_draft_at: new Date().toISOString() }).eq("id", id).is("reply_draft", null);
