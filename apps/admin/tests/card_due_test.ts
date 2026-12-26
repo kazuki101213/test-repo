@@ -36,20 +36,27 @@ Deno.test('Amazon payouts arrive two business days after the request (December 2
   equal(addBusinessDays('2026-12-29', 2), '2027-01-04');
 });
 
-Deno.test('card cycles: deadline is the business day before the actual withdrawal', () => {
-  const [a, b, c, d] = upcomingCycles('2026-12-23', 4);
-  equal([a.deadline, a.withdrawals.map(w => w.actual)], ['2026-12-25', ['2026-12-28', '2026-12-28']]);
+Deno.test('weekly cycles: transfer every Friday, each card withdrawal on the last transfer before it (2026-12-26)', () => {
+  const [a, b, c, d, e] = upcomingCycles('2026-12-23', 5);
+  equal([a.deadline, a.withdrawals.map(w => [w.card, w.actual])], ['2026-12-25', [['アメックス', '2026-12-28'], ['PayPayカード', '2026-12-28']]]);
+  // 1/1（金）は銀行の休みなので、前の営業日の12/30に振り込む
   equal([b.deadline, b.withdrawals.map(w => w.actual)], ['2026-12-30', ['2027-01-04']]);
-  equal([c.deadline, c.withdrawals.map(w => w.actual)], ['2027-01-25', ['2027-01-26', '2027-01-27']]);
-  equal(d.deadline, '2027-02-03');
+  equal([c.deadline, c.withdrawals.length, d.deadline, d.withdrawals.length], ['2027-01-08', 0, '2027-01-15', 0]);
+  equal([e.deadline, e.withdrawals.map(w => w.actual)], ['2027-01-22', ['2027-01-26', '2027-01-27']]);
+  equal(upcomingCycles('2027-01-23', 1)[0]!.withdrawals.map(w => w.actual), ['2027-02-04']);
+  // 引き落としが金曜なら、その前の週の金曜の行に出す（2027-06-04 は金曜）
+  equal(upcomingCycles('2027-05-28', 1)[0]!.withdrawals.map(w => w.actual), ['2027-06-04']);
+  equal(upcomingCycles('2026-12-26', 1)[0]!.deadline, '2026-12-30');
+  equal(upcomingCycles('2026-12-31', 1)[0]!.deadline, '2027-01-08');
   equal(shiftReason('2026-12-26', '2026-12-28'), '26日が土曜');
-  equal(previousCycle('2026-12-25').deadline, '2026-12-03');
+  equal(previousCycle('2026-12-25').deadline, '2026-12-18');
+  equal(previousCycle('2026-12-26').deadline, '2026-12-25');
 });
 
-Deno.test('a payout belongs to the first cycle whose deadline is on or after its arrival', () => {
+Deno.test('a payout belongs to the first transfer day on or after its arrival', () => {
   equal(cycleForArrival('2026-12-24').deadline, '2026-12-25');
   equal(cycleForArrival('2026-12-25').deadline, '2026-12-25');
   equal(cycleForArrival('2026-12-28').deadline, '2026-12-30');
-  equal(cycleForArrival('2026-12-04').deadline, '2026-12-25');
-  equal(cycleForArrival('2026-12-03').deadline, '2026-12-03');
+  equal(cycleForArrival('2026-12-04').deadline, '2026-12-04');
+  equal(cycleForArrival('2026-12-07').deadline, '2026-12-11');
 });

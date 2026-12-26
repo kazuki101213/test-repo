@@ -1,7 +1,7 @@
 // 2026-12-23 ユーザー指示：カードの引き落とし日の前の営業日までに、Amazonの売上を誰にいくら振り込むかをすぐ出す。
 // 日付はすべて日本時間の 'YYYY-MM-DD' の文字列で扱う。
 
-/** 引き落とし日（毎月）。26日と27日は同じ回として、早いほうの前の営業日を期限にする。 */
+/** 引き落とし日（毎月）。どの振込の行に出すかは weeklyCycle で決める。 */
 export const CARD_CYCLES: readonly { label: string; days: readonly { day: number; card: string }[] }[] = [
   { label: '4日', days: [{ day: 4, card: 'セゾン' }] },
   // アメックスの公式の引き落とし日は10日・21日・26日だけで、27日は無い（2026-12-23 公式FAQで確認）。26日として扱う。
@@ -93,43 +93,59 @@ export function addBusinessDays(value: string, n: number): string {
 export interface CardCycle {
   key: string;
   label: string;
-  /** 着金の期限（この日までに着金してほしい） */
+  /** 振込日（毎週金曜。休みなら前の営業日） */
   deadline: string;
   withdrawals: { card: string; scheduled: string; actual: string }[];
 }
 
-/** その月の回（4日・26日/27日）。 */
-function cyclesOfMonth(y: number, m: number): CardCycle[] {
-  return CARD_CYCLES.map(cycle => {
-    const withdrawals = cycle.days.map(({ day, card }) => {
-      const scheduled = ymd(y, m, day);
-      return { card, scheduled, actual: onOrNextBusinessDay(scheduled) };
-    });
-    const first = withdrawals.map(w => w.actual).sort()[0]!;
-    return { key: `${ymd(y, m, cycle.days[0]!.day)}`, label: cycle.label, deadline: previousBusinessDay(first), withdrawals };
-  });
+/**
+ * 2026-12-26 ユーザー指示：振込は毎週金曜日。カードの引き落としは、その日より前の一番近い金曜の振込の行に出す。
+ * 金曜が銀行の休み（祝日・年末年始）なら、その前の営業日を振込日にする。
+ */
+export const TRANSFER_WEEKDAY = 5;
+
+/** その日か、それより前の一番近い金曜。 */
+const fridayOnOrBefore = (value: string) => addDays(value, -((weekday(value) - TRANSFER_WEEKDAY + 7) % 7));
+/** その週の振込日（金曜。休みなら前の営業日）。 */
+const transferDayOf = (friday: string) => isBusinessDay(friday) ? friday : previousBusinessDay(friday);
+
+/** after より後で upTo まで（after < 引き落とし日 <= upTo）のカードの引き落とし。日付の早い順。 */
+function withdrawalsBetween(after: string, upTo: string): CardCycle['withdrawals'] {
+  const [y0, m0] = parts(after), [y1, m1] = parts(upTo);
+  const list: CardCycle['withdrawals'] = [];
+  // 休みで翌月にずれる引き落としもあるので、1か月前から見る
+  for (let i = -1; i <= (y1 - y0) * 12 + (m1 - m0); i += 1) {
+    const y = y0 + Math.floor((m0 - 1 + i) / 12), m = ((m0 - 1 + i) % 12 + 12) % 12 + 1;
+    for (const cycle of CARD_CYCLES) for (const { day, card } of cycle.days) {
+      const scheduled = ymd(y, m, day), actual = onOrNextBusinessDay(scheduled);
+      if (actual > after && actual <= upTo) list.push({ card, scheduled, actual });
+    }
+  }
+  return list.sort((a, b) => a.actual.localeCompare(b.actual) || a.scheduled.localeCompare(b.scheduled));
 }
 
-/** 期限が from 以降の回を、期限の早い順に count 件。 */
+/** 金曜 friday の週の回。次の週の振込日までに引き落とされるカードを持つ。 */
+function weeklyCycle(friday: string): CardCycle {
+  const deadline = transferDayOf(friday);
+  return { key: friday, label: '金曜', deadline, withdrawals: withdrawalsBetween(deadline, transferDayOf(addDays(friday, 7))) };
+}
+
+/** 振込日が from 以降の回を、早い順に count 件。 */
 export function upcomingCycles(from: string, count: number): CardCycle[] {
-  const [y0, m0] = parts(from);
   const list: CardCycle[] = [];
-  for (let i = -1; list.length < count + 4 && i < 36; i += 1) {
-    const y = y0 + Math.floor((m0 - 1 + i) / 12), m = ((m0 - 1 + i) % 12 + 12) % 12 + 1;
-    list.push(...cyclesOfMonth(y, m));
+  for (let friday = fridayOnOrBefore(from); list.length < count; friday = addDays(friday, 7)) {
+    const cycle = weeklyCycle(friday);
+    if (cycle.deadline >= from) list.push(cycle);
   }
-  return list.sort((a, b) => a.deadline.localeCompare(b.deadline)).filter(c => c.deadline >= from).slice(0, count);
+  return list;
 }
 
-/** 期限が to より前の回のうち、一番遅いもの（前回）。 */
+/** 振込日が to より前の回のうち、一番遅いもの（前回）。 */
 export function previousCycle(to: string): CardCycle {
-  const [y0, m0] = parts(to);
-  const list: CardCycle[] = [];
-  for (let i = -3; i <= 1; i += 1) {
-    const y = y0 + Math.floor((m0 - 1 + i) / 12), m = ((m0 - 1 + i) % 12 + 12) % 12 + 1;
-    list.push(...cyclesOfMonth(y, m));
+  for (let friday = addDays(fridayOnOrBefore(to), 7); ; friday = addDays(friday, -7)) {
+    const cycle = weeklyCycle(friday);
+    if (cycle.deadline < to) return cycle;
   }
-  return list.filter(c => c.deadline < to).sort((a, b) => b.deadline.localeCompare(a.deadline))[0]!;
 }
 
 /** Amazonの振込が銀行に入る見込みの日。 */
@@ -137,7 +153,7 @@ export function expectedArrival(requestedIso: string): string {
   return addBusinessDays(jstDate(requestedIso), PAYOUT_ARRIVAL_BUSINESS_DAYS);
 }
 
-/** 入る見込みの日から、どの回の振込額に入るか（期限がその日以降で一番早い回）。 */
+/** 入る見込みの日から、どの回の振込額に入るか（振込日がその日以降で一番早い回）。 */
 export function cycleForArrival(arrival: string): CardCycle {
   return upcomingCycles(arrival, 1)[0]!;
 }

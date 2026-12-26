@@ -1,4 +1,4 @@
-// 2026-12-23 着金期限ごとの振込額（ダッシュボード「Amazonペイメント」の表）。画面から切り離して試せるようにした計算。
+// 2026-12-23 振込日ごとの振込額（2026-12-26 毎週金曜に変更）（ダッシュボード「Amazonペイメント」の表）。画面から切り離して試せるようにした計算。
 import { cycleForArrival, expectedArrival, type CardCycle } from './cardDue';
 
 /** 石嶋さんから長部さんへの振込（Amazon2の振込を送ってもらった分）。 */
@@ -24,7 +24,7 @@ const requestedAt = (payout: AmazonPayout) => payout.group_end ?? payout.fund_tr
  * まとめて送ってもらっても、分けて送ってもらっても合う。余った分は、次に受け取った日に、それまでに入った振込へ充てる。
  * 1回の振込の残りが FEE_TOLERANCE 以下なら、振込手数料の分として受け取り済みにする。
  * 充てた額は、表の左の人（AA）の分から先に引く。
- * 2026-12-23 ユーザー指示：受け取りを毎回入力しなくてよいように、着金期限が過ぎた回（today より前）は振り込んでもらった前提で受け取り済みにする。
+ * 2026-12-23 ユーザー指示：受け取りを毎回入力しなくてよいように、振込日が過ぎた回（today より前）は振り込んでもらった前提で受け取り済みにする。
  * 受け取りの記録（transfers）があれば先にそれを充て、そのあと期限が過ぎた回の残りを受け取り済みにする（記録が古い回に正しく充たるように）。
  */
 export function dueRows(summary: AmazonPayoutSummary, cycles: CardCycle[], transfers: OwnerTransfer[], today?: string): DueRow[] {

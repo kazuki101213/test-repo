@@ -25,7 +25,7 @@ function Withdrawals({ cycle, bills, today }: { cycle: CardCycle; bills: CardBil
   return <>{cycle.withdrawals.map(w => {
     const bill = bills.find(b => b.card === w.card && b.date === w.actual);
     const notice = bill?.amount == null && w.card === 'アメックス' && today <= w.actual ? addDays(w.actual, -AMEX_NOTICE_DAYS_BEFORE) : null;
-    return <div key={w.card} className="payout-due-line"><span className="payout-due-day">{dayLabel(w.actual)}</span> <span className="payout-due-card">{shortCard(w.card)}{bill?.amount != null && <span className="payout-due-bill"> {yen(bill.amount)}</span>}{notice && <span className="payout-due-bill muted"> 金額は{monthDay(notice)}ごろ</span>}</span></div>;
+    return <div key={`${w.card}-${w.actual}`} className="payout-due-line"><span className="payout-due-day">{dayLabel(w.actual)}</span> <span className="payout-due-card">{shortCard(w.card)}{bill?.amount != null && <span className="payout-due-bill"> {yen(bill.amount)}</span>}{notice && <span className="payout-due-bill muted"> 金額は{monthDay(notice)}ごろ</span>}</span></div>;
   })}</>;
 }
 
@@ -34,16 +34,17 @@ function Amount({ value }: { value: number }) {
   return <span className={`payout-due-amount${value === 0 ? ' payout-due-zero' : ''}`}>{yen(value)}</span>;
 }
 
-/** 着金期限と振込額の表（2026-12-23 ユーザー指示で案Bに決定。表の下の説明文は付けない）。 */
+/** 振込日と振込額の表（2026-12-23 ユーザー指示で案Bに決定。表の下の説明文は付けない。2026-12-26 毎週金曜の振込に変更）。 */
 export default function PayoutDuePanel({ summary, transfers = [], bills = [] }: { summary: AmazonPayoutSummary; transfers?: OwnerTransfer[]; bills?: CardBill[] }) {
   const today = jstDate(new Date().toISOString());
-  const upcoming = upcomingCycles(today, 3) as [CardCycle, ...CardCycle[]];
+  // 2026-12-26 毎週金曜の振込に変えたので、先の5回（約1か月分の引き落とし）を出す
+  const upcoming = upcomingCycles(today, 5) as [CardCycle, ...CardCycle[]];
   const cycles = [previousCycle(upcoming[0].deadline), ...upcoming];
   const list = dueRows(summary, cycles, transfers, today);
   const current = upcoming[0].key;
-  return <section className="payout-due-table" aria-label="引き落とし日ごとの振込額">
-    <div className="scroll" tabIndex={0} role="region" aria-label="引き落とし日ごとの振込額の表"><table>
-      <thead><tr><th scope="col">着金期限</th><th scope="col">カード引き落とし</th>
+  return <section className="payout-due-table" aria-label="振込日ごとの振込額">
+    <div className="scroll" tabIndex={0} role="region" aria-label="振込日ごとの振込額の表"><table>
+      <thead><tr><th scope="col">振込日</th><th scope="col">カード引き落とし</th>
         {summary.owners.map(o => { const [code, ...rest] = ownerLabel(o).split(' '); return <th scope="col" className="num" key={o.code}><span className="payout-due-nw">{code}</span> <span className="payout-due-nw">{rest.join(' ')}</span></th>; })}</tr></thead>
       <tbody>{list.map(row => {
         const isNow = row.cycle.key === current, future = row.cycle.deadline > upcoming[0].deadline;
