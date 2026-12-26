@@ -59,6 +59,11 @@
  /* 2026-12-06 ユーザー指摘「2561・2557の文字が被っている」：動作確認・発送のカードは型番の行と受取評価の行が両方4行目に置かれて重なった。行を決めずに上から順に並べる */
  .invoice-task-rows > .admin-simple-task.admin-shipping-reminder .task-action-details { display:flex; grid-column:1; grid-row:1; }
  .invoice-task-rows > .admin-simple-task.admin-shipping-reminder .task-action-details > * { grid-column:auto; grid-row:auto; }
+ /* 2026-12-26 ユーザー指摘「表示がおかしくなってる」：購入者から連絡のカードは本文・返信の下書きが行の割り当てから外れ、本文が1文字ずつの細い列になり「完了」と重なった。上から順に並べ、ボタンは右上に置く */
+ .invoice-task-rows > .admin-simple-task.buyer-message-task .task-action-details { display:flex; flex-flow:row wrap; grid-column:1; grid-row:1; min-width:0; }
+ .invoice-task-rows > .admin-simple-task.buyer-message-task .task-action-details > * { grid-column:auto; grid-row:auto; }
+ .invoice-task-rows > .admin-simple-task.buyer-message-task .task-action-details > :is(p,.buyer-message-draft) { flex-basis:100%; min-width:0; overflow-wrap:anywhere; }
+ .invoice-task-rows > .admin-simple-task.buyer-message-task > .btn { grid-column:2; grid-row:1; }
  .invoice-task-rows > .admin-task-card.admin-fault-task,.invoice-task-rows > .admin-task-card.admin-damage-task { display:grid; grid-template-columns:minmax(0,1fr) var(--malfunction-actions-width,94px); align-items:start; }
  .invoice-task-rows > .admin-task-card .malfunction-report-details { display:flex; flex-direction:column; align-items:flex-start; gap:0; }
  .invoice-task-rows > .admin-fault-task .task-conversation-title,.invoice-task-rows > .admin-fault-task .task-conversation-history,.invoice-task-rows > .admin-fault-task .task-reply-editor { grid-column:1 / -1; }
