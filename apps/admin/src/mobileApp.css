@@ -103,6 +103,8 @@
   /* 2026-12-14 ユーザー指示：仕入れリストの一番下の商品を押すと表が1行上に動き、上の商品が開いてしまう（iPhone）。
      枠の中の縦スクロールをやめてページごとスクロールにする（横スクロールは残す）。 */
   .layout .purchase-draft-panel .scroll { max-height: none; overflow-y: hidden; overflow-x: auto; }
+  /* 2026-12-26 ユーザー指示：仕入れリストの商品情報の文字が大きい。横に長い表をiPhoneが自動で拡大していたので止め、決めた大きさ（14px）で出す。 */
+  .layout .purchase-draft-panel { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
   /* マーク付きのボタンの並び（予備・FBA納品） */
   .mobile-tiles { display: flex !important; gap: 6px; margin: 0 0 10px; }
