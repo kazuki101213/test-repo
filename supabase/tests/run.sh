@@ -231,4 +231,5 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/catalog_amazon_price_exclude_zero
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/listing_notes_service_grant.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/askul_login_to_sns_notify.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/marketplace_login_alerts.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/yahoo_bundle_auto_register.sql"
 echo "listing_notes_service_grant ok"
