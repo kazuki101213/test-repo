@@ -207,8 +207,11 @@ function paymentPageOk(page, message) {
   const path = page.pathname.replace(/\/$/, '');
   if (message.marketplace === 'メルカリ') return page.origin === 'https://jp.mercari.com' && path === '/purchase/' + message.itemId;
   if (message.marketplace === 'ヤフフリ') return page.origin === 'https://paypayfleamarket-sec.yahoo.co.jp' && path === '/item/' + message.itemId + '/order';
-  if (message.marketplace === 'ヤフオク') return (page.origin === 'https://buy.auctions.yahoo.co.jp' && path === '/order/review' && page.searchParams.get('auctionId') === message.itemId) ||
-    (page.origin === 'https://contact.auctions.yahoo.co.jp' && path === '/buyer/payment/input' && page.searchParams.get('aid') === message.itemId);
+  // Yahoo!ショッピングの注文詳細は、URLに注文番号が無い（番号は画面から読む）
+  if (message.marketplace === 'Yahoo！ショッピング') return page.origin === 'https://odhistory.shopping.yahoo.co.jp' && path === '/order-history/details' && /^[a-z0-9][a-z0-9_-]{0,48}-[0-9]{4,15}$/.test(message.itemId);
+  // まとめて取引は、代表の商品（bundleOf）の支払い画面から、同じ組の商品の分も送る
+  if (message.marketplace === 'ヤフオク') return (page.origin === 'https://buy.auctions.yahoo.co.jp' && ['/order/review', '/order/status'].includes(path) && page.searchParams.get('auctionId') === message.itemId) ||
+    (page.origin === 'https://contact.auctions.yahoo.co.jp' && path === '/buyer/payment/input' && page.searchParams.get('aid') === (message.bundleOf ?? message.itemId));
   return false;
 }
 async function queuePurchasePayment(message, sender) {

@@ -34,4 +34,32 @@ assert.equal(t('https://jp.mercari.com/transaction/m47792791424'), null);
 // カード以外の名前に数字が混ざっても送らない・カードなのに下4桁が無ければ送らない（Codex指摘）
 assert.deepEqual(parse('mercari', ['支払い方法', 'コンビニ払い 1234567890123456', '配送先']), { method: 'other', last4: null, label: 'コンビニ払い' });
 assert.equal(parse('mercari', ['支払い方法', 'クレジットカード決済', '配送先']), null);
+// 2026-12-27 クーポンの選択肢を支払い方法と取り違えない（実際に「【PayPay決済限定】ゴールドクーポン…」が控えられた）
+const coupon = { name: 'coupon', checked: true, label: '【PayPay決済限定】ゴールドクーポン 5,000円以上の落札・購入で使える500円OFF' };
+assert.deepEqual(parse('contact', [], [coupon, { name: 'pay', checked: true, label: 'PayPayクレジット' }]), { method: 'other', last4: null, label: 'PayPayクレジット' });
+assert.equal(parse('contact', [], [coupon]), null);
+assert.deepEqual(parse('store', ['お支払い方法', 'PayPay決済限定 500円OFFクーポン', 'クレジットカード', 'AMEX ****1004', 'お届け先']), { method: 'card', last4: '1004', label: 'クレジットカード 下4桁1004' });
+// 2026-12-27 買ったあとの画面（実画面の文字）：ヤフオクのストアの取引ナビ、Yahoo!ショッピングの注文詳細
+const { parsePaidMethod: paid, parsePaidFields: paidFields, shoppingOrderId, bundleMembers } = globalThis.bussanPurchasePayment;
+const paypayCredit = { method: 'other', last4: null, label: 'PayPayクレジット' };
+assert.deepEqual(paid('PayPayクレジット VISA  **** **** **** 7630'), paypayCredit);
+assert.deepEqual(paid('PayPayクレジット Visa 下4桁7630 注文履歴とPayPayアプリの表示が異なる場合'), paypayCredit);
+assert.deepEqual(paid('クレジットカード AMEX **** **** **** 1004'), { method: 'card', last4: '1004', label: 'クレジットカード 下4桁1004' });
+assert.deepEqual(paid('PayPay残高'), { method: 'balance', last4: null, label: 'PayPay残高' });
+// 1つに決まらないもの・知らない支払い方法は控えない
+for (const text of ['', 'PayPay残高 PayPayクレジット', 'PayPay残高 VISA **** 7630', 'VISA **** 7630 AMEX **** 1004', 'クレジットカード', 'コンビニ払い', '注文履歴とPayPayアプリの表示が異なる場合']) assert.equal(paid(text), null, text);
+assert.deepEqual(paidFields([['注文番号', 'ssol-shopping-11004639'], ['お支払い方法', 'PayPayクレジット Visa 下4桁7630'], ['支払い金額(税込)', '9,460円']]), paypayCredit);
+assert.equal(paidFields([['お届け先', 'PayPayクレジット']]), null);
+assert.equal(shoppingOrderId([['注文番号', ' SSOL-shopping-11004639 ']]), 'ssol-shopping-11004639');
+assert.equal(shoppingOrderId([['注文番号', '11004639']]), null);
+assert.deepEqual(t('https://buy.auctions.yahoo.co.jp/order/status?auctionId=g1257415243'), { site: 'paid-store', marketplace: 'ヤフオク', itemId: 'g1257415243' });
+assert.deepEqual(t('https://odhistory.shopping.yahoo.co.jp/order-history/details'), { site: 'paid-shopping', marketplace: 'Yahoo！ショッピング', itemId: null });
+assert.equal(t('https://odhistory.shopping.yahoo.co.jp/order-history/list'), null);
+// まとめて取引：一覧に代表の商品が入っているときだけ、同じ組の商品を返す
+const bundle = ids => ({ props: { pageProps: { initialState: { bundle: { bundle: { items: ids.map(auctionId => ({ auctionId })) } } } } } });
+assert.deepEqual(bundleMembers(bundle(['1256736018', '1256739201']), '1256736018'), ['1256739201']);
+assert.deepEqual(bundleMembers(bundle(['r1255321526', 'p1255309397']), 'r1255321526'), ['p1255309397']);
+assert.deepEqual(bundleMembers(bundle(['1256739201']), '1256736018'), []);
+assert.deepEqual(bundleMembers(bundle(['1256736018', 'こわれたID']), '1256736018'), []);
+assert.deepEqual(bundleMembers(null, '1256736018'), []);
 console.log('purchase-payment ok');
