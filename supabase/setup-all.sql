@@ -46806,6 +46806,10 @@ create or replace function app.use_purchaser_product_for_draft()
 returns trigger language plpgsql security definer set search_path to '' as $function$
 declare v_owner uuid; v_old app.products; v_new app.products;
 begin
+  -- 商品が決まったら、前に残った「写真でも判定できず」などの文字を消す（同じ更新で新しい理由を入れたときは残す）。
+  if tg_op = 'UPDATE' and old.product_id is null and new.product_id is not null and new.variant_reason is not distinct from old.variant_reason then
+    new.variant_reason := null;
+  end if;
   if new.state <> 'draft' or new.product_id is null or new.purchaser_id is null then return new; end if;
   select * into v_old from app.products where id = new.product_id;
   if not found or v_old.asin is null then return new; end if;
@@ -46846,8 +46850,6 @@ begin
            or (d.product_id is null and m.product_id is not null and app.purchase_model_key(d.model_no) = app.purchase_model_key(m.model_no))))
   update app.marketplace_purchase_drafts d set
     product_id=coalesce(d.product_id, matched.product_id), model_no=coalesce(d.model_no, matched.model_no),
-    -- 商品が決まったら「写真でも判定できず」は消す
-    variant_reason=case when d.product_id is null and matched.product_id is not null then null else d.variant_reason end,
     product_no=coalesce(d.product_no, matched.product_no), asin=coalesce(d.asin, matched.asin),
     planned_price=coalesce(d.planned_price, matched.planned_price), planned_payout=coalesce(d.planned_payout, matched.planned_payout)
   from matched where matched.id=d.id;

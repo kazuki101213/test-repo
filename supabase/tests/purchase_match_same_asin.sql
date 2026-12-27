@@ -39,6 +39,14 @@ begin
   update app.marketplace_purchase_drafts set purchaser_id = aa where id = d;
   select * into r from app.marketplace_purchase_drafts where id = d;
   if r.product_id is distinct from p_aa or r.planned_price is distinct from 25000 then raise exception '手で入れた販売予定が消えた: %', row_to_json(r); end if;
+  -- 手で商品を決めたときも「判定できず」は消える。同じ更新で入れた新しい理由は残る
+  update app.marketplace_purchase_drafts set product_id = null, variant_reason = '写真でも判定できず' where id = d;
+  if (select variant_reason from app.marketplace_purchase_drafts where id = d) is distinct from '写真でも判定できず' then raise exception '決まっていないのに理由が消えた'; end if;
+  update app.marketplace_purchase_drafts set product_id = p_aa where id = d;
+  if (select variant_reason from app.marketplace_purchase_drafts where id = d) is not null then raise exception '商品が決まったのに理由が残った'; end if;
+  update app.marketplace_purchase_drafts set product_id = null, variant_reason = '写真でも判定できず' where id = d;
+  update app.marketplace_purchase_drafts set product_id = p_aa, variant_reason = '写真で判定' where id = d;
+  if (select variant_reason from app.marketplace_purchase_drafts where id = d) is distinct from '写真で判定' then raise exception '新しい理由が消えた'; end if;
   -- その人のリストに無い商品は、もう1人の分のまま
   insert into app.marketplace_purchase_drafts(marketplace,marketplace_item_id,marketplace_url,account_label,title,cost_amount,product_id,asin,purchaser_id)
     values ('ヤフオク','qynew2','https://auctions.yahoo.co.jp/jp/auction/qynew2','fixture','QYONLY-C20',1000,p_only,'B0MATCHX02',aa) returning id into d2;
