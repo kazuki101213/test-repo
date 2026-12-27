@@ -22,6 +22,7 @@ begin
     insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,sales_channel)
       select lots[k],p.id,d.id,current_date,'Bundle fixture '||k,1000,'ヤフオク','ヤフオク'
       from app.staff p,app.staff d where p.code='AA' and d.code='DD' returning id into strict item_id;
+    update app.items set status='取引中', seller_trade_key=exts[k] where id=item_id;
     insert into app.seller_listings(item_id,channel,account_id,external_id,url)
       values(item_id,'ヤフオク','auctions-2',exts[k],'https://page.auctions.yahoo.co.jp/jp/auction/'||exts[k]);
     update app.seller_listings set observed_status='取引中',trade_key=exts[k],observed_at=now() where external_id=exts[k];
