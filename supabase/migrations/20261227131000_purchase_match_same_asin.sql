@@ -147,3 +147,5 @@ end $function$;
 
 -- 今ある、商品が決まっていない行を探し直す。
 select app.rematch_unidentified_purchase_drafts();
+-- もう商品が決まっている行も、仕入担当者の商品リストの商品にそろえる（上のトリガーを動かすだけ。担当者は変えない）。
+update app.marketplace_purchase_drafts set purchaser_id = purchaser_id where state = 'draft' and product_id is not null and purchaser_id is not null;

@@ -236,7 +236,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
 
   // 2026-12-19 ユーザー指示：仕入れリストで選んだ仕入担当者を入れる。未設定なら登録する人のまま。
   useEffect(() => {
-    if (draft) setPurchaserId(draft.purchaser_id || me.id);
+    // 2026-12-27 開いたまま担当者を選び直したら、商品もその人の商品リストのものに付け替える。
+    if (draft) changePurchaser(draft.purchaser_id || me.id);
   }, [draft?.id, draft?.purchaser_id, me.id]);
 
   useEffect(() => {
@@ -307,6 +308,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   function changePurchaser(nextId: string) {
     setPurchaserId(nextId);
     const ownerId = catalogOwnerIdFor(staff, nextId);
+    catalogOwnerNow.current = ownerId;
     if (!product?.asin?.trim() || product.owner_staff_id === ownerId) return;
     const edited = priceEdited.current || title !== (product.model_no || '') || plannedPrice !== (product.list_price ?? '') || plannedPayout !== (product.payout_estimate ?? '');
     fetchProductCandidates(product.asin.trim(), ownerId).then(rows => {

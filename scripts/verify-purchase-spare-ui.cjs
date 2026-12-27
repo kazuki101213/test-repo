@@ -169,6 +169,13 @@ function field(label){const node=all(tree).find(n=>n.type==='label'&&all(n.props
   for(const [label,value] of [['納品担当者','DD'],['仕入金額（円）','5000']]){field(label).props.onChange({target:{value}});await settle();}
   await all(tree).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await settle();
   assert(saved);assert.equal(saved.payload.product_id,'oo-1');assert.equal(saved.payload.purchaser_id,'OO');assert.equal(saved.payload.planned_price,17500);
+  // 仕入れリストから開いた商品も、開いたまま仕入担当者を選び直すと、その人の商品・価格に切り替わる
+  hooks.splice(0);cursor=0;pending=[];dirty=true;api.fetchProduct=async id=>catalog.find(r=>r.id===id);
+  selectedDraft={id:'draft-pair',product_id:'aa-1',asin:'B0PAIR0001',model_no:'DMR-BRW550',title:'DMR-BRW550',marketplace:'ヤフオク',marketplace_item_id:'pair',purchased_at:'2026-12-27',cost_amount:5000,purchaser_id:'AA',planned_price:16980,planned_payout:14380};
+  await settle();assert.equal(field('販売想定価格').props.value,16980);
+  selectedDraft={...selectedDraft,purchaser_id:'OO',product_id:'oo-1',planned_price:16850,planned_payout:14250};dirty=true;await settle();
+  await settle();assert.equal(field('仕入担当者').props.value,'OO');assert.equal(field('販売想定価格').props.value,16850);
+  selectedDraft=null;
   // 片方しか検索に当たらなかった商品は、選んだ人の分も読みにいく
   const queries=[];const productDb={from(table){const q={table,filters:[]};queries.push(q);const chain={then:(ok,ng)=>Promise.resolve({data:q.asins?catalog.filter(r=>r.owner_staff_id===q.owner&&q.asins.includes(r.asin)):[catalog[1],catalog[2]],error:null}).then(ok,ng)};
    for(const name of ['select','order','range','or'])chain[name]=()=>chain;chain.eq=(k,v)=>{if(k==='owner_staff_id')q.owner=v;return chain;};chain.in=(k,v)=>{q.asins=Array.from(v);return chain;};return chain;}};
