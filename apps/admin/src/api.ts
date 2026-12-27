@@ -1265,6 +1265,20 @@ export async function fetchProducts(query?: string, ownerStaffId?: string): Prom
   });
 }
 
+/** 在庫登録の商品リスト検索。検索に当たった商品のうち、選んだ仕入担当者の商品リストの分が当たっていないASINは、その人の分も読む
+ *  （番号・メーカーは商品リストごとにちがうので、同じ商品でも片方しか当たらないことがある）。 */
+export async function fetchProductCandidates(query: string, ownerStaffId?: string): Promise<Product[]> {
+  const rows = await fetchProducts(query);
+  if (!ownerStaffId) return rows;
+  const owned = new Set(rows.filter(row => row.owner_staff_id === ownerStaffId).map(row => row.asin?.trim()));
+  const missing = [...new Set(rows.map(row => row.asin?.trim()).filter((asin): asin is string => !!asin && !owned.has(asin)))].slice(0, 100);
+  if (!missing.length) return rows;
+  const { data, error } = await getSupabase().from('products').select('*,product_options(*)').eq('is_active', true)
+    .eq('owner_staff_id', ownerStaffId).in('asin', missing);
+  if (error) throw error;
+  return [...rows, ...((data ?? []) as Product[])];
+}
+
 export async function fetchFurimaWatchStock(): Promise<Map<string, number>> {
   const rows = await readAllRows<Pick<ItemView, 'id' | 'asin' | 'sku' | 'lot_seq'>>(async (from, to) => {
     const { data, error } = await getSupabase().from('items')
