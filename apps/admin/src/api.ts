@@ -681,11 +681,13 @@ export async function updatePurchaseDraftDeliverer(id: string, delivererId: stri
 }
 
 // 2026-12-19 ユーザー指示：仕入担当者を仕入れリストの段階で選んでおく。
-export async function updatePurchaseDraftPurchaser(id: string, purchaserId: string | null): Promise<void> {
+// 2026-12-27 担当者を変えると、DBが商品・価格もその人の商品リストのものに切り替えるので、切り替わった値を返す。
+export async function updatePurchaseDraftPurchaser(id: string, purchaserId: string | null): Promise<Pick<PurchaseDraft, 'purchaser_id' | 'product_id' | 'product_no' | 'asin' | 'planned_price' | 'planned_payout'>> {
   const { data, error } = await getSupabase().from('marketplace_purchase_drafts').update({ purchaser_id: purchaserId })
-    .eq('id', id).eq('state', 'draft').select('id').maybeSingle();
+    .eq('id', id).eq('state', 'draft').select('purchaser_id,product_id,product_no,asin,planned_price,planned_payout').maybeSingle();
   if (error) throw error;
   if (!data) throw new Error('仕入れリストが既に変更されています。一覧を再読み込みしてください。');
+  return data;
 }
 
 export async function registerPurchaseDraftSpare(draftId:string,input:{owner_staff_id:string;purchaser_id?:string;title:string;manufacturer:string|null;purchased_at:string;cost_amount:number;model_no?:string|null;asin?:string|null;tracking_no?:string|null}):Promise<string>{
@@ -1263,6 +1265,20 @@ export async function fetchProducts(query?: string, ownerStaffId?: string): Prom
     if (error) throw error;
     return (data ?? []) as Product[];
   });
+}
+
+/** 在庫登録の商品リスト検索。検索に当たった商品のうち、選んだ仕入担当者の商品リストの分が当たっていないASINは、その人の分も読む
+ *  （番号・メーカーは商品リストごとにちがうので、同じ商品でも片方しか当たらないことがある）。 */
+export async function fetchProductCandidates(query: string, ownerStaffId?: string): Promise<Product[]> {
+  const rows = await fetchProducts(query);
+  if (!ownerStaffId) return rows;
+  const owned = new Set(rows.filter(row => row.owner_staff_id === ownerStaffId).map(row => row.asin?.trim()));
+  const missing = [...new Set(rows.map(row => row.asin?.trim()).filter((asin): asin is string => !!asin && !owned.has(asin)))].slice(0, 100);
+  if (!missing.length) return rows;
+  const { data, error } = await getSupabase().from('products').select('*,product_options(*)').eq('is_active', true)
+    .eq('owner_staff_id', ownerStaffId).in('asin', missing);
+  if (error) throw error;
+  return [...rows, ...((data ?? []) as Product[])];
 }
 
 export async function fetchFurimaWatchStock(): Promise<Map<string, number>> {

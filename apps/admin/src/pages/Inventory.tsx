@@ -214,9 +214,9 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
     if (savingPurchaser) return;
     setSavingPurchaser(id); setDraftError(null);
     try {
-      await updatePurchaseDraftPurchaser(id, purchaserId);
-      setPurchaseDrafts(rows => rows.map(row => row.id === id ? { ...row, purchaser_id: purchaserId } : row));
-      setSelectedPurchaseDraft(current => current && current.id === id ? { ...current, purchaser_id: purchaserId } : current);
+      const changed = await updatePurchaseDraftPurchaser(id, purchaserId);
+      setPurchaseDrafts(rows => rows.map(row => row.id === id ? { ...row, ...changed } : row));
+      setSelectedPurchaseDraft(current => current && current.id === id ? { ...current, ...changed } : current);
     } catch (cause) { setDraftError(cause instanceof Error ? cause.message : cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : String(cause)); }
     finally { setSavingPurchaser(null); }
   }
