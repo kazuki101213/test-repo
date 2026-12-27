@@ -28,7 +28,7 @@ const shared={...require('./marketplace-account-modules.cjs'),...names.exports,.
 const channels={exports:{}};vm.runInNewContext(compile('packages/shared/src/salesChannels.ts'),channels);Object.assign(shared,channels.exports);
 const purchaseKind={exports:{}};vm.runInNewContext(compile('packages/shared/src/purchaseKind.ts'),purchaseKind);Object.assign(shared,purchaseKind.exports);
 let currentSpares=[spare];
-const api={fetchPurchasePaymentHint:async()=>null,fetchPurchaseDraftCod:async()=>null,learnPaymentCardNumber:async()=>{},fetchStaff:async()=>staff,fetchCards:async()=>[{id:'amex',name:'アメックスカード'}],nextLotSeq:async()=>5000,fetchProducts:async()=>[],createItem:async(payload,id)=>{saved={payload,id};return{id:'created',sku:'body-sku',accessory_sku:'accessory-sku'};}};
+const api={fetchPurchasePaymentHint:async()=>null,fetchPurchaseDraftCod:async()=>null,learnPaymentCardNumber:async()=>{},fetchStaff:async()=>staff,fetchCards:async()=>[{id:'amex',name:'アメックスカード'}],nextLotSeq:async()=>5000,fetchProductCandidates:async()=>[],createItem:async(payload,id)=>{saved={payload,id};return{id:'created',sku:'body-sku',accessory_sku:'accessory-sku'};}};
 const context={exports:{},require:id=>id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='react'?react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='@bussan/shared'?shared:id==='../api'?api:id==='../purchaseUrl'?{buildPurchaseUrl:()=>null,parsePurchaseUrl:()=>null}:{default:'select'},setTimeout:fn=>{fn();return 1;},clearTimeout(){},Date,URL,window:{setInterval(){},clearInterval(){},addEventListener(){},removeEventListener(){}},document:{visibilityState:'visible',addEventListener(){},removeEventListener(){}}};
 vm.runInNewContext(compile('apps/admin/src/pages/NewPurchase.tsx'),context);
 function render(){cursor=0;dirty=false;tree=context.exports.default({me:staff.find(s=>s.code==='AA'),draft:selectedDraft});for(const fn of pending.splice(0))fn();}
@@ -62,7 +62,7 @@ function field(label){const node=all(tree).find(n=>n.type==='label'&&all(n.props
  // A selected import product fetches exactly its ID, never the whole product catalog.
  hooks.splice(0);cursor=0;pending=[];dirty=true;let lookups=[];
  api.fetchProduct=async id=>{lookups.push(id);return{id,asin:'B000000003',model_no:'SELECTED',maker:'SONY'};};
- api.fetchProducts=async()=>{throw Error('Full catalog must not be read for a selected product');};
+ api.fetchProductCandidates=async()=>{throw Error('Full catalog must not be read for a selected product');};
  selectedDraft={id:'draft',product_id:'selected-product',asin:'B000000003',model_no:'SELECTED',title:'SELECTED',marketplace:'ヤフオク',marketplace_item_id:'sample',purchased_at:'2026-10-01',cost_amount:1230};
  await settle();assert.deepEqual(lookups,['selected-product']);assert.equal(field('ASIN').props.value,'B000000003');
  console.log('Stale reserve prevented before save, input preservation and plain database error display passed');
@@ -134,4 +134,55 @@ function field(label){const node=all(tree).find(n=>n.type==='label'&&all(n.props
   modal.props.onRegistered();await settle();assert(!all(tree).some(n=>typeof n.props?.save==='function'));assert.equal(field('商品ID').props.value,'');
  }
  console.log('Inventory form: spare button directly left of stock button; imported and manual purchases preserve metadata without creating inventory');
+
+ // 2026-12-27：同じASINが2人の商品リストにあるとき、候補は選んだ仕入担当者の分だけ。その人のリストに無い商品は、もう1人の分を出す。
+ {
+  hooks.splice(0);cursor=0;pending=[];selectedDraft=null;dirty=true;currentSpares=[];saved=undefined;
+  const row=(id,owner,asin,price,target)=>({id,owner_staff_id:owner,asin,model_no:'DMR-BRW550',list_price:price,payout_estimate:price-2600,target_cost:target,is_active:true});
+  const catalog=[row('aa-1','AA','B0PAIR0001',16980,10983),row('oo-1','OO','B0PAIR0001',16850,10890),row('oo-2','OO','B0OOONLY01',9000,5000),row('aa-3','AA','B0AAONLY01',8000,4000)];
+  const asked=[];api.fetchProductCandidates=async(term,owner)=>{asked.push([term,owner]);return catalog.filter(r=>r.asin===term||r.model_no.includes(term));};
+  api.createItem=async payload=>{saved={payload};return{id:'created',sku:'pair-sku'};};
+  const options=()=>all(tree).filter(n=>n.type==='button'&&n.props.role==='option');
+  const labels=()=>options().map(n=>[].concat(n.props.children).join(''));
+  await settle();
+  field('商品リスト検索').props.onChange({target:{value:'BRW550'}});await settle();
+  assert.deepEqual(asked.at(-1),['BRW550','AA']);
+  assert.deepEqual(options().map(n=>n.key??n.props.key).length,3);
+  assert.equal(labels().filter(t=>t.includes('B0PAIR0001')).length,1,'同じ商品を2件出さない');
+  assert(labels().some(t=>t.includes('B0PAIR0001')&&t.includes('10983')),'長部を選んでいるときは長部の分');
+  assert(labels().some(t=>t.includes('B0OOONLY01')),'長部のリストに無い商品は石嶋の分を出す');
+  // 仕入担当者を石嶋に変えると、候補も石嶋の分になる
+  field('仕入担当者').props.onChange({target:{value:'OO'}});await settle();
+  assert.deepEqual(asked.at(-1),['BRW550','OO']);
+  assert.equal(labels().filter(t=>t.includes('B0PAIR0001')).length,1);assert(labels().some(t=>t.includes('B0PAIR0001')&&t.includes('10890')));
+  assert(labels().some(t=>t.includes('B0AAONLY01')),'石嶋のリストに無い商品は長部の分を出す');
+  options()[labels().findIndex(t=>t.includes('B0PAIR0001'))].props.onClick();await settle();
+  assert.equal(field('販売想定価格').props.value,16850);
+  // 選んだ後に仕入担当者を変えたら、その人の商品に付け替わり、価格もその人の分になる
+  field('仕入担当者').props.onChange({target:{value:'AA'}});await settle();
+  assert.equal(field('販売想定価格').props.value,16980);assert.equal(field('ASIN').props.value,'B0PAIR0001');
+  // 価格を手で直した後なら、付け替えても手で入れた価格は残す
+  api.amazonPayoutFor=async(asin,price)=>price-3000;
+  field('販売想定価格').props.onChange({target:{value:'17500'}});await settle();
+  field('仕入担当者').props.onChange({target:{value:'OO'}});await settle();
+  assert.equal(field('販売想定価格').props.value,17500);assert.equal(field('振込想定金額').props.value,14500);
+  for(const [label,value] of [['納品担当者','DD'],['仕入金額（円）','5000']]){field(label).props.onChange({target:{value}});await settle();}
+  await all(tree).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await settle();
+  assert(saved);assert.equal(saved.payload.product_id,'oo-1');assert.equal(saved.payload.purchaser_id,'OO');assert.equal(saved.payload.planned_price,17500);
+  // 仕入れリストから開いた商品も、開いたまま仕入担当者を選び直すと、その人の商品・価格に切り替わる
+  hooks.splice(0);cursor=0;pending=[];dirty=true;api.fetchProduct=async id=>catalog.find(r=>r.id===id);
+  selectedDraft={id:'draft-pair',product_id:'aa-1',asin:'B0PAIR0001',model_no:'DMR-BRW550',title:'DMR-BRW550',marketplace:'ヤフオク',marketplace_item_id:'pair',purchased_at:'2026-12-27',cost_amount:5000,purchaser_id:'AA',planned_price:16980,planned_payout:14380};
+  await settle();assert.equal(field('販売想定価格').props.value,16980);
+  selectedDraft={...selectedDraft,purchaser_id:'OO',product_id:'oo-1',planned_price:16850,planned_payout:14250};dirty=true;await settle();
+  await settle();assert.equal(field('仕入担当者').props.value,'OO');assert.equal(field('販売想定価格').props.value,16850);
+  selectedDraft=null;
+  // 片方しか検索に当たらなかった商品は、選んだ人の分も読みにいく
+  const queries=[];const productDb={from(table){const q={table,filters:[]};queries.push(q);const chain={then:(ok,ng)=>Promise.resolve({data:q.asins?catalog.filter(r=>r.owner_staff_id===q.owner&&q.asins.includes(r.asin)):[catalog[1],catalog[2]],error:null}).then(ok,ng)};
+   for(const name of ['select','order','range','or'])chain[name]=()=>chain;chain.eq=(k,v)=>{if(k==='owner_staff_id')q.owner=v;return chain;};chain.in=(k,v)=>{q.asins=Array.from(v);return chain;};return chain;}};
+  const candidateApi={exports:{},require:id=>id==='@bussan/shared'?{getSupabase:()=>productDb}:id==='./inventory'?inventory.exports:{}};vm.runInNewContext(compile('apps/admin/src/api.ts'),candidateApi);
+  const found=await candidateApi.exports.fetchProductCandidates('550','AA');
+  assert.deepEqual(Array.from(queries.at(-1).asins),['B0PAIR0001','B0OOONLY01']);assert.deepEqual(Array.from(found,r=>r.id),['oo-1','oo-2','aa-1']);
+  const count=queries.length;await candidateApi.exports.fetchProductCandidates('550','OO');assert.equal(queries.length,count+1,'全部当たっていれば余分に読まない');
+  console.log('Product candidates follow the selected purchaser without duplicate ASINs');
+ }
 })().catch(e=>{console.error(e);process.exitCode=1;});

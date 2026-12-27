@@ -11,7 +11,7 @@ import type {
   ItemCondition, ItemInsert, Marketplace, Product, Staff, WorkStream,
   PurchaseDraft, SpareAccessory,
 } from '@bussan/shared';
-import { amazonPayoutFor, createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, fetchPurchasePaymentHint, fetchPurchaseDraftCod, learnPaymentCardNumber, type PurchasePaymentHint, findInventoryForAmazonReturn, fetchProduct, fetchProducts, fetchStaff, nextLotSeq } from '../api';
+import { amazonPayoutFor, createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, fetchPurchasePaymentHint, fetchPurchaseDraftCod, learnPaymentCardNumber, type PurchasePaymentHint, findInventoryForAmazonReturn, fetchProduct, fetchProductCandidates, fetchStaff, nextLotSeq } from '../api';
 import PurchaseDraftToSpare from '../components/PurchaseDraftToSpare';
 import { buildPurchaseUrl, parsePurchaseUrl } from '../purchaseUrl';
 import NumberInput from '../../../delivery/src/components/NumberInput';
@@ -21,6 +21,19 @@ const halfWidthSerial = (value: string) => value.replace(/[０-９Ａ-Ｚａ-ｚ
 
 const today = () => new Date().toISOString().slice(0, 10);
 const canAssignPurchase = (staff: Staff) => staff.is_active && (staff.role === 'admin' || staff.role === 'purchaser');
+// 仕入担当者 → 使う商品リストの持ち主（DBの app.catalog_owner_for_staff と同じ決め方）：管理者なら本人、それ以外はアプリの持ち主。
+const catalogOwnerIdFor = (staff: Staff[], purchaserId: string) => {
+  const person = staff.find(row => row.id === purchaserId);
+  if (!person || person.role === 'admin') return purchaserId;
+  return (staff.find(row => row.is_owner) ?? staff.find(row => row.code === 'AA'))?.id ?? purchaserId;
+};
+const productAsin = (product: Product) => product.asin?.trim().toUpperCase() || product.id;
+// 2026-12-27 ユーザー指示：同じ商品（ASIN）が2人の商品リストにあるときは、選んだ仕入担当者の分だけを出す。その人のリストに無い商品は、もう1人の分を出す。
+const productsForOwner = (products: Product[], ownerId: string) => {
+  const own = products.filter(product => product.owner_staff_id === ownerId);
+  const ownAsins = new Set(own.map(productAsin));
+  return [...own, ...products.filter(product => product.owner_staff_id !== ownerId && !ownAsins.has(productAsin(product)))];
+};
 const workStreamLabels = WORK_STREAM_LABELS;
 const COD_NOTE = '着払いです。';
 // 申し送りから自動で入れた「着払いです。」の行だけを除く（別の行を選び直したとき用）。
@@ -93,6 +106,9 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   const [purchasedAt, setPurchasedAt] = useState(today());
   const [trackingNo, setTrackingNo] = useState('');
   const [productId, setProductId] = useState('');
+  const productIdNow = useRef(productId);
+  productIdNow.current = productId;
+  const keepEditedInput = useRef(false);
   const [productSearch, setProductSearch] = useState('');
   const [title, setTitle] = useState('');
   const [asin, setAsin] = useState('');
@@ -220,7 +236,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
 
   // 2026-12-19 ユーザー指示：仕入れリストで選んだ仕入担当者を入れる。未設定なら登録する人のまま。
   useEffect(() => {
-    if (draft) setPurchaserId(draft.purchaser_id || me.id);
+    // 2026-12-27 開いたまま担当者を選び直したら、商品もその人の商品リストのものに付け替える。
+    if (draft) changePurchaser(draft.purchaser_id || me.id);
   }, [draft?.id, draft?.purchaser_id, me.id]);
 
   useEffect(() => {
@@ -236,15 +253,21 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     }).catch(() => undefined);
     nextLotSeq().then(value => setLotSeq(String(value))).catch(() => undefined);
   }, []);
+  const sparePurchaserId = workStream === '付属品' ? selectedSpare?.purchaser_id : null;
+  const assignedPurchaserId = sparePurchaserId || purchaserId;
+  const catalogOwnerId = catalogOwnerIdFor(staff, assignedPurchaserId);
+  const catalogOwnerNow = useRef(catalogOwnerId);
+  catalogOwnerNow.current = catalogOwnerId;
   useEffect(() => {
     if (productId && !isWorkingAmazonReturn) return;
     const term = isWorkingAmazonReturn ? asin.trim().toUpperCase() : productSearch.trim();
     if (!term) { setProducts([]); return; }
     let active = true;
-    const timer = setTimeout(() => { fetchProducts(term).then(rows => { if (active) setProducts(rows); }).catch(() => undefined); }, 220);
+    const timer = setTimeout(() => { fetchProductCandidates(term, catalogOwnerId).then(rows => { if (active) setProducts(rows); }).catch(() => undefined); }, 220);
     return () => { active = false; clearTimeout(timer); };
-  }, [productSearch, productId, isWorkingAmazonReturn, asin]);
+  }, [productSearch, productId, isWorkingAmazonReturn, asin, catalogOwnerId]);
 
+  const matchingProducts = productsForOwner(products, catalogOwnerId);
   const product = products.find((p) => p.id === productId);
   useEffect(() => {
     if (!priceEdited.current || workStream === '付属品') return;
@@ -268,17 +291,34 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     return () => { active = false; clearTimeout(timer); };
   }, [plannedPrice, asin, workStream]);
 
-  const returnProduct = isWorkingAmazonReturn ? products.find(p => p.asin.trim() === asin.trim().toUpperCase()) : undefined;
+  const returnProduct = isWorkingAmazonReturn ? matchingProducts.find(p => p.asin.trim() === asin.trim().toUpperCase()) : undefined;
 
   // 商品マスタを選んだら、想定販売価格と振込額を引き継ぐ
   useEffect(() => {
     if (!product) return;
+    // 仕入担当者を変えて同じ商品のもう1人の分に付け替えたとき、手で直した型番・価格は残す。
+    if (keepEditedInput.current) { keepEditedInput.current = false; return; }
     setTitle(product.model_no || '');
     setAsin(product.asin || '');
     setPlannedPrice(product.list_price ?? '');
     setPlannedPayout(product.payout_estimate ?? '');
     resetPayoutFollow();
   }, [product]);
+  // 商品を選んだ後に仕入担当者を変えたら、同じASINの、その人の商品リストの商品に付け替える（無ければそのまま）。
+  function changePurchaser(nextId: string) {
+    setPurchaserId(nextId);
+    const ownerId = catalogOwnerIdFor(staff, nextId);
+    catalogOwnerNow.current = ownerId;
+    if (!product?.asin?.trim() || product.owner_staff_id === ownerId) return;
+    const edited = priceEdited.current || title !== (product.model_no || '') || plannedPrice !== (product.list_price ?? '') || plannedPayout !== (product.payout_estimate ?? '');
+    fetchProductCandidates(product.asin.trim(), ownerId).then(rows => {
+      const own = rows.find(row => row.owner_staff_id === ownerId && productAsin(row) === productAsin(product));
+      if (!own || catalogOwnerNow.current !== ownerId || productIdNow.current !== product.id) return;
+      keepEditedInput.current = edited;
+      setProducts(current => current.some(row => row.id === own.id) ? current : [...current, own]);
+      setProductId(own.id);
+    }).catch(() => undefined);
+  }
   function fillAccessoryPurchase(spare: SpareAccessory) {
     setProductId('');
     setProductSearch('');
@@ -352,10 +392,6 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     });
     return () => { active = false; };
   }, [marketplace, lotSeq, isAmazonReturn, isWorkingAmazonReturn]);
-  const matchingProducts = products;
-
-  const sparePurchaserId = workStream === '付属品' ? selectedSpare?.purchaser_id : null;
-  const assignedPurchaserId = sparePurchaserId || purchaserId;
   const purchaser = staff.find((s) => s.id === assignedPurchaserId);
   // 利益が出ない仕入れはその場で気づけるようにする
   const overTarget = product?.target_cost != null && cost !== '' && Number(cost) > product.target_cost;
@@ -575,7 +611,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
           <div>
             <div className="grid inventory-registration-fields">
               <label className="field"><span>仕入担当者</span>
-                <select value={assignedPurchaserId} onChange={(e) => setPurchaserId(e.target.value)} disabled={!!sparePurchaserId} required>
+                <select value={assignedPurchaserId} onChange={(e) => changePurchaser(e.target.value)} disabled={!!sparePurchaserId} required>
                   {purchaserChoices(staff.filter(canAssignPurchase), assignedPurchaserId).map(s => <option key={s.id} value={s.id}>{staffDisplayName(s)}</option>)}
                 </select>
               </label>
