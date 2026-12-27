@@ -44,6 +44,9 @@ jobs:
       - name: Accessory receipt parent readiness
         run: node --test scripts/extension-tests/accessory-receipt.test.mjs
 
+      - name: 購入履歴の取り込みが途中の状態で始まらない
+        run: node --test scripts/extension-tests/purchase-start-race.test.mjs scripts/extension-tests/purchase-import.test.mjs
+
       - name: Mercari shipment evidence without a waybill
         run: node --test scripts/extension-tests/daily-shipping.test.mjs
 

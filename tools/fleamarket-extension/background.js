@@ -114,8 +114,10 @@ async function start(kind,manual=false,accountIds=null,requestedJobId=null){if(s
   // 診断モードにはSupabaseの読み取り照合も含むが、登録・評価送信は行わない。
   if(await rpc('is_admin')!==true)throw new Error('管理アプリとの連携を確認してください');
   const outbox=kind==='messages'?await rpc('extension_marketplace_message_queue',{p_marketplaces:[...new Set(accounts.flatMap(a=>SITES[a.site].db))]}):[];
-  await STORE.set({job:{id:requestedJobId||crypto.randomUUID(),kind,manual,day:jstDay(),accountIndex:0,stage:'list',pageUrl:accounts[0].listUrl,seenPages:[],urls:[],index:0,tabId:null,counts:{checked:0,updated:0,rated:0,imported:0,skipped:0,errors:0},settings:s,accounts,outbox}});
-  if(kind==='tracking'){const {job}=await STORE.get('job');if(s.trackingPolicy==='inventory-first'){job.strategy='inventory-first';job.stage='inventory';await STORE.set({job});}await STORE.set({trackingAccess:newAccessMetrics(job)});}if(kind==='purchases'){if(s.mode==='diagnostic')throw new Error('診断モードでは仕入れリストへ追加しません');const {job}=await STORE.get('job');job.strategy='purchase-import';job.stage='purchase-context';await STORE.set({job});}
+  // 読み取り方（strategy）まで1回で保存する。分けて保存すると、その間に動いた別のアラームが古い一覧だけの読み取りを始める。
+  const plan=kind==='purchases'?{strategy:'purchase-import',stage:'purchase-context'}:kind==='tracking'&&s.trackingPolicy==='inventory-first'?{strategy:'inventory-first',stage:'inventory'}:{stage:'list'};
+  const newJob={id:requestedJobId||crypto.randomUUID(),kind,manual,day:jstDay(),accountIndex:0,...plan,pageUrl:accounts[0].listUrl,seenPages:[],urls:[],index:0,tabId:null,counts:{checked:0,updated:0,rated:0,imported:0,skipped:0,errors:0},settings:s,accounts,outbox};
+  await STORE.set({job:newJob,...(kind==='tracking'?{trackingAccess:newAccessMetrics(newJob)}:{})});
   await log('info',kind==='tracking'?'追跡番号の巡回を開始':kind==='messages'?'取引メッセージの同期を開始':kind==='purchases'?'購入履歴の取り込みを開始':'受け取り連絡の巡回を開始');await syncActiveWork();return {started:true};}
 async function finish(job){if(['purchases','tracking'].includes(job.kind)){const a=job.accounts[Math.min(job.accountIndex,job.accounts.length-1)];await rpc('marketplace_purchase_lease',{p_marketplace:SITES[a.site].db[0],p_owner:job.id,p_action:'release'}).catch(()=>{});}if(job.borrowedTab)await restoreSiteTab(chrome.tabs,job.borrowedTab).catch(()=>{});else if(job.tabId)await chrome.tabs.remove(job.tabId).catch(()=>{});delete job.borrowedTab;const {lastRun={},trackingAccess,trackingAccessHistory=[]}=await STORE.get(['lastRun','trackingAccess','trackingAccessHistory']);const access=job.kind==='tracking'&&trackingAccess?.runId===job.id?{...trackingAccess,finishedAt:new Date().toISOString(),completed:true}:null;lastRun[job.kind]={id:job.id,day:job.day,manual:job.manual===true,at:new Date().toISOString(),counts:job.counts,...(access?{access}:{})};await STORE.set({lastRun,job:null,...(access?{trackingAccessHistory:[...trackingAccessHistory,access].slice(-40)}:{})});await log('info','巡回終了',job.counts);await diagnosticReport(true);}
 async function nextAccount(job){if(['purchases','tracking'].includes(job.kind))await rpc('marketplace_purchase_lease',{p_marketplace:SITES[job.accounts[job.accountIndex].site].db[0],p_owner:job.id,p_action:'release'}).catch(()=>{});if(job.borrowedTab)await restoreSiteTab(chrome.tabs,job.borrowedTab).catch(()=>{});else if(job.tabId)await chrome.tabs.remove(job.tabId).catch(()=>{});delete job.borrowedTab;job.tabId=null;job.accountIndex++;job.urls=[];job.index=0;job.seenPages=[];job.stage=job.strategy==='inventory-first'?'inventory':job.strategy==='purchase-import'?'purchase-context':'list';job.pageUrl=job.accounts[job.accountIndex]?.listUrl;if(job.accountIndex>=job.accounts.length){if(job.kind==='messages')for(const entry of job.outbox||[])await rpc('extension_finish_marketplace_message',{p_id:entry.id,p_status:'failed',p_note:'このChromeプロファイルの購入一覧に該当する取引が見つかりません'}).catch(()=>{});return finish(job);}await STORE.set({job});}
@@ -129,11 +131,13 @@ async function step(){if(sellerBusy)return;if(await launchPending())return;if(bu
   let {job}=await STORE.get('job');steppedJob=!!job;if(!job){await flushOutbox();return;}
   const a=prepareAccount(job.accounts[job.accountIndex]),r=job.settings.recipes[a.site]||{};
   if(job.stage==='sending'){await recoverSend(job,a);return;}
+  // 購入履歴は必ず取引画面まで読む。読み取り方の無い仕事が残っていたら、最初の確認からやり直す。
+  if(job.kind==='purchases'&&job.strategy!=='purchase-import'){Object.assign(job,{strategy:'purchase-import',stage:'purchase-context'});await STORE.set({job});}
   try{
     if(job.strategy==='purchase-import'){await purchaseImportStep(job,a,{rpc,navigate,read:content,save:async job=>STORE.set({job}),nextAccount,task,log,lease:async(job,a,action)=>rpc('marketplace_purchase_lease',{p_marketplace:SITES[a.site].db[0],p_owner:job.id,p_action:action}),dbSite:SITES[a.site].db[0],verifyAccount:async(job,a)=>{await navigate(job,a,a.identity.pageUrl||a.listUrl);const x=await content(job.tabId,'identity',{account:a});if(x.auth)throw new Error(x.auth);if(x.confirmed!==true)throw new Error('名前不一致: 登録名を確認できません');}});return;}if(job.strategy==='inventory-first'){if(await rpc('marketplace_purchase_lease',{p_marketplace:SITES[a.site].db[0],p_owner:job.id,p_action:'acquire'})!==true)return;await inventoryFirstStep(job,a,{rpc,navigate,read:content,readTrackingFallback:PRODUCTION_PLAN.trackingMessageFallback===true&&a.site==='auctions'?readYahooTracking:null,save:async job=>STORE.set({job}),nextAccount,log,verifyAccount:async(job,a)=>{await navigate(job,a,a.identity.pageUrl||a.listUrl);const x=await content(job.tabId,'identity',{account:a});if(x.auth)throw new Error(x.auth);if(x.confirmed!==true)throw new Error('名前不一致: 登録名を確認できません');},dbSite:SITES[a.site].db[0]});return;}
     if(job.stage==='list'){
       if(job.seenPages.includes(job.pageUrl)||job.seenPages.length>=20)throw new Error('取引一覧のページ数または巡回重複を確認してください');
-      const listRecipe=job.kind==='receipt'&&r.receiptWorkflow==='yahoo-buyer-contact-v1'?{...r,inventoryFirst:true,includeCompleted:true,referenceDay:jstDay()}:['messages','purchases'].includes(job.kind)?{...r,includeCompleted:true}:r;
+      const listRecipe=job.kind==='receipt'&&r.receiptWorkflow==='yahoo-buyer-contact-v1'?{...r,inventoryFirst:true,includeCompleted:true,referenceDay:jstDay()}:job.kind==='messages'?{...r,includeCompleted:true}:r;
       await navigate(job,a,job.pageUrl);await capturePage(job,a,'list');const data=await content(job.tabId,'list',{account:a,recipe:listRecipe});await capturePage(job,a,'list-after-wait');if(data.auth)throw new Error(data.auth);if(data.incomplete)throw new Error('購入一覧を読み込んでも取引を取得できません。0件完了と判定せず画面確認が必要です');
       if(job.kind==='receipt'&&r.receiptWorkflow==='yahoo-buyer-contact-v1'){
         const urls=[];
@@ -145,15 +149,6 @@ async function step(){if(sellerBusy)return;if(await launchPending())return;if(bu
           else if(match.count>1)await task(a,'受け取り連絡保留','receipt','商品IDに一致する在庫が複数あります',row.itemId);
         }
         data.links=urls;
-      }
-      if(job.kind==='purchases'){
-
-        const result=await rpc('extension_sync_purchase_drafts',{p_marketplace:SITES[a.site].db[0],p_account_label:a.label,p_purchases:data.purchases||[]});
-        const added=Number(result?.inserted)||0;job.counts.imported+=added;job.counts.checked+=(data.purchases||[]).length;
-        if(added||data.purchases?.length)await log('info',`購入履歴を確認: 新規 ${added}件 / 検出 ${(data.purchases||[]).length}件`,{account:a.label});
-        job.seenPages.push(job.pageUrl);
-        if(data.nextUrl)job.pageUrl=data.nextUrl;else {await nextAccount(job);return;}
-        await STORE.set({job});return;
       }
       if(job.settings.mode==='diagnostic'&&!data.links.length)await log('info','取引リンク0件。未完了取引がないとは未確認です',{account:a.label});
       job.seenPages.push(job.pageUrl);job.urls=[...new Set([...job.urls,...data.links])];if(job.urls.length>500)throw new Error('取引数が上限を超えました');
