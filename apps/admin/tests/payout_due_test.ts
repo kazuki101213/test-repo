@@ -61,12 +61,10 @@ Deno.test('手数料の分（1,000円まで）の不足は受け取り済み、�
   assertEquals(short[0]!.amounts.AA, 1001 + 106875);
 });
 
-Deno.test('受け取りを入力しなくても、振込日が過ぎた回は振り込んでもらった前提で受け取り済みにする', () => {
-  assertEquals(dueRows(fixture, cycles, [], '2026-12-23').map(r => r.amounts.AA), [0, 0, 0, W25, 0]);
-  assertEquals(dueRows(fixture, cycles, [], '2026-12-26').map(r => r.amounts.AA), [0, 0, 0, 0, 0]);
-  // 振込日の当日はまだ残す
-  assertEquals(dueRows(fixture, cycles, [], '2026-12-25')[3]!.amounts.AA, W25);
-  assertEquals(dueRows(fixture, cycles, [{ date: '2026-12-02', amount: 143804 }], '2026-12-23')[3]!.amounts.AA, W25);
+Deno.test('振込日が過ぎても0にしない。行はその金曜日に振り込む額（2026-12-29 ユーザー指示）', () => {
+  assertEquals(dueRows(fixture, cycles, []).map(r => r.amounts.AA), [W4, W11, W18, W25, 0]);
+  // 12/2の受け取り（11/28申請の分）だけ12/4の行から外れる
+  assertEquals(dueRows(fixture, cycles, [{ date: '2026-12-02', amount: 143804 }]).map(r => r.amounts.AA), [106875, W11, W18, W25, 0]);
 });
 
 Deno.test('受け取った額が1回の振込と同じ（手数料の分まで）なら、その振込の回に充てて「受取」に出す（2026-12-29）', () => {
@@ -74,11 +72,11 @@ Deno.test('受け取った額が1回の振込と同じ（手数料の分まで�
   const rows = dueRows(fixture, cycles, [{ date: '2026-12-02', amount: 143804 }, { date: '2026-12-10', amount: 150000 }]);
   assertEquals(rows.map(r => r.amounts.AA), [106875, W11 - 150011, W18, W25, 0]);
   assertEquals(rows[1]!.received, [{ date: '2026-12-10', amount: 150000 }]);
-  // 本番：12/28に石嶋さんから¥177,485（12/23申請の振込と同じ額）→ 12/25の回の行に出る
+  // 本番：12/28に石嶋さんから¥177,485（12/23申請の振込と同じ額）→ 12/25の行から外れ、12/25は12/20・12/22申請の分、12/30はそのまま
   const real = { ...fixture, payouts: [...fixture.payouts, p('2026-12-23T09:36:01+00:00', 177485), p('2026-12-26T11:06:07+00:00', 228197), p('2026-12-27T21:49:50+00:00', 138273, 'Processing')] };
-  const now = dueRows(real, upcomingCycles('2026-12-25', 2), [{ date: '2026-12-02', amount: 143804 }, { date: '2026-12-28', amount: 177485 }], '2026-12-29');
+  const now = dueRows(real, upcomingCycles('2026-12-25', 2), [{ date: '2026-12-02', amount: 143804 }, { date: '2026-12-28', amount: 177485 }]);
   assertEquals(now.map(r => r.received), [[{ date: '2026-12-28', amount: 177485 }], []]);
-  assertEquals(now.map(r => r.amounts.AA), [0, 228197 + 138273]);
+  assertEquals(now.map(r => r.amounts.AA), [416686 + 232815, 228197 + 138273]);
 });
 
 Deno.test('一致として扱わないとき：受け取りが振込より多い、候補が2つ以上', () => {

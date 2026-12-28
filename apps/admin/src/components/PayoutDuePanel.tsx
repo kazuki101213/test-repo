@@ -45,7 +45,7 @@ export default function PayoutDuePanel({ summary, transfers = [], bills = [] }: 
   const previous = previousCycle(upcoming[0].deadline);
   const past = upcomingCycles(COUNT_FROM, Math.ceil(daysUntil(COUNT_FROM, previous.deadline) / 7) + 2).filter(c => c.deadline < previous.deadline);
   const cycles = [...(showPast ? past : []), previous, ...upcoming];
-  const list = dueRows(summary, cycles, transfers, today);
+  const list = dueRows(summary, cycles, transfers);
   const current = upcoming[0].key;
   // 表に出す期間（前回の振込日から最後の振込日まで）の受け取りを、日付の順に行として並べる。同じ日なら振込日の行の下。
   // 前の回を出しているときは、数え始め（12/1）からの受け取りを出す（12/2の振込済みが12/4の行の前に出るように）
