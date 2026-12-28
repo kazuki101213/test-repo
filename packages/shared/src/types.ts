@@ -163,7 +163,8 @@ export interface PurchaseDraft {
   purchaser_id?: string | null;
   /** 2026-12-09: 仕入れリストのうちに追跡番号の巡回で読んだ番号（在庫・予備に登録するとき引き継ぐ） */
   tracking_no?: string | null;
-  remote_status?: 'あり' | 'なし' | '不明' | null;
+  // 2026-12-29：写真相違＝説明文では付かないのに、写真にはリモコンが写っている
+  remote_status?: 'あり' | 'なし' | '不明' | '写真相違' | null;
   // 2026-12-18：色違い・種類違いを題名の色や写真で選んだ根拠（選べなかった理由）。
   variant_reason?: string | null;
   // 2026-12-18：作業ライン（商品リストのサイズ区分・題名で DB が決める。決まらなければ null）
