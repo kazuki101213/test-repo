@@ -48,7 +48,8 @@ export default function PayoutDuePanel({ summary, transfers = [], bills = [] }: 
   const list = dueRows(summary, cycles, transfers, today);
   const current = upcoming[0].key;
   // 表に出す期間（前回の振込日から最後の振込日まで）の受け取りを、日付の順に行として並べる。同じ日なら振込日の行の下。
-  const first = list[0]!.cycle.deadline, last = list[list.length - 1]!.cycle.deadline;
+  // 前の回を出しているときは、数え始め（12/1）からの受け取りを出す（12/2の振込済みが12/4の行の前に出るように）
+  const first = showPast ? COUNT_FROM : list[0]!.cycle.deadline, last = list[list.length - 1]!.cycle.deadline;
   type Item = { kind: 'cycle'; date: string; row: DueRow } | { kind: 'transfer'; date: string; amount: number; n: number };
   const items: Item[] = [
     ...list.map(row => ({ kind: 'cycle' as const, date: row.cycle.deadline, row })),
