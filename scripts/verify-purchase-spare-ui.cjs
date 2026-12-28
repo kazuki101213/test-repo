@@ -186,21 +186,23 @@ function field(label){const node=all(tree).find(n=>n.type==='label'&&all(n.props
   const count=queries.length;await candidateApi.exports.fetchProductCandidates('550','OO');assert.equal(queries.length,count+1,'全部当たっていれば余分に読まない');
   console.log('Product candidates follow the selected purchaser without duplicate ASINs');
  }
- // 2026-12-29 ヤフオクの購入日は支払い日。未払いは落札日と分かるようにし、画面を開いたあとの支払いも反映し、手で直した日付は変えない。
+ // 2026-12-29 ヤフオクの購入日は支払い日。分からなければ空のまま登録を止め、画面を開いたあとの支払いも反映し、手で入れた日付は変えない。
  {
-  const won='2026-12-25',paid='2026-12-29',open=async draft=>{focusHandlers.clear();for(const h of hooks)h?.cleanup?.();hooks.splice(0);cursor=0;pending=[];dirty=true;currentSpares=[];saved=undefined;selectedDraft={id:'draft-paid',title:'BD',marketplace:'ヤフオク',marketplace_item_id:'t1',purchased_at:won,cost_amount:5000,...draft};await settle();await settle();};
-  const date=()=>field('購入日').props.value,wonNote=()=>JSON.stringify(tree).includes('落札日です');
+  const paid='2026-12-29',open=async draft=>{focusHandlers.clear();for(const h of hooks)h?.cleanup?.();hooks.splice(0);cursor=0;pending=[];dirty=true;currentSpares=[];saved=undefined;selectedDraft={id:'draft-paid',title:'BD',marketplace:'ヤフオク',marketplace_item_id:'t1',purchased_at:null,cost_amount:5000,...draft};await settle();await settle();};
+  const date=()=>field('購入日').props.value,note=()=>JSON.stringify(tree).includes('支払い日がまだ分かりません');
   const focus=async()=>{for(const fn of [...focusHandlers])fn();await settle();await settle();};
-  let reads=0,row={purchased_at:won,paid_on:null};api.fetchPurchaseDraftDate=async()=>{reads++;return row;};
-  await open({paid_on:null});assert.equal(date(),won);assert(wonNote(),'未払いは落札日と表示');
-  row={purchased_at:paid,paid_on:paid};await focus();assert.equal(date(),paid,'開いたあとの支払いを反映');assert(!wonNote());
-  await open({paid_on:null});assert.equal(date(),paid,'一覧が古くても支払い日');assert(!wonNote());
-  row={purchased_at:won,paid_on:null};await open({paid_on:null});
-  field('購入日').props.onChange({target:{value:'2026-12-27'}});await settle();assert(!wonNote());
-  row={purchased_at:paid,paid_on:paid};await focus();assert.equal(date(),'2026-12-27','手で直した日付は変えない');
-  api.fetchPurchaseDraftDate=async()=>{throw new Error('offline');};await open({purchased_at:paid,paid_on:paid});assert.equal(date(),paid);assert(!wonNote());
-  reads=0;api.fetchPurchaseDraftDate=async()=>{reads++;return row;};await open({marketplace:'ヤフフリ'});assert.equal(date(),won);assert(!wonNote());assert.equal(reads,0,'ほかの仕入先は今までどおり');
+  let reads=0,stored=null;api.fetchPurchaseDraftDate=async()=>{reads++;return stored;};
+  api.createItem=async(payload,id)=>{saved={payload,id};return{id:'created',sku:'sku'};};
+  await open({});assert.equal(date(),'','支払い日が分からなければ空');assert(note());
+  await all(tree).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await settle();
+  assert.equal(saved,undefined,'空のままでは登録しない');assert(JSON.stringify(tree).includes('購入日（支払った日）を入力してください'));
+  stored=paid;await focus();assert.equal(date(),paid,'開いたあとの支払いを反映');assert(!note());
+  await open({});assert.equal(date(),paid,'一覧が古くても支払い日');
+  stored=null;await open({});field('購入日').props.onChange({target:{value:'2026-12-27'}});await settle();assert(!note());
+  stored=paid;await focus();assert.equal(date(),'2026-12-27','手で入れた日付は変えない');
+  api.fetchPurchaseDraftDate=async()=>{throw new Error('offline');};await open({purchased_at:paid});assert.equal(date(),paid);
+  reads=0;api.fetchPurchaseDraftDate=async()=>{reads++;return stored;};await open({marketplace:'ヤフフリ',purchased_at:'2026-12-25'});assert.equal(date(),'2026-12-25');assert.equal(reads,0,'ほかの仕入先は今までどおり');
   selectedDraft=null;
-  console.log('Yahoo auction purchase date follows the payment date and keeps manual edits');
+  console.log('Yahoo auction purchase date is the payment date, or stays blank and blocks registration');
  }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -104,8 +104,6 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   const [workStream, setWorkStream] = useState<WorkStream | ''>('ブルーレイ');
   const [lotSeq, setLotSeq] = useState<string>('');
   const [purchasedAt, setPurchasedAt] = useState(today());
-  // 2026-12-29 ヤフオクの購入日は支払い日。まだ支払い画面を読んでいなければ落札日が入っている。
-  const [wonDateOnly, setWonDateOnly] = useState(false);
   const purchasedAtEdited = useRef(false);
   const [trackingNo, setTrackingNo] = useState('');
   const [productId, setProductId] = useState('');
@@ -232,19 +230,15 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     return()=>{active=false;};
   }, [draft?.id]);
 
-  // 2026-12-29 ユーザー指示「購入日は支払い日だから」：一覧を読んだあとや、この画面を開いたあとに支払った分も支払い日にする。手で直した日付は変えない。
+  // 2026-12-29 ユーザー指示「購入日は支払い日だから」：一覧を読んだあとや、この画面を開いたあとに支払った分も支払い日を入れる。分からなければ空のまま登録を止める。手で入れた日付は変えない。
   useEffect(() => {
     purchasedAtEdited.current = false;
-    setWonDateOnly(false);
     if (draft?.marketplace !== 'ヤフオク') return;
     let active = true;
-    setWonDateOnly(!draft.paid_on);
     const refresh = () => {
       if (document.visibilityState !== 'visible' || purchasedAtEdited.current) return;
-      fetchPurchaseDraftDate(draft.id).then(row => {
-        if (!active || purchasedAtEdited.current || !row?.paid_on) return;
-        setWonDateOnly(false);
-        if (row.purchased_at) setPurchasedAt(row.purchased_at);
+      fetchPurchaseDraftDate(draft.id).then(date => {
+        if (active && !purchasedAtEdited.current && date) setPurchasedAt(date);
       }).catch(() => undefined);
     };
     refresh();
@@ -351,7 +345,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setPlannedPrice('');
     setPlannedPayout('');
     resetPayoutFollow();
-    if (spare.purchased_at) { purchasedAtEdited.current = true; setWonDateOnly(false); setPurchasedAt(spare.purchased_at); }
+    if (spare.purchased_at) { purchasedAtEdited.current = true; setPurchasedAt(spare.purchased_at); }
     setCost(spare.cost_amount);
     setTrackingNo(spare.tracking_no ?? '');
     setMarketplaceItemId(spare.marketplace_item_id ?? '');
@@ -393,7 +387,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
       setPurchaserId(current => source.purchaser_id ?? current);
       setDelivererId(current => source.deliverer_id ?? current);
       setWorkStream(source.work_stream ?? '');
-      if (isWorkingAmazonReturn) { purchasedAtEdited.current = true; setWonDateOnly(false); setPurchasedAt(source.purchased_at ?? today()); }
+      if (isWorkingAmazonReturn) { purchasedAtEdited.current = true; setPurchasedAt(source.purchased_at ?? today()); }
       setTitle(isWorkingAmazonReturn ? source.model_no || '' : source.title);
       setCost(isAmazonReturn ? 0 : source.cost_amount);
       setProductId(isWorkingAmazonReturn ? '' : source.product_id ?? '');
@@ -442,6 +436,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setError(null);
     setDone(null);
     try {
+      if (draft?.marketplace === 'ヤフオク' && !purchasedAt) throw new Error('購入日（支払った日）を入力してください。');
       if (!purchaser || !canAssignPurchase(purchaser)) throw new Error('仕入担当者を選択してください。');
       const accessorySerial = lotSeq.trim().toLowerCase();
       if (workStream === '付属品' && !/^[1-9][0-9]*[a-z]*$/.test(accessorySerial)) {
@@ -564,8 +559,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
           <div className="grid cols2">
             <div className="grid inventory-registration-fields">
               <label className="field"><span>購入日</span>
-                <DateInput className="registration-date" value={purchasedAt} onChange={(e) => { purchasedAtEdited.current = true; setWonDateOnly(false); setPurchasedAt(e.target.value); }} required />
-                {wonDateOnly && <small className="sub">落札日です。支払い日と違うときは直してください。</small>}
+                <DateInput className="registration-date" value={purchasedAt} onChange={(e) => { purchasedAtEdited.current = true; setPurchasedAt(e.target.value); }} required />
+                {draft?.marketplace === 'ヤフオク' && !purchasedAt && <small className="sub">支払い日がまだ分かりません。支払った日を入れてください。</small>}
               </label>
               <label className="field"><span>仕入金額（円）</span>
                 <NumberInput comma min={0} value={cost} onChange={(e) => setCost(e.target.value === '' ? '' : Number(e.target.value))} required />
