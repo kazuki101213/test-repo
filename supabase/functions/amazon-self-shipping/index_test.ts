@@ -144,7 +144,7 @@ for (const scenario of ['ok', 'rejected', 'unknown', 'stale-shipped', 'fresh-sen
             const age = { 'stale-shipped': 600_000, 'stale-early': 600_000, 'stale-late': 2_400_000 }[scenario] ?? 0;
             const created = new Date(Date.now() - age);
             return json(['stale-shipped', 'fresh-sending', 'stale-early', 'stale-late'].includes(scenario)
-              ? [{ id: 'live-row', status: 'sending', order_id: amazonOrder.orderId, ship_date: created.toISOString(), created_at: created.toISOString() }] : []);
+              ? [{ id: 'live-row', status: 'sending', order_id: amazonOrder.orderId, order_item_id: 'test-line', ship_date: created.toISOString(), created_at: created.toISOString() }] : []);
           }
           if (method === 'POST') return json(accept.includes('pgrst.object') ? { id: 'new-row' } : [{ id: 'new-row' }], 201);
           return new Response(null, { status: 204 });
@@ -161,7 +161,9 @@ for (const scenario of ['ok', 'rejected', 'unknown', 'stale-shipped', 'fresh-sen
         assert(method === 'GET', 'Unexpected Amazon write');
         if (url.pathname.endsWith('/orders/' + amazonOrder.orderId)) {
           calls.push({ kind: 'status', url: String(url) });
-          return json({ order: { orderId: amazonOrder.orderId, fulfillment: { fulfillmentStatus: scenario === 'stale-shipped' ? 'SHIPPED' : 'UNSHIPPED' } } });
+          return json({ order: { orderId: amazonOrder.orderId, fulfillment: { fulfillmentStatus: scenario === 'stale-shipped' ? 'PARTIALLY_SHIPPED' : 'UNSHIPPED' },
+            orderItems: [{ orderItemId: 'test-line', fulfillment: scenario === 'stale-shipped' ? { quantityFulfilled: 1, quantityUnfulfilled: 0 } : { quantityUnfulfilled: 1 } },
+              { orderItemId: 'other-line', fulfillment: { quantityUnfulfilled: 1 } }] } });
         }
         calls.push({ kind: 'search', url: String(url) });
         return json({ orders: [amazonOrder] });
@@ -212,3 +214,15 @@ for (const scenario of ['ok', 'rejected', 'unknown', 'stale-shipped', 'fresh-sen
     }
   });
 }
+
+Deno.test('judges the shipped state of the exact order item', async () => {
+  const { itemShipState } = await import('./index.ts');
+  const order = (status: string, mine: unknown) => ({ order: { fulfillment: { fulfillmentStatus: status },
+    orderItems: [{ orderItemId: 'mine', fulfillment: mine }, { orderItemId: 'other', fulfillment: { quantityUnfulfilled: 1 } }] } });
+  assert(itemShipState(order('SHIPPED', {}), 'mine') === 'shipped', 'Shipped order');
+  assert(itemShipState(order('PARTIALLY_SHIPPED', { quantityFulfilled: 1, quantityUnfulfilled: 0 }), 'mine') === 'shipped', 'My line shipped in a partial order');
+  assert(itemShipState(order('PARTIALLY_SHIPPED', { quantityUnfulfilled: 1 }), 'mine') === 'open', 'My line open in a partial order');
+  assert(itemShipState(order('PARTIALLY_SHIPPED', {}), 'mine') === 'other', 'Unknown line state must not allow re-send');
+  assert(itemShipState(order('UNSHIPPED', {}), 'mine') === 'open', 'Unshipped order');
+  assert(itemShipState(order('CANCELLED', {}), 'mine') === 'other' && itemShipState(order('UNSHIPPED', {}), 'missing') === 'other', 'Cancelled or missing line');
+});

@@ -70,16 +70,28 @@ async function amazonToken(account: AmazonAccountId) {
   return token;
 }
 
-// 注文の今の出荷状態（SHIPPED など）。送った結果が分からなかったときの確かめに使う。
-async function orderStatus(account: AmazonAccountId, orderId: string) {
+// 注文の中の、送った商品（orderItemId）の今の出荷状態。送った結果が分からなかったときの確かめに使う。
+// shipped＝出荷済み、open＝はっきり未出荷、other＝キャンセルなど・分からない。
+export function itemShipState(value: unknown, orderItemId: string): 'shipped' | 'open' | 'other' {
+  const order = record(record(value).order ?? value);
+  const status = record(order.fulfillment).fulfillmentStatus;
+  if (status === 'SHIPPED') return 'shipped';
+  if (status !== 'UNSHIPPED' && status !== 'PARTIALLY_SHIPPED') return 'other';
+  const line = array(order.orderItems).find(item => item.orderItemId === orderItemId);
+  if (!line) return 'other';
+  const quantities = record(line.fulfillment);
+  if (Number(quantities.quantityFulfilled ?? 0) > 0 || quantities.quantityUnfulfilled === 0) return 'shipped';
+  if (status === 'UNSHIPPED' || quantities.quantityUnfulfilled === 1) return 'open';
+  return 'other';
+}
+
+async function orderStatus(account: AmazonAccountId, orderId: string, orderItemId: string) {
   const token = await amazonToken(account);
   const response = await fetch(orderUrl + '/' + encodeURIComponent(orderId) + '?includedData=FULFILLMENT', {
     headers: { 'x-amz-access-token': token, 'User-Agent': 'BussanDelivery/1.0' }, signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new ShippingError(502, 'Amazonの注文の状態を確認できませんでした。時間をおいて再試行してください。');
-  const body = record(await response.json());
-  const order = record(body.order ?? body);
-  return record(order.fulfillment).fulfillmentStatus;
+  return itemShipState(await response.json(), orderItemId);
 }
 
 async function confirmShipment(account: AmazonAccountId, orderId: string, orderItemId: string, carrierCode: string, trackingNumber: string, shipDate: string) {
@@ -133,7 +145,7 @@ export async function confirmFlow(input: ConfirmInput) {
     auth: { persistSession: false, autoRefreshToken: false }, db: { schema: 'app' },
   });
   const table = () => svc.from('amazon_self_ship_confirmations');
-  const live = await table().select('id,status,order_id,ship_date,created_at')
+  const live = await table().select('id,status,order_id,order_item_id,ship_date,created_at')
     .eq('item_id', input.itemId).in('status', ['sending', 'confirmed']).maybeSingle();
   if (live.error) throw new ShippingError(502, '出荷通知の記録を確認できませんでした。');
   if (live.data?.status === 'confirmed') {
@@ -145,15 +157,15 @@ export async function confirmFlow(input: ConfirmInput) {
       throw new ShippingError(409, 'いまAmazonに送っているところです。1〜2分待ってから画面を開き直してください。');
     }
     // 前回は結果が分からなかった。Amazonの注文が出荷済みなら、送れていたとして記録する。
-    const status = await orderStatus(input.account, live.data.order_id);
+    const state = await orderStatus(input.account, live.data.order_id, live.data.order_item_id);
     const waited = Date.now() - Date.parse(live.data.created_at);
-    if (status === 'SHIPPED') {
+    if (state === 'shipped') {
       await table().update({ status: 'confirmed', confirmed_at: new Date().toISOString(), error: null }).eq('id', live.data.id).eq('status', 'sending');
       const shippedRecorded = await recordShipped(svc, input.itemId, input.account, live.data.ship_date);
       return { confirmed: true, already: true, shippedRecorded };
     }
-    if (status !== 'UNSHIPPED' && status !== 'PARTIALLY_SHIPPED') {
-      throw new ShippingError(409, 'Amazonの注文が出荷できる状態ではありません（' + String(status ?? '不明') + '）。セラーセントラルで確かめてください。');
+    if (state !== 'open') {
+      throw new ShippingError(409, 'Amazonの注文の状態を確かめられませんでした（キャンセルなどの可能性）。セラーセントラルで確かめて、管理者に連絡してください。');
     }
     if (waited < unknownRetryAfter) {
       // まだ未出荷に見えても、Amazonが受け付けて反映が遅れているだけかもしれないので、すぐには送り直さない。
