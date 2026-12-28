@@ -10,6 +10,9 @@
 // 2026-12-27 ユーザー指示「このリモコンはシャープ製のBlu-ray対応リモコンなので覚えて」「リモコンの下にBdって書いてある」（m18987603387 2B-C05BW1）：
 // 写真では、リモコン本体に印刷された「AQUOS BD」を、シャープのブルーレイ機器用リモコンの目印に使う（「AQUOS」だけのテレビ用とは分ける）。
 // 説明文では、「リモコン（電池は付属しません）」「リモコン(電池なし)」の「なし」は電池の話なので、リモコンが付かないとは読まない。
+// 2026-12-29 ユーザー指示「一旦説明文と商品名読んで、写真も見る」「違ったら写真を優先する」（m90415473855 DMR-BCW560）：
+// 商品名・説明文で決まった出品も、必ず写真を見る。説明文が なし でも写真にこの機器用のリモコンが写っていれば あり（根拠に食い違いを残す）。
+// 写真に写っていないだけでは、説明文の あり を取り消さない（写っていないことは、付かないことを意味しない）。
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 const headers = { 'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods':'POST, OPTIONS', 'Content-Type':'application/json', 'Cache-Control':'no-store' };
 const json = (status:number, body:unknown) => new Response(JSON.stringify(body),{status,headers});
@@ -175,6 +178,12 @@ export function noMentionVerdict(photo:{remote:'あり'|'不明';reason:string;a
  if(/リモコン|remote/i.test((title+'\n'+description).normalize('NFKC')))return {remote:'不明',reason:''};
  return {remote:'なし',reason:NO_MENTION_REASON};
 }
+// 説明文の判定と写真の判定を合わせる。写真にリモコンが写っていれば写真を優先し、写っていなければ説明文の判定を使う。
+export function combineVerdict(text:{remote:'あり'|'なし'|'不明';reason:string},photo:{remote:'あり'|'不明';reason:string;allSeen:boolean;saidNotShown:boolean},description:string,title:string,photosTruncated:boolean):{remote:'あり'|'なし'|'不明';reason:string}{
+ if(text.remote==='不明')return noMentionVerdict(photo,description,title,photosTruncated);
+ if(photo.remote!=='あり'||text.remote==='あり')return text;
+ return {remote:'あり',reason:photo.reason+'。説明文は「'+text.reason+'」で、写真を優先'};
+}
 export function parsePhotoVerdict(raw:string,pages:number[]):{remote:'あり'|'不明';reason:string}{
  let o;try{o=JSON.parse(raw);}catch{throw new RequestError(502,'写真の判定結果の形式を確認できません。');}
  if(!o||typeof o!=='object'||!['あり','不明'].includes(o.remote)||!('photo' in o)||!(o.photo===null||typeof o.photo==='number'))throw new RequestError(502,'写真の判定結果を確認できません。');
@@ -339,7 +348,7 @@ export async function handler(req:Request):Promise<Response>{
   const {data:staff}=profile?await service.from('staff').select('role,is_active').eq('id',profile.staff_id).maybeSingle():{data:null};
   if(!staff?.is_active||staff.role!=='admin')throw new RequestError(403,'管理者だけが使えます。');
   if(input?.mode==='variant')return await judgeVariant(service,draftId,description,photos,deadline);
-  const {data:draft,error:draftError}=await service.from('marketplace_purchase_drafts').select('id,state,title,product_id,item_description,remote_status').eq('id',draftId).maybeSingle();
+  const {data:draft,error:draftError}=await service.from('marketplace_purchase_drafts').select('id,state,title,product_id,item_description,remote_status,remote_attempts').eq('id',draftId).maybeSingle();
   if(draftError||!draft||draft.state!=='draft')throw new RequestError(404,'仕入れリストに見つかりません。');
   const {data:isRecorder,error:recorderError}=await service.rpc('purchase_draft_is_recorder',{p_product_id:draft.product_id,p_title:draft.title});
   if(recorderError||isRecorder!==true)throw new RequestError(400,'ブルーレイレコーダー・プレーヤーではありません。');
@@ -367,14 +376,20 @@ export async function handler(req:Request):Promise<Response>{
   const candidate=result.candidates?.[0];
   if(candidate?.finishReason!=='STOP')console.error('purchase-draft-remote: Gemini finishReason',draftId,candidate?.finishReason??'none');
   if(candidate?.finishReason!=='STOP')throw new RequestError(502,'判定結果を確認できません。');
-  let verdict=groundVerdict(parseVerdict(candidate.content?.parts?.filter((part:{thought?:boolean})=>!part.thought).map((part:{text?:string})=>part.text??'').join('')??''),String(draft.title??'')+'\n'+text);
-  // 説明文に「リモコンなし」「本体のみ」などがある出品は、写真で「あり」に変えない（食い違いは人が確かめる）。
-  // 写真の判定が一時的に失敗したときは、説明文の判定（不明）も含めて保存せずにエラーにする（「不明」で保存すると二度と判定し直さないため）。
-  // 説明文・写真どちらの失敗でも、次の取り込みで説明文と写真から判定し直す（1時間あけて最大3回）。3回とも失敗した商品は判定なしのまま残り、人が見る。
-  if(verdict.remote==='不明'&&photos.length&&!saysNoRemote(String(draft.title??'')+'\n'+text)){
+  const title=String(draft.title??'');
+  let verdict=groundVerdict(parseVerdict(candidate.content?.parts?.filter((part:{thought?:boolean})=>!part.thought).map((part:{text?:string})=>part.text??'').join('')??''),title+'\n'+text);
+  // 写真があれば、説明文で決まっていても必ず見る（食い違ったら写真を優先する）。
+  // 写真の判定が一時的に失敗したときは、説明文の判定も含めて保存せずにエラーにする（保存すると二度と判定し直さず、写真を見ないまま決まってしまうため）。
+  // 説明文・写真どちらの失敗でも、次の取り込みで説明文と写真から判定し直す（1時間あけて最大3回）。
+  // 3回目も写真だけ失敗したときは、説明文で あり・なし が決まっていればそれを保存する。決まっていなければ判定なしのまま残り、人が見る。
+  if(photos.length){
    const photoModel=Deno.env.get('GEMINI_PHOTO_MODEL')||model;
    if(!/^gemini-[a-z0-9.-]+$/.test(photoModel))throw new RequestError(503,'Geminiの写真用モデル設定を確認してください。');
-   verdict=noMentionVerdict(await judgeByPhotos(photos,String(draft.title??''),key,photoModel,deadline),text,String(draft.title??''),photosTruncated);
+   try{verdict=combineVerdict(verdict,await judgeByPhotos(photos,title,key,photoModel,deadline),text,title,photosTruncated);}
+   catch(error){
+    if(verdict.remote==='不明'||Number(draft.remote_attempts??0)<2)throw error;
+    console.error('purchase-draft-remote: photos failed on the last attempt, saving the text verdict',draftId,error instanceof Error?error.message:String(error));
+   }
   }
   const update:Record<string,unknown>={remote_status:verdict.remote,remote_reason:verdict.reason||null,remote_checked_at:new Date().toISOString()};
   const {data:stored,error:storeError}=await service.from('marketplace_purchase_drafts').update(update).eq('id',draftId).eq('state','draft').is('remote_status',null).select('id');
