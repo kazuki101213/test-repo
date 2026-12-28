@@ -46,7 +46,18 @@ export function matchOpenOrder(value: unknown, skus: Set<string>, asin: string, 
   });
 }
 
-async function findOrder(account: AmazonAccountId, skus: Set<string>, asin: string, purchased: number) {
+// 自己発送の出荷通知（2026-12-28）：納品者が選べる配送業者。値はAmazonのCarrierCode（amzn-base.xsd の列挙）。
+export const carriers: Record<string, { code: string; label: string }> = {
+  yamato: { code: 'YAMATO TRANSPORT', label: 'ヤマト運輸' },
+  japanpost: { code: 'Japan Post', label: '日本郵便' },
+  sagawa: { code: 'SAGAWA EXPRESS', label: '佐川急便' },
+};
+export function normalizeTracking(value: unknown) {
+  const digits = typeof value === 'string' ? value.normalize('NFKC').replace(/[\s-]/g, '') : '';
+  return /^[0-9]{10,14}$/.test(digits) ? digits : null;
+}
+
+async function amazonToken(account: AmazonAccountId) {
   const { clientId, clientSecret, refreshToken, sellerId } = amazonCredentials(account);
   if (!expectedSeller[account] || sellerId !== expectedSeller[account]) throw new ShippingError(503, 'Amazonの販売アカウント設定を確認してください。');
   const authentication = await fetch('https://api.amazon.com/auth/o2/token', {
@@ -56,6 +67,119 @@ async function findOrder(account: AmazonAccountId, skus: Set<string>, asin: stri
   });
   const token = authentication.ok ? (await authentication.json()).access_token : null;
   if (typeof token !== 'string' || !token) throw new ShippingError(502, 'Amazonの認可を確認してください。');
+  return token;
+}
+
+// 注文の今の出荷状態（SHIPPED など）。送った結果が分からなかったときの確かめに使う。
+async function orderStatus(account: AmazonAccountId, orderId: string) {
+  const token = await amazonToken(account);
+  const response = await fetch(orderUrl + '/' + encodeURIComponent(orderId) + '?includedData=FULFILLMENT', {
+    headers: { 'x-amz-access-token': token, 'User-Agent': 'BussanDelivery/1.0' }, signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new ShippingError(502, 'Amazonの注文の状態を確認できませんでした。時間をおいて再試行してください。');
+  const body = record(await response.json());
+  const order = record(body.order ?? body);
+  return record(order.fulfillment).fulfillmentStatus;
+}
+
+async function confirmShipment(account: AmazonAccountId, orderId: string, orderItemId: string, carrierCode: string, trackingNumber: string, shipDate: string) {
+  const token = await amazonToken(account);
+  const response = await fetch('https://sellingpartnerapi-fe.amazon.com/orders/v0/orders/' + encodeURIComponent(orderId) + '/shipmentConfirmation', {
+    method: 'POST', signal: AbortSignal.timeout(15000),
+    headers: { 'x-amz-access-token': token, 'User-Agent': 'BussanDelivery/1.0', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      marketplaceId: marketplace,
+      packageDetail: { packageReferenceId: '1', carrierCode, trackingNumber, shipDate, orderItems: [{ orderItemId, quantity: 1 }] },
+    }),
+  });
+  if (response.status === 204 || response.status === 200) return;
+  const text = await response.text().catch(() => '');
+  const detail = (() => { try { return array(record(JSON.parse(text)).errors).map(e => String(e.message ?? e.code ?? '')).filter(Boolean).join(' / '); } catch { return ''; } })();
+  if (response.status === 429) throw new ShippingError(429, 'Amazonが混み合っています。少し時間をおいてもう一度押してください。');
+  // 5xx は受け付けたか分からないので、ふつうの Error にして「結果不明」として扱う（呼び出し側で注文の状態を確かめる）。
+  if (response.status >= 500) throw new Error('amazon ' + response.status);
+  throw new ShippingError(response.status === 400 ? 400 : 502,
+    'Amazonが出荷通知を受け付けませんでした' + (detail ? '：' + detail.slice(0, 200) : '。追跡番号と配送業者を確かめてください。'));
+}
+
+const japanDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
+
+type ConfirmInput = {
+  itemId: string; account: AmazonAccountId; skus: Set<string>; asin: string; purchased: number; staffId: string;
+  carrier: { code: string; label: string }; trackingNumber: string;
+};
+
+// アプリ側に出荷日を入れる（夜1時の取り込みと同じDB関数）。入らなくても夜1時の取り込みで入るので失敗にはしない。
+// deno-lint-ignore no-explicit-any
+async function recordShipped(svc: any, itemId: string, account: AmazonAccountId, shipDate: string) {
+  const item = await svc.from('items').select('sku,asin,status,updated_at,shipped_on').eq('id', itemId).maybeSingle();
+  if (item.error || !item.data) return false;
+  if (item.data.shipped_on) return true;
+  const result = await svc.rpc('apply_amazon_self_dispatch', {
+    p_item: itemId, p_account: account, p_sku: item.data.sku, p_asin: item.data.asin,
+    p_status: item.data.status, p_updated_at: item.data.updated_at, p_shipped_on: japanDate(shipDate),
+  });
+  return !result.error && result.data === true;
+}
+
+export async function confirmFlow(input: ConfirmInput) {
+  const svc = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    auth: { persistSession: false, autoRefreshToken: false }, db: { schema: 'app' },
+  });
+  const table = () => svc.from('amazon_self_ship_confirmations');
+  const live = await table().select('id,status,order_id,ship_date,created_at')
+    .eq('item_id', input.itemId).in('status', ['sending', 'confirmed']).maybeSingle();
+  if (live.error) throw new ShippingError(502, '出荷通知の記録を確認できませんでした。');
+  if (live.data?.status === 'confirmed') {
+    const shippedRecorded = await recordShipped(svc, input.itemId, input.account, live.data.ship_date);
+    return { confirmed: true, already: true, shippedRecorded };
+  }
+  if (live.data?.status === 'sending') {
+    if (Date.now() - Date.parse(live.data.created_at) < 120_000) {
+      throw new ShippingError(409, 'いまAmazonに送っているところです。1〜2分待ってから画面を開き直してください。');
+    }
+    // 前回は結果が分からなかった。Amazonの注文が出荷済みなら、送れていたとして記録する。
+    const status = await orderStatus(input.account, live.data.order_id);
+    if (status === 'SHIPPED') {
+      await table().update({ status: 'confirmed', confirmed_at: new Date().toISOString(), error: null }).eq('id', live.data.id).eq('status', 'sending');
+      const shippedRecorded = await recordShipped(svc, input.itemId, input.account, live.data.ship_date);
+      return { confirmed: true, already: true, shippedRecorded };
+    }
+    if (status !== 'UNSHIPPED' && status !== 'PARTIALLY_SHIPPED') {
+      throw new ShippingError(409, 'Amazonの注文が出荷できる状態ではありません（' + String(status ?? '不明') + '）。セラーセントラルで確かめてください。');
+    }
+    await table().update({ status: 'failed', error: '結果が分からなかったため、送り直しへ' }).eq('id', live.data.id).eq('status', 'sending');
+  }
+
+  const order = await findOrder(input.account, input.skus, input.asin, input.purchased);
+  const shipDate = new Date().toISOString();
+  const inserted = await table().insert({
+    item_id: input.itemId, account: input.account, order_id: order.orderId, order_item_id: order.orderItemId,
+    carrier_code: input.carrier.code, tracking_no: input.trackingNumber, ship_date: shipDate, requested_by: input.staffId,
+  }).select('id').single();
+  if (inserted.error) {
+    if (inserted.error.code === '23505') throw new ShippingError(409, 'いまAmazonに送っているところです。1〜2分待ってから画面を開き直してください。');
+    throw new ShippingError(502, '出荷通知の記録を作れませんでした。');
+  }
+  try {
+    await confirmShipment(input.account, order.orderId, order.orderItemId, input.carrier.code, input.trackingNumber, shipDate);
+  } catch (error) {
+    if (error instanceof ShippingError) {
+      await table().update({ status: 'failed', error: error.message.slice(0, 500) }).eq('id', inserted.data.id).eq('status', 'sending');
+      throw error;
+    }
+    // 届いたか分からない：「送信中」のまま残す。2分後にもう一度押すと、注文の状態を見て二重に送らないようにする。
+    throw new ShippingError(502, 'Amazonから返事がありませんでした。2分ほど待ってから、もう一度押してください（二重には送りません）。');
+  }
+  await table().update({ status: 'confirmed', confirmed_at: new Date().toISOString() }).eq('id', inserted.data.id);
+  const shippedRecorded = await recordShipped(svc, input.itemId, input.account, shipDate);
+  return { confirmed: true, already: false, orderId: order.orderId, carrier: input.carrier.label, trackingNumber: input.trackingNumber, shippedRecorded };
+}
+
+async function findOrder(account: AmazonAccountId, skus: Set<string>, asin: string, purchased: number) {
+  const { sellerId } = amazonCredentials(account);
+  if (!expectedSeller[account] || sellerId !== expectedSeller[account]) throw new ShippingError(503, 'Amazonの販売アカウント設定を確認してください。');
+  const token = await amazonToken(account);
 
   const params = new URLSearchParams({
     marketplaceIds: marketplace, fulfilledBy: 'MERCHANT', fulfillmentStatuses: 'UNSHIPPED,PARTIALLY_SHIPPED',
@@ -102,8 +226,15 @@ export async function handler(request: Request): Promise<Response> {
     });
     const user = await client.auth.getUser(token);
     if (user.error || !user.data.user) throw new ShippingError(401, '再ログインしてください。');
-    const { itemId } = record(await request.json().catch(() => null));
+    const body = record(await request.json().catch(() => null));
+    const { itemId } = body;
     if (typeof itemId !== 'string' || !uuidPattern.test(itemId)) throw new ShippingError(400, '対象商品を指定してください。');
+    const confirming = body.action === 'confirm';
+    if (body.action !== undefined && !confirming) throw new ShippingError(400, '操作を確認できません。');
+    const carrier = confirming ? carriers[String(body.carrier)] : undefined;
+    const trackingNumber = confirming ? normalizeTracking(body.trackingNumber) : null;
+    if (confirming && !carrier) throw new ShippingError(400, '配送業者を選んでください。');
+    if (confirming && !trackingNumber) throw new ShippingError(400, '追跡番号は数字10〜14桁で入れてください（ハイフンはあってもなくても大丈夫です）。');
     const [identity, result] = await Promise.all([
       client.rpc('current_staff_id'),
       client.from('items').select('sku,asin,purchased_at,sales_channel,status,shipped_on,deliverer_id,is_accessory').eq('id', itemId).maybeSingle(),
@@ -127,8 +258,15 @@ export async function handler(request: Request): Promise<Response> {
     const aliases = await client.from('item_sku_aliases').select('sku').eq('item_id', itemId);
     if (aliases.error || !aliases.data) throw new ShippingError(502, '商品のSKU履歴を確認できませんでした。');
     const account = channel === '自己発送2' ? 'amazon-2' : 'amazon-1';
-    const order = await findOrder(account, new Set([item.sku, ...aliases.data.map(row => row.sku)]), item.asin, purchased);
-    return reply(200, { orderId: order.orderId, amazonSku: order.amazonSku, shipBy: order.shipBy, account });
+    const skus = new Set([item.sku, ...aliases.data.map(row => row.sku)]);
+    if (!confirming) {
+      const order = await findOrder(account, skus, item.asin, purchased);
+      return reply(200, { orderId: order.orderId, amazonSku: order.amazonSku, shipBy: order.shipBy, account });
+    }
+    return reply(200, await confirmFlow({
+      itemId, account, skus, asin: item.asin, purchased, staffId: identity.data as string,
+      carrier: carrier!, trackingNumber: trackingNumber!,
+    }));
   } catch (error) {
     return error instanceof ShippingError || error instanceof AmazonAccountError ? reply(error.status, { error: error.message })
       : reply(502, { error: 'Amazonの注文確認に失敗しました。時間をおいて再試行してください。' });

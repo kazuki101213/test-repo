@@ -3,12 +3,46 @@ import { getSupabase, inventorySerial, salesChannelLabel, type DeliveryTask } fr
 
 type ShippingOrder = { orderId: string; amazonSku: string; shipBy: string | null; account: 'amazon-1' | 'amazon-2' };
 const sellerCentral = 'https://sellercentral.amazon.co.jp/orders-v3';
+const carriers = [
+  { value: 'yamato', label: 'ヤマト運輸' },
+  { value: 'japanpost', label: '日本郵便' },
+  { value: 'sagawa', label: '佐川急便' },
+];
 const dateFormat = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Tokyo' });
 
 export default function AmazonSelfShipping({ task, onClose }: { task: DeliveryTask; onClose: () => void }) {
   const [order, setOrder] = useState<ShippingOrder | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [carrier, setCarrier] = useState('');
+  const [tracking, setTracking] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
+  const [sent, setSent] = useState<{ carrier?: string; trackingNumber?: string } | null>(null);
+
+  async function confirmShipment() {
+    const digits = tracking.normalize('NFKC').replace(/[\s-]/g, '');
+    if (!carrier) { setSendError('配送業者を選んでください。'); return; }
+    if (!/^[0-9]{10,14}$/.test(digits)) { setSendError('追跡番号は数字10〜14桁で入れてください。'); return; }
+    const label = carriers.find(option => option.value === carrier)?.label ?? '';
+    if (sending || !window.confirm(`${label}・追跡番号 ${digits} で、Amazonに発送したことを連絡します。購入者にも通知が届きます。よろしいですか？`)) return;
+    setSending(true); setSendError('');
+    try {
+      const { data, error } = await getSupabase().functions.invoke<{ confirmed: boolean; carrier?: string; trackingNumber?: string }>('amazon-self-shipping', {
+        body: { itemId: task.id, action: 'confirm', carrier, trackingNumber: digits },
+      });
+      if (error) {
+        const response = error.context instanceof Response ? await error.context.json().catch(() => null) : null;
+        throw new Error(response?.error || 'Amazonへの連絡に失敗しました。');
+      }
+      if (!data?.confirmed) throw new Error('Amazonへの連絡を確認できませんでした。');
+      setSent({ carrier: data.carrier ?? label, trackingNumber: data.trackingNumber ?? digits });
+    } catch (cause) {
+      setSendError(cause instanceof Error ? cause.message : 'Amazonへの連絡に失敗しました。');
+    } finally {
+      setSending(false);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,6 +82,20 @@ export default function AmazonSelfShipping({ task, onClose }: { task: DeliveryTa
         <dt>出荷期限</dt><dd>{order.shipBy ? dateFormat.format(new Date(order.shipBy)) : '—'}</dd>
       </dl> : error ? <p className="error" role="alert">{error}</p> : <p role="status">Amazonの未出荷注文を確認しています…</p>}
     </div>
+    {order && (sent
+      ? <p className="amazon-self-shipping-done" role="status">Amazonに発送を連絡しました（{sent.carrier}・{sent.trackingNumber}）。このやることは自動で消えます。</p>
+      : <div className="amazon-self-shipping-confirm">
+        <h4>発送したら</h4>
+        <label>配送業者<select value={carrier} onChange={event => setCarrier(event.target.value)} disabled={sending}>
+          <option value="">選んでください</option>
+          {carriers.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select></label>
+        <label>追跡番号<input type="text" inputMode="numeric" autoComplete="off" placeholder="例：1234-5678-9012" value={tracking}
+          onChange={event => setTracking(event.target.value)} disabled={sending}/></label>
+        <button type="button" className="btn primary" onClick={() => void confirmShipment()} disabled={sending}>
+          {sending ? 'Amazonに連絡しています…' : '発送しました（Amazonに連絡）'}</button>
+        {sendError && <p className="error" role="alert">{sendError}</p>}
+      </div>)}
     <div className="amazon-self-shipping-actions">
       {error && <button type="button" className="btn" onClick={() => { setError(''); setAttempt(current => current + 1); }}>再試行</button>}
       {order ? <a className="btn primary" href={sellerCentral + '/order/' + order.orderId} target="_blank" rel="noopener noreferrer">配送先住所を確認</a>

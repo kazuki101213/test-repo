@@ -100,3 +100,108 @@ for (const scenario of ['amazon-1', 'amazon-2', 'anonymous', 'other-worker', 'sh
     }
   });
 }
+
+Deno.test('normalizes tracking numbers and rejects anything else', async () => {
+  const { normalizeTracking, carriers } = await import('./index.ts');
+  assert(normalizeTracking('1234-5678-9012') === '123456789012', 'Hyphens kept');
+  assert(normalizeTracking('１２３４５６７８９０１２') === '123456789012', 'Full-width digits rejected');
+  assert(normalizeTracking('ABC123') === null && normalizeTracking('123') === null && normalizeTracking(12) === null, 'Bad value accepted');
+  assert(carriers.yamato.code === 'YAMATO TRANSPORT' && carriers.japanpost.code === 'Japan Post' && carriers.sagawa.code === 'SAGAWA EXPRESS', 'Carrier codes changed');
+});
+
+for (const scenario of ['ok', 'rejected', 'unknown', 'stale-shipped', 'fresh-sending', 'bad-tracking', 'other-worker']) {
+  Deno.test('self-shipping confirm ' + scenario, async () => {
+    const env: Record<string, string> = {
+      SUPABASE_URL: project, SUPABASE_ANON_KEY: 'anon-fixture', SUPABASE_SERVICE_ROLE_KEY: 'service-fixture',
+      AMAZON_SELLER_ID: 'A1WI3OGPE43N2T', AMAZON_LWA_CLIENT_ID: 'one', AMAZON_LWA_CLIENT_SECRET: 'one', AMAZON_LWA_REFRESH_TOKEN: 'one',
+      AMAZON_2_SELLER_ID: 'A3E7BXJWH9TP11', AMAZON_2_LWA_CLIENT_ID: 'two', AMAZON_2_LWA_CLIENT_SECRET: 'two', AMAZON_2_LWA_REFRESH_TOKEN: 'two',
+    };
+    const previous = Object.entries(env).map(([key, value]) => {
+      const old = Deno.env.get(key);
+      Deno.env.set(key, value);
+      return [key, old] as const;
+    });
+    const original = globalThis.fetch;
+    const calls: { kind: string; body?: unknown; url: string }[] = [];
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        const method = init?.method ?? 'GET';
+        const accept = new Headers(init?.headers).get('accept') ?? '';
+        const json = (data: unknown, status = 200) => Response.json(data, { status });
+        const body = typeof init?.body === 'string' && init.body ? JSON.parse(init.body) : undefined;
+        if (url.pathname === '/auth/v1/user') return json({ id: worker });
+        if (url.pathname.endsWith('/current_staff_id')) return json(worker);
+        if (url.pathname.endsWith('/staff')) return json([{ role: 'deliverer', is_active: true }]);
+        if (url.pathname.endsWith('/items')) return json([{
+          sku, asin, purchased_at: '2025-11-10', status: '取引中', is_accessory: false, sales_channel: '自己発送2',
+          shipped_on: null, updated_at: '2025-11-12T01:00:00Z', deliverer_id: scenario === 'other-worker' ? itemId : worker,
+        }]);
+        if (url.pathname.endsWith('/item_sku_aliases')) return json([{ sku: alias }]);
+        if (url.pathname.endsWith('/amazon_self_ship_confirmations')) {
+          calls.push({ kind: 'db-' + method, body, url: String(url) });
+          if (method === 'GET') {
+            const created = scenario === 'stale-shipped' ? new Date(Date.now() - 600_000) : new Date();
+            return json(['stale-shipped', 'fresh-sending'].includes(scenario)
+              ? [{ id: 'live-row', status: 'sending', order_id: amazonOrder.orderId, ship_date: created.toISOString(), created_at: created.toISOString() }] : []);
+          }
+          if (method === 'POST') return json(accept.includes('pgrst.object') ? { id: 'new-row' } : [{ id: 'new-row' }], 201);
+          return new Response(null, { status: 204 });
+        }
+        if (url.pathname.endsWith('/rpc/apply_amazon_self_dispatch')) { calls.push({ kind: 'dispatch', body, url: String(url) }); return json(true); }
+        if (url.host === 'api.amazon.com') return json({ access_token: 'test-token' });
+        assert(url.host === 'sellingpartnerapi-fe.amazon.com', 'Unexpected host ' + url.host);
+        if (url.pathname.endsWith('/shipmentConfirmation')) {
+          calls.push({ kind: 'confirm', body, url: String(url) });
+          if (scenario === 'rejected') return json({ errors: [{ code: 'InvalidInput', message: 'bad tracking' }] }, 400);
+          if (scenario === 'unknown') return new Response('oops', { status: 500 });
+          return new Response(null, { status: 204 });
+        }
+        assert(method === 'GET', 'Unexpected Amazon write');
+        if (url.pathname.endsWith('/orders/' + amazonOrder.orderId)) {
+          calls.push({ kind: 'status', url: String(url) });
+          return json({ order: { orderId: amazonOrder.orderId, fulfillment: { fulfillmentStatus: 'SHIPPED' } } });
+        }
+        calls.push({ kind: 'search', url: String(url) });
+        return json({ orders: [amazonOrder] });
+      }) as typeof fetch;
+      const result = await handler(new Request(project, {
+        method: 'POST', headers: { Authorization: 'Bearer session' },
+        body: JSON.stringify({ itemId, action: 'confirm', carrier: 'yamato', trackingNumber: scenario === 'bad-tracking' ? 'abc' : '1234-5678-9012' }),
+      }));
+      const expected: Record<string, number> = { rejected: 400, unknown: 502, 'fresh-sending': 409, 'bad-tracking': 400, 'other-worker': 403 };
+      const text = await result.text();
+      assert(result.status === (expected[scenario] ?? 200), 'Wrong response: ' + result.status + ' ' + text);
+      assert(!text.includes('test-token') && !text.includes('PRIVATE-'), 'Information leaked');
+      const kinds = calls.map(call => call.kind);
+      const confirms = calls.filter(call => call.kind === 'confirm');
+      const patches = calls.filter(call => call.kind === 'db-PATCH');
+      if (scenario === 'ok') {
+        assert(confirms.length === 1, 'Amazon not called once');
+        const sent = confirms[0].body as { marketplaceId: string; packageDetail: Record<string, unknown> };
+        assert(sent.marketplaceId === 'A1VC38T7YXB528', 'Wrong marketplace');
+        assert(sent.packageDetail.carrierCode === 'YAMATO TRANSPORT' && sent.packageDetail.trackingNumber === '123456789012', 'Wrong package');
+        assert(JSON.stringify(sent.packageDetail.orderItems) === JSON.stringify([{ orderItemId: 'test-line', quantity: 1 }]), 'Wrong order items');
+        assert(confirms[0].url.includes('/orders/v0/orders/' + amazonOrder.orderId + '/shipmentConfirmation'), 'Wrong order');
+        assert(patches.length === 1 && (patches[0].body as { status: string }).status === 'confirmed', 'Not recorded as confirmed');
+        assert(kinds.includes('dispatch'), 'Shipping date not recorded');
+        assert(JSON.parse(text).confirmed === true, 'Not confirmed');
+      }
+      if (scenario === 'rejected') {
+        assert(patches.length === 1 && (patches[0].body as { status: string }).status === 'failed', 'Failure not recorded');
+        assert(text.includes('bad tracking') && !kinds.includes('dispatch'), 'Wrong failure handling');
+      }
+      if (scenario === 'unknown') assert(confirms.length === 1 && patches.length === 0 && !kinds.includes('dispatch'), 'Unknown result must stay sending');
+      if (scenario === 'stale-shipped') {
+        assert(confirms.length === 0 && kinds.includes('status'), 'Re-sent instead of checking the order');
+        assert(patches.length === 1 && (patches[0].body as { status: string }).status === 'confirmed' && kinds.includes('dispatch'), 'Not finalized');
+      }
+      if (['fresh-sending', 'bad-tracking', 'other-worker'].includes(scenario)) {
+        assert(confirms.length === 0 && patches.length === 0 && !kinds.includes('db-POST'), 'Wrote when it must not');
+      }
+    } finally {
+      globalThis.fetch = original;
+      for (const [key, value] of previous) value === undefined ? Deno.env.delete(key) : Deno.env.set(key, value);
+    }
+  });
+}
