@@ -240,3 +240,9 @@
 .app .photo-control-row > .muted { flex:0 0 100%; }
 .app .photo-control-row > :not(.muted) { flex:none; margin:0; }
 .app .photo-control-row > .photo-primary-actions { display:flex; gap:8px; }
+.amazon-self-shipping-confirm { display:grid; gap:8px; max-width:360px; }
+.amazon-self-shipping-confirm > h4 { margin:0; font-size:14px; }
+.amazon-self-shipping-confirm label { display:grid; gap:4px; color:var(--muted); font-size:12px; }
+.amazon-self-shipping-confirm select, .amazon-self-shipping-confirm input { font-size:16px; padding:8px; color:var(--text, inherit); }
+.amazon-self-shipping-confirm .error, .amazon-self-shipping-done { margin:0; }
+.amazon-self-shipping-done { color:var(--success, #1a7f37); font-weight:600; }
