@@ -1,4 +1,4 @@
-import { handler, matchOpenOrder } from './index.ts';
+import { handler, matchOpenOrder, matchShippedOrder } from './index.ts';
 
 const project = 'https://test.supabase.co';
 const itemId = 'a67b319e-73b7-4816-9e10-89bf191fca46';
@@ -16,6 +16,15 @@ const amazonOrder = {
   orderItems: [{ orderItemId: 'test-line', product: { asin, sellerSku: alias }, quantityOrdered: 1 }],
   recipient: { deliveryAddress: { addressLine1: 'PRIVATE-ADDRESS' } },
   buyer: { name: 'PRIVATE-BUYER' },
+};
+
+const shippedOrder = {
+  ...amazonOrder,
+  fulfillment: { ...amazonOrder.fulfillment, fulfillmentStatus: 'SHIPPED' },
+  orderItems: [{ ...amazonOrder.orderItems[0], fulfillment: { quantityFulfilled: 1, quantityUnfulfilled: 0 } }],
+  packages: [{ carrier: 'ヤマト運輸', trackingNumber: '123456789012', shipTime: '2025-11-15T22:00:00Z',
+    packageStatus: { status: 'PENDING' }, packageItems: [{ orderItemId: 'test-line', quantity: 1 }],
+    shipFromAddress: { addressLine1: 'PRIVATE-FROM' } }],
 };
 
 function assert(value: unknown, message: string) {
@@ -37,7 +46,7 @@ Deno.test('matches only the exact marketplace, fulfillment, ASIN and historical 
   assert(match({ ...amazonOrder, orderItems: [{ ...line, cancellation: {} }] }).length === 1, 'Empty cancellation block excluded');
 });
 
-for (const scenario of ['amazon-1', 'amazon-2', 'anonymous', 'other-worker', 'shipped', 'two-matches', 'no-order']) {
+for (const scenario of ['amazon-1', 'amazon-2', 'anonymous', 'other-worker', 'shipped', 'two-matches', 'no-order', 'already-shipped', 'already-two']) {
   Deno.test('self-shipping lookup ' + scenario, async () => {
     const env: Record<string, string> = {
       SUPABASE_URL: project, SUPABASE_ANON_KEY: 'anon-fixture',
@@ -74,8 +83,17 @@ for (const scenario of ['amazon-1', 'amazon-2', 'anonymous', 'other-worker', 'sh
         }
         assert(url.host === 'sellingpartnerapi-fe.amazon.com' && (init?.method ?? 'GET') === 'GET', 'Unexpected request or Amazon write');
         searched++;
+        if (url.searchParams.get('fulfillmentStatuses') === 'SHIPPED,PARTIALLY_SHIPPED') {
+          assert(url.searchParams.get('includedData') === 'FULFILLMENT,PACKAGES', 'Personal data was requested');
+          if (scenario === 'already-shipped' || scenario === 'already-two') {
+            const orders = [shippedOrder];
+            if (scenario === 'already-two') orders.push({ ...shippedOrder, orderId: '000-2345678-2345678' });
+            return json({ orders });
+          }
+          return json({ orders: [] });
+        }
         assert(url.searchParams.get('includedData') === 'FULFILLMENT,CANCELLATION', 'Personal data was requested');
-        if (scenario === 'no-order') return json({ orders: [] });
+        if (scenario === 'no-order' || scenario === 'already-shipped' || scenario === 'already-two') return json({ orders: [] });
         if (scenario === 'two-matches') {
           return url.searchParams.has('paginationToken')
             ? json({ orders: [{ ...amazonOrder, orderId: '000-2345678-2345678' }] })
@@ -87,12 +105,17 @@ for (const scenario of ['amazon-1', 'amazon-2', 'anonymous', 'other-worker', 'sh
         method: 'POST', body: JSON.stringify({ itemId, account: 'client-supplied-account' }),
         headers: scenario === 'anonymous' ? {} : { Authorization: 'Bearer session' },
       }));
-      const expected: Record<string, number> = { anonymous: 401, 'other-worker': 403, shipped: 409, 'two-matches': 409, 'no-order': 404 };
+      const expected: Record<string, number> = { anonymous: 401, 'other-worker': 403, shipped: 409, 'two-matches': 409, 'no-order': 404, 'already-two': 404 };
       assert(result.status === (expected[scenario] ?? 200), 'Wrong response: ' + result.status + ' ' + await result.clone().text());
-      assert(searched === (scenario === 'two-matches' ? 2 : ['anonymous', 'other-worker', 'shipped'].includes(scenario) ? 0 : 1), 'Unexpected lookup count');
+      const lookups: Record<string, number> = { 'two-matches': 2, 'no-order': 2, 'already-shipped': 2, 'already-two': 2, anonymous: 0, 'other-worker': 0, shipped: 0 };
+      assert(searched === (lookups[scenario] ?? 1), 'Unexpected lookup count ' + searched);
       const body = await result.text();
-      assert(!body.includes('PRIVATE-') && !body.includes('test-token'), 'Information leaked');
-      if (result.ok) {
+      assert(!body.includes('PRIVATE-') && !body.includes('test-token') && !body.includes('123456789012'), 'Information leaked');
+      if (scenario === 'already-shipped') {
+        const done = JSON.parse(body);
+        assert(done.alreadyShipped === true && done.trackingLast4 === '9012' && done.carrier === 'ヤマト運輸' && done.late === true &&
+          done.shipTime === '2025-11-15T22:00:00.000Z' && done.account === 'amazon-2', 'Wrong shipped answer ' + body);
+      } else if (result.ok) {
         const order = JSON.parse(body);
         assert(order.account === scenario && order.orderId === amazonOrder.orderId && order.amazonSku === alias && order.shipBy, 'Wrong order');
       }
@@ -235,4 +258,22 @@ Deno.test('judges the shipped state of the exact order item', async () => {
   assert(itemShipState(shippedButCancelled, 'mine') === 'other', 'Cancelled line treated as shipped');
   assert(itemShipState(order('SHIPPED', {}), 'missing') === 'other', 'Missing line treated as shipped');
   assert(itemShipState(order('CANCELLED', {}), 'mine') === 'other' && itemShipState(order('UNSHIPPED', {}), 'missing') === 'other', 'Cancelled or missing line');
+});
+
+Deno.test('recognizes an order whose shipment was already confirmed', () => {
+  const match = (order: unknown) => matchShippedOrder(order, new Set([sku, alias]), asin, bought);
+  const [line] = shippedOrder.orderItems;
+  const done = match(shippedOrder)[0];
+  assert(done?.trackingLast4 === '9012' && done.late === true && done.carrier === 'ヤマト運輸', 'Shipped order not recognized');
+  assert(!JSON.stringify(done).includes('PRIVATE-'), 'Address leaked');
+  assert(!match({ ...shippedOrder, salesChannel: { marketplaceId: 'other' } }).length, 'Wrong country matched');
+  assert(!match({ ...shippedOrder, fulfillment: { ...shippedOrder.fulfillment, fulfillmentStatus: 'UNSHIPPED' } }).length, 'Unshipped matched');
+  assert(!match({ ...shippedOrder, orderItems: [{ ...line, fulfillment: { quantityFulfilled: 0 } }] }).length, 'Unfulfilled line matched');
+  assert(!match({ ...shippedOrder, orderItems: [{ ...line, product: { asin: 'B000000000', sellerSku: sku } }] }).length, 'Wrong ASIN matched');
+  assert(!match({ ...shippedOrder, createdTime: '2025-11-01T00:00:00Z' }).length, 'Old order matched');
+  assert(!match({ ...shippedOrder, packages: [shippedOrder.packages[0], shippedOrder.packages[0]] }).length, 'Two packages matched');
+  const noPkg = match({ ...shippedOrder, packages: [] })[0];
+  assert(noPkg && noPkg.carrier === null && noPkg.trackingLast4 === null && noPkg.late === false, 'Missing package not handled');
+  const onTime = match({ ...shippedOrder, packages: [{ ...shippedOrder.packages[0], shipTime: '2025-11-13T01:00:00Z' }] })[0];
+  assert(onTime?.late === false, 'On-time marked late');
 });
