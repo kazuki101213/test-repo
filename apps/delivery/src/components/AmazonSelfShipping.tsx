@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { getSupabase, inventorySerial, salesChannelLabel, type DeliveryTask } from '@bussan/shared';
 
-type ShippingOrder = { orderId: string; amazonSku: string; shipBy: string | null; account: 'amazon-1' | 'amazon-2' };
+type ShippingOrder = {
+  orderId: string; amazonSku: string; shipBy: string | null; account: 'amazon-1' | 'amazon-2';
+  // 2026-12-28：すでにAmazonへ発送の連絡が済んでいる注文（セラーセントラルで先に連絡したときなど）
+  alreadyShipped?: boolean; carrier?: string | null; trackingLast4?: string | null; shipTime?: string | null; late?: boolean;
+};
 const sellerCentral = 'https://sellercentral.amazon.co.jp/orders-v3';
 const carriers = [
   { value: 'yamato', label: 'ヤマト運輸' },
@@ -75,14 +79,25 @@ export default function AmazonSelfShipping({ task, onClose }: { task: DeliveryTa
         <span>{salesChannelLabel(task.sales_channel)}</span></p>
     </div>
     <div className="amazon-self-shipping-details">
-      {order ? <dl className="amazon-self-shipping-order">
+      {order?.alreadyShipped ? <dl className="amazon-self-shipping-order">
+        <dt>注文状況</dt><dd>Amazonへの発送連絡は済んでいます</dd>
+        <dt>注文番号</dt><dd>{order.orderId}</dd>
+        <dt>配送業者</dt><dd>{order.carrier || '—'}</dd>
+        <dt>追跡番号</dt><dd>{order.trackingLast4 ? '末尾 ' + order.trackingLast4 : '—'}</dd>
+        <dt>出荷日</dt><dd>{order.shipTime ? dateFormat.format(new Date(order.shipTime)) : '—'}</dd>
+        <dt>出荷期限</dt><dd>{order.shipBy ? dateFormat.format(new Date(order.shipBy)) : '—'}</dd>
+      </dl> : order ? <dl className="amazon-self-shipping-order">
         <dt>注文状況</dt><dd>未出荷</dd>
         <dt>注文番号</dt><dd>{order.orderId}</dd>
         <dt>AmazonのSKU</dt><dd>{order.amazonSku}</dd>
         <dt>出荷期限</dt><dd>{order.shipBy ? dateFormat.format(new Date(order.shipBy)) : '—'}</dd>
       </dl> : error ? <p className="error" role="alert">{error}</p> : <p role="status">Amazonの未出荷注文を確認しています…</p>}
     </div>
-    {order && (sent
+    {order?.alreadyShipped && <div className="amazon-self-shipping-done" role="status">
+      <p>アプリでの操作はいりません。このやることは、出荷日のあとの取り込みで自動で消えます。</p>
+      {order.late && <p className="error">出荷日が出荷期限より後で登録されています。管理者に連絡してください。</p>}
+    </div>}
+    {order && !order.alreadyShipped && (sent
       ? <p className="amazon-self-shipping-done" role="status">Amazonに発送を連絡しました（{sent.carrier}・{sent.trackingNumber}）。
         {sent.shippedRecorded ? 'このやることは消えます。' : 'アプリへの反映がまだのため、このやることは夜1時の取り込みのあとで消えます。'}</p>
       : <div className="amazon-self-shipping-confirm">

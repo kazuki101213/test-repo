@@ -246,3 +246,5 @@
 .amazon-self-shipping-confirm select, .amazon-self-shipping-confirm input { font-size:16px; padding:8px; color:var(--text, inherit); }
 .amazon-self-shipping-confirm .error, .amazon-self-shipping-done { margin:0; }
 .amazon-self-shipping-done { color:var(--success, #1a7f37); font-weight:600; }
+.amazon-self-shipping-done p { margin:0 0 4px; }
+.amazon-self-shipping-done .error { color:var(--danger, #c62828); }

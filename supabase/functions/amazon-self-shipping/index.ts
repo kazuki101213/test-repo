@@ -243,6 +243,74 @@ async function findOrder(account: AmazonAccountId, skus: Set<string>, asin: stri
   return [...candidates.values()][0];
 }
 
+// 2026-12-28：未出荷の注文が無いとき、すでにAmazonへ発送の連絡が済んでいる注文かを見る（2607：セラーセントラルで先に連絡済みだった）。
+// 済んでいれば画面に「連絡は済んでいます」と出す。追跡番号は末尾4桁だけ返す。
+export function matchShippedOrder(value: unknown, skus: Set<string>, asin: string, purchased: number) {
+  const order = record(value);
+  const fulfillment = record(order.fulfillment);
+  const status = fulfillment.fulfillmentStatus;
+  if (typeof order.orderId !== 'string' || !orderIdPattern.test(order.orderId) ||
+      record(order.salesChannel).marketplaceId !== marketplace || fulfillment.fulfilledBy !== 'MERCHANT' ||
+      (status !== 'SHIPPED' && status !== 'PARTIALLY_SHIPPED')) return [];
+  const created = timestamp(order.createdTime);
+  if (!Number.isFinite(created) || created < purchased) return [];
+  const deadline = timestamp(record(fulfillment.shipByWindow).latestDateTime);
+  return array(order.orderItems).flatMap(item => {
+    const product = record(item.product);
+    if (typeof item.orderItemId !== 'string' || !item.orderItemId ||
+        typeof product.sellerSku !== 'string' || !skus.has(product.sellerSku) || product.asin !== asin ||
+        item.quantityOrdered !== 1 || lineCancelled(item) || record(item.fulfillment).quantityFulfilled !== 1) return [];
+    const packages = array(order.packages).filter(pkg =>
+      !['CANCELED', 'CANCELLED'].includes(String(record(pkg.packageStatus).status)) &&
+      array(pkg.packageItems).some(line => line.orderItemId === item.orderItemId && line.quantity === 1));
+    if (packages.length > 1) return [];
+    const pkg = packages[0] ?? {};
+    const shipped = timestamp(pkg.shipTime);
+    const tracking = typeof pkg.trackingNumber === 'string' ? pkg.trackingNumber.replace(/\s/g, '') : '';
+    return [{
+      orderId: order.orderId as string, orderItemId: item.orderItemId, amazonSku: product.sellerSku,
+      carrier: typeof pkg.carrier === 'string' && pkg.carrier ? pkg.carrier : null,
+      trackingLast4: tracking.length >= 4 ? tracking.slice(-4) : null,
+      shipTime: Number.isFinite(shipped) ? new Date(shipped).toISOString() : null,
+      shipBy: Number.isFinite(deadline) ? new Date(deadline).toISOString() : null,
+      late: Number.isFinite(shipped) && Number.isFinite(deadline) && shipped > deadline,
+    }];
+  });
+}
+
+// 連絡済みの注文を探す。見つからない・決められない・取れないときは null（もとの「見つからない」表示のまま）。
+async function findShippedOrder(account: AmazonAccountId, skus: Set<string>, asin: string, purchased: number) {
+  try {
+    const token = await amazonToken(account);
+    const params = new URLSearchParams({
+      marketplaceIds: marketplace, fulfilledBy: 'MERCHANT', fulfillmentStatuses: 'SHIPPED,PARTIALLY_SHIPPED',
+      includedData: 'FULFILLMENT,PACKAGES', createdAfter: new Date(purchased).toISOString(), maxResultsPerPage: '100',
+    });
+    const found = new Map<string, ReturnType<typeof matchShippedOrder>[number]>();
+    const visited = new Set<string>();
+    for (;;) {
+      const response = await fetch(orderUrl + '?' + params, {
+        headers: { 'x-amz-access-token': token, 'User-Agent': 'BussanDelivery/1.0' }, signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) return null;
+      const page = await response.json();
+      if (!Array.isArray(page.orders)) return null;
+      for (const order of page.orders) {
+        for (const item of matchShippedOrder(order, skus, asin, purchased)) found.set(item.orderId + ':' + item.orderItemId, item);
+      }
+      if (found.size > 1) return null;
+      const next = page.pagination?.nextToken;
+      if (next == null || next === '') break;
+      if (typeof next !== 'string' || visited.has(next) || visited.size >= 9) return null;
+      visited.add(next);
+      params.set('paginationToken', next);
+    }
+    return found.size === 1 ? [...found.values()][0] : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function handler(request: Request): Promise<Response> {
   const reply = (status: number, data: unknown) => new Response(JSON.stringify(data), { status, headers });
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
@@ -290,7 +358,19 @@ export async function handler(request: Request): Promise<Response> {
     const account = channel === '自己発送2' ? 'amazon-2' : 'amazon-1';
     const skus = new Set([item.sku, ...aliases.data.map(row => row.sku)]);
     if (!confirming) {
-      const order = await findOrder(account, skus, item.asin, purchased);
+      let order: Awaited<ReturnType<typeof findOrder>>;
+      try {
+        order = await findOrder(account, skus, item.asin, purchased);
+      } catch (error) {
+        if (error instanceof ShippingError && error.status === 404) {
+          const done = await findShippedOrder(account, skus, item.asin, purchased);
+          if (done) {
+            return reply(200, { alreadyShipped: true, orderId: done.orderId, amazonSku: done.amazonSku, carrier: done.carrier,
+              trackingLast4: done.trackingLast4, shipTime: done.shipTime, shipBy: done.shipBy, late: done.late, account });
+          }
+        }
+        throw error;
+      }
       return reply(200, { orderId: order.orderId, amazonSku: order.amazonSku, shipBy: order.shipBy, account });
     }
     return reply(200, await confirmFlow({
