@@ -167,3 +167,7 @@
  .invoices .invoice-staff-field > select { align-self:flex-start; }
  .invoices .invoice-extra > label:nth-child(2) > input { width:312px; min-width:312px; max-width:312px; field-sizing:fixed; }
 }
+
+/* 2026-12-28 公式LINEの入札の連絡との照合（管理者の確認画面） */
+.invoice-bid-check { margin:4px 0; font-size:13px; }
+.invoice-bid-check p { margin:2px 0; }

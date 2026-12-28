@@ -34,9 +34,10 @@ Deno.test('12/2に受け取った¥143,804（11/28の振込 − 手数料）を�
 Deno.test('まとめて送ってもらった額は、古い振込から順に引く', () => {
   const all = dueRows(fixture, cycles, [{ date: '2026-12-02', amount: 143804 }, { date: '2026-12-25', amount: 106875 + W11 + W18 + W25 }]);
   assertEquals(all.map(r => r.amounts.AA), [0, 0, 0, 0, 0]);
-  // 一部だけ：12/10の150,000円 − 12/1の振込 106,875円 = 43,125円 を12/3の振込から引く
-  const part = dueRows(fixture, cycles, [{ date: '2026-12-02', amount: 143804 }, { date: '2026-12-10', amount: 150000 }]);
-  assertEquals(part.map(r => r.amounts.AA), [0, W11 - 43125, W18, W25, 0]);
+  // 一部だけ：12/10の140,000円 − 12/1の振込 106,875円 = 33,125円 を12/3の振込から引く
+  const part = dueRows(fixture, cycles, [{ date: '2026-12-02', amount: 143804 }, { date: '2026-12-10', amount: 140000 }]);
+  assertEquals(part.map(r => r.amounts.AA), [0, W11 - 33125, W18, W25, 0]);
+  assertEquals(part.map(r => r.received), [[{ date: '2026-12-02', amount: 143804 }, { date: '2026-12-10', amount: 106875 }], [{ date: '2026-12-10', amount: 33125 }], [], [], []]);
 });
 
 Deno.test('受け取りが無いときは全部残る。マイナスの回・振込に失敗した回・11/30より前に入った回は入れない', () => {
@@ -60,10 +61,31 @@ Deno.test('手数料の分（1,000円まで）の不足は受け取り済み、�
   assertEquals(short[0]!.amounts.AA, 1001 + 106875);
 });
 
-Deno.test('受け取りを入力しなくても、振込日が過ぎた回は振り込んでもらった前提で受け取り済みにする', () => {
-  assertEquals(dueRows(fixture, cycles, [], '2026-12-23').map(r => r.amounts.AA), [0, 0, 0, W25, 0]);
-  assertEquals(dueRows(fixture, cycles, [], '2026-12-26').map(r => r.amounts.AA), [0, 0, 0, 0, 0]);
-  // 振込日の当日はまだ残す
-  assertEquals(dueRows(fixture, cycles, [], '2026-12-25')[3]!.amounts.AA, W25);
-  assertEquals(dueRows(fixture, cycles, [{ date: '2026-12-02', amount: 143804 }], '2026-12-23')[3]!.amounts.AA, W25);
+Deno.test('振込日が過ぎても0にしない。行はその金曜日に振り込む額（2026-12-29 ユーザー指示）', () => {
+  assertEquals(dueRows(fixture, cycles, []).map(r => r.amounts.AA), [W4, W11, W18, W25, 0]);
+  // 12/2の受け取り（11/28申請の分）だけ12/4の行から外れる
+  assertEquals(dueRows(fixture, cycles, [{ date: '2026-12-02', amount: 143804 }]).map(r => r.amounts.AA), [106875, W11, W18, W25, 0]);
+});
+
+Deno.test('受け取った額が1回の振込と同じ（手数料の分まで）なら、その振込の回に充てて「受取」に出す（2026-12-29）', () => {
+  // 12/10の150,000円は12/7申請の150,011円（12/9着、12/11の回）と同じ額なので、古い12/1申請の分ではなく12/11の回に充てる
+  const rows = dueRows(fixture, cycles, [{ date: '2026-12-02', amount: 143804 }, { date: '2026-12-10', amount: 150000 }]);
+  assertEquals(rows.map(r => r.amounts.AA), [106875, W11 - 150011, W18, W25, 0]);
+  assertEquals(rows[1]!.received, [{ date: '2026-12-10', amount: 150000 }]);
+  // 本番：12/28に石嶋さんから¥177,485（12/23申請の振込と同じ額）→ 12/25の行から外れ、12/25は12/20・12/22申請の分、12/30はそのまま
+  const real = { ...fixture, payouts: [...fixture.payouts, p('2026-12-23T09:36:01+00:00', 177485), p('2026-12-26T11:06:07+00:00', 228197), p('2026-12-27T21:49:50+00:00', 138273, 'Processing')] };
+  const now = dueRows(real, upcomingCycles('2026-12-25', 2), [{ date: '2026-12-02', amount: 143804 }, { date: '2026-12-28', amount: 177485 }]);
+  assertEquals(now.map(r => r.received), [[{ date: '2026-12-28', amount: 177485 }], []]);
+  assertEquals(now.map(r => r.amounts.AA), [416686 + 232815, 228197 + 138273]);
+});
+
+Deno.test('一致として扱わないとき：受け取りが振込より多い、候補が2つ以上', () => {
+  // 106,875円の振込（12/3着）に107,000円：多い分は持ち越すので、古い順（11/28申請の143,969円から）に充てる
+  const over = dueRows(fixture, cycles, [{ date: '2026-12-03', amount: 107000 }]);
+  assertEquals(over[0]!.amounts.AA, 143969 + 106875 - 107000);
+  // 同じ額の振込が2回あると、どちらか決めずに古い順に充てる
+  const twin = { ...fixture, payouts: [p('2026-12-01T04:32:31+00:00', 50000), p('2026-12-03T11:23:47+00:00', 50000)] };
+  const rows = dueRows(twin, cycles, [{ date: '2026-12-08', amount: 50000 }]);
+  assertEquals(rows.map(r => r.amounts.AA), [0, 50000, 0, 0, 0]);
+  assertEquals(rows[0]!.received, [{ date: '2026-12-08', amount: 50000 }]);
 });

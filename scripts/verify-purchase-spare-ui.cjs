@@ -185,4 +185,30 @@ function field(label){const node=all(tree).find(n=>n.type==='label'&&all(n.props
   const count=queries.length;await candidateApi.exports.fetchProductCandidates('550','OO');assert.equal(queries.length,count+1,'全部当たっていれば余分に読まない');
   console.log('Product candidates follow the selected purchaser without duplicate ASINs');
  }
+
+ // 2026-12-27：仕入れリストからの登録は、控えで支払い方法が分かったときだけ入れる。分からなければ「—」（アメックスを入れない）。
+ {
+  api.fetchCards=async()=>[{id:'amex',name:'アメックスカード'},{id:'paypay',name:'PayPayカード'},{id:'saison',name:'セゾンカード'}];
+  api.fetchProduct=async()=>null;
+  const open=async(id,hint)=>{hooks.splice(0);cursor=0;pending=[];dirty=true;currentSpares=[];saved=undefined;api.fetchPurchasePaymentHint=hint;
+   selectedDraft={id,title:'BDレコーダー',marketplace:'メルカリ',marketplace_item_id:id,purchased_at:'2026-12-27',cost_amount:5000,deliverer_id:'DD'};await settle();};
+  const card=()=>field('支払い方法').props.value;
+  const register=async()=>{await all(tree).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await settle();};
+  await open('none',async()=>null);assert.equal(card(),'','控えが無ければ「—」');
+  await register();assert(saved,'「—」のまま登録できる');assert.equal(saved.payload.card_id,null,'「—」のまま登録したら支払い方法は空');
+  await open('failed',async()=>{throw Error('offline');});assert.equal(card(),'','控えを読めなければ「—」');
+  let answer;await open('waiting',()=>new Promise(ok=>{answer=ok;}));assert.equal(card(),'','読み込み中も「—」');
+  answer({method:'other',card_id:'paypay',card_last4:null,label:'PayPayクレジット'});await settle();assert.equal(card(),'paypay','控えが届いたらその支払い方法');
+  await open('unknown-label',async()=>({method:'other',card_id:null,card_last4:null,label:'【PayPay決済限定】ゴールドクーポン'}));assert.equal(card(),'','対応の分からない支払いは「—」');
+  await open('known',async()=>({method:'card',card_id:'saison',card_last4:'8109',label:'クレジットカード 下4桁8109'}));assert.equal(card(),'saison');
+  await register();assert.equal(saved.payload.card_id,'saison');
+  await open('unknown-card',async()=>({method:'card',card_id:null,card_last4:'9999',label:'クレジットカード 下4桁9999'}));assert.equal(card(),'');
+  await register();assert.equal(saved,undefined,'下4桁だけ分かるカードは、選ぶまで登録しない');assert(JSON.stringify(tree).includes('下4桁9999'));
+  // 控えが届く前に人が選んだものは、あとから届いた控えで変えない
+  await open('chosen',()=>new Promise(ok=>{answer=ok;}));field('支払い方法').props.onChange({target:{value:'saison'}});await settle();
+  answer({method:'other',card_id:'paypay',card_last4:null,label:'PayPayクレジット'});await settle();assert.equal(card(),'saison');
+  // 仕入れリスト以外（手入力）の登録は今までどおりアメックス
+  hooks.splice(0);cursor=0;pending=[];dirty=true;selectedDraft=null;await settle();assert.equal(card(),'amex');
+  console.log('Purchase-list payment stays blank unless the recorded payment identifies it');
+ }
 })().catch(e=>{console.error(e);process.exitCode=1;});
