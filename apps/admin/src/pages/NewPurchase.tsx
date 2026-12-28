@@ -11,7 +11,7 @@ import type {
   ItemCondition, ItemInsert, Marketplace, Product, Staff, WorkStream,
   PurchaseDraft, SpareAccessory,
 } from '@bussan/shared';
-import { amazonPayoutFor, createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, fetchPurchasePaymentHint, fetchPurchaseDraftCod, learnPaymentCardNumber, type PurchasePaymentHint, findInventoryForAmazonReturn, fetchProduct, fetchProductCandidates, fetchStaff, nextLotSeq } from '../api';
+import { amazonPayoutFor, createItem, createSpareAccessory, registerPurchaseDraftSpare, fetchCards, fetchPurchaseDraftDate, fetchPurchasePaymentHint, fetchPurchaseDraftCod, learnPaymentCardNumber, type PurchasePaymentHint, findInventoryForAmazonReturn, fetchProduct, fetchProductCandidates, fetchStaff, nextLotSeq } from '../api';
 import PurchaseDraftToSpare from '../components/PurchaseDraftToSpare';
 import { buildPurchaseUrl, parsePurchaseUrl } from '../purchaseUrl';
 import NumberInput from '../../../delivery/src/components/NumberInput';
@@ -104,6 +104,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   const [workStream, setWorkStream] = useState<WorkStream | ''>('ブルーレイ');
   const [lotSeq, setLotSeq] = useState<string>('');
   const [purchasedAt, setPurchasedAt] = useState(today());
+  const purchasedAtEdited = useRef(false);
   const [trackingNo, setTrackingNo] = useState('');
   const [productId, setProductId] = useState('');
   const productIdNow = useRef(productId);
@@ -128,8 +129,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   // 2026-12-21 購入手続きの画面で拡張機能が控えた支払い方法（あれば）
   const [paymentHint, setPaymentHint] = useState<PurchasePaymentHint | null>(null);
   const autoCodNote = useRef(false);
-  const defaultCardId = useRef('');
-  const keepCardEmpty = useRef(false);
+  // 画面で支払い方法を選んだら、あとから届いた控えで上書きしない
+  const cardChosen = useRef(false);
   const [condition, setCondition] = useState<ItemCondition | ''>('非常に良い');
   const [salesChannel, setSalesChannel] = useState('FBA2');
   const [plannedPrice, setPlannedPrice] = useState<number | ''>('');
@@ -213,20 +214,36 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
       setNote(current => hasCodNote(current) ? current : current.trim() ? `${current.trimEnd()}\n${COD_NOTE}` : COD_NOTE);
     }).catch(() => undefined);
     // 2026-12-21 ユーザー指示「支払い方法ってサイトごとで読めないかな」：購入手続きの画面で控えたカードを入れる。
-    // 対応の分からない下4桁なら空にして選んでもらう（アメックスのまま登録されないように）。控えが無ければ今までどおり。
+    // 2026-12-27 ユーザー指示「判断できなかったらハイフンにしてほしい」：控えから支払い方法が分かったときだけ入れる。
+    // 控えが無い・読み込み中・読み込みの失敗・対応の分からない支払いは「—」のまま（アメックスは入れない）。
     setPaymentHint(null);
-    keepCardEmpty.current = false;
-    // 前の商品のカードを持ち越さない（Codex指摘）。控えが届くまでは今までどおりアメックス
-    setCardId(defaultCardId.current);
+    cardChosen.current = false;
+    // 前の商品のカードを持ち越さない（Codex指摘）
+    setCardId('');
     fetchPurchasePaymentHint(draft.marketplace, draft.marketplace_item_id).then(hint=>{
       if(!active)return;
       setPaymentHint(hint);
-      if(hint?.card_id)setCardId(hint.card_id);
-      else if(hint?.method==='card'){keepCardEmpty.current = true;setCardId('');}
-      else setCardId(defaultCardId.current);
+      if(hint?.card_id && !cardChosen.current)setCardId(hint.card_id);
     }).catch(()=>undefined);
     if (draft.product_id) fetchProduct(draft.product_id).then(product=>{if(active && product)setProducts(current=>current.some(row=>row.id===product.id)?current:[...current,product]);}).catch(()=>undefined);
     return()=>{active=false;};
+  }, [draft?.id]);
+
+  // 2026-12-29 ユーザー指示「購入日は支払い日だから」：一覧を読んだあとや、この画面を開いたあとに支払った分も支払い日を入れる。分からなければ空のまま登録を止める。手で入れた日付は変えない。
+  useEffect(() => {
+    purchasedAtEdited.current = false;
+    if (draft?.marketplace !== 'ヤフオク') return;
+    let active = true;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || purchasedAtEdited.current) return;
+      fetchPurchaseDraftDate(draft.id).then(date => {
+        if (active && !purchasedAtEdited.current && date) setPurchasedAt(date);
+      }).catch(() => undefined);
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { active = false; window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [draft?.id]);
 
   // 2026-12-12 ユーザー指示：仕入れリストで納品担当者を選び直したら、開いている商品登録の納品担当者も同じ人にする。
@@ -248,8 +265,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     }).catch((e) => setError(errorMessage(e)));
     fetchCards().then(rows => {
       setCards(rows);
-      defaultCardId.current = rows.find(card => card.name === 'アメックスカード')?.id || '';
-      setCardId(current => current || (keepCardEmpty.current ? '' : defaultCardId.current));
+      // 仕入れリストからの登録では最初の値を入れない（控えで分かったものだけ）。手入力の登録は今までどおりアメックス。
+      if (!draft) setCardId(current => current || rows.find(card => card.name === 'アメックスカード')?.id || '');
     }).catch(() => undefined);
     nextLotSeq().then(value => setLotSeq(String(value))).catch(() => undefined);
   }, []);
@@ -327,7 +344,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setPlannedPrice('');
     setPlannedPayout('');
     resetPayoutFollow();
-    if (spare.purchased_at) setPurchasedAt(spare.purchased_at);
+    if (spare.purchased_at) { purchasedAtEdited.current = true; setPurchasedAt(spare.purchased_at); }
     setCost(spare.cost_amount);
     setTrackingNo(spare.tracking_no ?? '');
     setMarketplaceItemId(spare.marketplace_item_id ?? '');
@@ -369,7 +386,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
       setPurchaserId(current => source.purchaser_id ?? current);
       setDelivererId(current => source.deliverer_id ?? current);
       setWorkStream(source.work_stream ?? '');
-      if (isWorkingAmazonReturn) setPurchasedAt(source.purchased_at ?? today());
+      if (isWorkingAmazonReturn) { purchasedAtEdited.current = true; setPurchasedAt(source.purchased_at ?? today()); }
       setTitle(isWorkingAmazonReturn ? source.model_no || '' : source.title);
       setCost(isAmazonReturn ? 0 : source.cost_amount);
       setProductId(isWorkingAmazonReturn ? '' : source.product_id ?? '');
@@ -418,6 +435,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     setError(null);
     setDone(null);
     try {
+      if (draft?.marketplace === 'ヤフオク' && !purchasedAt) throw new Error('購入日（支払った日）を入力してください。');
       if (!purchaser || !canAssignPurchase(purchaser)) throw new Error('仕入担当者を選択してください。');
       const accessorySerial = lotSeq.trim().toLowerCase();
       if (workStream === '付属品' && !/^[1-9][0-9]*[a-z]*$/.test(accessorySerial)) {
@@ -540,7 +558,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
           <div className="grid cols2">
             <div className="grid inventory-registration-fields">
               <label className="field"><span>購入日</span>
-                <DateInput className="registration-date" value={purchasedAt} onChange={(e) => setPurchasedAt(e.target.value)} required />
+                <DateInput className="registration-date" value={purchasedAt} onChange={(e) => { purchasedAtEdited.current = true; setPurchasedAt(e.target.value); }} required />
+                {draft?.marketplace === 'ヤフオク' && !purchasedAt && <small className="sub">支払い日がまだ分かりません。支払った日を入れてください。</small>}
               </label>
               <label className="field"><span>仕入金額（円）</span>
                 <NumberInput comma min={0} value={cost} onChange={(e) => setCost(e.target.value === '' ? '' : Number(e.target.value))} required />
@@ -551,7 +570,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                 </ColoredSelect>
               </label>
               <label className="field"><span>支払い方法</span>
-                <select value={cardId} onChange={(e) => setCardId(e.target.value)}>
+                <select value={cardId} onChange={(e) => { cardChosen.current = true; setCardId(e.target.value); }}>
                   <option value="">—</option>
                   {cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>

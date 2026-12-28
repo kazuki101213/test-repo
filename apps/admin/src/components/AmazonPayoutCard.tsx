@@ -11,6 +11,8 @@ const FEE_LABELS: Record<string, string> = {
 };
 const FEE_DESCRIPTIONS: Record<string, string> = {
   Subscription: '月額利用料', FBAPostInboundTransportation: 'FBA納品送料', DebtPayment: 'カード等での精算',
+  // 2026-12-28：返送手数料・保管手数料が「Amazonの料金」とだけ出ていた。中身の名前で出す。
+  FBARemoval: 'FBA在庫の返送手数料', FBAStorageBilling: 'FBA在庫保管手数料',
 };
 
 // 2026-12-23 ユーザー指示：名前は名字だけでなく「AA 長部 一輝」の形で出す。

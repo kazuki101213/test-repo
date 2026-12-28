@@ -46597,6 +46597,170 @@ grant execute on function app.login_alerts(timestamptz) to authenticated;
 notify pgrst, 'reload schema';
 
 
+-- ▼▼▼ 20261227001105_sync_bundle_shipped_on.sql ▼▼▼
+
+-- まとめて取引の組(app.delivery_line_bundles)で、片方の発送日が入ったら同じ組にも同じ日付を入れる。
+-- 売上・入金・状態には触らない。戻すとき: drop trigger items_sync_bundle_shipped_on on app.items; drop function app.sync_bundle_shipped_on();
+create function app.sync_bundle_shipped_on() returns trigger language plpgsql security definer set search_path to '' as $body$
+begin
+ if new.shipped_on is null or new.shipped_on is not distinct from old.shipped_on then return null; end if;
+ update app.items i set shipped_on = new.shipped_on
+ where i.id in (
+   select b.member_item_id from app.delivery_line_bundles b
+    where b.primary_item_id = coalesce((select x.primary_item_id from app.delivery_line_bundles x where x.member_item_id = new.id limit 1), new.id)
+   union
+   select x.primary_item_id from app.delivery_line_bundles x where x.member_item_id = new.id
+  )
+  and i.id <> new.id and i.seller_cancelled_at is null
+  and i.status in ('取引中','販売済')
+  and i.shipped_on is not distinct from old.shipped_on;
+ return null;
+end $body$;
+revoke all on function app.sync_bundle_shipped_on() from public, anon, authenticated;
+create trigger items_sync_bundle_shipped_on after update of shipped_on on app.items
+ for each row when (new.shipped_on is not null and new.shipped_on is distinct from old.shipped_on)
+ execute function app.sync_bundle_shipped_on();
+
+
+-- ▼▼▼ 20261227100000_yahoo_bundle_auto_register.sql ▼▼▼
+
+-- ヤフオクの「まとめて取引」の組を、巡回で自動登録する（2026-12-27 ユーザー指示「この案で進めて」）。
+-- 拡張機能が出品終了分の「この商品でまとめて取引されています（一覧を見る）」から、取引ナビの
+-- 「まとめて取引する商品を見る」（/trade/bundle）で組の全商品IDを確かめてから、この関数を呼ぶ。
+--  * 代表（p_primary_external_id）＝発送コードが出る商品。残り（p_member_external_ids）＝相手。
+--  * 商品IDは seller_listings（同じアカウント・有効）で1件に決まる時だけ使う。
+--  * 次の時は登録せず、理由をアプリに知らせる（同じ組・同じ理由は1日1回）：
+--    1件に決まらない／キャンセル・状態が違う／3点以上（相手は1点まで：LINEの5通の上限）／
+--    別の組に入っている／どちらかの配送コード・LINEの発送依頼がもう出ている（二重・送り漏れを防ぐ）。
+--  * 登録した時、片方だけ発送日が入っていれば、もう片方に写す（items_sync_bundle_shipped_on は登録前の発送日を写さないため）。
+--    両方に違う発送日が入っていれば変えずに知らせる。
+--  * 売上・入金・状態・seller_trade_key は触らない（代表の売上に相手の分が入っているため、相手に売上を重ねない）。
+create or replace function app.extension_register_delivery_bundle(
+  p_account_id text, p_primary_external_id text, p_member_external_ids text[])
+returns text
+language plpgsql security definer set search_path = ''
+as $function$
+declare
+  label text;
+  primary_ext text := lower(btrim(coalesce(p_primary_external_id, '')));
+  member_exts text[];
+  ext text;
+  primary_item app.items;
+  member_item app.items;
+  primary_id uuid;
+  member_id uuid;
+  n integer;
+  reason text;
+  existing app.delivery_line_bundles;
+  day text := ((clock_timestamp() at time zone 'Asia/Tokyo')::date)::text;
+  copied text := '';
+  notice_key text;
+  serials text;
+begin
+  if auth.uid() is null or not app.is_admin() then
+    raise exception '管理者認証が必要です' using errcode = '42501';
+  end if;
+  label := case p_account_id when 'auctions-1' then 'ヤフオク1' when 'auctions-2' then 'ヤフオク2' end;
+  select coalesce(array_agg(distinct lower(btrim(v))), '{}') into member_exts
+    from unnest(coalesce(p_member_external_ids, '{}'::text[])) v where btrim(coalesce(v, '')) <> '';
+  if label is null or primary_ext !~ '^([a-z][0-9]{6,12}|[0-9]{8,12})$'
+     or cardinality(member_exts) = 0 or cardinality(member_exts) > 20
+     or primary_ext = any(member_exts)
+     or exists(select 1 from unnest(member_exts) v where v !~ '^([a-z][0-9]{6,12}|[0-9]{8,12})$') then
+    raise exception 'まとめて取引の報告内容が不正です' using errcode = '22023';
+  end if;
+  notice_key := jsonb_build_array('bundle-register', p_account_id, primary_ext, day)::text;
+  perform pg_advisory_xact_lock(hashtext('bundle-register:' || p_account_id || ':' || primary_ext));
+
+  -- 商品IDから商品を1件に決める（同じアカウント・有効な販売の記録だけ）。
+  select count(*), min(l.item_id::text)::uuid into n, primary_id
+    from app.seller_listings l where l.account_id = p_account_id and l.channel = 'ヤフオク' and l.active and lower(l.external_id) = primary_ext;
+  if n <> 1 then reason := '代表の商品ID ' || primary_ext || ' をアプリの商品1件に決められません'; end if;
+
+  if reason is null and cardinality(member_exts) > 1 then
+    reason := (cardinality(member_exts) + 1) || '点のまとめて取引です（自動で組にできるのは2点まで）';
+  end if;
+
+  if reason is null then
+    ext := member_exts[1];
+    select count(*), min(l.item_id::text)::uuid into n, member_id
+      from app.seller_listings l where l.account_id = p_account_id and l.channel = 'ヤフオク' and l.active and lower(l.external_id) = ext;
+    if n <> 1 then reason := '相手の商品ID ' || ext || ' をアプリの商品1件に決められません';
+    elsif member_id = primary_id then reason := '代表と相手が同じ商品になっています';
+    end if;
+  end if;
+
+  if reason is null then
+    -- 配送コードの発行（queue_packed_shipping_code）と同じ行ロックで、確認と登録の間に発行が割り込まないようにする。
+    perform 1 from app.items i where i.id in (primary_id, member_id) order by i.id for update;
+    select * into primary_item from app.items where id = primary_id;
+    select * into member_item from app.items where id = member_id;
+    if primary_item.sales_channel <> 'ヤフオク' or member_item.sales_channel <> 'ヤフオク'
+       or coalesce(primary_item.sales_account_id, p_account_id) <> p_account_id
+       or coalesce(member_item.sales_account_id, p_account_id) <> p_account_id then
+      reason := 'アプリの販売先がこのアカウントのヤフオクではありません';
+    elsif primary_item.seller_cancelled_at is not null or member_item.seller_cancelled_at is not null
+       or primary_item.status not in ('取引中', '販売済') or member_item.status not in ('取引中', '販売済') then
+      reason := 'キャンセル済み、または取引中・販売済ではない商品があります';
+    end if;
+  end if;
+
+  if reason is null then
+    select * into existing from app.delivery_line_bundles b where b.member_item_id = member_id;
+    if existing.member_item_id is not null and existing.primary_item_id = primary_id then
+      return 'unchanged';
+    end if;
+    if existing.member_item_id is not null
+       or exists(select 1 from app.delivery_line_bundles b where b.primary_item_id in (primary_id, member_id) or b.member_item_id = primary_id) then
+      reason := '別のまとめて取引の組に入っている商品があります';
+    end if;
+  end if;
+
+  if reason is null and exists(
+      select 1 from app.seller_operations o
+       where o.item_id in (primary_id, member_id) and o.kind in ('shipping_code', 'register_package')
+         and o.status in ('queued', 'running', 'uncertain', 'succeeded')) then
+    reason := '配送コードの発行がもう始まっている商品があります';
+  end if;
+  if reason is null and exists(
+      select 1 from app.delivery_line_outbox o join app.delivery_shipping_tasks t on t.id = o.task_id
+       where t.item_id in (primary_id, member_id) and (o.state = 'sent' or o.sent_at is not null)) then
+    reason := 'LINEの発送依頼をもう送った商品があります';
+  end if;
+
+  if reason is not null then
+    select string_agg(i.lot_seq::text, '・' order by i.lot_seq) into serials
+      from app.items i where i.id in (primary_id, member_id);
+    perform app.record_sale_notice(notice_key || '-refused', null,
+      left(label || '【' || coalesce(serials, '番号不明') || '】まとめて取引を自動で組にしませんでした：' || reason
+        || '。必要なら手で登録してください。商品ID ' || primary_ext || '＋' || array_to_string(member_exts, '・'), 250));
+    return 'refused';
+  end if;
+
+  insert into app.delivery_line_bundles(member_item_id, primary_item_id, note)
+  values (member_id, primary_id, label || 'まとめて取引 自動登録 ' || to_char((clock_timestamp() at time zone 'Asia/Tokyo')::date, 'MM/DD')
+    || '（' || primary_ext || '＋' || member_exts[1] || '）');
+
+  -- 登録前に入っていた発送日を写す（売上・入金・状態は触らない）。
+  if primary_item.shipped_on is not null and member_item.shipped_on is null then
+    update app.items set shipped_on = primary_item.shipped_on where id = member_id;
+    copied := '代表の発送日を相手に写しました';
+  elsif member_item.shipped_on is not null and primary_item.shipped_on is null then
+    update app.items set shipped_on = member_item.shipped_on where id = primary_id;
+    copied := '相手の発送日を代表に写しました';
+  elsif primary_item.shipped_on is distinct from member_item.shipped_on then
+    perform app.record_sale_notice(notice_key || '-shipped-on', null,
+      left(label || '【' || primary_item.lot_seq || '・' || member_item.lot_seq || '】まとめて取引の組に登録しましたが、発送日が違います（'
+        || to_char(primary_item.shipped_on, 'MM/DD') || '・' || to_char(member_item.shipped_on, 'MM/DD') || '）。どちらが正しいか確認してください', 250));
+  end if;
+  return 'registered';
+end
+$function$;
+
+revoke all on function app.extension_register_delivery_bundle(text, text, text[]) from public, anon;
+grant execute on function app.extension_register_delivery_bundle(text, text, text[]) to authenticated;
+
+
 -- ▼▼▼ 20261227130000_price_patrol_follow_owner.sql ▼▼▼
 
 -- 2026-12-27 ユーザー指示：「同じ商品だった場合は、長部一輝分を巡回して、石嶋俊紀はそれを見習う形で」。
@@ -46989,7 +47153,547 @@ begin
 end $function$;
 
 
--- ▼▼▼ 20261227160000_purchase_payment_more_sources.sql ▼▼▼
+-- ▼▼▼ 20261228070000_amazon_self_ship_confirmations.sql ▼▼▼
+
+-- 自己発送：納品者が納品アプリで追跡番号を入れると、アプリがAmazonに出荷通知を送る（2026-12-28 ユーザー指示）。
+-- 送った記録を残す表。Edge関数 amazon-self-shipping（service_role）だけが読み書きする。
+create table if not exists app.amazon_self_ship_confirmations (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid not null references app.items(id) on delete cascade,
+  account text not null check (account in ('amazon-1', 'amazon-2')),
+  order_id text not null check (order_id ~ '^\d{3}-\d{7}-\d{7}$'),
+  order_item_id text not null check (order_item_id <> ''),
+  carrier_code text not null check (carrier_code in ('YAMATO TRANSPORT', 'Japan Post', 'SAGAWA EXPRESS')),
+  tracking_no text not null check (tracking_no ~ '^[0-9]{10,14}$'),
+  ship_date timestamptz not null,
+  requested_by uuid not null references app.staff(id),
+  status text not null default 'sending' check (status in ('sending', 'confirmed', 'failed')),
+  error text,
+  created_at timestamptz not null default now(),
+  confirmed_at timestamptz,
+  check ((status = 'confirmed') = (confirmed_at is not null))
+);
+
+-- 同じ商品で「送信中」か「送信済み」は1件だけ（二重送信を防ぐ）。
+create unique index if not exists amazon_self_ship_confirmations_one_live
+  on app.amazon_self_ship_confirmations (item_id) where status in ('sending', 'confirmed');
+
+alter table app.amazon_self_ship_confirmations enable row level security;
+revoke all on app.amazon_self_ship_confirmations from public, anon, authenticated;
+grant select, insert, update on app.amazon_self_ship_confirmations to service_role;
+
+comment on table app.amazon_self_ship_confirmations is
+  '自己発送の出荷通知（納品者が追跡番号を入力→Amazon confirmShipment）。amazon-self-shipping 関数だけが書く。';
+
+
+-- ▼▼▼ 20261228090000_staff_bid_reports.sql ▼▼▼
+
+-- 2026-12-28 ユーザー指示：ヤフオク入札を頼んでいる担当者（吉光さん）が、公式LINEに決まった文「入札開始」「入札終了」を送ると、
+-- 送った日時を記録する。請求書の確認画面で「ヤフオク入札作業」のチェックした日と照らし合わせる。
+-- 数え方：「入札開始」を送った日（日本時間）を入札した日とする。同じ日に何回送っても1日。「入札終了」は数えず、そろっているかのチェックだけ。
+create table app.staff_bid_reports (
+  id uuid primary key default gen_random_uuid(),
+  staff_id uuid not null references app.staff(id),
+  kind text not null check (kind in ('start','end')),
+  reported_at timestamptz not null,
+  event_id text not null unique check (length(event_id) between 1 and 128),
+  created_at timestamptz not null default now()
+);
+create index staff_bid_reports_staff_time on app.staff_bid_reports(staff_id, reported_at);
+alter table app.staff_bid_reports enable row level security;
+revoke all on app.staff_bid_reports from public, anon, authenticated;
+
+-- 公式LINEの受け取り（Edge関数 delivery-line、service_role）から呼ぶ。つながっている有効な担当者だけ記録する。
+-- 初めて記録したときだけ、返事に使う日時を返す（LINEの再送で二重に記録・返事しない）。
+create function app.record_staff_bid_report(p_event text, p_user text, p_kind text, p_at timestamptz)
+returns timestamptz
+language plpgsql security definer set search_path='' as $$
+declare v_staff uuid; v_id uuid;
+begin
+  if p_user !~ '^U[0-9a-f]{32}$' or p_event is null or length(p_event) not between 1 and 128
+     or p_kind not in ('start','end') or p_at is null then return null; end if;
+  select l.staff_id into v_staff from app.delivery_line_links l
+    join app.staff s on s.id=l.staff_id and s.is_active
+    where l.line_user_id=p_user and not l.blocked;
+  if v_staff is null then return null; end if;
+  insert into app.staff_bid_reports(staff_id,kind,reported_at,event_id)
+    values (v_staff,p_kind,p_at,p_event) on conflict (event_id) do nothing returning id into v_id;
+  if v_id is null then return null; end if;
+  return p_at;
+end $$;
+
+-- 請求書の確認画面（管理者だけ）：その月の日ごとに、開始・終了の連絡があったか。
+-- 終了は、その日の最初の開始から24時間以内に来たものを、その日の終了とみなす（0時をまたいでも始めた日の1日）。
+create function app.staff_bid_report_days(p_staff uuid, p_month text)
+returns table(day date, started boolean, ended boolean, first_start timestamptz)
+language plpgsql stable security definer set search_path='' as $$
+declare v_from date;
+begin
+  if not (select app.is_admin()) then raise exception '管理者だけが見られます'; end if;
+  if p_month !~ '^\d{4}-\d{2}$' then raise exception '月の形が正しくありません'; end if;
+  v_from := (p_month||'-01')::date;
+  return query
+  with r as (
+    select kind, reported_at, (reported_at at time zone 'Asia/Tokyo')::date d
+    from app.staff_bid_reports where staff_id=p_staff
+      and reported_at >= (v_from::timestamp at time zone 'Asia/Tokyo') - interval '1 day'
+      and reported_at < ((v_from + interval '1 month')::timestamp at time zone 'Asia/Tokyo') + interval '1 day'
+  ), s as (
+    select d, min(reported_at) t from r where kind='start' group by d
+  )
+  select s.d, true,
+    exists(select 1 from r e where e.kind='end' and e.reported_at>=s.t and e.reported_at<s.t+interval '24 hours'),
+    s.t
+  from s where s.d >= v_from and s.d < (v_from + interval '1 month')::date
+  order by 1;
+end $$;
+
+revoke all on function app.record_staff_bid_report(text,text,text,timestamptz), app.staff_bid_report_days(uuid,text) from public, anon, authenticated;
+grant execute on function app.record_staff_bid_report(text,text,text,timestamptz) to service_role;
+grant execute on function app.staff_bid_report_days(uuid,text) to authenticated;
+notify pgrst, 'reload schema';
+
+
+-- ▼▼▼ 20261228100000_amazon_removal_fee_owner.sql ▼▼▼
+
+-- 2026-12-28 ユーザー指示「長部に直す」：FBA在庫の返送手数料（ServiceFee / FBARemoval）を、このアプリの持ち主（長部のアプリでは AA）に付ける。
+-- 返送手数料の明細には SKU が付かないため、これまでは「Amazon2 で SKU なし → 石嶋（OO）」に入っていた（12/27 の 874円）。
+-- Amazon2 で返送した商品は全部長部の分（2532・2467・2533・2489・2469・2550）。月額利用料・保管料・FBA納品送料と同じ扱いにする。
+create or replace function app.amazon_payout_owner_code(p_sku text, p_account_label text, p_transaction_type text, p_description text)
+returns text
+language sql
+stable
+set search_path to ''
+as $$
+  select case
+    when p_transaction_type = 'ServiceFee' and p_description in ('Subscription', 'FBAStorageBilling', 'FBAPostInboundTransportation', 'FBARemoval')
+      then coalesce((select s.code from app.staff s where s.is_owner limit 1), 'AA')
+    else app.amazon_payout_owner_code(p_sku, p_account_label)
+  end;
+$$;
+
+revoke all on function app.amazon_payout_owner_code(text, text, text, text) from public, anon;
+grant execute on function app.amazon_payout_owner_code(text, text, text, text) to authenticated, service_role;
+
+-- 画面の控え（最大60秒）を消して、すぐ新しい振り分けで出す（Codex指摘）。
+delete from app.dashboard_result_cache where name = 'amazon_payout_summary';
+
+
+-- ▼▼▼ 20261229030000_yahoo_purchase_date_is_payment_date.sql ▼▼▼
+
+-- 2026-12-29 ユーザー指示「購入日がヤフオク落札日になっちゃってるから、購入日は支払い日だから、それを変えるようにしてほしい」
+--   「日付が入っちゃうと、登録ボタンを押すとエラーにならずに登録されちゃうから、ハイフンにするか、購入日にしたい」：
+-- ヤフオクの仕入れリストの購入日には、落札日を入れない。支払い日が分かればその日、分からなければ空（画面では「—」）にする。
+-- ・支払い日＝拡張機能「商品リスト登録」が支払い画面（購入を確定する前の画面）を最後に読んだ日（日本時間）。
+--   支払い画面は支払うと開けなくなるので、最後に読んだ日が支払った日になる。
+-- ・落札日は won_on に残す（取り込みの範囲・追跡番号の巡回で使う）。
+-- ・取り込みが同じ商品をもう一度送ってきても、仕入れリストの購入日は変えない。
+-- ・購入日が空のままでは在庫にも予備にも登録できない。
+-- ・変えるのは仕入れリスト（state='draft'）のヤフオクだけ。登録済みの商品・SKU・ほかの仕入先は変えない。
+
+alter table app.marketplace_purchase_drafts add column if not exists won_on date;
+comment on column app.marketplace_purchase_drafts.won_on is 'ヤフオクの落札日。purchased_at（購入日）には支払い日だけを入れ、分からなければ空にする';
+
+create or replace function app.use_yahoo_payment_date()
+returns trigger language plpgsql security definer set search_path to '' as $function$
+declare v_known date; v_found boolean;
+begin
+  new.won_on := new.purchased_at;
+  select true,d.purchased_at into v_found,v_known from app.marketplace_purchase_drafts d
+    where d.marketplace=new.marketplace and d.marketplace_item_id=new.marketplace_item_id and d.bundle_index=new.bundle_index;
+  if v_found then
+    -- もうある行の取り込み直し（on conflict do update）：購入日は今のまま
+    new.purchased_at := v_known;
+  else
+    -- 夜の取り込みより先に支払っていたら、控えは先に届いている。落札より前に見ただけの画面は使わない
+    new.purchased_at := (select (o.observed_at at time zone 'Asia/Tokyo')::date from app.purchase_payment_observations o
+      where o.marketplace=new.marketplace and o.marketplace_item_id=new.marketplace_item_id
+        and (new.won_on is null or (o.observed_at at time zone 'Asia/Tokyo')::date>=new.won_on));
+  end if;
+  return new;
+end $function$;
+drop trigger if exists marketplace_purchase_drafts_yahoo_payment_date on app.marketplace_purchase_drafts;
+create trigger marketplace_purchase_drafts_yahoo_payment_date
+  before insert on app.marketplace_purchase_drafts
+  for each row when (new.marketplace='ヤフオク' and new.state='draft') execute function app.use_yahoo_payment_date();
+
+create or replace function app.apply_yahoo_payment_date()
+returns trigger language plpgsql security definer set search_path to '' as $function$
+declare v_paid date := (new.observed_at at time zone 'Asia/Tokyo')::date;
+begin
+  update app.marketplace_purchase_drafts d set purchased_at=v_paid
+   where d.marketplace='ヤフオク' and d.marketplace_item_id=new.marketplace_item_id and d.state='draft'
+     and (d.won_on is null or v_paid>=d.won_on) and d.purchased_at is distinct from v_paid;
+  return new;
+end $function$;
+drop trigger if exists purchase_payment_observations_yahoo_payment_date on app.purchase_payment_observations;
+create trigger purchase_payment_observations_yahoo_payment_date
+  after insert or update of observed_at on app.purchase_payment_observations
+  for each row when (new.marketplace='ヤフオク') execute function app.apply_yahoo_payment_date();
+
+-- 画面を通らない登録でも、購入日が空のままなら止める（空だと SKU に今日の日付が入ってしまう）。
+create or replace function app.require_yahoo_payment_date()
+returns trigger language plpgsql set search_path to '' as $function$
+begin
+  raise exception '購入日（支払った日）を入力してください。' using errcode='22023';
+end $function$;
+drop trigger if exists items_00_require_yahoo_payment_date on app.items;
+create trigger items_00_require_yahoo_payment_date
+  before insert on app.items
+  for each row when (new.marketplace='ヤフオク' and new.source_purchase_draft_id is not null and new.purchased_at is null)
+  execute function app.require_yahoo_payment_date();
+
+revoke all on function app.use_yahoo_payment_date() from public,anon,authenticated;
+revoke all on function app.apply_yahoo_payment_date() from public,anon,authenticated;
+revoke all on function app.require_yahoo_payment_date() from public,anon,authenticated;
+
+-- 追跡番号の巡回は購入日で範囲を決めている。購入日が空のヤフオクも、落札日を使って今までどおり読む。
+-- （本番の関数は 20261215 に予備の分が足されていて、この場所の migrations と形が違うため、該当の所だけを置き換える）
+do $patch$
+declare
+  v_fn regprocedure := 'app.marketplace_tracking_candidates(app.marketplace)'::regprocedure;
+  v_def text := pg_get_functiondef(v_fn);
+begin
+  if position('d.won_on' in v_def)>0 then return; end if;
+  v_def := replace(v_def,'max(d.purchased_at) purchased_at','max(coalesce(d.purchased_at,d.won_on)) purchased_at');
+  v_def := replace(v_def,'d.account_label,d.purchased_at,d.title','d.account_label,coalesce(d.purchased_at,d.won_on) purchased_at,d.title');
+  v_def := replace(v_def,'and d.purchased_at between cutoff and today','and coalesce(d.purchased_at,d.won_on) between cutoff and today');
+  if (length(v_def)-length(replace(v_def,'coalesce(d.purchased_at,d.won_on)','')))/length('coalesce(d.purchased_at,d.won_on)')<>2 then
+    raise exception 'marketplace_tracking_candidates の形が想定と違います';
+  end if;
+  execute v_def;
+end $patch$;
+
+-- 今の仕入れリスト：落札日を won_on に移し、支払い画面を読んである商品だけ支払い日を入れる。
+update app.marketplace_purchase_drafts d
+   set won_on=d.purchased_at,
+       purchased_at=(select (o.observed_at at time zone 'Asia/Tokyo')::date from app.purchase_payment_observations o
+         where o.marketplace=d.marketplace and o.marketplace_item_id=d.marketplace_item_id
+           and (d.purchased_at is null or (o.observed_at at time zone 'Asia/Tokyo')::date>=d.purchased_at))
+ where d.marketplace='ヤフオク' and d.state='draft' and d.won_on is null;
+
+
+-- ▼▼▼ 20261229050000_askul_mail_expenses.sql ▼▼▼
+
+-- 2026-12-29 ユーザー指示：アスクルの購入を、サイトにログインせずに注文・発送のメールから経費へ入れる。
+-- これまではDELLのChromeでCSVを取っていたが、アスクルの画面は数時間で再入力を求めるため、週1回の取り込みが止まっていた。
+-- Gmailの Apps Script（tools/gmail-askul/Code.gs）→ Edge関数 askul-mail → 下の関数。
+-- 決まりはCSV取り込みと同じ：日付＝出荷日、区分＝変動費、支払い＝セゾンカード、短い名前、担当者＝注文者（無ければ住所）。
+-- 1回の購入は1回だけ：
+--   ・メールは納品書番号ごとに1回だけ経費にする。
+--   ・同じ納品書番号の明細がCSVから入っていれば（消したものも含めて）、メールからは入れない。
+--   ・メールから入れた納品書番号の明細は、後からCSVを取り込んでも入らない（expenses の insert トリガー）。
+-- CSVの行番号は、セット品が2行ぶん数えられるなどメールからは決まらないので、納品書番号ごとに見る。
+
+create table app.askul_mail_orders (
+  order_key text primary key check (order_key ~ '^[A-Z0-9]{6,40}$'),
+  order_no text not null check (order_no ~ '^[0-9]{6,30}$'),
+  ordered_at timestamptz not null,
+  fee integer not null check (fee between 0 and 100000),
+  staff_id uuid references app.staff(id) on delete set null,
+  lines jsonb not null check (jsonb_typeof(lines) = 'array' and jsonb_array_length(lines) between 1 and 200),
+  source_id text not null,
+  received_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create table app.askul_mail_shipments (
+  note_no text primary key check (note_no ~ '^[A-Z0-9-]{4,40}$'),
+  order_key text not null check (order_key ~ '^[A-Z0-9]{6,40}$'),
+  shipped_on date not null,
+  lines jsonb not null check (jsonb_typeof(lines) = 'array' and jsonb_array_length(lines) between 1 and 200),
+  -- waiting＝まだ／imported＝メールから経費に入れた／csv＝CSVから入っていた／problem＝人が確かめる
+  state text not null default 'waiting' check (state in ('waiting', 'imported', 'csv', 'problem')),
+  problem text,
+  source_id text not null,
+  received_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  done_at timestamptz
+);
+create index askul_mail_shipments_order_idx on app.askul_mail_shipments (order_key);
+create table app.askul_mail_expenses (
+  expense_id uuid primary key references app.expenses(id) on delete cascade,
+  note_no text not null references app.askul_mail_shipments(note_no),
+  order_key text not null,
+  is_fee boolean not null default false
+);
+create index askul_mail_expenses_note_idx on app.askul_mail_expenses (note_no);
+create unique index askul_mail_expenses_one_fee on app.askul_mail_expenses (order_key) where is_fee;
+create table app.askul_mail_status (
+  only_row boolean primary key default true check (only_row),
+  last_run_at timestamptz not null
+);
+alter table app.askul_mail_orders enable row level security;
+alter table app.askul_mail_shipments enable row level security;
+alter table app.askul_mail_expenses enable row level security;
+alter table app.askul_mail_status enable row level security;
+revoke all on app.askul_mail_orders, app.askul_mail_shipments, app.askul_mail_expenses, app.askul_mail_status
+  from public, anon, authenticated;
+
+-- 合言葉は、同じGmailで動いているカード請求メールの取り込みと同じもの。
+create function app.assert_askul_mail_token(p_token text)
+returns void language plpgsql stable security definer set search_path = '' as $$
+declare v_secret text;
+begin
+  select decrypted_secret into v_secret from vault.decrypted_secrets where name = 'card_bill_ingest_token' limit 1;
+  if v_secret is null or p_token is null or p_token <> v_secret then
+    raise exception '合言葉が違います' using errcode = '42501';
+  end if;
+end $$;
+revoke all on function app.assert_askul_mail_token(text) from public, anon, authenticated;
+
+-- 経費の memo（「アスクル 納品書番号/行」）から納品書番号を取り出す。
+create function app.askul_note_of(p_memo text)
+returns text language sql immutable set search_path = '' as $$
+  select substring(p_memo from '^アスクル ([A-Z0-9-]+)/')
+$$;
+revoke all on function app.askul_note_of(text) from public, anon, authenticated;
+
+-- 合言葉を確かめ、Apps Script が1回分を終えた時刻を残す（止まったら check_askul_mail_health が知らせる）。
+create function app.askul_mail_seen(p_token text, p_run_finished boolean)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform app.assert_askul_mail_token(p_token);
+  if p_run_finished then
+    insert into app.askul_mail_status (last_run_at) values (now())
+    on conflict (only_row) do update set last_run_at = excluded.last_run_at;
+  end if;
+end $$;
+
+-- 担当者の照合に使う、有効な担当者の名前と請求書の住所（service_role は請求書の表を直接は読めない）。
+create function app.askul_mail_people(p_token text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform app.assert_askul_mail_token(p_token);
+  return jsonb_build_object(
+    'staff', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'code', code, 'name', name)) from app.staff where is_active), '[]'::jsonb),
+    'profiles', coalesce((select jsonb_agg(jsonb_build_object('staff_id', p.staff_id, 'address', p.details->>'address'))
+      from app.delivery_invoice_profiles p join app.staff on staff.id = p.staff_id and staff.is_active
+      where nullif(btrim(p.details->>'address'), '') is not null), '[]'::jsonb));
+end $$;
+
+create function app.record_askul_mail(
+  p_token text, p_source_id text, p_kind text, p_subject text, p_received_at timestamptz, p_data jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_order jsonb;
+begin
+  perform app.assert_askul_mail_token(p_token);
+  if p_source_id is null or length(p_source_id) not between 1 and 200
+     or p_subject is null or length(p_subject) not between 1 and 300
+     or p_received_at is null or p_received_at not between now() - interval '120 days' and now() + interval '1 day'
+     or p_kind is null or p_kind not in ('order', 'shipment', 'attention', 'unreadable') then
+    raise exception 'アスクルのメールの形が違います' using errcode = '22023';
+  end if;
+  -- 合言葉が漏れても際限なく増えないように、直近1日で200件まで
+  perform pg_advisory_xact_lock(hashtext('app.askul_mail'));
+  if (select count(*) from app.askul_mail_orders where created_at > now() - interval '1 day')
+     + (select count(*) from app.askul_mail_shipments where created_at > now() - interval '1 day') >= 200 then
+    raise exception 'アスクルのメールが多すぎます' using errcode = '54000';
+  end if;
+  if p_kind = 'order' then
+    for v_order in select value from jsonb_array_elements(p_data) loop
+      insert into app.askul_mail_orders (order_key, order_no, ordered_at, fee, staff_id, lines, source_id, received_at)
+      values (v_order->>'order_key', v_order->>'order_no', (v_order->>'ordered_at')::timestamptz, (v_order->>'fee')::integer,
+              (v_order->>'staff_id')::uuid, v_order->'lines', p_source_id, p_received_at)
+      on conflict (order_key) do nothing;
+    end loop;
+  elsif p_kind = 'shipment' then
+    if (p_data->>'shipped_on')::date not between (p_received_at at time zone 'Asia/Tokyo')::date - 31 and (p_received_at at time zone 'Asia/Tokyo')::date then
+      raise exception 'アスクルの出荷日が違います' using errcode = '22023';
+    end if;
+    insert into app.askul_mail_shipments (note_no, order_key, shipped_on, lines, source_id, received_at)
+    values (p_data->>'note_no', p_data->>'order_key', (p_data->>'shipped_on')::date, p_data->'lines', p_source_id, p_received_at)
+    on conflict (note_no) do nothing;
+  else
+    perform app.record_sale_notice(jsonb_build_array('askul-mail', p_kind, p_source_id)::text, null,
+      left(case p_kind
+        when 'attention' then 'アスクルから取消・返品などのメールが来ています。経費を直す必要がないか確かめてください：'
+        else 'アスクルのメールを読めず、経費に入れられませんでした。メールを見て経費を登録してください：' end || p_subject, 250));
+  end if;
+end $$;
+
+-- 注文と発送がそろい、まだ経費にしていないもの。先に、CSVから入っていたものを済みにする。
+create function app.pending_askul_shipments(p_token text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  perform app.assert_askul_mail_token(p_token);
+  perform app.settle_askul_csv_shipments();
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'note_no', s.note_no, 'lines', s.lines,
+      'shipped_before', coalesce((
+        select jsonb_object_agg(code, quantity) from (
+          select line->>'code' code, sum((line->>'quantity')::integer) quantity
+          from app.askul_mail_shipments other, jsonb_array_elements(other.lines) line
+          where other.order_key = s.order_key and other.note_no <> s.note_no and other.state in ('imported', 'csv')
+          group by 1) before), '{}'::jsonb),
+      'order', to_jsonb(o) - 'source_id' - 'received_at' - 'created_at')
+      order by s.received_at, s.note_no)
+    from app.askul_mail_shipments s join app.askul_mail_orders o using (order_key)
+    where s.state = 'waiting'), '[]'::jsonb);
+end $$;
+
+create function app.settle_askul_csv_shipments()
+returns void language sql security definer set search_path = '' as $$
+  update app.askul_mail_shipments s set state = 'csv', done_at = now(), problem = null
+  where s.state in ('waiting', 'problem')
+    and exists (select 1 from app.expenses e where e.memo like 'アスクル %' and app.askul_note_of(e.memo) = s.note_no)
+$$;
+revoke all on function app.settle_askul_csv_shipments() from public, anon, authenticated;
+
+create function app.import_askul_shipment(p_token text, p_note_no text, p_rows jsonb, p_problem text)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare s app.askul_mail_shipments; v_card uuid; v_row jsonb; v_id uuid; v_fee boolean; v_count integer := 0;
+begin
+  perform app.assert_askul_mail_token(p_token);
+  -- CSVの取り込み（下のトリガー）と同時に動いても、どちらか1回だけにする
+  perform pg_advisory_xact_lock(hashtext('app.askul_expense_import'));
+  perform app.settle_askul_csv_shipments();
+  select * into s from app.askul_mail_shipments where note_no = p_note_no for update;
+  if s.note_no is null or s.state <> 'waiting' then return 0; end if;
+  if p_problem is not null or p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) not between 1 and 201 then
+    update app.askul_mail_shipments set state = 'problem', problem = left(coalesce(p_problem, '経費の形が違います'), 200), done_at = now()
+    where note_no = p_note_no;
+    perform app.record_sale_notice(jsonb_build_array('askul-mail', 'problem', p_note_no)::text, null,
+      left('アスクルの納品書番号 ' || p_note_no || ' を経費に入れられませんでした：' || coalesce(p_problem, '経費の形が違います'), 250));
+    return 0;
+  end if;
+  select id into v_card from app.payment_cards where name = 'セゾンカード' and is_active;
+  if v_card is null then raise exception '支払い方法「セゾンカード」が見つかりません' using errcode = 'P0002'; end if;
+
+  for v_row in select value from jsonb_array_elements(p_rows) loop
+    v_fee := v_row->>'key' = '送料';
+    if v_row->>'key' is null or nullif(btrim(v_row->>'name'), '') is null
+       or (v_row->>'amount')::bigint is null or (v_row->>'amount')::bigint not between 0 and 10000000
+       or not v_fee and (v_row->>'askul_quantity')::integer is null then
+      raise exception 'アスクルの経費の形が違います' using errcode = '22023';
+    end if;
+    -- 配送料は1つの注文に1回だけ。分かれて発送されたときは、先に入れた発送に付いている（CSVから入った分も見る）。
+    if v_fee and (exists (select 1 from app.askul_mail_expenses where order_key = s.order_key and is_fee)
+      or exists (select 1 from app.expenses e join app.askul_mail_shipments other on other.note_no = app.askul_note_of(e.memo)
+                 where e.memo like 'アスクル %' and other.order_key = s.order_key and e.name ~ '運賃|送料|配送料')) then
+      continue;
+    end if;
+    v_id := md5(jsonb_build_array('askul-mail-v1', p_note_no, v_row->>'key')::text)::uuid;
+    insert into app.expenses (id, incurred_on, category, name, amount, card_id, staff_id, memo, askul_item, askul_quantity)
+    values (v_id, s.shipped_on, '変動費', left(v_row->>'name', 200), (v_row->>'amount')::bigint, v_card,
+            (v_row->>'staff_id')::uuid, 'アスクル ' || p_note_no || '/' || (v_row->>'key'),
+            v_row->>'askul_item', (v_row->>'askul_quantity')::integer);
+    insert into app.askul_mail_expenses (expense_id, note_no, order_key, is_fee) values (v_id, p_note_no, s.order_key, v_fee);
+    v_count := v_count + 1;
+  end loop;
+  update app.askul_mail_shipments set state = 'imported', done_at = now() where note_no = p_note_no;
+  return v_count;
+end $$;
+
+-- メールから入れた納品書番号の明細を、CSVの取り込みがもう一度入れないようにする（入れずに飛ばす＝画面では「登録済み」に数える）。
+create function app.skip_askul_csv_after_mail()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare v_note text := app.askul_note_of(new.memo);
+begin
+  if v_note is null then return new; end if;
+  perform pg_advisory_xact_lock(hashtext('app.askul_expense_import'));
+  if exists (select 1 from app.askul_mail_shipments where note_no = v_note and state = 'imported') then return null; end if;
+  -- 分かれて発送された注文で、配送料だけ先にメールから入っているとき
+  if new.askul_item is null and new.name ~ '運賃|送料|配送料' and exists (
+    select 1 from app.askul_mail_shipments s join app.askul_mail_expenses e on e.order_key = s.order_key and e.is_fee
+    where s.note_no = v_note) then
+    return null;
+  end if;
+  return new;
+end $$;
+revoke all on function app.skip_askul_csv_after_mail() from public, anon, authenticated;
+create trigger expenses_skip_askul_csv_after_mail before insert on app.expenses
+  for each row when (new.memo like 'アスクル %') execute function app.skip_askul_csv_after_mail();
+
+-- 1日1回：取りこぼしと停止を知らせる（同じものは1回だけ）。
+create function app.check_askul_mail_health()
+returns integer language plpgsql security definer set search_path = '' as $$
+declare r record; v_sent integer := 0; v_last timestamptz;
+begin
+  perform app.settle_askul_csv_shipments();
+  select last_run_at into v_last from app.askul_mail_status;
+  if v_last < now() - interval '2 days' then
+    if app.record_sale_notice(jsonb_build_array('askul-mail', 'stopped', v_last)::text, null,
+      'アスクルのメールを経費に入れる仕組みが止まっています（最後 ' || to_char(v_last at time zone 'Asia/Tokyo', 'MM/DD HH24:MI') || '）。Gmailの Apps Script を確かめてください。') then
+      v_sent := v_sent + 1;
+    end if;
+  end if;
+  for r in select note_no, shipped_on from app.askul_mail_shipments where state = 'waiting' and created_at < now() - interval '1 day' loop
+    if app.record_sale_notice(jsonb_build_array('askul-mail', 'waiting', r.note_no)::text, null,
+      'アスクルの納品書番号 ' || r.note_no || '（' || to_char(r.shipped_on, 'MM/DD') || '発送）が経費に入っていません。注文メールが見つからないなど、金額が分かりません。') then
+      v_sent := v_sent + 1;
+    end if;
+  end loop;
+  for r in
+    select o.order_key, o.order_no, o.ordered_at from app.askul_mail_orders o
+    where o.received_at < now() - interval '10 days' and exists (
+      select 1 from (
+        select line->>'code' code, sum((line->>'quantity')::integer) quantity from jsonb_array_elements(o.lines) line group by 1) ordered
+      where ordered.quantity > coalesce((
+        select sum((line->>'quantity')::integer) from app.askul_mail_shipments s, jsonb_array_elements(s.lines) line
+        where s.order_key = o.order_key and line->>'code' = ordered.code), 0))
+  loop
+    if app.record_sale_notice(jsonb_build_array('askul-mail', 'unshipped', r.order_key)::text, null,
+      'アスクルの' || to_char(r.ordered_at at time zone 'Asia/Tokyo', 'MM/DD') || 'の注文（' || r.order_no || '）で、発送のメールが10日たっても来ていない商品があります。届いていれば経費を登録し、取り消したなら何もしなくて大丈夫です。') then
+      v_sent := v_sent + 1;
+    end if;
+  end loop;
+  return v_sent;
+end $$;
+
+revoke all on function app.askul_mail_seen(text, boolean), app.askul_mail_people(text), app.record_askul_mail(text, text, text, text, timestamptz, jsonb),
+  app.pending_askul_shipments(text), app.import_askul_shipment(text, text, jsonb, text), app.check_askul_mail_health()
+  from public, anon, authenticated;
+grant execute on function app.askul_mail_seen(text, boolean), app.askul_mail_people(text), app.record_askul_mail(text, text, text, text, timestamptz, jsonb),
+  app.pending_askul_shipments(text), app.import_askul_shipment(text, text, jsonb, text) to service_role;
+
+select cron.schedule('askul-mail-health', '20 1 * * *', $job$ select app.check_askul_mail_health(); $job$);
+notify pgrst, 'reload schema';
+
+
+-- ▼▼▼ 20261229060000_mercari_delivered_with_tracking_receipt.sql ▼▼▼
+
+-- 2026-12-29 ユーザー指示：メルカリは、追跡番号がアプリに入っていて、取引画面で配達済みになっている購入を受取評価する。
+-- 2026-12-12 に外した「配達済み」の条件を、追跡番号があることを足して戻す（20261212080000 で外したもの）。
+-- 「受取」を押したもの（received）、検品済み（own）などの今までの条件はそのまま。
+-- 動作不良・破損・返品・予備・メルカリShopsは、今までどおり app.mercari_arrival_candidate で外れる。
+
+create or replace function app.mercari_arrival_ready(p_item app.items)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select app.mercari_arrival_candidate(p_item)
+    -- アプリに追跡番号が入っていること
+    and nullif(btrim((p_item).tracking_no), '') is not null
+    -- 購入したアカウントの取引画面で「配達済み」を確かめた記録があること
+    and exists(select 1 from app.mercari_arrival_confirmations c where c.marketplace_item_id = (p_item).marketplace_item_id
+                 and ((p_item).purchase_account_id is null or c.account_id = (p_item).purchase_account_id))
+    -- サイトで評価済みと分かっている購入は、もう一度送らない
+    and not app.purchase_receipt_evaluated('メルカリ', (p_item).marketplace_item_id);
+$$;
+revoke all on function app.mercari_arrival_ready(app.items) from public, anon;
+grant execute on function app.mercari_arrival_ready(app.items) to authenticated;
+
+do $rewrite$
+declare
+  src text;
+  old_text constant text := E'\n      when p_marketplace=''メルカリ'' and app.mercari_received_ready(i) then ''received''';
+begin
+  src := pg_get_functiondef('app.marketplace_receipt_context(app.marketplace,text)'::regprocedure);
+  if strpos(src, 'app.mercari_arrival_ready(i)') > 0 then
+    raise exception '配達済みの条件がすでに入っています';
+  end if;
+  if (length(src) - length(replace(src, old_text, ''))) / length(old_text) <> 1 then
+    raise exception '受取評価の条件の置き換え先が1か所に決まりません';
+  end if;
+  -- 「受取」を押したものは今までどおり received のまま。その次に配達済みを見る
+  execute replace(src, old_text, old_text ||
+    E'\n      when p_marketplace=''メルカリ'' and app.mercari_arrival_ready(i) then ''arrival''');
+end
+$rewrite$;
+
+notify pgrst, 'reload schema';
+
+
+-- ▼▼▼ 20261229070000_purchase_payment_more_sources.sql ▼▼▼
 
 -- 2026-12-27 ユーザー指示「判断できなかったらハイフンにしてほしい」「なるだけハイフンをなくす」：
 -- 支払い方法の控えを増やす。
@@ -47047,8 +47751,15 @@ as $$
     and o.marketplace = p_marketplace and o.marketplace_item_id = btrim(p_item_id);
 $$;
 
+-- 2026-12-29：ヤフオクの購入日は「支払い画面を読んだ日」（20261229030000）。買ったあとの画面はいつでも開けるので、
+-- そこから読んだ控え（after_purchase）は、支払い方法だけに使い、購入日には使わない。
+alter table app.purchase_payment_observations add column if not exists after_purchase boolean not null default false;
+comment on column app.purchase_payment_observations.after_purchase is '買ったあとの画面から読んだ控え。支払い日としては使わない';
+
+-- 引数を足すので作り直す（前の拡張機能は5つの引数のまま呼べる）
+drop function if exists app.record_purchase_payment(text, text, text, text, text);
 create or replace function app.record_purchase_payment(
-  p_marketplace text, p_item_id text, p_method text, p_last4 text, p_label text
+  p_marketplace text, p_item_id text, p_method text, p_last4 text, p_label text, p_after_purchase boolean default false
 ) returns void
 language plpgsql
 security definer
@@ -47056,16 +47767,25 @@ set search_path = app, public
 as $$
 declare
   v_card uuid;
+  v_label text := left(btrim(regexp_replace(coalesce(p_label, ''), '\s+', ' ', 'g')), 80);
+  v_last4 text := case when p_method = 'card' then p_last4 end;
 begin
   if app.current_role() is null then
     raise exception '有効な担当者アカウントでログインしてください。' using errcode = '42501';
   end if;
-  insert into app.purchase_payment_observations (marketplace, marketplace_item_id, method, card_last4, label, observed_at, recorded_by)
-  values (p_marketplace, btrim(p_item_id), p_method, case when p_method = 'card' then p_last4 end,
-          left(btrim(regexp_replace(coalesce(p_label, ''), '\s+', ' ', 'g')), 80), now(), auth.uid())
-  on conflict (marketplace, marketplace_item_id) do update
-    set method = excluded.method, card_last4 = excluded.card_last4, label = excluded.label,
-        observed_at = excluded.observed_at, recorded_by = excluded.recorded_by;
+  if coalesce(p_after_purchase, false) then
+    -- 支払い画面で読んだ日（observed_at）は残す。支払い方法だけを新しくする
+    insert into app.purchase_payment_observations (marketplace, marketplace_item_id, method, card_last4, label, observed_at, recorded_by, after_purchase)
+    values (p_marketplace, btrim(p_item_id), p_method, v_last4, v_label, now(), auth.uid(), true)
+    on conflict (marketplace, marketplace_item_id) do update
+      set method = excluded.method, card_last4 = excluded.card_last4, label = excluded.label, recorded_by = excluded.recorded_by;
+  else
+    insert into app.purchase_payment_observations (marketplace, marketplace_item_id, method, card_last4, label, observed_at, recorded_by, after_purchase)
+    values (p_marketplace, btrim(p_item_id), p_method, v_last4, v_label, now(), auth.uid(), false)
+    on conflict (marketplace, marketplace_item_id) do update
+      set method = excluded.method, card_last4 = excluded.card_last4, label = excluded.label,
+          observed_at = excluded.observed_at, recorded_by = excluded.recorded_by, after_purchase = false;
+  end if;
 
   v_card := app.purchase_payment_card(p_marketplace, p_item_id);
   if v_card is null then return; end if;
@@ -47083,9 +47803,33 @@ begin
 end;
 $$;
 
-revoke all on function app.record_purchase_payment(text, text, text, text, text) from public, anon;
+revoke all on function app.record_purchase_payment(text, text, text, text, text, boolean) from public, anon;
 revoke all on function app.purchase_payment_hint(text, text) from public, anon;
-grant execute on function app.record_purchase_payment(text, text, text, text, text) to authenticated;
+grant execute on function app.record_purchase_payment(text, text, text, text, text, boolean) to authenticated;
 grant execute on function app.purchase_payment_hint(text, text) to authenticated;
+
+-- 購入日（20261229030000）：買ったあとの画面の控えは使わない。ほかは前と同じ。
+create or replace function app.use_yahoo_payment_date()
+returns trigger language plpgsql security definer set search_path to '' as $function$
+declare v_known date; v_found boolean;
+begin
+  new.won_on := new.purchased_at;
+  select true,d.purchased_at into v_found,v_known from app.marketplace_purchase_drafts d
+    where d.marketplace=new.marketplace and d.marketplace_item_id=new.marketplace_item_id and d.bundle_index=new.bundle_index;
+  if v_found then
+    -- もうある行の取り込み直し（on conflict do update）：購入日は今のまま
+    new.purchased_at := v_known;
+  else
+    -- 夜の取り込みより先に支払っていたら、控えは先に届いている。落札より前に見ただけの画面は使わない
+    new.purchased_at := (select (o.observed_at at time zone 'Asia/Tokyo')::date from app.purchase_payment_observations o
+      where o.marketplace=new.marketplace and o.marketplace_item_id=new.marketplace_item_id and not o.after_purchase
+        and (new.won_on is null or (o.observed_at at time zone 'Asia/Tokyo')::date>=new.won_on));
+  end if;
+  return new;
+end $function$;
+drop trigger if exists purchase_payment_observations_yahoo_payment_date on app.purchase_payment_observations;
+create trigger purchase_payment_observations_yahoo_payment_date
+  after insert or update of observed_at on app.purchase_payment_observations
+  for each row when (new.marketplace='ヤフオク' and not new.after_purchase) execute function app.apply_yahoo_payment_date();
 
 

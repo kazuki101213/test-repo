@@ -224,9 +224,11 @@ async function queuePurchasePayment(message, sender) {
     paymentPageOk(page, message);
   if (!valid) throw new Error('購入手続きの画面から送ってください。');
   const { [PAYMENT_QUEUE]: queue = {} } = await storage.get(PAYMENT_QUEUE);
-  queue[message.marketplace + ':' + message.itemId] = {
+  // 買ったあとの画面の控えは、支払い日として使わない印を付けて別に送る（まだ送れていない支払い画面の控えを消さない）
+  const after = ['/order/status', '/order-history/details'].includes(page.pathname.replace(/\/$/, ''));
+  queue[message.marketplace + ':' + message.itemId + (after ? ':after' : '')] = {
     marketplace: message.marketplace, itemId: message.itemId, method: message.method,
-    last4: message.method === 'card' ? message.last4 : null, label: message.label.trim(), at: Date.now(),
+    last4: message.method === 'card' ? message.last4 : null, label: message.label.trim(), at: Date.now(), after,
   };
   await storage.set({ [PAYMENT_QUEUE]: queue });
   void flushPurchasePayments().catch(() => {});
@@ -246,7 +248,7 @@ async function flushPurchasePayments() {
       const response = await fetch(API + '/rest/v1/rpc/record_purchase_payment', {
         method: 'POST',
         headers: { apikey: PUBLIC_KEY, Authorization: 'Bearer ' + token, 'Content-Profile': 'app', 'Accept-Profile': 'app', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_marketplace: row.marketplace, p_item_id: row.itemId, p_method: row.method, p_last4: row.last4, p_label: row.label }),
+        body: JSON.stringify({ p_marketplace: row.marketplace, p_item_id: row.itemId, p_method: row.method, p_last4: row.last4, p_label: row.label, ...(row.after ? { p_after_purchase: true } : {}) }),
         signal: AbortSignal.timeout(15000),
       }).catch(() => null);
       if (!response) break;

@@ -54,8 +54,15 @@ as $$
     and o.marketplace = p_marketplace and o.marketplace_item_id = btrim(p_item_id);
 $$;
 
+-- 2026-12-29：ヤフオクの購入日は「支払い画面を読んだ日」（20261229030000）。買ったあとの画面はいつでも開けるので、
+-- そこから読んだ控え（after_purchase）は、支払い方法だけに使い、購入日には使わない。
+alter table app.purchase_payment_observations add column if not exists after_purchase boolean not null default false;
+comment on column app.purchase_payment_observations.after_purchase is '買ったあとの画面から読んだ控え。支払い日としては使わない';
+
+-- 引数を足すので作り直す（前の拡張機能は5つの引数のまま呼べる）
+drop function if exists app.record_purchase_payment(text, text, text, text, text);
 create or replace function app.record_purchase_payment(
-  p_marketplace text, p_item_id text, p_method text, p_last4 text, p_label text
+  p_marketplace text, p_item_id text, p_method text, p_last4 text, p_label text, p_after_purchase boolean default false
 ) returns void
 language plpgsql
 security definer
@@ -63,16 +70,25 @@ set search_path = app, public
 as $$
 declare
   v_card uuid;
+  v_label text := left(btrim(regexp_replace(coalesce(p_label, ''), '\s+', ' ', 'g')), 80);
+  v_last4 text := case when p_method = 'card' then p_last4 end;
 begin
   if app.current_role() is null then
     raise exception '有効な担当者アカウントでログインしてください。' using errcode = '42501';
   end if;
-  insert into app.purchase_payment_observations (marketplace, marketplace_item_id, method, card_last4, label, observed_at, recorded_by)
-  values (p_marketplace, btrim(p_item_id), p_method, case when p_method = 'card' then p_last4 end,
-          left(btrim(regexp_replace(coalesce(p_label, ''), '\s+', ' ', 'g')), 80), now(), auth.uid())
-  on conflict (marketplace, marketplace_item_id) do update
-    set method = excluded.method, card_last4 = excluded.card_last4, label = excluded.label,
-        observed_at = excluded.observed_at, recorded_by = excluded.recorded_by;
+  if coalesce(p_after_purchase, false) then
+    -- 支払い画面で読んだ日（observed_at）は残す。支払い方法だけを新しくする
+    insert into app.purchase_payment_observations (marketplace, marketplace_item_id, method, card_last4, label, observed_at, recorded_by, after_purchase)
+    values (p_marketplace, btrim(p_item_id), p_method, v_last4, v_label, now(), auth.uid(), true)
+    on conflict (marketplace, marketplace_item_id) do update
+      set method = excluded.method, card_last4 = excluded.card_last4, label = excluded.label, recorded_by = excluded.recorded_by;
+  else
+    insert into app.purchase_payment_observations (marketplace, marketplace_item_id, method, card_last4, label, observed_at, recorded_by, after_purchase)
+    values (p_marketplace, btrim(p_item_id), p_method, v_last4, v_label, now(), auth.uid(), false)
+    on conflict (marketplace, marketplace_item_id) do update
+      set method = excluded.method, card_last4 = excluded.card_last4, label = excluded.label,
+          observed_at = excluded.observed_at, recorded_by = excluded.recorded_by, after_purchase = false;
+  end if;
 
   v_card := app.purchase_payment_card(p_marketplace, p_item_id);
   if v_card is null then return; end if;
@@ -90,7 +106,31 @@ begin
 end;
 $$;
 
-revoke all on function app.record_purchase_payment(text, text, text, text, text) from public, anon;
+revoke all on function app.record_purchase_payment(text, text, text, text, text, boolean) from public, anon;
 revoke all on function app.purchase_payment_hint(text, text) from public, anon;
-grant execute on function app.record_purchase_payment(text, text, text, text, text) to authenticated;
+grant execute on function app.record_purchase_payment(text, text, text, text, text, boolean) to authenticated;
 grant execute on function app.purchase_payment_hint(text, text) to authenticated;
+
+-- 購入日（20261229030000）：買ったあとの画面の控えは使わない。ほかは前と同じ。
+create or replace function app.use_yahoo_payment_date()
+returns trigger language plpgsql security definer set search_path to '' as $function$
+declare v_known date; v_found boolean;
+begin
+  new.won_on := new.purchased_at;
+  select true,d.purchased_at into v_found,v_known from app.marketplace_purchase_drafts d
+    where d.marketplace=new.marketplace and d.marketplace_item_id=new.marketplace_item_id and d.bundle_index=new.bundle_index;
+  if v_found then
+    -- もうある行の取り込み直し（on conflict do update）：購入日は今のまま
+    new.purchased_at := v_known;
+  else
+    -- 夜の取り込みより先に支払っていたら、控えは先に届いている。落札より前に見ただけの画面は使わない
+    new.purchased_at := (select (o.observed_at at time zone 'Asia/Tokyo')::date from app.purchase_payment_observations o
+      where o.marketplace=new.marketplace and o.marketplace_item_id=new.marketplace_item_id and not o.after_purchase
+        and (new.won_on is null or (o.observed_at at time zone 'Asia/Tokyo')::date>=new.won_on));
+  end if;
+  return new;
+end $function$;
+drop trigger if exists purchase_payment_observations_yahoo_payment_date on app.purchase_payment_observations;
+create trigger purchase_payment_observations_yahoo_payment_date
+  after insert or update of observed_at on app.purchase_payment_observations
+  for each row when (new.marketplace='ヤフオク' and not new.after_purchase) execute function app.apply_yahoo_payment_date();

@@ -28,8 +28,9 @@ const shared={...require('./marketplace-account-modules.cjs'),...names.exports,.
 const channels={exports:{}};vm.runInNewContext(compile('packages/shared/src/salesChannels.ts'),channels);Object.assign(shared,channels.exports);
 const purchaseKind={exports:{}};vm.runInNewContext(compile('packages/shared/src/purchaseKind.ts'),purchaseKind);Object.assign(shared,purchaseKind.exports);
 let currentSpares=[spare];
-const api={fetchPurchasePaymentHint:async()=>null,fetchPurchaseDraftCod:async()=>null,learnPaymentCardNumber:async()=>{},fetchStaff:async()=>staff,fetchCards:async()=>[{id:'amex',name:'アメックスカード'}],nextLotSeq:async()=>5000,fetchProductCandidates:async()=>[],createItem:async(payload,id)=>{saved={payload,id};return{id:'created',sku:'body-sku',accessory_sku:'accessory-sku'};}};
-const context={exports:{},require:id=>id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='react'?react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='@bussan/shared'?shared:id==='../api'?api:id==='../purchaseUrl'?{buildPurchaseUrl:()=>null,parsePurchaseUrl:()=>null}:{default:'select'},setTimeout:fn=>{fn();return 1;},clearTimeout(){},Date,URL,window:{setInterval(){},clearInterval(){},addEventListener(){},removeEventListener(){}},document:{visibilityState:'visible',addEventListener(){},removeEventListener(){}}};
+const focusHandlers=new Set();
+const api={fetchPurchasePaymentHint:async()=>null,fetchPurchaseDraftDate:async()=>null,fetchPurchaseDraftCod:async()=>null,learnPaymentCardNumber:async()=>{},fetchStaff:async()=>staff,fetchCards:async()=>[{id:'amex',name:'アメックスカード'}],nextLotSeq:async()=>5000,fetchProductCandidates:async()=>[],createItem:async(payload,id)=>{saved={payload,id};return{id:'created',sku:'body-sku',accessory_sku:'accessory-sku'};}};
+const context={exports:{},require:id=>id==='../components/entryWidth'?require('./entry-width-module.cjs'):id==='react'?react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='@bussan/shared'?shared:id==='../api'?api:id==='../purchaseUrl'?{buildPurchaseUrl:()=>null,parsePurchaseUrl:()=>null}:{default:'select'},setTimeout:fn=>{fn();return 1;},clearTimeout(){},Date,URL,window:{setInterval(){},clearInterval(){},addEventListener(name,fn){if(name==='focus')focusHandlers.add(fn);},removeEventListener(name,fn){focusHandlers.delete(fn);}},document:{visibilityState:'visible',addEventListener(){},removeEventListener(){}}};
 vm.runInNewContext(compile('apps/admin/src/pages/NewPurchase.tsx'),context);
 function render(){cursor=0;dirty=false;tree=context.exports.default({me:staff.find(s=>s.code==='AA'),draft:selectedDraft});for(const fn of pending.splice(0))fn();}
 async function settle(){for(let i=0;i<12;i++){if(dirty)render();await Promise.resolve();}}
@@ -184,5 +185,50 @@ function field(label){const node=all(tree).find(n=>n.type==='label'&&all(n.props
   assert.deepEqual(Array.from(queries.at(-1).asins),['B0PAIR0001','B0OOONLY01']);assert.deepEqual(Array.from(found,r=>r.id),['oo-1','oo-2','aa-1']);
   const count=queries.length;await candidateApi.exports.fetchProductCandidates('550','OO');assert.equal(queries.length,count+1,'全部当たっていれば余分に読まない');
   console.log('Product candidates follow the selected purchaser without duplicate ASINs');
+ }
+
+ // 2026-12-27：仕入れリストからの登録は、控えで支払い方法が分かったときだけ入れる。分からなければ「—」（アメックスを入れない）。
+ {
+  api.fetchCards=async()=>[{id:'amex',name:'アメックスカード'},{id:'paypay',name:'PayPayカード'},{id:'saison',name:'セゾンカード'}];
+  api.fetchProduct=async()=>null;
+  const open=async(id,hint)=>{hooks.splice(0);cursor=0;pending=[];dirty=true;currentSpares=[];saved=undefined;api.fetchPurchasePaymentHint=hint;
+   selectedDraft={id,title:'BDレコーダー',marketplace:'メルカリ',marketplace_item_id:id,purchased_at:'2026-12-27',cost_amount:5000,deliverer_id:'DD'};await settle();};
+  const card=()=>field('支払い方法').props.value;
+  const register=async()=>{await all(tree).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await settle();};
+  await open('none',async()=>null);assert.equal(card(),'','控えが無ければ「—」');
+  await register();assert(saved,'「—」のまま登録できる');assert.equal(saved.payload.card_id,null,'「—」のまま登録したら支払い方法は空');
+  await open('failed',async()=>{throw Error('offline');});assert.equal(card(),'','控えを読めなければ「—」');
+  let answer;await open('waiting',()=>new Promise(ok=>{answer=ok;}));assert.equal(card(),'','読み込み中も「—」');
+  answer({method:'other',card_id:'paypay',card_last4:null,label:'PayPayクレジット'});await settle();assert.equal(card(),'paypay','控えが届いたらその支払い方法');
+  await open('unknown-label',async()=>({method:'other',card_id:null,card_last4:null,label:'【PayPay決済限定】ゴールドクーポン'}));assert.equal(card(),'','対応の分からない支払いは「—」');
+  await open('known',async()=>({method:'card',card_id:'saison',card_last4:'8109',label:'クレジットカード 下4桁8109'}));assert.equal(card(),'saison');
+  await register();assert.equal(saved.payload.card_id,'saison');
+  await open('unknown-card',async()=>({method:'card',card_id:null,card_last4:'9999',label:'クレジットカード 下4桁9999'}));assert.equal(card(),'');
+  await register();assert.equal(saved,undefined,'下4桁だけ分かるカードは、選ぶまで登録しない');assert(JSON.stringify(tree).includes('下4桁9999'));
+  // 控えが届く前に人が選んだものは、あとから届いた控えで変えない
+  await open('chosen',()=>new Promise(ok=>{answer=ok;}));field('支払い方法').props.onChange({target:{value:'saison'}});await settle();
+  answer({method:'other',card_id:'paypay',card_last4:null,label:'PayPayクレジット'});await settle();assert.equal(card(),'saison');
+  // 仕入れリスト以外（手入力）の登録は今までどおりアメックス
+  hooks.splice(0);cursor=0;pending=[];dirty=true;selectedDraft=null;await settle();assert.equal(card(),'amex');
+  console.log('Purchase-list payment stays blank unless the recorded payment identifies it');
+ }
+ // 2026-12-29 ヤフオクの購入日は支払い日。分からなければ空のまま登録を止め、画面を開いたあとの支払いも反映し、手で入れた日付は変えない。
+ {
+  const paid='2026-12-29',open=async draft=>{focusHandlers.clear();for(const h of hooks)h?.cleanup?.();hooks.splice(0);cursor=0;pending=[];dirty=true;currentSpares=[];saved=undefined;selectedDraft={id:'draft-paid',title:'BD',marketplace:'ヤフオク',marketplace_item_id:'t1',purchased_at:null,cost_amount:5000,...draft};await settle();await settle();};
+  const date=()=>field('購入日').props.value,note=()=>JSON.stringify(tree).includes('支払い日がまだ分かりません');
+  const focus=async()=>{for(const fn of [...focusHandlers])fn();await settle();await settle();};
+  let reads=0,stored=null;api.fetchPurchaseDraftDate=async()=>{reads++;return stored;};
+  api.createItem=async(payload,id)=>{saved={payload,id};return{id:'created',sku:'sku'};};
+  await open({});assert.equal(date(),'','支払い日が分からなければ空');assert(note());
+  await all(tree).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await settle();
+  assert.equal(saved,undefined,'空のままでは登録しない');assert(JSON.stringify(tree).includes('購入日（支払った日）を入力してください'));
+  stored=paid;await focus();assert.equal(date(),paid,'開いたあとの支払いを反映');assert(!note());
+  await open({});assert.equal(date(),paid,'一覧が古くても支払い日');
+  stored=null;await open({});field('購入日').props.onChange({target:{value:'2026-12-27'}});await settle();assert(!note());
+  stored=paid;await focus();assert.equal(date(),'2026-12-27','手で入れた日付は変えない');
+  api.fetchPurchaseDraftDate=async()=>{throw new Error('offline');};await open({purchased_at:paid});assert.equal(date(),paid);
+  reads=0;api.fetchPurchaseDraftDate=async()=>{reads++;return stored;};await open({marketplace:'ヤフフリ',purchased_at:'2026-12-25'});assert.equal(date(),'2026-12-25');assert.equal(reads,0,'ほかの仕入先は今までどおり');
+  selectedDraft=null;
+  console.log('Yahoo auction purchase date is the payment date, or stays blank and blocks registration');
  }
 })().catch(e=>{console.error(e);process.exitCode=1;});

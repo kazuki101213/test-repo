@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { deliveryOrigins, friendUrl, hashCode, linkCode, validSignature, shippingMessages, dispatchState, invoiceApprovalMessages } from './validation.ts';
+import { deliveryOrigins, friendUrl, hashCode, linkCode, bidReportKind, bidReportReply, validSignature, shippingMessages, dispatchState, invoiceApprovalMessages } from './validation.ts';
 import type { ShippingPayload } from './validation.ts';
 import QRCode from 'npm:qrcode@1.5.4';
 import { prepareShippingMedia } from './media.ts';
@@ -115,6 +115,19 @@ async function webhook(req: Request) {
     if (event.type === 'unfollow') {
       await rpc('handle_delivery_line_event', { p_event: event.webhookEventId, p_kind: 'unfollow', p_user: event.source.userId });
     } else if (event.type === 'message' && event.message?.type === 'text') {
+      // 2026-12-28：「入札開始」「入札終了」は、つながっている担当者のときだけ日時を記録して返事する。
+      const bid = bidReportKind(event.message.text);
+      if (bid) {
+        const recorded = await rpc('record_staff_bid_report', { p_event: event.webhookEventId, p_user: event.source.userId, p_kind: bid, p_at: new Date(event.timestamp).toISOString() });
+        if (recorded && accessToken() && typeof event.replyToken === 'string') {
+          try {
+            await fetch('https://api.line.me/v2/bot/message/reply', { method: 'POST', signal: AbortSignal.timeout(8000), headers: {
+              Authorization: `Bearer ${accessToken()}`, 'Content-Type': 'application/json',
+            }, body: JSON.stringify({ replyToken: event.replyToken, messages: [{ type: 'text', text: bidReportReply(bid, new Date(event.timestamp)) }] }) });
+          } catch { /* The record has committed; the reply is only a courtesy. */ }
+        }
+        continue;
+      }
       const code = linkCode(event.message.text);
       if (!code) continue;
       const linked = await rpc('handle_delivery_line_event', { p_event: event.webhookEventId, p_kind: 'link', p_user: event.source.userId, p_hash: await hashCode(code) });
