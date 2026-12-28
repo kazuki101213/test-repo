@@ -25,10 +25,11 @@ const requestedAt = (payout: AmazonPayout) => payout.group_end ?? payout.fund_tr
  * まとめて送ってもらっても、分けて送ってもらっても合う。余った分は、次に受け取った日に、それまでに入った振込へ充てる。
  * 1回の振込の残りが FEE_TOLERANCE 以下なら、振込手数料の分として受け取り済みにする。
  * 充てた額は、表の左の人（AA）の分から先に引く。
- * 2026-12-23 ユーザー指示：受け取りを毎回入力しなくてよいように、振込日が過ぎた回（today より前）は振り込んでもらった前提で受け取り済みにする。
- * 受け取りの記録（transfers）があれば先にそれを充て、そのあと期限が過ぎた回の残りを受け取り済みにする（記録が古い回に正しく充たるように）。
+ * 2026-12-29 ユーザー指示：この表は「石嶋さんがその金曜日に長部へいくら振り込むか」を見るもの。行の金額は、その日に振り込む額で、
+ * 振込日が過ぎても0にしない（確かめずに、その日に振り込んだ前提）。12/23に入れた「期限が過ぎたら0」はやめた。
+ * イレギュラーの振込（ユーザーが言った日付・金額を owner_transfers に記録）は、その振込の分を元の行から外し、表では実際の日付の「振込済み」の行に出す。
  */
-export function dueRows(summary: AmazonPayoutSummary, cycles: CardCycle[], transfers: OwnerTransfer[], today?: string): DueRow[] {
+export function dueRows(summary: AmazonPayoutSummary, cycles: CardCycle[], transfers: OwnerTransfer[]): DueRow[] {
   const rows = new Map(cycles.map(cycle => [cycle.key, { cycle, amounts: Object.fromEntries(summary.owners.map(o => [o.code, 0])), open: 0, received: [] } as DueRow]));
   const payouts = summary.payouts.flatMap(payout => {
     const at = requestedAt(payout);
@@ -63,7 +64,6 @@ export function dueRows(summary: AmazonPayoutSummary, cycles: CardCycle[], trans
       else { item.rest -= pool; pool = 0; }
     }
   }
-  if (today) for (const item of payouts) if (cycleForArrival(item.arrival).deadline < today) item.rest = 0;
   for (const { payout, arrival, rest } of payouts) {
     if (rest <= 0) continue; // 受け取り済み
     const row = rows.get(cycleForArrival(arrival).key);
