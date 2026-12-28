@@ -418,3 +418,4 @@
 .payout-due-amount { font-variant-numeric:tabular-nums; font-weight:600; }
 .payout-due-zero { color:var(--muted); }
 .payout-due-negative { color:var(--danger); }
+.payout-due-past { margin-top:8px; }
