@@ -7,7 +7,7 @@ function load(source,extra={}) {
 const validation=load(fs.readFileSync(__dirname+'/validation.ts','utf8'));
 function fixture({auth=true,active=true,role='deliverer',configured=true,linked=true,botStatus=200,rows=[],pushStatus=200,prepare=true,mediaFail=false,enabled=true,photoSelectionFail=false,invoiceRows=[],invoiceRecipients={}}={}) {
  const state={rpc:[],calls:[]};let handler;
- const client={auth:{getUser:async()=>({data:{user:auth?{id:'self'}:null}})},from(table){const query={select(){return query;},eq(field,value){state.lastFilter={table,field,value};return query;},maybeSingle:async()=>({data:table==='profiles'?{staff_id:'own-staff'}:table==='staff'?{id:'own-staff',role,is_active:active}:table==='delivery_line_settings'?{enabled}:linked?{linked_at:'2026-10-24',blocked:false}:null,error:null})};return query;},rpc:async(name,args)=>{state.rpc.push({name,args});return {data:name==='delivery_push_config'?{delivery_push_dispatch_token:'private-dispatch'}:name==='claim_delivery_line'?rows:name==='prepare_delivery_line_message'?prepare:name==='handle_delivery_line_event',error:null};}};
+ const client={auth:{getUser:async()=>({data:{user:auth?{id:'self'}:null}})},from(table){const query={select(){return query;},eq(field,value){state.lastFilter={table,field,value};return query;},maybeSingle:async()=>({data:table==='profiles'?{staff_id:'own-staff'}:table==='staff'?{id:'own-staff',role,is_active:active}:table==='delivery_line_settings'?{enabled}:linked?{linked_at:'2026-10-24',blocked:false}:null,error:null})};return query;},rpc:async(name,args)=>{state.rpc.push({name,args});return {data:name==='delivery_push_config'?{delivery_push_dispatch_token:'private-dispatch'}:name==='claim_delivery_line'?rows:name==='prepare_delivery_line_message'?prepare:name==='record_staff_bid_report'?'2026-12-28T08:40:00Z':name==='handle_delivery_line_event',error:null};}};
  const shippingRpc=client.rpc;
  client.rpc=async(name,args)=>{
   if(name==='claim_invoice_approval_line'||name==='invoice_approval_line_recipient'||name==='finish_invoice_approval_line'){
@@ -179,4 +179,19 @@ test('Invoice approval adds the stalled-items list as a second message only when
  const body=JSON.parse(f.state.calls[0].init.body);
  assert.equal(body.messages.length,2);
  assert.equal(body.messages[1].text,list);
+});
+
+test('Fixed bid report text from a signed one-to-one chat is recorded once and answered',async()=>{
+ assert.equal(validation.bidReportKind(' 入札開始 '),'start');assert.equal(validation.bidReportKind('入札　終了'),'end');
+ for(const text of ['入札始めます','入札開始しました','入札','',null,'入札開始'.repeat(10)])assert.equal(validation.bidReportKind(text),null);
+ assert.equal(validation.bidReportReply('start',new Date('2026-12-28T08:40:00Z')),'入札開始を記録しました（12/28 17:40）。');
+ const at=Date.now();
+ const base={webhookEventId:'bid-event',timestamp:at,type:'message',replyToken:'fixture-reply',source:{type:'user',userId:'U'+'c'.repeat(32)},message:{type:'text',text:'入札開始'}};
+ const g=fixture();await g.webhook([{...base,source:{...base.source,type:'group'}}]);assert.equal(g.state.rpc.length,0);
+ const f=fixture();await f.webhook([base]);
+ const call=f.state.rpc.find(x=>x.name==='record_staff_bid_report');
+ assert(call);assert.equal(call.args.p_kind,'start');assert.equal(call.args.p_event,'bid-event');assert.equal(call.args.p_at,new Date(at).toISOString());
+ assert(!f.state.rpc.some(x=>x.name==='handle_delivery_line_event'),'Bid text must not be treated as a link code');
+ assert(f.state.calls.some(x=>x.url.endsWith('/reply')&&JSON.parse(x.init.body).messages[0].text.startsWith('入札開始を記録しました')));
+ const other=fixture();await other.webhook([{...base,message:{type:'text',text:'入札始めます'}}]);assert(!other.state.rpc.some(x=>x.name==='record_staff_bid_report'));
 });
