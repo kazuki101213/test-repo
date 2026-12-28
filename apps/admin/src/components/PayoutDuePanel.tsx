@@ -52,8 +52,10 @@ export default function PayoutDuePanel({ summary, transfers = [], bills = [] }: 
         return <tr key={row.cycle.key} className={isNow ? 'payout-due-now' : ''}>
           <td>{dayLabel(row.cycle.deadline)}{isNow && <div className="payout-due-left">{left > 0 ? `あと${left}日` : left === 0 ? '今日まで' : ''}</div>}</td>
           <td className="payout-due-cards"><Withdrawals cycle={row.cycle} bills={bills} today={today} /></td>
-          {summary.owners.map(o => <td className="num" key={o.code}>
-            {future && row.open === 0 ? <span className="muted">—</span> : <Amount value={row.amounts[o.code] ?? 0} />}
+          {summary.owners.map((o, index) => <td className="num" key={o.code}>
+            {future && row.open === 0 && row.received.length === 0 ? <span className="muted">—</span> : <Amount value={row.amounts[o.code] ?? 0} />}
+            {/* 2026-12-29 ユーザー指示：石嶋さんから長部への振込を受け取ったら、その回の行に出す（受け取りは左の人＝長部の分） */}
+            {index === 0 && row.received.map(r => <div key={r.date} className="payout-due-received">受取 {yen(r.amount)}（{monthDay(r.date)}）</div>)}
           </td>)}
         </tr>;
       })}</tbody>
