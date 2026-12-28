@@ -309,7 +309,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
             </div>)}
           </div>}
           <p>作業日：{workdays.length}日　作業日分：¥{auctionBasePay.toLocaleString('ja-JP')}{isIshikawa && <>　粗利益の10%：{grossProfitLoading ? '計算中…' : `¥${auctionProfitPay.toLocaleString('ja-JP')}`}</>}</p>
-          {review && <BidReportCheck staffId={staffId} month={month} today={japanToday()} checked={workdays.map(row => row.date).filter((date): date is string => !!date)} />}
+          {(review || staff.role === 'admin') && <BidReportCheck staffId={staffId} month={month} today={japanToday()} checked={workdays.map(row => row.date).filter((date): date is string => !!date)} />}
           {auctionAdjustment > 0 && <p className="error" role="alert">注意：粗利益の10%が作業日分を上回るため、粗利益連動調整 ¥{auctionAdjustment.toLocaleString('ja-JP')} を加算します。</p>}
         </section>}
         <InvoiceExtraRows key={`${staffId}/${month}`} lines={extras} disabled={busy || receiptBusy || pdfBusy} onChange={lines => { setExtras(lines); setDirty(true); setMessage(''); }} onDraftChange={() => setDirty(true)} />
