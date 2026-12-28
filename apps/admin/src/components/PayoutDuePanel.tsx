@@ -1,7 +1,7 @@
 import { STAFF_DISPLAY_NAMES, yen } from '@bussan/shared';
 import type { AmazonPayoutSummary } from '../api';
 import { addDays, dayLabel as fullDayLabel, daysUntil, jstDate, previousCycle, upcomingCycles, type CardCycle } from '../cardDue';
-import { dueRows, type CardBill, type OwnerTransfer } from '../payoutDue';
+import { dueRows, type CardBill, type DueRow, type OwnerTransfer } from '../payoutDue';
 
 // 2026-12-23 ユーザー指示：名前は「アルファベット＋名前」（AA 長部 一輝、OO 石嶋 俊紀）。
 export function ownerLabel(owner: { code: string; name: string }): string {
@@ -42,20 +42,32 @@ export default function PayoutDuePanel({ summary, transfers = [], bills = [] }: 
   const cycles = [previousCycle(upcoming[0].deadline), ...upcoming];
   const list = dueRows(summary, cycles, transfers, today);
   const current = upcoming[0].key;
+  // 表に出す期間（前回の振込日から最後の振込日まで）の受け取りを、日付の順に行として並べる。同じ日なら振込日の行の下。
+  const first = list[0]!.cycle.deadline, last = list[list.length - 1]!.cycle.deadline;
+  type Item = { kind: 'cycle'; date: string; row: DueRow } | { kind: 'transfer'; date: string; amount: number; n: number };
+  const items: Item[] = [
+    ...list.map(row => ({ kind: 'cycle' as const, date: row.cycle.deadline, row })),
+    ...transfers.filter(t => t.date >= first && t.date <= last && t.amount > 0).map((t, n) => ({ kind: 'transfer' as const, date: t.date, amount: t.amount, n })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || (a.kind === b.kind ? 0 : a.kind === 'cycle' ? -1 : 1));
   return <section className="payout-due-table" aria-label="振込日ごとの振込額">
     <div className="scroll" tabIndex={0} role="region" aria-label="振込日ごとの振込額の表"><table>
       <thead><tr><th scope="col">振込日</th><th scope="col">カード引き落とし</th>
         {summary.owners.map(o => { const [code, ...rest] = ownerLabel(o).split(' '); return <th scope="col" className="num" key={o.code}><span className="payout-due-nw">{code}</span> <span className="payout-due-nw">{rest.join(' ')}</span></th>; })}</tr></thead>
-      <tbody>{list.map(row => {
+      <tbody>{items.map(item => {
+        // 2026-12-29 ユーザー指示：石嶋さんから受け取った振込は、緑の文字ではなく受け取った日の行として普通に足す（金額の計算はそのまま。受け取りはその振込の分として数える）
+        if (item.kind === 'transfer') return <tr key={`t-${item.date}-${item.n}`}>
+          <td>{dayLabel(item.date)}</td>
+          <td className="payout-due-cards">振込済み</td>
+          {summary.owners.map((o, index) => <td className="num" key={o.code}>{index === 0 ? <Amount value={item.amount} /> : <span className="muted">—</span>}</td>)}
+        </tr>;
+        const row = item.row;
         const isNow = row.cycle.key === current, future = row.cycle.deadline > upcoming[0].deadline;
         const left = daysUntil(today, row.cycle.deadline);
         return <tr key={row.cycle.key} className={isNow ? 'payout-due-now' : ''}>
           <td>{dayLabel(row.cycle.deadline)}{isNow && <div className="payout-due-left">{left > 0 ? `あと${left}日` : left === 0 ? '今日まで' : ''}</div>}</td>
           <td className="payout-due-cards"><Withdrawals cycle={row.cycle} bills={bills} today={today} /></td>
-          {summary.owners.map((o, index) => <td className="num" key={o.code}>
-            {future && row.open === 0 && row.received.length === 0 ? <span className="muted">—</span> : <Amount value={row.amounts[o.code] ?? 0} />}
-            {/* 2026-12-29 ユーザー指示：石嶋さんから長部への振込を受け取ったら、その回の行に出す（受け取りは左の人＝長部の分） */}
-            {index === 0 && row.received.map(r => <div key={r.date} className="payout-due-received">受取 {yen(r.amount)}（{monthDay(r.date)}）</div>)}
+          {summary.owners.map(o => <td className="num" key={o.code}>
+            {future && row.open === 0 ? <span className="muted">—</span> : <Amount value={row.amounts[o.code] ?? 0} />}
           </td>)}
         </tr>;
       })}</tbody>
