@@ -16,6 +16,16 @@ export function friendUrl(value: string | undefined): string | null {
 export async function hashCode(code: string): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))), n => n.toString(16).padStart(2, '0')).join('');
 }
+// 2026-12-28：ヤフオク入札の連絡。決まった文「入札開始」「入札終了」だけを受け付ける（前後の空白・全角半角の違いは許す）。
+export function bidReportKind(text: unknown): 'start' | 'end' | null {
+  if (typeof text !== 'string' || text.length > 40) return null;
+  const value = text.normalize('NFKC').replace(/\s/g, '');
+  return value === '入札開始' ? 'start' : value === '入札終了' ? 'end' : null;
+}
+export function bidReportReply(kind: 'start' | 'end', at: Date) {
+  const time = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(at);
+  return `${kind === 'start' ? '入札開始' : '入札終了'}を記録しました（${time}）。`;
+}
 export function linkCode(text: unknown): string | null {
   return typeof text === 'string' ? /^連携\s+([a-f0-9]{32})$/.exec(text.trim())?.[1] ?? null : null;
 }

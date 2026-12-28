@@ -17,6 +17,7 @@ import DocumentPreview from '../components/DocumentPreview';
 import type { Invoice, InvoiceDetails, InvoiceLine, InvoiceProfile, InvoiceSnapshot } from '../invoices';
 import '../invoice.css';
 import NumberInput from '../components/NumberInput';
+import BidReportCheck from '../components/BidReportCheck';
 
 const previewPage = (page: ReactNode, index: number) => <DocumentPreview key={index}>{page}</DocumentPreview>;
 const errorText = (e: unknown) => e instanceof Error ? e.message : (e as { message?: string })?.message ?? '読み込みに失敗しました。';
@@ -308,6 +309,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
             </div>)}
           </div>}
           <p>作業日：{workdays.length}日　作業日分：¥{auctionBasePay.toLocaleString('ja-JP')}{isIshikawa && <>　粗利益の10%：{grossProfitLoading ? '計算中…' : `¥${auctionProfitPay.toLocaleString('ja-JP')}`}</>}</p>
+          {(review || staff.role === 'admin') && <BidReportCheck staffId={staffId} month={month} today={japanToday()} checked={workdays.map(row => row.date).filter((date): date is string => !!date)} />}
           {auctionAdjustment > 0 && <p className="error" role="alert">注意：粗利益の10%が作業日分を上回るため、粗利益連動調整 ¥{auctionAdjustment.toLocaleString('ja-JP')} を加算します。</p>}
         </section>}
         <InvoiceExtraRows key={`${staffId}/${month}`} lines={extras} disabled={busy || receiptBusy || pdfBusy} onChange={lines => { setExtras(lines); setDirty(true); setMessage(''); }} onDraftChange={() => setDirty(true)} />
