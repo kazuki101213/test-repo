@@ -1,7 +1,8 @@
 import { STAFF_DISPLAY_NAMES, yen } from '@bussan/shared';
+import { useState } from 'react';
 import type { AmazonPayoutSummary } from '../api';
 import { addDays, dayLabel as fullDayLabel, daysUntil, jstDate, previousCycle, upcomingCycles, type CardCycle } from '../cardDue';
-import { dueRows, type CardBill, type DueRow, type OwnerTransfer } from '../payoutDue';
+import { COUNT_FROM, dueRows, type CardBill, type DueRow, type OwnerTransfer } from '../payoutDue';
 
 // 2026-12-23 ユーザー指示：名前は「アルファベット＋名前」（AA 長部 一輝、OO 石嶋 俊紀）。
 export function ownerLabel(owner: { code: string; name: string }): string {
@@ -39,7 +40,11 @@ export default function PayoutDuePanel({ summary, transfers = [], bills = [] }: 
   const today = jstDate(new Date().toISOString());
   // 2026-12-26 毎週金曜の振込に変えたので、先の5回（約1か月分の引き落とし）を出す
   const upcoming = upcomingCycles(today, 5) as [CardCycle, ...CardCycle[]];
-  const cycles = [previousCycle(upcoming[0].deadline), ...upcoming];
+  // 2026-12-29 ユーザー指示：「前の回を見る」で、数え始め（COUNT_FROM）以降の前の回も出す
+  const [showPast, setShowPast] = useState(false);
+  const previous = previousCycle(upcoming[0].deadline);
+  const past = upcomingCycles(COUNT_FROM, Math.ceil(daysUntil(COUNT_FROM, previous.deadline) / 7) + 2).filter(c => c.deadline < previous.deadline);
+  const cycles = [...(showPast ? past : []), previous, ...upcoming];
   const list = dueRows(summary, cycles, transfers, today);
   const current = upcoming[0].key;
   // 表に出す期間（前回の振込日から最後の振込日まで）の受け取りを、日付の順に行として並べる。同じ日なら振込日の行の下。
@@ -72,5 +77,6 @@ export default function PayoutDuePanel({ summary, transfers = [], bills = [] }: 
         </tr>;
       })}</tbody>
     </table></div>
+    {past.length > 0 && <button type="button" className="btn ghost payout-due-past" aria-expanded={showPast} onClick={() => setShowPast(v => !v)}>{showPast ? '前の回を閉じる' : '前の回を見る'}</button>}
   </section>;
 }
