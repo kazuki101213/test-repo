@@ -418,3 +418,4 @@
 .payout-due-amount { font-variant-numeric:tabular-nums; font-weight:600; }
 .payout-due-zero { color:var(--muted); }
 .payout-due-negative { color:var(--danger); }
+.payout-due-received { font-size:.78em; color:var(--accent, #4a7a3a); font-weight:600; white-space:nowrap; margin-top:2px; }
