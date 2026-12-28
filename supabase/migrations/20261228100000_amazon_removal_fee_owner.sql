@@ -16,3 +16,6 @@ $$;
 
 revoke all on function app.amazon_payout_owner_code(text, text, text, text) from public, anon;
 grant execute on function app.amazon_payout_owner_code(text, text, text, text) to authenticated, service_role;
+
+-- 画面の控え（最大60秒）を消して、すぐ新しい振り分けで出す（Codex指摘）。
+delete from app.dashboard_result_cache where name = 'amazon_payout_summary';
