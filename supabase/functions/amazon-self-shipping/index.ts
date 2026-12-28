@@ -78,16 +78,18 @@ export function itemShipState(value: unknown, orderItemId: string): 'shipped' | 
   if (status === 'SHIPPED') return 'shipped';
   if (status !== 'UNSHIPPED' && status !== 'PARTIALLY_SHIPPED') return 'other';
   const line = array(order.orderItems).find(item => item.orderItemId === orderItemId);
-  if (!line) return 'other';
+  if (!line || record(record(line.cancellation).cancellationExecution).cancelledBy ||
+      Object.keys(record(line.cancellation)).length) return 'other';
   const quantities = record(line.fulfillment);
-  if (Number(quantities.quantityFulfilled ?? 0) > 0 || quantities.quantityUnfulfilled === 0) return 'shipped';
-  if (status === 'UNSHIPPED' || quantities.quantityUnfulfilled === 1) return 'open';
+  if (typeof quantities.quantityFulfilled === 'number' && quantities.quantityFulfilled > 0) return 'shipped';
+  // はっきり「1個未出荷・0個出荷済み」のときだけ未出荷とみなす（数量が書かれていなければ分からない扱い）。
+  if (quantities.quantityUnfulfilled === 1 && Number(quantities.quantityFulfilled ?? 0) === 0) return 'open';
   return 'other';
 }
 
 async function orderStatus(account: AmazonAccountId, orderId: string, orderItemId: string) {
   const token = await amazonToken(account);
-  const response = await fetch(orderUrl + '/' + encodeURIComponent(orderId) + '?includedData=FULFILLMENT', {
+  const response = await fetch(orderUrl + '/' + encodeURIComponent(orderId) + '?includedData=FULFILLMENT,CANCELLATION', {
     headers: { 'x-amz-access-token': token, 'User-Agent': 'BussanDelivery/1.0' }, signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new ShippingError(502, 'Amazonの注文の状態を確認できませんでした。時間をおいて再試行してください。');

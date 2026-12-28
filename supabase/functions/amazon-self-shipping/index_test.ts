@@ -223,6 +223,11 @@ Deno.test('judges the shipped state of the exact order item', async () => {
   assert(itemShipState(order('PARTIALLY_SHIPPED', { quantityFulfilled: 1, quantityUnfulfilled: 0 }), 'mine') === 'shipped', 'My line shipped in a partial order');
   assert(itemShipState(order('PARTIALLY_SHIPPED', { quantityUnfulfilled: 1 }), 'mine') === 'open', 'My line open in a partial order');
   assert(itemShipState(order('PARTIALLY_SHIPPED', {}), 'mine') === 'other', 'Unknown line state must not allow re-send');
-  assert(itemShipState(order('UNSHIPPED', {}), 'mine') === 'open', 'Unshipped order');
+  assert(itemShipState(order('UNSHIPPED', {}), 'mine') === 'other', 'Missing quantities must not allow re-send');
+  assert(itemShipState(order('UNSHIPPED', { quantityUnfulfilled: 1 }), 'mine') === 'open', 'Unshipped order');
+  assert(itemShipState(order('UNSHIPPED', { quantityUnfulfilled: 0 }), 'mine') === 'other', 'Zero open without shipped quantity is not shipped');
+  const cancelled = { order: { fulfillment: { fulfillmentStatus: 'UNSHIPPED' }, orderItems: [{ orderItemId: 'mine',
+    fulfillment: { quantityUnfulfilled: 1 }, cancellation: { cancellationExecution: { cancelledBy: 'BUYER' } } }] } };
+  assert(itemShipState(cancelled, 'mine') === 'other', 'Cancelled line allowed re-send');
   assert(itemShipState(order('CANCELLED', {}), 'mine') === 'other' && itemShipState(order('UNSHIPPED', {}), 'missing') === 'other', 'Cancelled or missing line');
 });
