@@ -129,8 +129,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   // 2026-12-21 購入手続きの画面で拡張機能が控えた支払い方法（あれば）
   const [paymentHint, setPaymentHint] = useState<PurchasePaymentHint | null>(null);
   const autoCodNote = useRef(false);
-  const defaultCardId = useRef('');
-  const keepCardEmpty = useRef(false);
+  // 画面で支払い方法を選んだら、あとから届いた控えで上書きしない
+  const cardChosen = useRef(false);
   const [condition, setCondition] = useState<ItemCondition | ''>('非常に良い');
   const [salesChannel, setSalesChannel] = useState('FBA2');
   const [plannedPrice, setPlannedPrice] = useState<number | ''>('');
@@ -214,17 +214,16 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
       setNote(current => hasCodNote(current) ? current : current.trim() ? `${current.trimEnd()}\n${COD_NOTE}` : COD_NOTE);
     }).catch(() => undefined);
     // 2026-12-21 ユーザー指示「支払い方法ってサイトごとで読めないかな」：購入手続きの画面で控えたカードを入れる。
-    // 対応の分からない下4桁なら空にして選んでもらう（アメックスのまま登録されないように）。控えが無ければ今までどおり。
+    // 2026-12-27 ユーザー指示「判断できなかったらハイフンにしてほしい」：控えから支払い方法が分かったときだけ入れる。
+    // 控えが無い・読み込み中・読み込みの失敗・対応の分からない支払いは「—」のまま（アメックスは入れない）。
     setPaymentHint(null);
-    keepCardEmpty.current = false;
-    // 前の商品のカードを持ち越さない（Codex指摘）。控えが届くまでは今までどおりアメックス
-    setCardId(defaultCardId.current);
+    cardChosen.current = false;
+    // 前の商品のカードを持ち越さない（Codex指摘）
+    setCardId('');
     fetchPurchasePaymentHint(draft.marketplace, draft.marketplace_item_id).then(hint=>{
       if(!active)return;
       setPaymentHint(hint);
-      if(hint?.card_id)setCardId(hint.card_id);
-      else if(hint?.method==='card'){keepCardEmpty.current = true;setCardId('');}
-      else setCardId(defaultCardId.current);
+      if(hint?.card_id && !cardChosen.current)setCardId(hint.card_id);
     }).catch(()=>undefined);
     if (draft.product_id) fetchProduct(draft.product_id).then(product=>{if(active && product)setProducts(current=>current.some(row=>row.id===product.id)?current:[...current,product]);}).catch(()=>undefined);
     return()=>{active=false;};
@@ -266,8 +265,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
     }).catch((e) => setError(errorMessage(e)));
     fetchCards().then(rows => {
       setCards(rows);
-      defaultCardId.current = rows.find(card => card.name === 'アメックスカード')?.id || '';
-      setCardId(current => current || (keepCardEmpty.current ? '' : defaultCardId.current));
+      // 仕入れリストからの登録では最初の値を入れない（控えで分かったものだけ）。手入力の登録は今までどおりアメックス。
+      if (!draft) setCardId(current => current || rows.find(card => card.name === 'アメックスカード')?.id || '');
     }).catch(() => undefined);
     nextLotSeq().then(value => setLotSeq(String(value))).catch(() => undefined);
   }, []);
@@ -571,7 +570,7 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
                 </ColoredSelect>
               </label>
               <label className="field"><span>支払い方法</span>
-                <select value={cardId} onChange={(e) => setCardId(e.target.value)}>
+                <select value={cardId} onChange={(e) => { cardChosen.current = true; setCardId(e.target.value); }}>
                   <option value="">—</option>
                   {cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
