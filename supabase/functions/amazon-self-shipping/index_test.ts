@@ -33,6 +33,8 @@ Deno.test('matches only the exact marketplace, fulfillment, ASIN and historical 
   assert(!match({ ...amazonOrder, orderItems: [{ ...line, product: { ...line.product, asin: 'B00NOTMINE' } }] }).length, 'Wrong ASIN matched');
   assert(!match({ ...amazonOrder, fulfillment }).length, 'Partial order matched without item-level quantity');
   assert(match({ ...amazonOrder, fulfillment, orderItems: [{ ...line, fulfillment: { quantityUnfulfilled: 1 } }] }).length === 1, 'Unshipped item missed');
+  assert(!match({ ...amazonOrder, orderItems: [{ ...line, cancellation: { cancellationRequest: { requester: 'BUYER' } } }] }).length, 'Cancel-requested line matched');
+  assert(match({ ...amazonOrder, orderItems: [{ ...line, cancellation: {} }] }).length === 1, 'Empty cancellation block excluded');
 });
 
 for (const scenario of ['amazon-1', 'amazon-2', 'anonymous', 'other-worker', 'shipped', 'two-matches', 'no-order']) {
@@ -72,7 +74,7 @@ for (const scenario of ['amazon-1', 'amazon-2', 'anonymous', 'other-worker', 'sh
         }
         assert(url.host === 'sellingpartnerapi-fe.amazon.com' && (init?.method ?? 'GET') === 'GET', 'Unexpected request or Amazon write');
         searched++;
-        assert(url.searchParams.get('includedData') === 'FULFILLMENT', 'Personal data was requested');
+        assert(url.searchParams.get('includedData') === 'FULFILLMENT,CANCELLATION', 'Personal data was requested');
         if (scenario === 'no-order') return json({ orders: [] });
         if (scenario === 'two-matches') {
           return url.searchParams.has('paginationToken')

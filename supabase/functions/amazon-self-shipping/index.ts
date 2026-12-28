@@ -20,6 +20,11 @@ type Obj = Record<string, unknown>;
 const record = (value: unknown): Obj => value && typeof value === 'object' && !Array.isArray(value) ? value as Obj : {};
 const array = (value: unknown): Obj[] => Array.isArray(value) ? value.map(record) : [];
 const timestamp = (value: unknown) => typeof value === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? Date.parse(value) : NaN;
+// 商品の行にキャンセルの依頼か実行があるか（Orders 2026-01-01 の ItemCancellation）。
+export const lineCancelled = (line: Obj) => {
+  const cancellation = record(line.cancellation);
+  return Boolean(record(cancellation.cancellationExecution).cancelledBy || record(cancellation.cancellationRequest).requester);
+};
 const orderIdPattern = /^\d{3}-\d{7}-\d{7}$/;
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -37,7 +42,7 @@ export function matchOpenOrder(value: unknown, skus: Set<string>, asin: string, 
     const quantities = record(item.fulfillment);
     if (typeof item.orderItemId !== 'string' || !item.orderItemId ||
         typeof product.sellerSku !== 'string' || !skus.has(product.sellerSku) || product.asin !== asin ||
-        item.quantityOrdered !== 1 || record(record(item.cancellation).cancellationExecution).cancelledBy ||
+        item.quantityOrdered !== 1 || lineCancelled(item) ||
         quantities.quantityUnfulfilled === 0 || Number(quantities.quantityFulfilled ?? 0) > 0 ||
         (status === 'PARTIALLY_SHIPPED' && quantities.quantityUnfulfilled !== 1)) return [];
     const deadline = timestamp(record(fulfillment.shipByWindow).latestDateTime);
@@ -78,8 +83,7 @@ export function itemShipState(value: unknown, orderItemId: string): 'shipped' | 
   if (status === 'SHIPPED') return 'shipped';
   if (status !== 'UNSHIPPED' && status !== 'PARTIALLY_SHIPPED') return 'other';
   const line = array(order.orderItems).find(item => item.orderItemId === orderItemId);
-  if (!line || record(record(line.cancellation).cancellationExecution).cancelledBy ||
-      Object.keys(record(line.cancellation)).length) return 'other';
+  if (!line || lineCancelled(line)) return 'other';
   const quantities = record(line.fulfillment);
   if (typeof quantities.quantityFulfilled === 'number' && quantities.quantityFulfilled > 0) return 'shipped';
   // はっきり「1個未出荷・0個出荷済み」のときだけ未出荷とみなす（数量が書かれていなければ分からない扱い）。
@@ -209,7 +213,7 @@ async function findOrder(account: AmazonAccountId, skus: Set<string>, asin: stri
 
   const params = new URLSearchParams({
     marketplaceIds: marketplace, fulfilledBy: 'MERCHANT', fulfillmentStatuses: 'UNSHIPPED,PARTIALLY_SHIPPED',
-    includedData: 'FULFILLMENT', createdAfter: new Date(purchased).toISOString(), maxResultsPerPage: '100',
+    includedData: 'FULFILLMENT,CANCELLATION', createdAfter: new Date(purchased).toISOString(), maxResultsPerPage: '100',
   });
   const candidates = new Map<string, ReturnType<typeof matchOpenOrder>[number]>();
   const visited = new Set<string>();
