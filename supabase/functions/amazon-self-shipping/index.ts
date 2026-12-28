@@ -80,10 +80,10 @@ async function amazonToken(account: AmazonAccountId) {
 export function itemShipState(value: unknown, orderItemId: string): 'shipped' | 'open' | 'other' {
   const order = record(record(value).order ?? value);
   const status = record(order.fulfillment).fulfillmentStatus;
-  if (status === 'SHIPPED') return 'shipped';
-  if (status !== 'UNSHIPPED' && status !== 'PARTIALLY_SHIPPED') return 'other';
   const line = array(order.orderItems).find(item => item.orderItemId === orderItemId);
   if (!line || lineCancelled(line)) return 'other';
+  if (status === 'SHIPPED') return 'shipped';
+  if (status !== 'UNSHIPPED' && status !== 'PARTIALLY_SHIPPED') return 'other';
   const quantities = record(line.fulfillment);
   if (typeof quantities.quantityFulfilled === 'number' && quantities.quantityFulfilled > 0) return 'shipped';
   // はっきり「1個未出荷・0個出荷済み」のときだけ未出荷とみなす（数量が書かれていなければ分からない扱い）。

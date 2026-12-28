@@ -231,5 +231,8 @@ Deno.test('judges the shipped state of the exact order item', async () => {
   const cancelled = { order: { fulfillment: { fulfillmentStatus: 'UNSHIPPED' }, orderItems: [{ orderItemId: 'mine',
     fulfillment: { quantityUnfulfilled: 1 }, cancellation: { cancellationExecution: { cancelledBy: 'BUYER' } } }] } };
   assert(itemShipState(cancelled, 'mine') === 'other', 'Cancelled line allowed re-send');
+  const shippedButCancelled = { order: { ...cancelled.order, fulfillment: { fulfillmentStatus: 'SHIPPED' } } };
+  assert(itemShipState(shippedButCancelled, 'mine') === 'other', 'Cancelled line treated as shipped');
+  assert(itemShipState(order('SHIPPED', {}), 'missing') === 'other', 'Missing line treated as shipped');
   assert(itemShipState(order('CANCELLED', {}), 'mine') === 'other' && itemShipState(order('UNSHIPPED', {}), 'missing') === 'other', 'Cancelled or missing line');
 });
