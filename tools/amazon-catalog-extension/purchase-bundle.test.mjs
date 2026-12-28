@@ -64,4 +64,13 @@ token = 'token'; await flushPurchasePayments();
 assert.deepEqual(stored.purchasePaymentQueue, {});
 assert.deepEqual(calls.find(([name]) => name === 'record_purchase_bundle')[1], { p_marketplace: 'ヤフオク', p_bundle_key: 'g1257428329', p_item_ids: three });
 assert.equal(calls.filter(([name]) => name === 'record_purchase_payment').length, 2);
+// 買ったあとの画面（ストアの取引ナビ）の控えは、支払い画面の控えを消さず、支払い日に使わない印を付けて送る
+token = null; calls.length = 0;
+const paidStore = { marketplace: 'ヤフオク', itemId: 'q1254896262', method: 'other', last4: null, label: 'PayPayクレジット' };
+await queuePurchasePayment(paidStore, { id: 'x', tab: { id: 1, url: 'https://buy.auctions.yahoo.co.jp/order/review?auctionId=q1254896262' } });
+await queuePurchasePayment(paidStore, { id: 'x', tab: { id: 1, url: 'https://buy.auctions.yahoo.co.jp/order/status?auctionId=q1254896262' } });
+await flushPurchasePayments();
+token = 'token'; await flushPurchasePayments();
+assert.deepEqual(calls.map(([, body]) => body.p_after_purchase), [undefined, true]);
+assert.deepEqual(stored.purchasePaymentQueue, {});
 console.log('purchase-bundle ok');

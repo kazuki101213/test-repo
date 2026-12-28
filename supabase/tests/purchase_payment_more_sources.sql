@@ -43,6 +43,25 @@ begin
  if (select card_id from app.items where id=chosen) is distinct from amex then raise exception 'chosen payment was changed'; end if;
  if (select card_id from app.items where id=old) is not null then raise exception 'earlier item was changed'; end if;
  if (select card_id from app.items where id=manual) is not null then raise exception 'manual item was changed'; end if;
+ -- 買ったあとの画面の控えは、支払い方法だけに使い、購入日（支払い日）にはしない。
+ insert into app.marketplace_purchase_drafts(marketplace,marketplace_item_id,marketplace_url,account_label,title,purchased_at)
+  select 'ヤフオク',v,'https://auctions.yahoo.co.jp/jp/auction/'||v,'ヤフオク1','テスト機','2026-12-20' from unnest(array['t900000011','t900000012']) v;
+ perform app.record_purchase_payment('ヤフオク','t900000011','other',null,'PayPayクレジット',true);
+ if exists(select 1 from app.marketplace_purchase_drafts where marketplace_item_id='t900000011' and purchased_at is not null) then raise exception 'after-purchase date was used'; end if;
+ select * into hint from app.purchase_payment_hint('ヤフオク','t900000011');
+ if hint.card_id is distinct from paypay then raise exception 'after-purchase payment was lost'; end if;
+ --  支払い画面で読んだ日は、あとで買ったあとの画面を開いても、手で直しても変わらない。支払い方法は新しくなる。
+ insert into app.purchase_payment_observations(marketplace,marketplace_item_id,method,label,observed_at) values('ヤフオク','t900000012','balance','PayPay残高','2026-12-22 10:00+09');
+ if (select purchased_at from app.marketplace_purchase_drafts where marketplace_item_id='t900000012') is distinct from '2026-12-22' then raise exception 'payment date not used'; end if;
+ update app.marketplace_purchase_drafts set purchased_at='2026-12-23' where marketplace_item_id='t900000012';
+ perform app.record_purchase_payment('ヤフオク','t900000012','other',null,'PayPayクレジット',true);
+ if (select purchased_at from app.marketplace_purchase_drafts where marketplace_item_id='t900000012') is distinct from '2026-12-23'
+  or not exists(select 1 from app.purchase_payment_observations where marketplace_item_id='t900000012' and label='PayPayクレジット' and observed_at='2026-12-22 10:00+09' and not after_purchase) then raise exception 'payment date was changed'; end if;
+ --  取り込みより先に、買ったあとの画面だけを読んでいた時も空のまま。
+ perform app.record_purchase_payment('ヤフオク','t900000013','other',null,'PayPayクレジット',true);
+ insert into app.marketplace_purchase_drafts(marketplace,marketplace_item_id,marketplace_url,account_label,title,purchased_at)
+  values('ヤフオク','t900000013','https://auctions.yahoo.co.jp/jp/auction/t900000013','ヤフオク1','テスト機','2026-12-20');
+ if exists(select 1 from app.marketplace_purchase_drafts where marketplace_item_id='t900000013' and purchased_at is not null) then raise exception 'early after-purchase date was used'; end if;
  -- 中で使う関数は画面から直接呼べない。
  set local role authenticated;
  begin perform app.purchase_payment_card('ヤフオク','t900000001'); raise exception 'purchase_payment_card must not be callable';
