@@ -148,6 +148,8 @@ export interface PurchaseDraft {
   account_label: string;
   title: string;
   purchased_at: string | null;
+  /** 2026-12-29: ヤフオクの支払い画面を最後に読んだ日。空なら purchased_at は落札日のまま */
+  paid_on?: string | null;
   cost_amount: number | null;
   product_id: string | null;
   model_no: string | null;

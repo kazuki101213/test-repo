@@ -659,6 +659,13 @@ export async function fetchPurchaseDrafts(): Promise<PurchaseDraft[]> {
   return (data ?? []) as PurchaseDraft[];
 }
 
+// 2026-12-29 ユーザー指示「購入日は支払い日だから」：一覧を読んだあとに支払った分も、登録する時に支払い日を入れる。
+export async function fetchPurchaseDraftDate(id: string): Promise<Pick<PurchaseDraft, 'purchased_at' | 'paid_on'> | null> {
+  const { data, error } = await getSupabase().from('marketplace_purchase_drafts').select('purchased_at,paid_on').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
 export async function dismissPurchaseDraft(id: string): Promise<void> {
   const { data, error } = await getSupabase().from('marketplace_purchase_drafts').update({ state: 'dismissed' })
     .eq('id', id).eq('state', 'draft').select('id').maybeSingle();
