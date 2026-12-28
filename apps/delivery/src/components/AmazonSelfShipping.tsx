@@ -18,7 +18,7 @@ export default function AmazonSelfShipping({ task, onClose }: { task: DeliveryTa
   const [tracking, setTracking] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
-  const [sent, setSent] = useState<{ carrier?: string; trackingNumber?: string } | null>(null);
+  const [sent, setSent] = useState<{ carrier?: string; trackingNumber?: string; shippedRecorded: boolean } | null>(null);
 
   async function confirmShipment() {
     const digits = tracking.normalize('NFKC').replace(/[\s-]/g, '');
@@ -28,7 +28,7 @@ export default function AmazonSelfShipping({ task, onClose }: { task: DeliveryTa
     if (sending || !window.confirm(`${label}・追跡番号 ${digits} で、Amazonに発送したことを連絡します。購入者にも通知が届きます。よろしいですか？`)) return;
     setSending(true); setSendError('');
     try {
-      const { data, error } = await getSupabase().functions.invoke<{ confirmed: boolean; carrier?: string; trackingNumber?: string }>('amazon-self-shipping', {
+      const { data, error } = await getSupabase().functions.invoke<{ confirmed: boolean; carrier?: string; trackingNumber?: string; shippedRecorded?: boolean }>('amazon-self-shipping', {
         body: { itemId: task.id, action: 'confirm', carrier, trackingNumber: digits },
       });
       if (error) {
@@ -36,7 +36,7 @@ export default function AmazonSelfShipping({ task, onClose }: { task: DeliveryTa
         throw new Error(response?.error || 'Amazonへの連絡に失敗しました。');
       }
       if (!data?.confirmed) throw new Error('Amazonへの連絡を確認できませんでした。');
-      setSent({ carrier: data.carrier ?? label, trackingNumber: data.trackingNumber ?? digits });
+      setSent({ carrier: data.carrier ?? label, trackingNumber: data.trackingNumber ?? digits, shippedRecorded: data.shippedRecorded === true });
     } catch (cause) {
       setSendError(cause instanceof Error ? cause.message : 'Amazonへの連絡に失敗しました。');
     } finally {
@@ -83,7 +83,8 @@ export default function AmazonSelfShipping({ task, onClose }: { task: DeliveryTa
       </dl> : error ? <p className="error" role="alert">{error}</p> : <p role="status">Amazonの未出荷注文を確認しています…</p>}
     </div>
     {order && (sent
-      ? <p className="amazon-self-shipping-done" role="status">Amazonに発送を連絡しました（{sent.carrier}・{sent.trackingNumber}）。このやることは自動で消えます。</p>
+      ? <p className="amazon-self-shipping-done" role="status">Amazonに発送を連絡しました（{sent.carrier}・{sent.trackingNumber}）。
+        {sent.shippedRecorded ? 'このやることは消えます。' : 'アプリへの反映がまだのため、このやることは夜1時の取り込みのあとで消えます。'}</p>
       : <div className="amazon-self-shipping-confirm">
         <h4>発送したら</h4>
         <label>配送業者<select value={carrier} onChange={event => setCarrier(event.target.value)} disabled={sending}>

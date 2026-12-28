@@ -107,17 +107,23 @@ const japanDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toIS
 type ConfirmInput = {
   itemId: string; account: AmazonAccountId; skus: Set<string>; asin: string; purchased: number; staffId: string;
   carrier: { code: string; label: string }; trackingNumber: string;
+  // 送る前に読んだ商品の状態。送っている間に商品が変わっていたら、出荷日は入れずに夜1時の取り込みに任せる。
+  snapshot: { status: string; updatedAt: string };
 };
+// 結果が分からなかった送信を、注文がまだ未出荷でも送り直してよいとみなすまでの時間。
+// Amazonの注文の状態はふつう数分で変わるので、30分たっても未出荷なら届いていなかったと判断する。
+const unknownRetryAfter = 30 * 60_000;
 
 // アプリ側に出荷日を入れる（夜1時の取り込みと同じDB関数）。入らなくても夜1時の取り込みで入るので失敗にはしない。
 // deno-lint-ignore no-explicit-any
-async function recordShipped(svc: any, itemId: string, account: AmazonAccountId, shipDate: string) {
+async function recordShipped(svc: any, itemId: string, account: AmazonAccountId, shipDate: string, snapshot?: { status: string; updatedAt: string }) {
   const item = await svc.from('items').select('sku,asin,status,updated_at,shipped_on').eq('id', itemId).maybeSingle();
   if (item.error || !item.data) return false;
   if (item.data.shipped_on) return true;
   const result = await svc.rpc('apply_amazon_self_dispatch', {
     p_item: itemId, p_account: account, p_sku: item.data.sku, p_asin: item.data.asin,
-    p_status: item.data.status, p_updated_at: item.data.updated_at, p_shipped_on: japanDate(shipDate),
+    p_status: snapshot?.status ?? item.data.status, p_updated_at: snapshot?.updatedAt ?? item.data.updated_at,
+    p_shipped_on: japanDate(shipDate),
   });
   return !result.error && result.data === true;
 }
@@ -140,6 +146,7 @@ export async function confirmFlow(input: ConfirmInput) {
     }
     // 前回は結果が分からなかった。Amazonの注文が出荷済みなら、送れていたとして記録する。
     const status = await orderStatus(input.account, live.data.order_id);
+    const waited = Date.now() - Date.parse(live.data.created_at);
     if (status === 'SHIPPED') {
       await table().update({ status: 'confirmed', confirmed_at: new Date().toISOString(), error: null }).eq('id', live.data.id).eq('status', 'sending');
       const shippedRecorded = await recordShipped(svc, input.itemId, input.account, live.data.ship_date);
@@ -148,7 +155,12 @@ export async function confirmFlow(input: ConfirmInput) {
     if (status !== 'UNSHIPPED' && status !== 'PARTIALLY_SHIPPED') {
       throw new ShippingError(409, 'Amazonの注文が出荷できる状態ではありません（' + String(status ?? '不明') + '）。セラーセントラルで確かめてください。');
     }
-    await table().update({ status: 'failed', error: '結果が分からなかったため、送り直しへ' }).eq('id', live.data.id).eq('status', 'sending');
+    if (waited < unknownRetryAfter) {
+      // まだ未出荷に見えても、Amazonが受け付けて反映が遅れているだけかもしれないので、すぐには送り直さない。
+      throw new ShippingError(409, '前回の連絡の結果をAmazonで確かめているところです。' +
+        Math.ceil((unknownRetryAfter - waited) / 60_000) + '分ほどたってから、もう一度押してください（二重には送りません）。');
+    }
+    await table().update({ status: 'failed', error: '30分たっても未出荷のため、届いていなかったとして送り直し' }).eq('id', live.data.id).eq('status', 'sending');
   }
 
   const order = await findOrder(input.account, input.skus, input.asin, input.purchased);
@@ -169,10 +181,10 @@ export async function confirmFlow(input: ConfirmInput) {
       throw error;
     }
     // 届いたか分からない：「送信中」のまま残す。2分後にもう一度押すと、注文の状態を見て二重に送らないようにする。
-    throw new ShippingError(502, 'Amazonから返事がありませんでした。2分ほど待ってから、もう一度押してください（二重には送りません）。');
+    throw new ShippingError(502, 'Amazonから返事がありませんでした。少し待ってから、もう一度押してください（二重には送りません）。');
   }
   await table().update({ status: 'confirmed', confirmed_at: new Date().toISOString() }).eq('id', inserted.data.id);
-  const shippedRecorded = await recordShipped(svc, input.itemId, input.account, shipDate);
+  const shippedRecorded = await recordShipped(svc, input.itemId, input.account, shipDate, input.snapshot);
   return { confirmed: true, already: false, orderId: order.orderId, carrier: input.carrier.label, trackingNumber: input.trackingNumber, shippedRecorded };
 }
 
@@ -237,7 +249,7 @@ export async function handler(request: Request): Promise<Response> {
     if (confirming && !trackingNumber) throw new ShippingError(400, '追跡番号は数字10〜14桁で入れてください（ハイフンはあってもなくても大丈夫です）。');
     const [identity, result] = await Promise.all([
       client.rpc('current_staff_id'),
-      client.from('items').select('sku,asin,purchased_at,sales_channel,status,shipped_on,deliverer_id,is_accessory').eq('id', itemId).maybeSingle(),
+      client.from('items').select('sku,asin,purchased_at,sales_channel,status,shipped_on,deliverer_id,is_accessory,updated_at').eq('id', itemId).maybeSingle(),
     ]);
     if (identity.error || !identity.data) throw new ShippingError(403, '利用権限を確認できません。');
     const staff = await client.from('staff').select('role,is_active').eq('id', identity.data).maybeSingle();
@@ -265,7 +277,7 @@ export async function handler(request: Request): Promise<Response> {
     }
     return reply(200, await confirmFlow({
       itemId, account, skus, asin: item.asin, purchased, staffId: identity.data as string,
-      carrier: carrier!, trackingNumber: trackingNumber!,
+      carrier: carrier!, trackingNumber: trackingNumber!, snapshot: { status: item.status, updatedAt: item.updated_at },
     }));
   } catch (error) {
     return error instanceof ShippingError || error instanceof AmazonAccountError ? reply(error.status, { error: error.message })

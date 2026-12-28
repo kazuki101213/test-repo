@@ -109,7 +109,7 @@ Deno.test('normalizes tracking numbers and rejects anything else', async () => {
   assert(carriers.yamato.code === 'YAMATO TRANSPORT' && carriers.japanpost.code === 'Japan Post' && carriers.sagawa.code === 'SAGAWA EXPRESS', 'Carrier codes changed');
 });
 
-for (const scenario of ['ok', 'rejected', 'unknown', 'stale-shipped', 'fresh-sending', 'bad-tracking', 'other-worker']) {
+for (const scenario of ['ok', 'rejected', 'unknown', 'stale-shipped', 'fresh-sending', 'stale-early', 'stale-late', 'bad-tracking', 'other-worker']) {
   Deno.test('self-shipping confirm ' + scenario, async () => {
     const env: Record<string, string> = {
       SUPABASE_URL: project, SUPABASE_ANON_KEY: 'anon-fixture', SUPABASE_SERVICE_ROLE_KEY: 'service-fixture',
@@ -141,8 +141,9 @@ for (const scenario of ['ok', 'rejected', 'unknown', 'stale-shipped', 'fresh-sen
         if (url.pathname.endsWith('/amazon_self_ship_confirmations')) {
           calls.push({ kind: 'db-' + method, body, url: String(url) });
           if (method === 'GET') {
-            const created = scenario === 'stale-shipped' ? new Date(Date.now() - 600_000) : new Date();
-            return json(['stale-shipped', 'fresh-sending'].includes(scenario)
+            const age = { 'stale-shipped': 600_000, 'stale-early': 600_000, 'stale-late': 2_400_000 }[scenario] ?? 0;
+            const created = new Date(Date.now() - age);
+            return json(['stale-shipped', 'fresh-sending', 'stale-early', 'stale-late'].includes(scenario)
               ? [{ id: 'live-row', status: 'sending', order_id: amazonOrder.orderId, ship_date: created.toISOString(), created_at: created.toISOString() }] : []);
           }
           if (method === 'POST') return json(accept.includes('pgrst.object') ? { id: 'new-row' } : [{ id: 'new-row' }], 201);
@@ -160,7 +161,7 @@ for (const scenario of ['ok', 'rejected', 'unknown', 'stale-shipped', 'fresh-sen
         assert(method === 'GET', 'Unexpected Amazon write');
         if (url.pathname.endsWith('/orders/' + amazonOrder.orderId)) {
           calls.push({ kind: 'status', url: String(url) });
-          return json({ order: { orderId: amazonOrder.orderId, fulfillment: { fulfillmentStatus: 'SHIPPED' } } });
+          return json({ order: { orderId: amazonOrder.orderId, fulfillment: { fulfillmentStatus: scenario === 'stale-shipped' ? 'SHIPPED' : 'UNSHIPPED' } } });
         }
         calls.push({ kind: 'search', url: String(url) });
         return json({ orders: [amazonOrder] });
@@ -169,7 +170,7 @@ for (const scenario of ['ok', 'rejected', 'unknown', 'stale-shipped', 'fresh-sen
         method: 'POST', headers: { Authorization: 'Bearer session' },
         body: JSON.stringify({ itemId, action: 'confirm', carrier: 'yamato', trackingNumber: scenario === 'bad-tracking' ? 'abc' : '1234-5678-9012' }),
       }));
-      const expected: Record<string, number> = { rejected: 400, unknown: 502, 'fresh-sending': 409, 'bad-tracking': 400, 'other-worker': 403 };
+      const expected: Record<string, number> = { rejected: 400, unknown: 502, 'fresh-sending': 409, 'stale-early': 409, 'bad-tracking': 400, 'other-worker': 403 };
       const text = await result.text();
       assert(result.status === (expected[scenario] ?? 200), 'Wrong response: ' + result.status + ' ' + text);
       assert(!text.includes('test-token') && !text.includes('PRIVATE-'), 'Information leaked');
@@ -184,7 +185,8 @@ for (const scenario of ['ok', 'rejected', 'unknown', 'stale-shipped', 'fresh-sen
         assert(JSON.stringify(sent.packageDetail.orderItems) === JSON.stringify([{ orderItemId: 'test-line', quantity: 1 }]), 'Wrong order items');
         assert(confirms[0].url.includes('/orders/v0/orders/' + amazonOrder.orderId + '/shipmentConfirmation'), 'Wrong order');
         assert(patches.length === 1 && (patches[0].body as { status: string }).status === 'confirmed', 'Not recorded as confirmed');
-        assert(kinds.includes('dispatch'), 'Shipping date not recorded');
+        const dispatch = calls.find(call => call.kind === 'dispatch')?.body as Record<string, unknown> | undefined;
+        assert(dispatch?.p_updated_at === '2025-11-12T01:00:00Z' && dispatch?.p_status === '取引中', 'Snapshot not used for the lock');
         assert(JSON.parse(text).confirmed === true, 'Not confirmed');
       }
       if (scenario === 'rejected') {
@@ -195,6 +197,11 @@ for (const scenario of ['ok', 'rejected', 'unknown', 'stale-shipped', 'fresh-sen
       if (scenario === 'stale-shipped') {
         assert(confirms.length === 0 && kinds.includes('status'), 'Re-sent instead of checking the order');
         assert(patches.length === 1 && (patches[0].body as { status: string }).status === 'confirmed' && kinds.includes('dispatch'), 'Not finalized');
+      }
+      if (scenario === 'stale-early') assert(kinds.includes('status') && confirms.length === 0 && patches.length === 0, 'Re-sent too early');
+      if (scenario === 'stale-late') {
+        assert(confirms.length === 1 && kinds.includes('db-POST'), 'Did not re-send after 30 minutes');
+        assert((patches[0].body as { status: string }).status === 'failed' && (patches[1].body as { status: string }).status === 'confirmed', 'Wrong records');
       }
       if (['fresh-sending', 'bad-tracking', 'other-worker'].includes(scenario)) {
         assert(confirms.length === 0 && patches.length === 0 && !kinds.includes('db-POST'), 'Wrote when it must not');
