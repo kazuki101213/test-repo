@@ -50,6 +50,42 @@ async function pushLineMessage(recipient: string, messages: ReturnType<typeof sh
   });
   return result.status;
 }
+// 2026-12-29：発送のお願いと止まっている品物の連絡は、担当者と結び付いたグループへ送る（1か所だけ。請求書の承認は個別のまま）。
+// グループは人数分の通数になる。無料枠を使い切らないよう、残りがこの数を下回るときは本人への個別（1通）にする。
+const quotaReserve = 40;
+async function lineRead(path: string) {
+  const result = await fetch(`https://api.line.me/v2/bot/${path}`, { headers: { Authorization: `Bearer ${accessToken()}` }, signal: AbortSignal.timeout(5000) });
+  return { status: result.status, value: result.ok ? await result.json() : null };
+}
+async function lineQuota() {
+  const [quota, consumption] = await Promise.all([lineRead('message/quota'), lineRead('message/quota/consumption')]);
+  if (!quota.value || typeof consumption.value?.totalUsage !== 'number') throw new Error('LINE quota is unavailable');
+  return { limit: quota.value.type === 'limited' ? Number(quota.value.value) : null, used: consumption.value.totalUsage as number };
+}
+async function groupReady(group: string, user: string) {
+  try {
+    // 本人がグループにいることと人数を、送る直前にLINEへ確かめる。
+    const [member, count, quota] = await Promise.all([lineRead(`group/${group}/member/${user}`), lineRead(`group/${group}/members/count`), lineQuota()]);
+    const people = count.value?.count;
+    if (member.status !== 200 || !Number.isInteger(people) || people < 1) return false;
+    return quota.limit === null || quota.used + people <= quota.limit - quotaReserve;
+  } catch { return false; } // 確かめられないときは、これまでどおり本人へ送る。
+}
+async function deliverToStaff(kind: 'shipment' | 'notice', id: string, lease: string, messages: ReturnType<typeof shippingMessages>, retryKey: string): Promise<number | null> {
+  const key = { p_kind: kind, p_id: id, p_lease: lease };
+  const options = await rpc('line_destination', key);
+  if (!options?.user) return null;
+  const choice = options.sentTo || (options.group && await groupReady(options.group, options.user) ? options.group : options.user);
+  const to = await rpc('fix_line_destination', { ...key, p_to: choice });
+  if (typeof to !== 'string' || !/^[UC][0-9a-f]{32}$/.test(to)) return null;
+  const status = await pushLineMessage(to, messages, retryKey);
+  if (!to.startsWith('C') || dispatchState(status) !== 'failed') return status;
+  // LINEがグループへの送信を受け付けなかった：新しいキーで本人へ1回だけ送る。
+  const freshKey = await rpc('refuse_line_group', key);
+  if (typeof freshKey !== 'string') return status;
+  const direct = await rpc('fix_line_destination', { ...key, p_to: options.user });
+  return direct === options.user ? await pushLineMessage(direct, messages, freshKey) : status;
+}
 async function dispatchInvoiceApprovals() {
   if (!ready()) return response(503, { processed: 0 });
   const rows = await rpc('claim_invoice_approval_line');
@@ -86,8 +122,8 @@ async function dispatchStaffNotices() {
       else {
         const recipient = await rpc('staff_line_notice_recipient', key);
         if (typeof recipient === 'string' && /^U[0-9a-f]{32}$/.test(recipient)) {
-          status = await pushLineMessage(recipient, [{ type: 'text', text }] as ReturnType<typeof shippingMessages>, row.retry_key);
-          state = dispatchState(status);
+          status = await deliverToStaff('notice', row.id, row.lease, [{ type: 'text', text }] as ReturnType<typeof shippingMessages>, row.retry_key);
+          state = status === null ? 'pending' : dispatchState(status);
         }
       }
     } catch { /* Leave the same retry key for network or database failures. */ }
@@ -103,20 +139,41 @@ async function cleanupCodeImages() {
   const removed = await admin.storage.from('line-shipping-codes').remove(data.map(row => `${row.id}.png`));
   if (!removed.error) await admin.from('delivery_line_outbox').update({code_cleaned_at:new Date().toISOString(),message_payload:null}).in('id',data.map(row => row.id));
 }
-// 2026-12-29：グループ名と表示名をLINEから読むだけ。グループへは何も送らない。
-async function nameLineGroup(group: string, user: string | null, needs: { group?: boolean; member?: boolean }) {
-  const read = async (path: string, key: string) => {
-    const result = await fetch(`https://api.line.me/v2/bot/group/${group}/${path}`, { headers: { Authorization: `Bearer ${accessToken()}` }, signal: AbortSignal.timeout(5000) });
-    const value = result.ok ? (await result.json())[key] : null;
-    return typeof value === 'string' ? value : null;
-  };
+// 2026-12-29：グループ名・人数・表示名をLINEから読むだけ。ここではグループへ何も送らない。
+async function syncLineGroup(group: string) {
+  const [summary, count] = await Promise.all([lineRead(`group/${group}/summary`), lineRead(`group/${group}/members/count`)]);
+  if (typeof summary.value?.groupName === 'string') await rpc('name_line_group', { p_group: group, p_name: summary.value.groupName });
+  if (Number.isInteger(count.value?.count)) await rpc('count_line_group', { p_group: group, p_count: count.value.count });
+  // 名前で担当者が決まり、本人のLINEがグループにいるときだけ結び付ける。
+  const candidate = (await rpc('line_group_staff_candidate', { p_group: group }))?.[0];
+  if (candidate && (await lineRead(`group/${group}/member/${candidate.line_user_id}`)).status === 200) {
+    await rpc('bind_line_group', { p_group: group, p_staff: candidate.staff_id });
+  }
+}
+async function nameLineGroup(group: string, user: string | null, needs: { group?: boolean; member?: boolean; bind?: boolean }) {
   try {
-    const name = needs.group ? await read('summary', 'groupName') : null;
-    if (name) await rpc('name_line_group', { p_group: group, p_name: name });
-    const member = needs.member && user ? await read(`member/${user}`, 'displayName') : null;
-    if (member) await rpc('name_line_group', { p_group: group, p_name: member, p_user: user });
+    if (needs.group || needs.bind) await syncLineGroup(group);
+    const member = needs.member && user ? (await lineRead(`group/${group}/member/${user}`)).value?.displayName : null;
+    if (typeof member === 'string') await rpc('name_line_group', { p_group: group, p_name: member, p_user: user });
   } catch { /* The message has committed; names are read again on the next message. */ }
 }
+// LINEへの応答を待たせない。
+async function inBackground(work: Promise<unknown>) {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil(work: Promise<unknown>): void } }).EdgeRuntime;
+  if (runtime) runtime.waitUntil(work); else await work;
+}
+// 「入札開始」「入札終了」：連携済みの担当者本人が送ったときだけ記録し、同じトークで返事する（返事は通数に数えられない）。
+async function recordBid(event: any, bid: 'start' | 'end') {
+  const recorded = await rpc('record_staff_bid_report', { p_event: event.webhookEventId, p_user: event.source.userId, p_kind: bid, p_at: new Date(event.timestamp).toISOString() });
+  if (recorded && accessToken() && typeof event.replyToken === 'string') {
+    try {
+      await fetch('https://api.line.me/v2/bot/message/reply', { method: 'POST', signal: AbortSignal.timeout(8000), headers: {
+        Authorization: `Bearer ${accessToken()}`, 'Content-Type': 'application/json',
+      }, body: JSON.stringify({ replyToken: event.replyToken, messages: [{ type: 'text', text: bidReportReply(bid, new Date(event.timestamp)) }] }) });
+    } catch { /* The record has committed; the reply is only a courtesy. */ }
+  }
+}
+const validEventId = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 128;
 async function webhook(req: Request) {
   const raw = await req.text();
   if (raw.length > 262144) return response(413, {});
@@ -125,18 +182,20 @@ async function webhook(req: Request) {
   if (!Array.isArray(body.events) || body.events.length > 100) return response(400, {});
   let groupFailed = false;
   for (const event of body.events) {
-    // グループの会話は保存だけ。担当者の連携・入札の記録・返事はこれまでどおり個別トークだけ。
+    // 途中で本人が参加したグループを結び付け直す。
+    if (event.type === 'memberJoined' && event.source?.type === 'group' && /^C[0-9a-f]{32}$/.test(event.source.groupId || '') && accessToken()) {
+      await inBackground(nameLineGroup(event.source.groupId, null, { group: true }));
+      continue;
+    }
+    // グループの会話は保存し、入札の記録だけ行う。担当者の連携はこれまでどおり個別トークだけ。
     const group = groupEvent(event);
     if (group) {
       if (Math.abs(Date.now() - event.timestamp) > 86400000) continue;
       try {
         const needs = await rpc('record_line_group_event', group as unknown as Record<string, unknown>);
-        if ((needs?.group || needs?.member) && accessToken()) {
-          // LINEへの応答を待たせない。
-          const naming = nameLineGroup(group.p_group, group.p_user, needs);
-          const runtime = (globalThis as { EdgeRuntime?: { waitUntil(work: Promise<unknown>): void } }).EdgeRuntime;
-          if (runtime) runtime.waitUntil(naming); else await naming;
-        }
+        if ((needs?.group || needs?.member || needs?.bind) && accessToken()) await inBackground(nameLineGroup(group.p_group, group.p_user, needs));
+        const bid = group.p_kind === 'message' && group.p_user && validEventId(event.webhookEventId) ? bidReportKind(group.p_body) : null;
+        if (bid) await recordBid(event, bid);
       } catch { groupFailed = true; /* 個別トークの処理は止めない。 */ }
       continue;
     }
@@ -148,14 +207,7 @@ async function webhook(req: Request) {
       // 2026-12-28：「入札開始」「入札終了」は、つながっている担当者のときだけ日時を記録して返事する。
       const bid = bidReportKind(event.message.text);
       if (bid) {
-        const recorded = await rpc('record_staff_bid_report', { p_event: event.webhookEventId, p_user: event.source.userId, p_kind: bid, p_at: new Date(event.timestamp).toISOString() });
-        if (recorded && accessToken() && typeof event.replyToken === 'string') {
-          try {
-            await fetch('https://api.line.me/v2/bot/message/reply', { method: 'POST', signal: AbortSignal.timeout(8000), headers: {
-              Authorization: `Bearer ${accessToken()}`, 'Content-Type': 'application/json',
-            }, body: JSON.stringify({ replyToken: event.replyToken, messages: [{ type: 'text', text: bidReportReply(bid, new Date(event.timestamp)) }] }) });
-          } catch { /* The record has committed; the reply is only a courtesy. */ }
-        }
+        await recordBid(event, bid);
         continue;
       }
       const code = linkCode(event.message.text);
@@ -184,13 +236,19 @@ Deno.serve(async req => {
     // This public route is authenticated using LINE's signature, not user JWTs.
     if (new URL(req.url).pathname.endsWith('/webhook')) return await webhook(req);
     const body = await req.json();
-    if (body.action === 'dispatch' || body.action === 'dispatch-invoice-approvals' || body.action === 'dispatch-staff-notices' || body.action === 'connection' || body.action === 'recover-listing-photo-files' || body.action === 'select-line-photos') {
+    if (body.action === 'dispatch' || body.action === 'dispatch-invoice-approvals' || body.action === 'dispatch-staff-notices' || body.action === 'connection' || body.action === 'sync-line-groups' || body.action === 'recover-listing-photo-files' || body.action === 'select-line-photos') {
       const config = await rpc('delivery_push_config');
       if (!req.headers.get('x-delivery-dispatch') || req.headers.get('x-delivery-dispatch') !== config.delivery_push_dispatch_token) return response(401, {});
       if (body.action === 'dispatch-invoice-approvals') return await dispatchInvoiceApprovals();
       if (body.action === 'dispatch-staff-notices') return await dispatchStaffNotices();
       if (body.action === 'recover-listing-photo-files') return response(200, await recoverListingPhotoFiles({admin,itemId:body.itemId,sources:body.sources}));
       if (body.action === 'connection') return response(200, await botConnection());
+      if (body.action === 'sync-line-groups') {
+        const groups: string[] = await rpc('live_line_groups') || [];
+        let failed = 0;
+        for (const group of groups) await syncLineGroup(group).catch(() => { failed++; });
+        return response(200, { groups: groups.length, failed, quota: await lineQuota().catch(() => null) });
+      }
       const selectPhotos = (itemId?:string) => selectLinePhotos({admin,itemId,apiKey:Deno.env.get('GEMINI_API_KEY'),model:Deno.env.get('GEMINI_PHOTO_MODEL')||Deno.env.get('GEMINI_KEYWORDS_MODEL')||'gemini-3.5-flash-lite'});
       if (body.action === 'select-line-photos') return response(200, await selectPhotos(body.itemId));
       if (!await shippingEnabled()) return response(200, { configured: false, processed: 0 });
@@ -225,8 +283,8 @@ Deno.serve(async req => {
             const retryKey = row.payload.lineRetryKey;
             if (typeof retryKey !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(retryKey)) throw new Error('Missing LINE retry key');
             try {
-              status = await pushLineMessage(row.recipient, messages, retryKey);
-              state = dispatchState(status);
+              status = await deliverToStaff('shipment', row.id, row.lease, messages, retryKey);
+              state = status === null ? 'pending' : dispatchState(status);
             } catch { state = 'pending'; }
           } catch { state = 'failed'; }
         }

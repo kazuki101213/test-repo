@@ -13,10 +13,10 @@ begin
  if app.record_line_group_event('U'||repeat('a',32),'message',t,u,'1','text','x') is not null then raise exception 'one-to-one chat was accepted'; end if;
  perform app.record_line_group_event(g,'join',t);
  got := app.record_line_group_event(g,'message',t,u,'100','text','こんにちは');
- if got <> '{"group":true,"member":true}' then raise exception 'names must be requested: %',got; end if;
+ if got <> '{"group":true,"member":true,"bind":false}' then raise exception 'names must be requested: %',got; end if;
  perform app.name_line_group(g,'テストのグループ'); perform app.name_line_group(g,'表示名',u);
  got := app.record_line_group_event(g,'message',t,u,'100','text','二重');
- if got <> '{"group":false,"member":false}' then raise exception 'known names were requested again: %',got; end if;
+ if got <> '{"group":false,"member":false,"bind":false}' then raise exception 'known names were requested again: %',got; end if;
  perform app.record_line_group_event(g,'message',t+interval '1 minute',u,'101','image',null);
  if (select count(*) from app.line_group_messages where group_id=g)<>2 then raise exception 'a redelivered message was saved twice'; end if;
  select * into r from app.line_group_conversation where message_id='100';
