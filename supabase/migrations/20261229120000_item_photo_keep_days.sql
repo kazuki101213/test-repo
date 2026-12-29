@@ -3,7 +3,7 @@
 -- ドライブに同じ写真があるのを確かめてから外す流れと、返品などで「販売済」でなくなったときに戻す流れは変えない。
 
 create or replace function app.item_photo_keep_days()
-returns integer language sql immutable set search_path = '' as $$ select 14 $$;
+returns integer language sql immutable set search_path = '' as $$ select 21 $$;
 revoke all on function app.item_photo_keep_days() from public, anon, authenticated;
 grant execute on function app.item_photo_keep_days() to service_role;
 
