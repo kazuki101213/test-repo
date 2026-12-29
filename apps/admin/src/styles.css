@@ -503,7 +503,7 @@ tr.search-current > td { background:#ffefad; }
 .approved-inventory-row.search-hit { background-color:#fff8db !important; }
 .approved-inventory-row.search-current { background-color:#ffefad !important; }
 
-/* 2026-12-29 入札の作業日：文字・余白・枠は隣のカードや表と同じ共通の決まりのまま。日付が長いので折り返しだけ許し、作業しない日（長部が入札する日）は赤い太字にする。 */
+/* 2026-12-29 入札作業日：文字・余白・枠は隣のカードや表と同じ共通の決まりのまま。日付が長いので折り返しだけ許し、作業しない日（長部が入札する日）は赤い太字にする。 */
 .bid-days-off-card :is(td, tbody th) { vertical-align: top; white-space: normal; }
 .bid-days-off-card tbody th { white-space: nowrap; }
 .bid-days-off-card .bid-off-mark { color: var(--danger); font-weight: 700; }

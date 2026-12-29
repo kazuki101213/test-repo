@@ -115,7 +115,7 @@ language plpgsql security definer set search_path='' as $$
 declare v_next date := (date_trunc('month', now() at time zone 'Asia/Tokyo') + interval '1 month')::date; v_count integer;
 begin
   insert into app.staff_line_notice_outbox(staff_id, body, link_id)
-  select s.id, 'お疲れ様です。' || extract(month from v_next)::integer || '月のヤフオク入札の作業日の確認をお願いいたします。' || E'\n\n'
+  select s.id, 'お疲れ様です。' || extract(month from v_next)::integer || '月のヤフオク入札作業日の確認をお願いいたします。' || E'\n\n'
     || '納品アプリの「入札計算ツール」にある「作業日」のタブで、作業しない日だけ押して外し、送ってください。全部作業できる場合も、そのまま送っていただけると助かります。' || E'\n'
     || 'https://test-repo-delivery.vercel.app/#bid-work-days', l.id
   from app.bid_assignments a

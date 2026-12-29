@@ -1,4 +1,4 @@
--- 2026-12-29：入札の作業日。自分の担当の日だけ送れる・変更できる・管理者に知らせる・LINEのお願いは自動で動いていない。
+-- 2026-12-29：入札作業日。自分の担当の日だけ送れる・変更できる・管理者に知らせる・LINEのお願いは自動で動いていない。
 begin;
 do $test$
 declare mm uuid; hh uuid; aa uuid; u_mm uuid := gen_random_uuid(); u_hh uuid := gen_random_uuid(); u_aa uuid; r jsonb; nm date; d1 date; d2 date; bad date; n integer; msg text; v uuid;

@@ -100,7 +100,7 @@ jobs:
       - name: 仕入れリストの反映で見ていた位置が動かない
         run: node scripts/verify-purchase-draft-scroll.mjs
 
-      - name: 入札の作業日を送れる・管理アプリに出る
+      - name: 入札作業日を送れる・管理アプリに出る
         run: node scripts/verify-bid-days-off-ui.mjs
 
       # 3アプリ化 第2段階：お二人のアプリを、お試しの接続先で作れること・長部の接続先が混ざらないことを確かめる

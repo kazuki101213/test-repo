@@ -1,4 +1,4 @@
-// 2026-12-29：入札の作業日。ビルドした2つのアプリを本物のChromeで開き、
+// 2026-12-29：入札作業日。ビルドした2つのアプリを本物のChromeで開き、
 // 納品アプリ（スマホ幅・パソコン幅）で日を押して送れること、管理アプリのダッシュボードに出ることを確かめる。
 // 接続先はこの中で立てる作り物だけ（本番のデータベースには触れない）。見た目は SCREENSHOT_LOG=1 で記録に出す。
 import assert from 'node:assert/strict';
@@ -161,6 +161,7 @@ try {
     const box = await page.run(`(() => { const card = document.querySelector('.bid-days-off-card'), b = card.getBoundingClientRect(); const over = [...document.querySelectorAll('.management-dashboard .card')].filter(o => o !== card && !card.contains(o)).some(o => { const c = o.getBoundingClientRect(); return c.width && c.left < b.right - 1 && c.right > b.left + 1 && c.top < b.bottom - 1 && c.bottom > b.top + 1; }); return { width: b.width, over }; })()`);
     assert((width <= 760 ? box.width > width * 0.8 : box.width > width * 0.25 && box.width < width * 0.4) && !box.over, `幅${width}：管理アプリのカードの置き場所がおかしいです ${JSON.stringify(box)}`);
     assert(!(await page.run(`document.querySelector('.bid-days-off-card').textContent`)).includes('担当'), '担当の行は出さない');
+    assert.equal(await page.run(`document.querySelector('.bid-days-off-card h3').textContent`), '入札作業日');
     if (width > 760) {
       // 3列の下の線がそろう：右の列がいちばん長いとき、真ん中の列がいちばん長いとき、左だけのとき
       const bottoms = () => page.run(`['.invoice-tasks', '.payout-summary-card', '.bid-days-off-card'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().bottom))`);

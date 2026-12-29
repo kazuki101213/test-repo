@@ -25,10 +25,10 @@ export default function BidDaysOffCard() {
     noticeHandled.current = true;
     card.current?.scrollIntoView({ block: 'center' });
   }, [people]);
-  if (error) return <section className="card" style={{ marginTop: 16 }}><h3>入札の作業日</h3><div className="error" role="alert">{error}</div></section>;
+  if (error) return <section className="card" style={{ marginTop: 16 }}><h3>入札作業日</h3><div className="error" role="alert">{error}</div></section>;
   if (!people.length) return null;
-  return <section className="card bid-days-off-card" style={{ marginTop: 16 }} aria-label="入札の作業日" ref={card}>
-    <h3>入札の作業日</h3>
+  return <section className="card bid-days-off-card" style={{ marginTop: 16 }} aria-label="入札作業日" ref={card}>
+    <h3>入札作業日</h3>
     {people.map(person => <div key={person.staff_id}>
       {/* 担当者が1人のときは名前を出さない（2026-12-29 ユーザー指示）。 */}
       {people.length > 1 && <p className="dashboard-scope-legend">{staffDisplayName(person.staff_name)}</p>}

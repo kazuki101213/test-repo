@@ -1,4 +1,4 @@
-// 2026-12-29：入札の作業日（納品アプリの入力画面と、管理アプリの表示）の日付の計算と、出す相手。
+// 2026-12-29：入札作業日（納品アプリの入力画面と、管理アプリの表示）の日付の計算と、出す相手。
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
 const m={exports:{}};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('packages/shared/src/bidDaysOff.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:m.exports,Date,Intl,Object,Array,Number,String});
