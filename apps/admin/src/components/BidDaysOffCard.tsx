@@ -3,9 +3,6 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../errorMessage';
 import { adminTaskNotice } from '../taskNotice';
 
-// 2026-12-29 ユーザー指示：ヤフオク入札を頼んでいる担当者（吉光さん）が納品アプリで送った「作業日」を、今月と来月の2か月分だけ出す（管理者だけ）。
-// 列の見出しは人の名前にし、日にちに曜日は付けない（同日のユーザー指示）。長部の列には、毎週の日曜日と、担当者が作業しない日を日付の順に出す。
-// 担当者のいないアプリ（お二人のアプリなど）や、まだ関数のないDBでは何も出さない。
 // 曜日なしの日にち。例「6・15日」。半分ずつのかたまりにし、1行に入らない幅では、ちょうど半分で2行に分かれる（2026-12-29 ユーザー指示）。
 // 長部の列は幅が狭いので、8日以上になる月だけ3日ずつに分ける。
 function DayNumbers({ days, narrow = false }: { days: readonly string[]; narrow?: boolean }) {
@@ -17,6 +14,9 @@ function DayNumbers({ days, narrow = false }: { days: readonly string[]; narrow?
   </span>)}</span>;
 }
 
+// 2026-12-29 ユーザー指示：ヤフオク入札を頼んでいる担当者（吉光さん）が納品アプリで送った「作業日」を、今月と来月の2か月分だけ出す（管理者だけ）。
+// 列の見出しは人の名前にし、日にちに曜日は付けない（同日のユーザー指示）。長部の列には、毎週の日曜日と、担当者が作業しない日を日付の順に出す。
+// 担当者のいないアプリ（お二人のアプリなど）や、まだ関数のないDBでは何も出さない。
 export default function BidDaysOffCard() {
   const [people, setPeople] = useState<BidOverview[]>([]);
   const [error, setError] = useState('');
