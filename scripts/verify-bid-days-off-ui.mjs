@@ -1,4 +1,4 @@
-// 2026-12-29：入札の作業日。ビルドした2つのアプリを本物のChromeで開き、
+// 2026-12-29：入札作業日。ビルドした2つのアプリを本物のChromeで開き、
 // 納品アプリ（スマホ幅・パソコン幅）で日を押して送れること、管理アプリのダッシュボードに出ることを確かめる。
 // 接続先はこの中で立てる作り物だけ（本番のデータベースには触れない）。見た目は SCREENSHOT_LOG=1 で記録に出す。
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ const people = {
 };
 const user = { id: 'user-fixture', aud: 'authenticated', role: 'authenticated', email: 'fixture@example.invalid', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
 let app = 'delivery', saved = [];
-const months = { '2026-12': { days: [], sent_at: null }, '2027-01': { days: [], sent_at: null }, '2027-02': { days: [], sent_at: null } };
+const months = { '2026-12': { days: [], sent_at: null }, '2027-01': { days: [], sent_at: null } };
 const calendar = () => ({ staff_id: 'staff-mm', staff_name: '株式会社吉光', today: '2026-12-29', weekdays: [1, 3, 5], months: Object.entries(months).map(([month, value]) => ({ month, ...value })) });
 function database(url, body) {
   const path = url.pathname;
@@ -137,12 +137,12 @@ try {
     await page.until('変更した', `document.querySelector('.bid-days-off-done')`);
     assert.deepEqual(saved[1], { p_month: '2027-01', p_days: ['2027-01-06'] });
     // 全部作業する月。過ぎた日は押せない。
-    await page.press('2月', button('.bid-days-off-months', '2月'));
-    await page.press('そのまま送る', button('.bid-days-off', '2月の作業日を送る'));
-    await page.until('2月を送った', `document.querySelector('.bid-days-off-done')?.textContent === '2月の作業日を送りました。'`);
-    assert.deepEqual(saved[2], { p_month: '2027-02', p_days: [] });
+    assert.equal(await page.run(`document.querySelectorAll('.bid-days-off-months button').length`), 2, '今月と来月だけ');
     await page.press('12月', button('.bid-days-off-months', '12月'));
     await page.until('12月28日は押せない', `${day('12月28日（月）')}?.disabled && !${day('12月30日（水）')}.disabled`);
+    await page.press('そのまま送る', button('.bid-days-off', '12月の作業日を送る'));
+    await page.until('12月を送った', `document.querySelector('.bid-days-off-done')?.textContent === '12月の作業日を送りました。'`);
+    assert.deepEqual(saved[2], { p_month: '2026-12', p_days: [] });
     assert(await page.run('document.documentElement.scrollWidth <= innerWidth'), `幅${width}：横にはみ出しています`);
     assert.deepEqual(page.problems, [], `幅${width}：画面で例外が出ました`);
     await page.press('計算ツールに戻る', button('.delivery-stock-navigation', '計算ツール'));
@@ -160,6 +160,18 @@ try {
     assert(await page.run(`document.querySelector('.bid-days-off-card').textContent.includes('まだ届いていません')`));
     const box = await page.run(`(() => { const card = document.querySelector('.bid-days-off-card'), b = card.getBoundingClientRect(); const over = [...document.querySelectorAll('.management-dashboard .card')].filter(o => o !== card && !card.contains(o)).some(o => { const c = o.getBoundingClientRect(); return c.width && c.left < b.right - 1 && c.right > b.left + 1 && c.top < b.bottom - 1 && c.bottom > b.top + 1; }); return { width: b.width, over }; })()`);
     assert((width <= 760 ? box.width > width * 0.8 : box.width > width * 0.25 && box.width < width * 0.4) && !box.over, `幅${width}：管理アプリのカードの置き場所がおかしいです ${JSON.stringify(box)}`);
+    assert(!(await page.run(`document.querySelector('.bid-days-off-card').textContent`)).includes('担当'), '担当の行は出さない');
+    assert.equal(await page.run(`document.querySelector('.bid-days-off-card h3').textContent`), '入札作業日');
+    if (width > 760) {
+      // 3列の下の線がそろう：右の列がいちばん長いとき、真ん中の列がいちばん長いとき、左だけのとき
+      const bottoms = () => page.run(`['.invoice-tasks', '.payout-summary-card', '.bid-days-off-card'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().bottom))`);
+      const level = async label => { await sleep(200); const all = await bottoms(); assert(Math.max(...all) - Math.min(...all) <= 1, `${label}：3列の下がそろっていません ${all}`); };
+      await level('そのまま');
+      await page.run(`(() => { const pad = document.createElement('div'); pad.id = 'pad'; pad.style.height = '900px'; document.querySelector('.payout-summary-card').append(pad); })()`); await level('真ん中が長い');
+      await page.run(`document.getElementById('pad').remove()`);
+      await page.run(`(() => { const pad = document.createElement('div'); pad.style.height = '900px'; document.querySelector('.bid-days-off-card').append(pad); pad.id = 'pad'; })()`); await level('右が長い');
+      await page.run(`document.getElementById('pad').remove()`);
+    }
     await sleep(500); await page.shot('3-admin');
     assert.deepEqual(page.problems, [], `幅${width}：管理アプリで例外が出ました`);
     page.close();

@@ -59,8 +59,8 @@ export default function BidDaysOff() {
     finally { sending.current = false; setBusy(false); }
   }
 
-  return <section className="card bid-days-off" aria-label="入札の作業日">
-    <h2>入札の作業日</h2>
+  return <section className="card bid-days-off" aria-label="入札作業日">
+    <h2>入札作業日</h2>
     <p>{bidWeekdaysText(calendar.weekdays)}は作業日になっています。作業しない日だけ押して外し、下のボタンで送ってください。送ったあとも変更できます。</p>
     <div className="bid-days-off-months" role="group" aria-label="月の切り替え">
       {calendar.months.map(row => <button type="button" key={row.month} className="btn" aria-pressed={row.month === month} disabled={busy}

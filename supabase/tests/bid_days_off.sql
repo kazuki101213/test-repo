@@ -1,4 +1,4 @@
--- 2026-12-29：入札の作業日。自分の担当の日だけ送れる・変更できる・管理者に知らせる・LINEのお願いは自動で動いていない。
+-- 2026-12-29：入札作業日。自分の担当の日だけ送れる・変更できる・管理者に知らせる・LINEのお願いは自動で動いていない。
 begin;
 do $test$
 declare mm uuid; hh uuid; aa uuid; u_mm uuid := gen_random_uuid(); u_hh uuid := gen_random_uuid(); u_aa uuid; r jsonb; nm date; d1 date; d2 date; bad date; n integer; msg text; v uuid;
@@ -29,9 +29,10 @@ begin
 
  perform set_config('request.jwt.claim.sub',u_mm::text,true); perform set_config('request.jwt.claims',json_build_object('sub',u_mm)::text,true);
  r := app.my_bid_calendar();
- if jsonb_array_length(r->'months')<>3 or r->'months'->1->>'sent_at' is not null then raise exception 'wrong first calendar: %',r; end if;
+ if jsonb_array_length(r->'months')<>2 or r->'months'->1->>'sent_at' is not null then raise exception 'wrong first calendar: %',r; end if;
  begin perform app.save_my_bid_days_off(to_char(nm,'YYYY-MM'),array[bad]); raise exception 'ng'; exception when raise_exception then if sqlerrm='ng' then raise exception 'an unassigned weekday was saved'; end if; end;
  begin perform app.save_my_bid_days_off(to_char(nm - interval '2 months','YYYY-MM'),'{}'); raise exception 'ng'; exception when raise_exception then if sqlerrm='ng' then raise exception 'a past month was saved'; end if; end;
+ begin perform app.save_my_bid_days_off(to_char(nm + interval '1 month','YYYY-MM'),'{}'); raise exception 'ng'; exception when raise_exception then if sqlerrm='ng' then raise exception 'the month after next was saved'; end if; end;
  begin perform app.save_my_bid_days_off(to_char(nm,'YYYY-MM'),array[d1+35]); raise exception 'ng'; exception when raise_exception then if sqlerrm='ng' then raise exception 'a day of another month was saved'; end if; end;
 
  r := app.save_my_bid_days_off(to_char(nm,'YYYY-MM'),array[d2,d1,d1]);

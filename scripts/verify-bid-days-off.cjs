@@ -1,4 +1,4 @@
-// 2026-12-29：入札の作業日（納品アプリの入力画面と、管理アプリの表示）の日付の計算と、出す相手。
+// 2026-12-29：入札作業日（納品アプリの入力画面と、管理アプリの表示）の日付の計算と、出す相手。
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
 const m={exports:{}};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('packages/shared/src/bidDaysOff.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:m.exports,Date,Intl,Object,Array,Number,String});
@@ -11,11 +11,11 @@ const jan=b.bidMonthWeeks('2027-01');
 assert.equal(jan.length,6);assert(jan.every(week=>week.length===7));
 assert.equal(jan[0][5],'2027-01-01');assert.equal(jan[5][0],'2027-01-31');assert.equal(jan.flat().filter(Boolean).length,31);
 assert.equal(b.bidMonthWeeks('2028-02').flat().filter(Boolean).length,29);
-const cal=(today,sent={})=>({today,weekdays:[1,3,5],months:['2026-12','2027-01','2027-02'].map(month=>({month,days:[],sent_at:sent[month]??null}))});
+const cal=(today,sent={})=>({today,weekdays:[1,3,5],months:['2026-12','2027-01'].map(month=>({month,days:[],sent_at:sent[month]??null}))});
 assert.equal(b.firstBidMonth(cal('2026-12-29')),'2027-01','月末は来月分を先に出す');
 assert.equal(b.firstBidMonth(cal('2026-12-10')),'2026-12');
 assert.equal(b.firstBidMonth(cal('2026-12-10',{'2026-12':'x'})),'2027-01','送った月の次を出す');
-assert.equal(b.firstBidMonth(cal('2026-12-29',{'2027-01':'x','2027-02':'x'})),'2027-01','全部送ってあれば来月分');
+assert.equal(b.firstBidMonth(cal('2026-12-29',{'2027-01':'x'})),'2027-01','全部送ってあれば来月分');
 assert.equal(b.firstBidMonth(cal('2026-12-31')),'2027-01','入力できる日の残っていない月は出さない');
 const app=fs.readFileSync('apps/delivery/src/App.tsx','utf8');
 assert.match(app,/bidContractor = session\.staff\.can_use_bid_calculator === true;/);
