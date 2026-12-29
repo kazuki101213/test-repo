@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { deliveryOrigins, friendUrl, hashCode, linkCode, bidReportKind, bidReportReply, validSignature, shippingMessages, dispatchState, invoiceApprovalMessages } from './validation.ts';
+import { deliveryOrigins, friendUrl, groupEvent, hashCode, linkCode, bidReportKind, bidReportReply, validSignature, shippingMessages, dispatchState, invoiceApprovalMessages } from './validation.ts';
 import type { ShippingPayload } from './validation.ts';
 import QRCode from 'npm:qrcode@1.5.4';
 import { prepareShippingMedia } from './media.ts';
@@ -103,13 +103,43 @@ async function cleanupCodeImages() {
   const removed = await admin.storage.from('line-shipping-codes').remove(data.map(row => `${row.id}.png`));
   if (!removed.error) await admin.from('delivery_line_outbox').update({code_cleaned_at:new Date().toISOString(),message_payload:null}).in('id',data.map(row => row.id));
 }
+// 2026-12-29：グループ名と表示名をLINEから読むだけ。グループへは何も送らない。
+async function nameLineGroup(group: string, user: string | null, needs: { group?: boolean; member?: boolean }) {
+  const read = async (path: string, key: string) => {
+    const result = await fetch(`https://api.line.me/v2/bot/group/${group}/${path}`, { headers: { Authorization: `Bearer ${accessToken()}` }, signal: AbortSignal.timeout(5000) });
+    const value = result.ok ? (await result.json())[key] : null;
+    return typeof value === 'string' ? value : null;
+  };
+  try {
+    const name = needs.group ? await read('summary', 'groupName') : null;
+    if (name) await rpc('name_line_group', { p_group: group, p_name: name });
+    const member = needs.member && user ? await read(`member/${user}`, 'displayName') : null;
+    if (member) await rpc('name_line_group', { p_group: group, p_name: member, p_user: user });
+  } catch { /* The message has committed; names are read again on the next message. */ }
+}
 async function webhook(req: Request) {
   const raw = await req.text();
   if (raw.length > 262144) return response(413, {});
   if (!await validSignature(raw, req.headers.get('x-line-signature'), channelSecret() || '')) return response(401, {});
   const body = JSON.parse(raw);
   if (!Array.isArray(body.events) || body.events.length > 100) return response(400, {});
+  let groupFailed = false;
   for (const event of body.events) {
+    // グループの会話は保存だけ。担当者の連携・入札の記録・返事はこれまでどおり個別トークだけ。
+    const group = groupEvent(event);
+    if (group) {
+      if (Math.abs(Date.now() - event.timestamp) > 86400000) continue;
+      try {
+        const needs = await rpc('record_line_group_event', group as unknown as Record<string, unknown>);
+        if ((needs?.group || needs?.member) && accessToken()) {
+          // LINEへの応答を待たせない。
+          const naming = nameLineGroup(group.p_group, group.p_user, needs);
+          const runtime = (globalThis as { EdgeRuntime?: { waitUntil(work: Promise<unknown>): void } }).EdgeRuntime;
+          if (runtime) runtime.waitUntil(naming); else await naming;
+        }
+      } catch { groupFailed = true; /* 個別トークの処理は止めない。 */ }
+      continue;
+    }
     if (event.source?.type !== 'user' || !/^U[0-9a-f]{32}$/.test(event.source.userId || '') || typeof event.webhookEventId !== 'string' || !event.webhookEventId || event.webhookEventId.length > 128) continue;
     if (!Number.isFinite(event.timestamp) || Math.abs(Date.now() - event.timestamp) > 86400000) continue;
     if (event.type === 'unfollow') {
@@ -142,6 +172,8 @@ async function webhook(req: Request) {
       }
     }
   }
+  // 保存できなかった会話があれば、LINEに再送してもらえるようにエラーを返す（同じ発言は二重に残らない）。
+  if (groupFailed) { console.error('delivery-line group message was not saved'); return response(500, {}); }
   return response(200, {});
 }
 Deno.serve(async req => {
