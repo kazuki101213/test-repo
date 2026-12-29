@@ -175,6 +175,19 @@ try {
       await board.crop('card-' + name + '-' + device, '.bid-days-off-card'); board.close();
     }
   }
+  app = 'admin'; withCard = true; today = '2027-03-10'; const measured = {};
+  months = { '2027-03': { days: [], sent_at: '2027-03-01T03:30:00Z' }, '2027-05': { days: ['2027-05-03', '2027-05-28', '2027-05-31'], sent_at: '2027-04-28T12:30:00Z' } };
+  for (const [width, height] of [[360, 740], [375, 740], [390, 844], [1024, 800], [1280, 900], [1440, 900], [1920, 1080]]) {
+    const board = await open(width, height, '/');
+    await board.until('作業日', `document.querySelector('.bid-days-off-card')`); await sleep(900);
+    const seen = await board.run(`(() => { const card = document.querySelector('.bid-days-off-card'), edge = card.getBoundingClientRect().right;
+      const rows = e => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].filter(b => b.width).map(b => Math.round(b.bottom / 6))).size; };
+      return { lines: [...card.querySelectorAll('.bid-day-line')].map(e => new Set([...e.children].map(h => Math.round(h.getBoundingClientRect().top))).size), halves: [...card.querySelectorAll('.bid-day-half')].map(rows), sent: [...card.querySelectorAll('.bid-sent-at')].map(rows),
+        inside: [...card.querySelectorAll('.bid-day-half, .bid-sent-at')].every(e => { const t = e.closest('td').getBoundingClientRect(); return e.getBoundingClientRect().right <= t.right + 1 && t.right <= edge; }), sizes: [...new Set([...card.querySelectorAll('.bid-day-half')].map(e => getComputedStyle(e).fontSize))] }; })()`);
+    measured[width] = { ...seen, boxes: await board.run(`[...document.querySelectorAll('.bid-days-off-card td, .bid-days-off-card .bid-day-half, .bid-days-off-card')].map(e => { const b = e.getBoundingClientRect(); return e.className + ':' + [b.left, b.right].map(Math.round); })`) };
+    await board.crop('many-' + width, '.bid-days-off-card'); board.close();
+  }
+  writeFileSync('samples/many.json', JSON.stringify(measured));
 } finally {
   chrome.kill(); server.close(); server.closeAllConnections();
 }
