@@ -153,7 +153,8 @@ try {
     linked.close();
     console.log(`PASS 納品アプリ 幅${width}`);
   }
-  app = 'admin'; months['2027-01'] = { days: ['2027-01-06', '2027-01-08'], sent_at: '2026-12-29T11:00:00Z' };
+  // 12月は上の納品アプリの確認で送信済みになっているので、「まだ届いていない」に戻す
+  app = 'admin'; months['2026-12'] = { days: [], sent_at: null }; months['2027-01'] = { days: ['2027-01-06', '2027-01-08'], sent_at: '2026-12-29T11:00:00Z' };
   for (const [width, height] of [[390, 844], [1280, 900]]) {
     const page = await open(width, height, '/?taskKind=bid_days_off');
     await page.until('作業日', `document.querySelector('.bid-days-off-card')?.textContent.includes('1・4・11・13・15・18・20・22・25・27・29日（計11日）6日（水）、8日（金）12/29 20:00に届きました')`);
