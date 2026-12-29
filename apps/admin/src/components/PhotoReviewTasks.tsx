@@ -5,7 +5,7 @@ import { productSerial } from '../inventory';
 import { useEffect, useRef, useState } from 'react';
 import { adminTaskNotice } from '../taskNotice';
 import { createPortal } from 'react-dom';
-import { compareWorkStartedAt, getSupabase, readResourceSnapshot } from '@bussan/shared';
+import { compareWorkStartedAt, getSupabase, pollWhileInUse, readResourceSnapshot } from '@bussan/shared';
 import { preparePhotoFiles, savePhotoFiles } from '../photoSave';
 import {readReviewPhotos} from '../reviewPhotos';
 import { deliveryAppUrl } from '../appUrls';
@@ -83,9 +83,9 @@ export default function PhotoReviewTasks({mode='all',onReviewed,refreshRevision=
       finally { reading = false; }
     };
     const visible = () => { if (Date.now() - lastRead >= 30000) void refresh(); };
-    void refresh(); const timer = window.setInterval(visible, 300000);
+    void refresh(); const stop = pollWhileInUse(visible, 300000);
     window.addEventListener('focus', visible); document.addEventListener('visibilitychange', visible);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', visible); document.removeEventListener('visibilitychange', visible); };
+    return () => { active = false; stop(); window.removeEventListener('focus', visible); document.removeEventListener('visibilitychange', visible); };
   }, [revision,mode,refreshRevision]);
 
   useEffect(() => {

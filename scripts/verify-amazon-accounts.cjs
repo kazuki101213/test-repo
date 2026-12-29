@@ -10,7 +10,7 @@ function mount(path,sb,props={}) {
   useEffect(effect){const i=cursor++;if(!hooks[i]){hooks[i]=true;effects.push(effect)}},
  };
  const window={setInterval(){return 1},addEventListener(){}};
- const context={exports:{},require:name=>name==='react'?react:name==='react/jsx-runtime'?{jsx,jsxs:jsx}:name==='@bussan/shared'?{getSupabase:()=>sb}:{},Response,setTimeout:fn=>{fn();return 1},Date,window};
+ const context={exports:{},require:name=>name==='react'?react:name==='react/jsx-runtime'?{jsx,jsxs:jsx}:name==='@bussan/shared'?{getSupabase:()=>sb,...require('./poll-while-in-use-module.cjs')(()=>window)}:{},Response,setTimeout:fn=>{fn();return 1},Date,window};
  const code=ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
  vm.runInNewContext(code,context);
  return {get tree(){return tree},async settle(){for(let i=0;i<90;i++){if(dirty){cursor=0;dirty=false;tree=context.exports.default(props);effects.splice(0).forEach(effect=>effect())}await Promise.resolve()}}};

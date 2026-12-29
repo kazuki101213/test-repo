@@ -3,7 +3,7 @@ import TaskProductLinks from './TaskProductLinks';
 import { productSerial } from '../inventory';
 import { useTaskConfirmation } from './TaskConfirmation';
 import {useEffect,useRef,useState} from 'react';
-import {getSupabase,readResourceSnapshot} from '@bussan/shared';
+import {getSupabase,pollWhileInUse,readResourceSnapshot} from '@bussan/shared';
 import {deliveryAppUrl} from '../appUrls';
 import './receiptEvaluationTasks.css';
 import {errorMessage} from '../errorMessage';
@@ -17,7 +17,7 @@ export default function ReceiptEvaluationTasks({spareOnly=false}:{spareOnly?:boo
  const {ask,pending,confirmation}=useTaskConfirmation();
  useEffect(()=>{let active=true,inFlight=false;
   async function refresh(){if(inFlight||document.visibilityState==='hidden')return;inFlight=true;try{const all=(await readResourceSnapshot<ReceiptTask>('receipt_tasks')).filter(row=>!spareOnly||isSpare(row));const data=[...await withTaskPurchaseProducts(all.filter(row=>!isSpare(row))),...all.filter(isSpare)];if(active){setRows([...data].sort((a,b)=>a.requested_at.localeCompare(b.requested_at)));setError('');}}catch(cause){if(active)setError(errorMessage(cause));}finally{inFlight=false;}}
-  void refresh();const timer=window.setInterval(()=>void refresh(),300000);window.addEventListener('focus',refresh);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',refresh);};
+  void refresh();const stop=pollWhileInUse(()=>void refresh(),300000);window.addEventListener('focus',refresh);return()=>{active=false;stop();window.removeEventListener('focus',refresh);};
  },[revision,spareOnly]);
  async function complete(row:ReceiptTask){if(lock.current||busy)return;lock.current=true;setBusy(row.id);setError('');try{const {error}=isSpare(row)?await getSupabase().rpc('complete_spare_receipt_evaluation',{p_spare_id:row.spare_id}):await getSupabase().rpc('complete_receipt_evaluation_task',{p_item_id:row.item_id});if(error)throw error;setRows(current=>current.filter(value=>value.id!==row.id));setRevision(value=>value+1);}catch(cause){setError(errorMessage(cause));}finally{lock.current=false;setBusy(null);}}
  return <>{error&&<li className="error" role="alert">{error}</li>}{rows.map(row=>{return <li key={row.id} className="admin-task-card admin-simple-task receipt-evaluation-task">

@@ -124,7 +124,7 @@ export async function fetchCards(purpose: 'purchase' | 'expense' = 'purchase'): 
  });
 }
 
-// 2026-12-02：ダッシュボードの集計は、DBが裏で3分ごとに作っておいた結果を返す（read_dashboard_cached）。
+// 2026-12-02：ダッシュボードの集計は、DBに残した15分以内の結果を返し、なければその場で計算する（read_dashboard_cached。裏での計算し直しは 2026-12-29 に止めた）。
 // 何人が何回開いても集計は増えないので、DB全体が詰まらない。fresh は残した結果を使わずに計算し直す。
 async function readDashboardCached<T>(name: string, args: Record<string, unknown> = {}, fresh = false): Promise<T> {
   const { data, error } = await getSupabase().rpc('read_dashboard_cached', { p_name: name, p_args: args, p_fresh: fresh });

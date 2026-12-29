@@ -1,5 +1,5 @@
 import { SALES_DESTINATIONS, PURCHASE_SOURCES, accountLabelFor, marketplaceSelectOptions, purchaseSourceFields, salesDestinationFields, salesChannelLabel, siteDisplayName } from '@bussan/shared';
-import { staffDisplayName, deliveryStaffOptions, purchaserChoices, accessoryTitleFor } from '@bussan/shared';
+import { pollWhileInUse, staffDisplayName, deliveryStaffOptions, purchaserChoices, accessoryTitleFor } from '@bussan/shared';
 import ColoredSelect from '../components/ColoredSelect';
 import DateInput from '../components/DateInput';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
@@ -177,10 +177,10 @@ export default function NewPurchase({ me, onSaved, draft, registeredCount = 0 }:
     let lastAutomaticCheck = 0;
     const visible = () => { if (document.visibilityState === 'visible' && Date.now() - lastAutomaticCheck >= 30000) { lastAutomaticCheck = Date.now(); void refresh(); } };
     void refresh();
-    const timer = window.setInterval(visible,300000);
+    const stop = pollWhileInUse(visible,300000);
     window.addEventListener('focus', visible);
     document.addEventListener('visibilitychange', visible);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', visible);
+    return () => { active = false; stop(); window.removeEventListener('focus', visible);
       document.removeEventListener('visibilitychange', visible); };
   }, [me.id]);
 

@@ -4,7 +4,7 @@
 // 「いちばん新しい版」は、管理アプリのログインが確かめられた知らせの版（verified_version）だけで決める
 // （知らせはログインなしでも送れるので、偽の高い版で正しいPCが古く見えないように。Codex指摘）。
 import { useEffect, useState } from 'react';
-import { getSupabase, staffDisplayName } from '@bussan/shared';
+import { getSupabase, pollWhileInUse, staffDisplayName } from '@bussan/shared';
 
 type Install = {
   install_id: string; version: string; update_result: string | null; update_files: string | null; platform: string | null;
@@ -36,7 +36,8 @@ export default function ExtensionInstalls() {
     if (error) { setError(error.message); return; }
     setRows((data ?? []) as unknown as Install[]);
   }
-  useEffect(() => { void load(); const t = window.setInterval(() => void load(), 60000); return () => window.clearInterval(t); }, []);
+  // 各PCの知らせは1時間ごとなので、5分ごとで足りる（2026-12-29 までは画面が裏でも1分ごとに読んでいた）。
+  useEffect(() => { void load(); return pollWhileInUse(() => void load(), 300000); }, []);
   async function saveLabel(id: string) {
     const { error } = await getSupabase().rpc('set_extension_install_label', { p_install_id: id, p_label: label });
     if (error) { setError(error.message); return; }

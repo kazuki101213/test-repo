@@ -24,7 +24,7 @@ for(const app of ['admin','delivery']){
   const shared={canViewDeliveryAssignee:s=>s.role==='admin',staffDisplayName:p=>p.code+' '+p.name,fetchSpareShippingTasks:async()=>{reads++;return fixtures;},
     sendSpareShipping:async(id,tracking)=>{if(failed)throw{message:'送信に失敗しました'};sent={id,tracking};},
     completeSpareShipping:async id=>{if(failed)throw{message:'完了に失敗しました'};completed=id;},resolveSpareUsageItem:async serial=>{usageReads.push(serial);return 'usage-'+serial;}};
-  const context={encodeURIComponent,Date:{now:()=>now},exports:{},require:id=>id==='../appUrls'?{deliveryAppUrl:'https://test-repo-delivery.vercel.app/'}:id==='../purchaseUrl'?{purchaseItemUrl:(site,id)=>id==='m123'?'https://jp.mercari.com/item/m123':null}:id==='react'?react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:shared,
+  const context={encodeURIComponent,Date:{now:()=>now},exports:{},require:id=>id==='../appUrls'?{deliveryAppUrl:'https://test-repo-delivery.vercel.app/'}:id==='../purchaseUrl'?{purchaseItemUrl:(site,id)=>id==='m123'?'https://jp.mercari.com/item/m123':null}:id==='react'?react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:{...shared,...require('./poll-while-in-use-module.cjs')(()=>context.window)},
     window:{location:{assign:url=>opened=url},setInterval:(fn,ms)=>{tick=fn;intervalMs=ms;return 1;},clearInterval(){},addEventListener(name,fn){if(name==='focus')focus=fn;},removeEventListener(){}},
     document:{visibilityState:'visible',addEventListener(){},removeEventListener(){}}};
   const source=fs.readFileSync('apps/'+app+'/src/components/SpareShippingTasks.tsx','utf8')+'\nexport { ShippingRow };';
