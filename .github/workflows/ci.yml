@@ -96,6 +96,10 @@ jobs:
       - name: ビルド
         run: pnpm -r build
 
+      # 本物のChrome（ランナーに入っているもの）で、スマホ幅・パソコン幅の両方を見る
+      - name: 仕入れリストの反映で見ていた位置が動かない
+        run: node scripts/verify-purchase-draft-scroll.mjs
+
       # 3アプリ化 第2段階：お二人のアプリを、お試しの接続先で作れること・長部の接続先が混ざらないことを確かめる
       - name: お二人のアプリを同じプログラムから作る
         env:

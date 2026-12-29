@@ -87,7 +87,7 @@ function SpareOptionText({ text }: { text: string }) {
   }, [text]);
   return <span ref={line} className="purchase-spare-line">{text}</span>;
 }
-export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved?: () => void; draft?: PurchaseDraft | null }) {
+export default function NewPurchase({ me, onSaved, draft, registeredCount = 0 }: { me: Staff; onSaved?: () => void; draft?: PurchaseDraft | null; registeredCount?: number }) {
   const [staff, setStaff] = useState<Staff[]>([]);
   const [cards, setCards] = useState<{ id: string; name: string }[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -148,6 +148,8 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
   noteNow.current = note;
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const noteInput = useRef<HTMLTextAreaElement>(null);
+  // 手入力と仕入れリストの登録画面が同時に開いていても、見出しと欄の対応が混ざらないようにする。
+  const handoffId = draft ? `purchase-handoff-${draft.id}` : 'purchase-handoff';
 
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -268,8 +270,19 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
       // 仕入れリストからの登録では最初の値を入れない（控えで分かったものだけ）。手入力の登録は今までどおりアメックス。
       if (!draft) setCardId(current => current || rows.find(card => card.name === 'アメックスカード')?.id || '');
     }).catch(() => undefined);
-    nextLotSeq().then(value => setLotSeq(String(value))).catch(() => undefined);
   }, []);
+  // 開いたまま仕入れリストの商品を登録したら（registeredCount）、次の通番号に進める。手で入れた通番号は変えない。
+  const suggestedLotSeq = useRef('');
+  useEffect(() => {
+    let active = true;
+    nextLotSeq().then(value => {
+      if (!active) return;
+      const previous = suggestedLotSeq.current, next = String(value);
+      suggestedLotSeq.current = next;
+      setLotSeq(current => current === previous ? next : current);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [registeredCount]);
   const sparePurchaserId = workStream === '付属品' ? selectedSpare?.purchaser_id : null;
   const assignedPurchaserId = sparePurchaserId || purchaserId;
   const catalogOwnerId = catalogOwnerIdFor(staff, assignedPurchaserId);
@@ -673,11 +686,11 @@ export default function NewPurchase({ me, onSaved, draft }: { me: Staff; onSaved
               {selectedSpare && workStream === '付属品' && draft && <p className="sub" style={{ gridColumn: '1 / -1', margin: 0 }}>仕入れリストの付属品「{title || draft.title}」と、予備の付属品「{selectedSpare.title}」（{yen(selectedSpare.cost_amount)}）の2つを同じ通番号に登録します。</p>}
             </div>
             <div className="field" style={{ marginTop: 10 }}>
-              <label htmlFor="purchase-handoff">納品担当者への申し送り</label>
+              <label htmlFor={handoffId}>納品担当者への申し送り</label>
               <div className="handoff-input" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setTemplatesOpen(false); }} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setTemplatesOpen(false); } }}>
-                <textarea ref={noteInput} id="purchase-handoff" value={note} onChange={e => setNote(e.target.value)} placeholder="手入力、または右の▼から定型文を選択" />
-                <button type="button" className="handoff-toggle" aria-label="申し送りの定型文を選択" aria-expanded={templatesOpen} aria-controls="handoff-templates" onClick={() => setTemplatesOpen(open => !open)}>▼</button>
-                {templatesOpen && <div id="handoff-templates" className="handoff-options">
+                <textarea ref={noteInput} id={handoffId} value={note} onChange={e => setNote(e.target.value)} placeholder="手入力、または右の▼から定型文を選択" />
+                <button type="button" className="handoff-toggle" aria-label="申し送りの定型文を選択" aria-expanded={templatesOpen} aria-controls={`${handoffId}-templates`} onClick={() => setTemplatesOpen(open => !open)}>▼</button>
+                {templatesOpen && <div id={`${handoffId}-templates`} className="handoff-options">
                   {handoffTemplates.map(template => <button type="button" key={template} onClick={() => {
                     setNote(current => current ? `${current.trimEnd()}\n${template}` : template);
                     setTemplatesOpen(false);
