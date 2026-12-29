@@ -20,6 +20,9 @@ begin
  perform app.name_line_group(g3,dd_name); if exists(select 1 from app.line_group_staff_candidate(g3)) then raise exception 'a name alone was matched'; end if;
  perform app.name_line_group(g,'ｄｄ　'||dd_name||'さん連絡グループ');
  if (select staff_id from app.line_group_staff_candidate(g)) is distinct from dd then raise exception 'the clear group was not matched'; end if;
+ update app.line_groups set no_staff=true where group_id=g;
+ if exists(select 1 from app.line_group_staff_candidate(g)) or app.bind_line_group(g,dd) then raise exception 'a group kept apart was bound'; end if;
+ update app.line_groups set no_staff=false where group_id=g;
  if not (app.record_line_group_event(g,'message',t,u,'900','text','x')->>'bind')::boolean then raise exception 'binding was not requested'; end if;
  if app.bind_line_group(g,other) or not app.bind_line_group(g,dd) then raise exception 'binding is wrong'; end if;
  perform app.name_line_group(g2,'DD '||dd_name);
