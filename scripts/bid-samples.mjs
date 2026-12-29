@@ -52,6 +52,7 @@ function database(url, body) {
   if (path === '/rest/v1/rpc/admin_amazon_removal_tasks' || path === '/rest/v1/rpc/receipt_overdue_report_items') return [];
   if (path === '/rest/v1/extension_installs') return ['見本のPC1', '見本のPC2'].map((label, n) => ({ install_id: 'i' + n, version: '0.1.117', update_result: null, update_files: null, platform: 'Windows', staff_id: 'staff-aa', verified_version: '0.1.117', verified_at: new Date().toISOString(), label, first_seen_at: new Date().toISOString(), last_seen_at: new Date().toISOString(), version_since: new Date().toISOString(), staff: { code: 'AA', name: '長部一輝' } }));
   if (path === '/rest/v1/rpc/save_my_bid_days_off') { saved.push(body); months[body.p_month] = { days: body.p_days, sent_at: '2026-12-29T11:00:00Z' }; return calendar(); }
+  if (path === '/functions/v1/public-bid-catalog') { const row = n => ({ selection: '見本の型番' + n, model: 'MIHON-' + n, asin: 'B0MIHON00' + n, maker: '見本', amazonPrice: 30000, rotation: '中', stock: 1, highTargetCost: false, errors: [], accessories: [] }); return { bd: [row(1), row(2)], monitor: [row(3)], issues: [] }; }
   if (path === '/rest/v1/rpc/read_resource_snapshot') return { rows: [], ids: [], fingerprints: {}, total: 0, revision: '1' };
   return undefined;
 }
@@ -136,7 +137,7 @@ try {
     const page = await open(width, height, '/');
     await page.press('入札計算ツール', button('.app-navigation-bar nav', '入札計算ツール'));
     await page.until('計算ツール', `document.querySelector('.bid-calculator-frame')?.getBoundingClientRect().height > 300`);
-    await sleep(1500); await page.picture('calculator-' + device);
+    await sleep(2500); await page.picture('calculator-' + device);
     await page.press('作業日のタブ', button('.delivery-stock-navigation', '作業日'));
     await page.until('カレンダー', day('1月6日（水）')); await sleep(400); await page.picture('workdays-first-' + device);
     await page.press('6日', day('1月6日（水）')); await page.press('15日', day('1月15日（金）')); await sleep(400); await page.picture('workdays-off-' + device);
@@ -147,7 +148,11 @@ try {
       const board = await open(width, height, '/');
       await board.until('ダッシュボード', `document.querySelector('.sales-summary-card') && document.querySelector('.payout-due-table') && document.querySelector('.sales-chart')`);
       if (card) await board.until('作業日', `document.querySelector('.bid-days-off-card')`);
-      await sleep(1500);
+      await sleep(1500); mkdirSync('samples', { recursive: true });
+      if (card) writeFileSync(`samples/styles-${device}.json`, JSON.stringify(await board.run(`(() => { const pick = e => { if (!e) return null; const c = getComputedStyle(e); return [c.fontSize, c.fontWeight, c.color, c.lineHeight, c.padding, c.margin, c.fontFamily.slice(0, 20)].join(' | '); };
+        const box = e => { const c = getComputedStyle(e); return [c.padding, c.borderRadius, c.borderTopWidth, c.borderTopColor, c.backgroundColor, c.boxShadow].join(' | '); }; const out = {};
+        for (const [n, q] of [['作業日', '.bid-days-off-card'], ['日別売上', '.daily-sales'], ['稼働', '.workload-card'], ['今月仕入', '.purchase-summary-card'], ['月次推移', '.monthly-trend-card']]) { const e = document.querySelector(q); out[n] = e && { 枠: box(e), 見出し: pick(e.querySelector('h3')), 説明: pick(e.querySelector('.dashboard-scope-legend')), 表の見出し: pick(e.querySelector('thead th')), 行の見出し: pick(e.querySelector('tbody th')), 本文: pick([...e.querySelectorAll('tbody td')].find(td => !td.colSpan || td.colSpan === 1)) }; }
+        return out; })()`), null, 1));
       if (card) await board.run(`(() => { const c = document.querySelector('.bid-days-off-card'); c.style.outline = '6px solid #e0302a'; c.style.outlineOffset = '3px'; c.scrollIntoView = () => {}; })()`);
       await board.picture('dashboard-' + (card ? 'after-' : 'before-') + device, true);
       if (card) console.log(device, JSON.stringify(await board.run(`(() => { const o = {}; for (const c of document.querySelectorAll('.card')) { const b = c.getBoundingClientRect(); if (b.width) o[(c.querySelector('h3')?.textContent ?? c.className).slice(0, 14)] = [b.x, b.y, b.width, b.height].map(Math.round); } return o; })()`)));
