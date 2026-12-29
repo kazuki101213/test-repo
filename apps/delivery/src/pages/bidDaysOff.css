@@ -5,7 +5,7 @@
 .bid-days-off h2 { margin: 0 0 6px; font-size: 18px; }
 .bid-days-off p { margin: 0 0 12px; line-height: 1.6; }
 .bid-days-off-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-.bid-days-off-months > .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: auto !important; min-height: 48px !important; padding: 5px 4px !important; border-radius: 12px; line-height: 1.25; }
+.bid-days-off-months > .btn { width: 100% !important; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: auto !important; min-height: 48px !important; padding: 5px 4px !important; border-radius: 12px; line-height: 1.25; }
 .bid-days-off-months small { font-size: 11px; font-weight: 400; }
 .bid-days-off-months > .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .bid-days-off-calendar { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3px; margin-bottom: 12px; }
@@ -17,7 +17,7 @@
 .bid-days-off-calendar button:disabled { opacity: .45; cursor: default; }
 .bid-days-off-calendar button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .bid-days-off-other { display: grid; place-items: center; height: 50px; color: var(--muted); opacity: .6; font-size: 14px; }
-.bid-days-off-send { display: block; width: 100%; height: auto !important; min-height: 50px !important; margin-bottom: 10px; font-size: 16px !important; }
+.bid-days-off .bid-days-off-send { display: block; width: 100% !important; height: auto !important; min-height: 50px !important; margin-bottom: 10px; font-size: 16px !important; }
 .bid-days-off .bid-days-off-done { color: var(--ok); font-weight: 600; }
 /* パソコンは画面全体が縮められて出る（@bussan/shared/appFit）ので、日のボタンと文字をその分大きくする。 */
 @media screen and (min-width: 1280px) {
