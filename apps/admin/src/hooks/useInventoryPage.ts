@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {cachedInventoryPage,fetchInventoryPage,mergeInventoryPage,rememberInventoryPage,type InventoryScope,type InventoryPage} from '@bussan/shared';
+import {cachedInventoryPage,fetchInventoryPage,mergeInventoryPage,pollWhileInUse,rememberInventoryPage,type InventoryScope,type InventoryPage} from '@bussan/shared';
 // 2026-12-06：在庫の検索で絞り込まずに当たりへ動かすとき、窓をこれ以上離れた当たりへは読み足さずに窓ごと移す（たくさん読むと遅いため）。
 // 2026-12-06 本番確認：窓を広げすぎると1回の読み込みが重くなるので、すぐ近く（40グループ以内）だけ広げる。
 const jumpReach=40;
@@ -71,9 +71,9 @@ export function useInventoryPage<T extends {id:string}>(scope:InventoryScope,own
   // Debounce typing, and reuse fingerprints on tab return instead of loading the catalog again.
   // 2026-12-02：開いた最初は待たずに読み込む（待つのは、検索の入力中に読み込みが連発しないため）。
   const initial=setTimeout(()=>void refresh(true),firstLoad.current?0:filterDebounceMs);firstLoad.current=false;
-  const timer=setInterval(visible,300000);
+  const stop=pollWhileInUse(visible,300000);
   windowGlobal().addEventListener('focus',visible);document.addEventListener('visibilitychange',visible);
-  return()=>{active=false;clearTimeout(initial);clearInterval(timer);windowGlobal().removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);};
+  return()=>{active=false;clearTimeout(initial);stop();windowGlobal().removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);};
  },[key,limit,all,requestOffset]);
  const page=state.key===key?state.page:cachedInventoryPage<T>(key);
  const updateRow=useCallback((row:T)=>{

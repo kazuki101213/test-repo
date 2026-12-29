@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSupabase } from '@bussan/shared';
+import { getSupabase, pollWhileInUse } from '@bussan/shared';
 
 type Range = { postedAfter: string; postedBefore: string };
 type ListingResult = {
@@ -97,12 +97,10 @@ export default function AmazonSalesSync({ onApplied }: { onApplied: () => void }
   }, []);
   useEffect(() => {
     void loadListingStatus();
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void loadListingStatus();
-    }, 5 * 60000);
+    const stop = pollWhileInUse(() => void loadListingStatus(), 5 * 60000);
     window.addEventListener('focus', loadListingStatus);
     return () => {
-      window.clearInterval(timer);
+      stop();
       window.removeEventListener('focus', loadListingStatus);
     };
   }, [loadListingStatus]);

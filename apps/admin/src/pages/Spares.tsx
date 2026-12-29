@@ -1,5 +1,5 @@
 import { spareSearchFields, matchesSpareSearch, type SpareSearchField } from '@bussan/shared';
-import { staffDisplayName, deliveryStaffOptions, inventorySiteStyle, siteDisplayName } from '@bussan/shared';
+import { pollWhileInUse, staffDisplayName, deliveryStaffOptions, inventorySiteStyle, siteDisplayName } from '@bussan/shared';
 import ColoredSelect from '../components/ColoredSelect';
 import DateInput from '../components/DateInput';
 import SpareLinks from '../components/SpareLinks';
@@ -72,9 +72,9 @@ export default function Spares({ me }: { me: Staff }) {
     void reload(); fetchStaff().then(setStaff).catch(() => undefined);
     let lastAutomaticCheck = 0;
     const refresh = () => { if (document.visibilityState === 'visible' && Date.now() - lastAutomaticCheck >= 30000) { lastAutomaticCheck = Date.now(); void reload(); } };
-    const timer = window.setInterval(refresh, 300000);
+    const stop = pollWhileInUse(refresh, 300000);
     window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', refresh);
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
+    return () => { stop(); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [reload]);
 
   const selectedOwner = staff.find(owner => owner.id === ownerId);

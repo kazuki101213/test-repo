@@ -4,7 +4,7 @@ import ReturnReasonDialog from './ReturnReasonDialog';
 import { useTaskConfirmation } from './TaskConfirmation';
 import MalfunctionReportPhotos from './MalfunctionReportPhotos';
 import { productSerial } from '../inventory';
-import { readResourceSnapshot } from '@bussan/shared';
+import { pollWhileInUse, readResourceSnapshot } from '@bussan/shared';
 import { managementWorkflowButtons, staffDisplayName, workflowButtonDirection } from '@bussan/shared';
 import { deliveryAppUrl } from '../appUrls';
 import { useEffect, useRef, useState } from 'react';
@@ -365,8 +365,8 @@ export default function MalfunctionTasks({ staff }: { staff: Staff }) {
     let active = true;alive.current=true;
     const load = () => { void refresh().catch(cause => { if (active) setError(messageOf(cause)); }); };
     load();
-    const timer = window.setInterval(() => { if(document.visibilityState==='visible') load(); }, 300000);
-    return () => { active = false; alive.current=false; window.clearInterval(timer); };
+    const stop = pollWhileInUse(load, 300000);
+    return () => { active = false; alive.current=false; stop(); };
   }, [staff.id, staff.role]);
 
   async function completeTask(id: string) {

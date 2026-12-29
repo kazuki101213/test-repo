@@ -1,6 +1,6 @@
 import { purchaseItemUrl } from '../purchaseUrl';
 import { useEffect, useRef, useState } from 'react';
-import { completeSpareShipping, fetchSpareShippingTasks, sendSpareShipping, staffDisplayName, canViewDeliveryAssignee, resolveSpareUsageItem } from '@bussan/shared';
+import { completeSpareShipping, fetchSpareShippingTasks, pollWhileInUse, sendSpareShipping, staffDisplayName, canViewDeliveryAssignee, resolveSpareUsageItem } from '@bussan/shared';
 import { deliveryAppUrl } from '../appUrls';
 import type { SpareShippingTask, Staff } from '@bussan/shared';
 
@@ -99,9 +99,9 @@ export default function SpareShippingTasks({staff,management=false,onChanged}:{
     let lastAutomaticCheck=0;
     const visible=()=>{if(document.visibilityState==='visible'&&Date.now()-lastAutomaticCheck>=30000){lastAutomaticCheck=Date.now();void refresh();}};
     void refresh();
-    const timer=window.setInterval(visible,management?5*60*1000:24*60*60*1000);
+    const stop=pollWhileInUse(visible,management?5*60*1000:24*60*60*1000);
     window.addEventListener('focus',visible);document.addEventListener('visibilitychange',visible);
-    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',visible);
+    return()=>{active=false;stop();window.removeEventListener('focus',visible);
       document.removeEventListener('visibilitychange',visible);};
   },[revision,staff.id,management]);
   const visible=rows.filter(task=>!task.sent_at && !task.completed_at && !(management && task.management_completed_at) && !dismissed.current.has(task.id)

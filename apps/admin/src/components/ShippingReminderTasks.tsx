@@ -1,7 +1,7 @@
 import {withTaskPurchaseProducts,type TaskPurchaseReferences} from '@bussan/shared';
 import TaskProductLinks from './TaskProductLinks';
 import {useEffect,useState} from 'react';
-import {compareWorkStartedAt,getSupabase,productModelText,readResourceSnapshot,siteDisplayName} from '@bussan/shared';
+import {compareWorkStartedAt,getSupabase,pollWhileInUse,productModelText,readResourceSnapshot,siteDisplayName} from '@bussan/shared';
 import {productSerial} from '../inventory';
 import {deliveryAppUrl} from '../appUrls';
 type ShippingReminder=TaskPurchaseReferences&{id:string;item_id:string;action_item_id?:string;sku:string;lot_seq:number;sales_channel:string;marketplace:string|null;marketplace_item_id:string|null;marketplace_url:string|null;created_at?:string;purchase_account_label?:string|null;model_no?:string|null;title?:string;waiting_for_parts?:boolean};
@@ -27,9 +27,9 @@ export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping
    finally{reading=false;}
   }
   const visible=()=>{if(Date.now()-lastRead>=30000)void refresh();};
-  void refresh();const timer=window.setInterval(visible,300000);
+  void refresh();const stop=pollWhileInUse(visible,300000);
   window.addEventListener('focus',visible);document.addEventListener('visibilitychange',visible);
-  return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);};
+  return()=>{active=false;stop();window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible);};
  },[kind]);
  // 2026-12-04 ユーザー指示：受取評価の遅れは別の一覧にせず、同じ商品の「動作確認」のカードに書き添える（動作確認できていない＝受取評価していない）。
  useEffect(()=>{
@@ -42,8 +42,8 @@ export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping
     if(active)setOverdue(map);}
    catch{/* 受取評価の報告が読めなくても動作確認のカードは出す */}
   }
-  void read();const timer=window.setInterval(()=>void read(),300000);
-  return()=>{active=false;window.clearInterval(timer);};
+  void read();const stop=pollWhileInUse(()=>void read(),300000);
+  return()=>{active=false;stop();};
  },[kind]);
  const receiptOf=(row:ShippingReminder)=>[row.marketplace_item_id,...(row.purchase_products??[]).map(p=>p.marketplace_item_id)].map(id=>id?overdue.get(id):undefined).find(Boolean);
  // 2026-12-04 ユーザー指示：動作確認は、受取評価の遅れ→注意→それ以外の順。その中は今までどおり経過日数の多い順。

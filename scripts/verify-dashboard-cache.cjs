@@ -30,3 +30,7 @@ assert.match(noWait, /for update skip locked/, '画面の read_at の更新は�
 assert.match(noWait, /if not coalesce\(p_fresh, false\) then\s+perform pg_advisory_xact_lock/, '計算し直しは順番待ちの鍵を取らない');
 assert.match(noWait, /if v_existing <= now\(\) then/, '古い計算で新しい結果を上書きしない');
 assert.equal((noWait.match(/skip locked/g) || []).length >= 2, true, '読むときも書くときも待たない');
+// 2026-12-29：読み書きを減らすため、裏での計算し直しは止めた。画面は15分以内の結果か、その場の計算を使う。
+const reduce = fs.readFileSync('supabase/migrations/20261229100000_reduce_disk_io.sql', 'utf8');
+assert.match(reduce, /cron\.unschedule\(jobid\) from cron\.job where jobname = 'dashboard-cache-refresh'/, '裏の計算し直しを止める');
+assert.match(noWait, /dashboard_cache_get\(p_name, v_key, 900\)/, '15分以内は残した結果を使う（今の関数）');

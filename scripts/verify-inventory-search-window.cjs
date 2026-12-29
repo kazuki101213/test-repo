@@ -9,7 +9,7 @@ let cursor=0,slots=[],effects=[],dirty=true,cleanups=[],clock=10000;const timers
 const react={useState(initial){const i=cursor++;if(!slots[i])slots[i]={value:typeof initial==='function'?initial():initial};return[slots[i].value,next=>{slots[i].value=typeof next==='function'?next(slots[i].value):next;dirty=true;}];},useRef(value){return slots[cursor++]??={current:value};},useCallback(fn,deps){const i=cursor++;if(!slots[i]||deps.some((v,n)=>v!==slots[i].deps[n]))slots[i]={fn,deps};return slots[i].fn;},useEffect(fn,deps){const i=cursor++,old=slots[i];if(!old||deps.some((v,n)=>v!==old.deps[n])){old?.cleanup?.();slots[i]={deps};effects.push(()=>slots[i].cleanup=fn());}}};
 const document={visibilityState:'visible',addEventListener:(n,fn)=>listeners[n]=fn,removeEventListener:n=>delete listeners[n]};
 const window={addEventListener:(n,fn)=>listeners[n]=fn,removeEventListener:n=>delete listeners[n]};
-const hook={exports:{},require:name=>name==='react'?react:sync.exports,Date:{now:()=>Date.now()+clock},AbortController,JSON,globalThis:{window},document,
+const hook={exports:{},require:name=>name==='react'?react:{...sync.exports,...require('./poll-while-in-use-module.cjs')(()=>hook)},Date:{now:()=>Date.now()+clock},AbortController,JSON,globalThis:{window},document,
 setTimeout:(fn)=>{timers.set(++timerId,fn);return timerId;},clearTimeout:id=>timers.delete(id),setInterval:(fn,ms)=>{assert.equal(ms,300000,'Inventory uses five-minute background refresh');intervals.set(++timerId,fn);return timerId;},clearInterval:id=>intervals.delete(id)};
 vm.runInNewContext(compile('apps/admin/src/hooks/useInventoryPage.ts'),hook);
 let owner='hook-user';const plain=x=>JSON.parse(JSON.stringify(x));

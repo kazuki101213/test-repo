@@ -1,7 +1,7 @@
 // 2026-12-18 ユーザー指示：Amazonの返品は確認なしで自動で返送依頼を出す。出せなかったら、管理者のやることに「返送依頼」を出す。
 // セラーセントラルで返送依頼を出したら「完了」（「発送依頼済」と同じ扱いになり、商品は検品中に進む）。
 import {useEffect,useRef,useState} from 'react';
-import {getSupabase} from '@bussan/shared';
+import {getSupabase,pollWhileInUse} from '@bussan/shared';
 import {productSerial} from '../inventory';
 import {deliveryAppUrl} from '../appUrls';
 import {useTaskConfirmation} from './TaskConfirmation';
@@ -18,8 +18,8 @@ export default function AmazonRemovalTasks(){
   async function refresh(){if(inFlight||document.visibilityState==='hidden')return;inFlight=true;
    try{const {data,error}=await getSupabase().rpc('admin_amazon_removal_tasks');if(error)throw error;if(active){setRows(Array.isArray(data)?data as RemovalTask[]:[]);setError('');}}
    catch(cause){if(active)setError(errorMessage(cause));}finally{inFlight=false;}}
-  void refresh();const timer=window.setInterval(()=>void refresh(),300000);window.addEventListener('focus',refresh);
-  return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',refresh);};
+  void refresh();const stop=pollWhileInUse(()=>void refresh(),300000);window.addEventListener('focus',refresh);
+  return()=>{active=false;stop();window.removeEventListener('focus',refresh);};
  },[revision]);
  async function complete(row:RemovalTask){if(lock.current||busy)return;lock.current=true;setBusy(row.item_id);setError('');
   try{const {error}=await getSupabase().rpc('complete_amazon_removal_task',{p_item_id:row.item_id});if(error)throw error;setRows(current=>current.filter(value=>value.item_id!==row.item_id));setRevision(value=>value+1);}

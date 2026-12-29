@@ -1,5 +1,5 @@
 import PackingPhotoTasks from './PackingPhotoTasks';
-import { readResourceSnapshot, staffDisplayName, deliveryStaffOptions } from '@bussan/shared';
+import { pollWhileInUse, readResourceSnapshot, staffDisplayName, deliveryStaffOptions } from '@bussan/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSupabase, yen } from '@bussan/shared';
 import type { InvoiceReceipt, Staff } from '@bussan/shared';
@@ -107,8 +107,8 @@ export default function InvoiceTasks({onApproved,staff}:{onApproved:()=>void;sta
  useEffect(()=>{
   let active=true;let fetching=false;
   const refresh=async()=>{if(fetching)return;fetching=true;try{const data=await fetchTasks();if(active){setRows(data);setError('');}}catch(e){if(active)setError(messageOf(e));}finally{fetching=false;if(active)setLoading(false);}};
-  void refresh();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},300000);
-  return()=>{active=false;window.clearInterval(timer);};
+  void refresh();const stop=pollWhileInUse(()=>void refresh(),300000);
+  return()=>{active=false;stop();};
  },[revision]);
  useEffect(()=>{
   if(loading||noticeHandled.current||!notice||!['invoice','receipts'].includes(notice.kind))return;

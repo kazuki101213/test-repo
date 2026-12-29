@@ -1,7 +1,7 @@
 // 2026-12-13 ユーザー指示：Amazonの購入者から連絡があったら、管理者のやることに出す（返信したら「完了」）。
 // 連絡は、Amazonの通知メールが届くGmailの自動処理（Google Apps Script）がアプリへ送る。
 import {useEffect,useRef,useState} from 'react';
-import {getSupabase,readResourceSnapshot} from '@bussan/shared';
+import {getSupabase,pollWhileInUse,readResourceSnapshot} from '@bussan/shared';
 import {productSerial} from '../inventory';
 import {deliveryAppUrl} from '../appUrls';
 import {useTaskConfirmation} from './TaskConfirmation';
@@ -17,7 +17,7 @@ export default function BuyerMessageTasks(){
  const {ask,pending,confirmation}=useTaskConfirmation();
  useEffect(()=>{let active=true,inFlight=false;
   async function refresh(){if(inFlight||document.visibilityState==='hidden')return;inFlight=true;try{const data=await readResourceSnapshot<BuyerMessage>('buyer_messages');if(active){setRows([...data].sort((a,b)=>a.received_at.localeCompare(b.received_at)));setError('');}}catch(cause){if(active)setError(errorMessage(cause));}finally{inFlight=false;}}
-  void refresh();const timer=window.setInterval(()=>void refresh(),300000);window.addEventListener('focus',refresh);return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',refresh);};
+  void refresh();const stop=pollWhileInUse(()=>void refresh(),300000);window.addEventListener('focus',refresh);return()=>{active=false;stop();window.removeEventListener('focus',refresh);};
  },[revision]);
  useEffect(()=>{
   const notice=adminTaskNotice();
