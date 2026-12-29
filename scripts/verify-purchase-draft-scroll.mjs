@@ -135,6 +135,7 @@ async function open(width, height) {
     assert(point.hit, `${label} が画面の中で押せる場所にありません（${Math.round(point.x)}, ${Math.round(point.y)}）`);
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: 'left', clickCount: 1 });
   };
+  // 見た目も確かめたいときは SCREENSHOT_LOG=1 で、画像（JPEG・base64）を記録に出す。
   const shot = async name => {
     if (!process.env.SCREENSHOT_LOG) return;
     const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 45 });
