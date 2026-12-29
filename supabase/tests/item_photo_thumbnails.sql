@@ -40,15 +40,17 @@ do $$declare photo uuid;begin
  if (select thumb_path from app.item_photos where id=photo)<>'T998771/thumbs/a.jpg' then raise exception 'thumb not stored';end if;
 end $$;
 
--- Moving to Google Drive (30 days after sale) removes the small version too.
+-- Moving to Google Drive (app.item_photo_keep_days() after sale) removes the small version too.
 set local request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
 do $$declare photo uuid;begin
  select p.id into photo from app.item_photos p join app.items i on i.id=p.item_id where i.lot_seq=998771;
  -- Skip workflow triggers: only the sold date matters to the archive rule.
  set local session_replication_role=replica;
- update app.items set status='販売済',sold_on=current_date-40,sold_price=2000 where lot_seq=998771;
- set local session_replication_role=origin;
+ update app.items set status='販売済',sold_on=(now() at time zone 'Asia/Tokyo')::date-app.item_photo_keep_days(),sold_price=2000 where lot_seq=998771;
  update app.item_photos set drive_file_id='drive-fixture' where id=photo;
+ if app.mark_item_photo_archived(photo) then raise exception 'archived before the kept days passed';end if;
+ update app.items set sold_on=(now() at time zone 'Asia/Tokyo')::date-app.item_photo_keep_days()-1 where lot_seq=998771;
+ set local session_replication_role=origin;
  if not app.mark_item_photo_archived(photo) then raise exception 'archive did not run';end if;
  if (select thumb_path from app.item_photos where id=photo) is not null then raise exception 'archived photo kept its thumb';end if;
  if app.register_item_photo_thumb(photo) is not null then raise exception 'archived photo got a thumb again';end if;

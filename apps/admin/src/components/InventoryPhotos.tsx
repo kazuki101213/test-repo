@@ -27,7 +27,7 @@ export default function InventoryPhotos({ itemId, sku, id }: { itemId: string; s
   return <section id={id} aria-label={`${sku}の商品写真`}>
     {error && <div className="error" role="alert">{error} <button type="button" className="btn" onClick={reload}>再読み込み</button></div>}
     {!error && photos === null && <p role="status">写真を読み込み中…</p>}
-    {archived.count > 0 && <p className="muted">売れてから30日を過ぎた写真{archived.count}枚はGoogleドライブに移しました。{archived.driveFolderUrl && <> <a href={archived.driveFolderUrl} target="_blank" rel="noopener noreferrer">Googleドライブで見る</a></>}</p>}
+    {archived.count > 0 && <p className="muted">販売済の商品の写真{archived.count}枚はGoogleドライブに移しました。{archived.driveFolderUrl && <> <a href={archived.driveFolderUrl} target="_blank" rel="noopener noreferrer">Googleドライブで見る</a></>}</p>}
     {photos?.length === 0 && archived.count === 0 && <p className="muted">登録された商品写真はありません。</p>}
     {!!photos?.length && <div className="photo-review-gallery inventory-photo-gallery">
       {photos.map((photo, index) => <a href={photo.url} target="_blank" rel="noopener noreferrer" key={photo.id}>
