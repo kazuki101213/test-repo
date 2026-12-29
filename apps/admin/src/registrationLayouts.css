@@ -117,6 +117,16 @@ html:has(.kept-page:not([hidden]) .registration-workspace) { scrollbar-gutter:st
 @media screen and (min-width:1280px) {
  .layout .inventory-purchase-panel { box-sizing:border-box; max-height:calc(calc(100 * var(--app-vh,1dvh)) - var(--purchase-panel-top, 146px) - 16px); }
 }
+/* 2026-12-29 ユーザー指示：仕入れリストの「反映」で画面を上に戻さない。
+   幅1280px以上は一覧の右に、それより狭い画面は一覧の上に重ねて出す（下の一覧の位置は動かない）。 */
+.layout .inventory-draft-panel-head { display:flex; justify-content:flex-end; position:sticky; top:0; z-index:6; margin:0 0 4px; padding:6px 0; background:var(--surface); }
+@media screen and (min-width:1280px) {
+ .layout .inventory-draft-panel ~ .inventory-purchase-panel { display:none; }
+}
+@media screen and (max-width:1279px) {
+ .layout .inventory-purchase-panel.inventory-draft-panel { position:fixed; inset:0; z-index:75; margin:0; border:0; border-radius:0; box-sizing:border-box; overflow-y:auto; overscroll-behavior:contain; padding:0 max(14px, calc((100% - 760px) / 2)) calc(24px + env(safe-area-inset-bottom, 0px)); }
+ .layout .inventory-draft-panel-head { padding-top:calc(10px + env(safe-area-inset-top, 0px)); }
+}
 /* 予備の一覧（PCの表）の1行の高さは、納品アプリの予備と同じ39pxにそろえる（2026-12-07 ユーザー指定）。
    もとは右端の選択欄が44px固定で1行61pxだった。いったん26pxに詰めたあと、納品アプリ（文字15px・上下8px＝約39px）に合わせた。 */
 .layout .spare-table-scroll th { padding:8px; line-height:20px; vertical-align:middle; }

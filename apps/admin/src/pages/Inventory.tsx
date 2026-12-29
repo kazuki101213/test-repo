@@ -4,6 +4,7 @@ import {usePurchaseSync} from '../hooks/usePurchaseSync';
 import { staffDisplayName, deliveryStaffOptions, inventoryPurchaserOptions, purchaserChoices, inventorySiteStyle } from '@bussan/shared';
 import {useInventoryPage} from '../hooks/useInventoryPage';
 import { usePurchaseDrafts } from '../hooks/usePurchaseDrafts';
+import { useDraftPlace, type DraftPlace } from '../hooks/useDraftPlace';
 import ColoredSelect from '../components/ColoredSelect';
 import DateInput from '../components/DateInput';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -109,10 +110,14 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
   const [filtersOpen, setFiltersOpen] = useState(false);
   // 2026-12-03 ユーザー指示：スマホ版（幅760px以下、mobileApp.css と同じ）だけ、仕入れリストは最初から開いておく。
   const [draftsOpen, setDraftsOpen] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches);
+  // 仕入れリストの「反映」で開いた商品。手入力の「在庫登録」（purchaseOpen）とは別の枠に出す。
+  const [selectedPurchaseDraft, setSelectedPurchaseDraft] = useState<PurchaseDraft | null>(null);
+  const selectedDraftId = selectedPurchaseDraft?.id;
+  const purchaseShown = purchaseOpen || !!selectedPurchaseDraft;
   const purchasePanel = useRef<HTMLElement>(null);
+  const draftPanel = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!purchaseOpen) return;
-    const panel = purchasePanel.current;
+    const panel = draftPanel.current ?? purchasePanel.current;
     if (!panel) return;
     let frame = 0;
     const fit = () => {
@@ -130,10 +135,9 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
       window.removeEventListener('resize', scheduleFit);
       window.removeEventListener('scroll', scheduleFit);
     };
-  }, [purchaseOpen]);
+  }, [purchaseOpen, selectedDraftId]);
   const { rows: purchaseDrafts, setRows: setPurchaseDrafts, loading: draftsLoading, error: draftError, setError: setDraftError, updated: draftsUpdated, refresh: loadPurchaseDrafts } = usePurchaseDrafts(fetchPurchaseDrafts, draftsOpen);
   const purchaseSync = usePurchaseSync(loadPurchaseDrafts, me.role === 'admin');
-  const [selectedPurchaseDraft, setSelectedPurchaseDraft] = useState<PurchaseDraft | null>(null);
   const [dismissingDraft, setDismissingDraft] = useState<string | null>(null);
   const [savingDeliverer, setSavingDeliverer] = useState<string | null>(null);
   const [savingPurchaser, setSavingPurchaser] = useState<string | null>(null);
@@ -147,6 +151,22 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
   const load=async()=>{await inventory.refresh();};
+  // 2026-12-29 ユーザー指示「仕入れリストの反映をした時に…上に行かないようにしてほしい」：反映・登録・閉じるで見ていた位置を動かさない。
+  const draftPlace = useDraftPlace();
+  const openedPlace = useRef<DraftPlace | null>(null);
+  const [registeredCount, setRegisteredCount] = useState(0);
+  function openDraft(draft: PurchaseDraft) {
+    openedPlace.current = draftPlace.capture(draft.id);
+    draftPlace.hold(openedPlace.current);
+    setSelectedPurchaseDraft(draft);
+  }
+  function closeDraft() {
+    // 幅1279px以下では一覧の上に重ねて出すので、開いたときの位置に戻す。横に並べる幅では、今見ている位置のまま閉じる。
+    const overlaid = !!draftPanel.current && getComputedStyle(draftPanel.current).position === 'fixed';
+    draftPlace.hold(overlaid ? openedPlace.current : draftPlace.capture(selectedDraftId));
+    setSelectedPurchaseDraft(null);
+    if (!overlaid) setPurchaseOpen(false);
+  }
   useEffect(() => { fetchStaff().then(setStaff).catch(() => undefined); }, []);
   useEffect(() => { setVisibleCount(80); }, [queryField, query, purchasedFrom, purchasedTo, inventoryFilters, columnFilters, purchaserIds, assigneeFilterIds]);
   // 検索中（窓で読むとき）は読んだ分を全部並べる。全部を読むとき（項目フィルター）は、当たりの位置まで並べる。
@@ -278,11 +298,11 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
     : `${(activeColumnCount ? productCount(viewItems) : count).toLocaleString()}商品`;
   useEffect(() => { onCountChange?.(countLabel); }, [countLabel, onCountChange]);
   return (
-    <div className={`inventory-workspace${purchaseOpen ? ' with-purchase' : ''}${fullEditFor ? ' with-full-edit' : ''}`}>
+    <div className={`inventory-workspace${purchaseShown ? ' with-purchase' : ''}${fullEditFor ? ' with-full-edit' : ''}`}>
       <section className="inventory-list" aria-label="在庫">
       <div className="inventory-controls">
       <div className="inventory-registration-actions">
-        <button className="btn primary" aria-expanded={purchaseOpen} aria-controls="inventory-purchase-panel" onClick={() => { setFullEditFor(null); if (purchaseOpen) setSelectedPurchaseDraft(null); setPurchaseOpen(open => !open); }}>
+        <button className="btn primary" aria-expanded={purchaseShown} aria-controls="inventory-purchase-panel" onClick={() => { setFullEditFor(null); setSelectedPurchaseDraft(null); setPurchaseOpen(!purchaseShown); }}>
           在庫登録
         </button>
         {me.role === 'admin' && <AmazonSalesSync onApplied={() => void load()} />}
@@ -321,8 +341,12 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
       </div>
       </div>
 
+      {selectedPurchaseDraft && <section key={selectedPurchaseDraft.id} ref={draftPanel} className="card inventory-purchase-panel inventory-draft-panel registration-sidebar" aria-label="在庫登録（仕入れリスト）" style={{ minWidth: 0 }}>
+        <div className="inventory-draft-panel-head"><button type="button" className="btn" onClick={closeDraft}>閉じる</button></div>
+        <NewPurchase me={me} draft={selectedPurchaseDraft} onSaved={() => { closeDraft(); setRegisteredCount(count => count + 1); loadPurchaseDrafts(); void load(); }} />
+      </section>}
       {purchaseOpen && <section ref={purchasePanel} id="inventory-purchase-panel" className="card inventory-purchase-panel registration-sidebar" aria-label="在庫登録" style={{ minWidth: 0 }}>
-        <NewPurchase key={selectedPurchaseDraft?.id ?? 'new'} me={me} draft={selectedPurchaseDraft} onSaved={() => { setSelectedPurchaseDraft(null); setPurchaseOpen(false); loadPurchaseDrafts(); void load(); }} />
+        <NewPurchase me={me} registeredCount={registeredCount} onSaved={() => { setPurchaseOpen(false); loadPurchaseDrafts(); void load(); }} />
       </section>}
 
       {fullEditFor && <InventoryFullEditDialog key={fullEditFor.id} item={fullEditFor} staff={staff} canDelete={me.role === 'admin'} onClose={() => setFullEditFor(null)} onSaved={() => { setFullEditFor(null); void load(); }} />}
@@ -337,7 +361,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
         {purchaseSync.error && <div className="error">{purchaseSync.error}</div>}
         {draftError && <div className="error">仕入れリストを読み込めませんでした: {draftError}</div>}
         {purchaseDrafts.length > 0 ? <div className="scroll"><table className="purchase-draft-table"><thead><tr><th>購入日</th><th>商品情報</th><th>仕入担当者</th><th>納品担当者</th><th>仕入先</th><th>購入金額</th><th>商品ID<br />追跡</th><th>販売想定価格</th><th>振込想定金額</th><th>操作</th></tr></thead><tbody>
-          {purchaseDrafts.map(draft => <tr key={draft.id}><td>{draft.purchased_at || (draft.marketplace === 'ヤフオク' ? <span title={`支払い日がまだ分かりません${draft.won_on ? `（落札日 ${draft.won_on}）` : ''}。支払い画面を開くと入ります`}>—</span> : '要入力')}</td><td><a title={draft.title} href={draft.marketplace_url} target="_blank" rel="noreferrer">{Array.from(draft.title).slice(0, 20).join('')}</a>{draftFillLink(draft)}<div className="purchase-draft-product-meta">型番 {draft.model_no || '未特定'} / 品番 {draft.product_no ?? '未特定'} / ASIN {draft.asin || '未特定'}</div><div className="purchase-draft-product-meta" title="商品リストのサイズ区分（ブルーレイ・モニター・Amazonの区分）と題名で決めた作業ライン">作業ライン {accessoryKindOf(draft) ? '付属品' : draft.work_stream ? WORK_STREAM_LABELS[draft.work_stream] : '未判定'}</div>{draft.variant_reason && <div className="purchase-draft-product-meta" title="同じ型番の色違い・種類違いの選択、または題名・説明文で決まらない型番を、写真・説明文で Gemini が判定した結果">写真の判定：{draft.variant_reason}</div>}</td><td><select className="purchase-draft-deliverer" aria-label="仕入担当者" value={draft.purchaser_id ?? ''} disabled={savingPurchaser !== null} onChange={event => void changeDraftPurchaser(draft.id, event.target.value || null)}>
+          {purchaseDrafts.map(draft => <tr key={draft.id} data-draft-id={draft.id}><td>{draft.purchased_at || (draft.marketplace === 'ヤフオク' ? <span title={`支払い日がまだ分かりません${draft.won_on ? `（落札日 ${draft.won_on}）` : ''}。支払い画面を開くと入ります`}>—</span> : '要入力')}</td><td><a title={draft.title} href={draft.marketplace_url} target="_blank" rel="noreferrer">{Array.from(draft.title).slice(0, 20).join('')}</a>{draftFillLink(draft)}<div className="purchase-draft-product-meta">型番 {draft.model_no || '未特定'} / 品番 {draft.product_no ?? '未特定'} / ASIN {draft.asin || '未特定'}</div><div className="purchase-draft-product-meta" title="商品リストのサイズ区分（ブルーレイ・モニター・Amazonの区分）と題名で決めた作業ライン">作業ライン {accessoryKindOf(draft) ? '付属品' : draft.work_stream ? WORK_STREAM_LABELS[draft.work_stream] : '未判定'}</div>{draft.variant_reason && <div className="purchase-draft-product-meta" title="同じ型番の色違い・種類違いの選択、または題名・説明文で決まらない型番を、写真・説明文で Gemini が判定した結果">写真の判定：{draft.variant_reason}</div>}</td><td><select className="purchase-draft-deliverer" aria-label="仕入担当者" value={draft.purchaser_id ?? ''} disabled={savingPurchaser !== null} onChange={event => void changeDraftPurchaser(draft.id, event.target.value || null)}>
                 <option value="">未設定</option>
                 {purchaserChoices(staff.filter(person => person.is_active && (person.role === 'admin' || person.role === 'purchaser')), draft.purchaser_id).map(person => <option key={person.id} value={person.id}>{staffDisplayName(person)}</option>)}
               </select></td><td>{draft.marketplace === 'ヤフオク'
@@ -352,7 +376,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
                 {draft.deliverer_id && !deliveryStaffOptions(staff, 'assignee').some(person => person.id === draft.deliverer_id) && <option value={draft.deliverer_id} disabled>{draftDelivererName(draft, staff)}</option>}
                 {deliveryStaffOptions(staff, 'assignee').map(person => <option key={person.id} value={person.id}>{staffDisplayName(person)}</option>)}
               </select>}</td><td><span className="inventory-label" style={inventorySiteStyle(draft.marketplace)}>{draft.account_label || siteDisplayName(draft.marketplace)}</span></td><td>{draft.cost_amount == null ? '要入力' : yen(draft.cost_amount)}</td><td>{draft.marketplace_item_id}{draft.remote_status && <span className={`purchase-draft-remote purchase-draft-remote-${draft.remote_status === 'あり' ? 'yes' : draft.remote_status === 'なし' ? 'no' : draft.remote_status === '写真相違' ? 'mismatch' : 'unknown'}`} title={draft.remote_reason ? `Gemini判定の根拠：${draft.remote_reason}` : 'Gemini判定（説明文にリモコンの記載なし）'}>リモコン{draft.remote_status}</span>}{draft.tracking_no && <div className="purchase-draft-product-meta">{draft.tracking_no}</div>}</td><td>{draft.planned_price == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_price)}</td><td>{draft.planned_payout == null ? (accessoryKindOf(draft) ? '付属品' : '未特定') : yen(draft.planned_payout)}</td><td><div className="purchase-draft-actions">
-            <button type="button" className="btn primary" onClick={() => { setSelectedPurchaseDraft(draft); setPurchaseOpen(true); window.scrollTo({ top: 0 }); }}>反映</button>
+            <button type="button" className="btn primary" onClick={() => openDraft(draft)}>反映</button>
             <button type="button" className="btn" disabled={dismissingDraft !== null} onClick={() => void excludeDraft(draft.id)}>{dismissingDraft === draft.id ? '削除中…' : '削除'}</button>
           </div></td></tr>)}
         </tbody></table></div> : !draftError && !draftsLoading && <p className="sub">未反映の購入履歴はありません。</p>}
@@ -366,7 +390,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
       {items.length > 0 && <InventoryOverview items={viewItems.slice(0,shownCount)} canPrice={me.role==='admin'} heading={filterHeading} rowClass={searching?jump.hitClass:undefined}
         openPhotosFor={openPhotosFor} onTogglePhotos={id=>setOpenPhotosFor(open=>open===id?null:id)}
         onEdit={(item,field)=>setEditFor({item,field})}
-        onFullEdit={item=>{setPurchaseOpen(false);setFullEditFor(item);}}
+        onFullEdit={item=>{setPurchaseOpen(false);setSelectedPurchaseDraft(null);setFullEditFor(item);}}
         onComment={item=>setExpandedComment({sku:item.sku,label:'納品担当者からのコメント',text:item.latest_comment??''})} />}
       {!loading && items.length > 0 && viewItems.length === 0 && <p className="empty" role="status">フィルターに一致する在庫はありません。フィルターの条件を変更するか、すべて解除してください。</p>}
       {inventory.error&&items.length>0&&<p className="error" role="alert">{inventory.error} <button type="button" className="btn" onClick={()=>void load()}>再読み込み</button></p>}
@@ -379,7 +403,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
       }} />}
 
 
-      {editFor && <InventoryFieldDialog key={`${editFor.item.id}:${editFor.field}`} item={editFor.item} field={editFor.field} staff={staff} onClose={() => setEditFor(null)} onSaved={() => { setEditFor(null); void load(); }} onFullEdit={() => { setPurchaseOpen(false); setFullEditFor(editFor.item); setEditFor(null); }} />}
+      {editFor && <InventoryFieldDialog key={`${editFor.item.id}:${editFor.field}`} item={editFor.item} field={editFor.field} staff={staff} onClose={() => setEditFor(null)} onSaved={() => { setEditFor(null); void load(); }} onFullEdit={() => { setPurchaseOpen(false); setSelectedPurchaseDraft(null); setFullEditFor(editFor.item); setEditFor(null); }} />}
       {expandedComment && <div className="inventory-edit-overlay" role="dialog" aria-modal="true" aria-label="コメント全文"><div className="card inventory-comment-panel"><h3>{expandedComment.sku} {expandedComment.label}</h3><p>{expandedComment.text}</p><button className="btn" onClick={() => setExpandedComment(null)}>閉じる</button></div></div>}
     </div>
   );
