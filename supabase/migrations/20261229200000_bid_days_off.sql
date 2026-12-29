@@ -28,25 +28,25 @@ insert into app.bid_assignments(staff_id, weekdays)
 insert into app.bid_assignments(staff_id, weekdays)
   select id, array[0]::smallint[] from app.staff where code='AA' and is_owner and exists (select 1 from app.bid_assignments);
 
--- 日ごとの一覧（先月〜再来月）：その日の担当と、作業日かどうか（is_workday）。is_owner でない行の is_workday=false の日は長部が入札する。SELECT で読む。画面の利用者には開けない。
+-- 日ごとの一覧（先月〜来月）：その日の担当と、作業日かどうか（is_workday）。is_owner でない行の is_workday=false の日は長部が入札する。SELECT で読む。画面の利用者には開けない。
 create view app.v_bid_days with (security_invoker = true) as
 select d.day::date as day, extract(dow from d.day)::integer as weekday, a.staff_id, coalesce(s.display_name, s.name) as staff_name, coalesce(s.is_owner, false) as is_owner,
   not coalesce(d.day::date = any(m.days), false) as is_workday, m.id is not null as month_sent, m.updated_at as sent_at
 from app.bid_assignments a
 join app.staff s on s.id = a.staff_id and s.is_active
 cross join lateral (select date_trunc('month', now() at time zone 'Asia/Tokyo') as this_month) t
-cross join lateral generate_series(t.this_month - interval '1 month', t.this_month + interval '3 months' - interval '1 day', interval '1 day') d(day)
+cross join lateral generate_series(t.this_month - interval '1 month', t.this_month + interval '2 months' - interval '1 day', interval '1 day') d(day)
 left join app.bid_days_off_months m on m.staff_id = a.staff_id and m.month = date_trunc('month', d.day)::date
 where extract(dow from d.day)::smallint = any(a.weekdays);
 revoke all on app.v_bid_days from public, anon, authenticated;
 
--- 1人分の内容（今月〜再来月）。画面用の中の部品で、直接は呼べない。
+-- 1人分の内容（今月と来月の2か月分。2026-12-29 ユーザー指示）。画面用の中の部品で、直接は呼べない。
 create function app.bid_calendar_for(p_staff uuid) returns jsonb
 language sql stable security definer set search_path='' as $$
   select jsonb_build_object(
     'staff_id', a.staff_id, 'staff_name', coalesce(s.display_name, s.name), 'today', (now() at time zone 'Asia/Tokyo')::date, 'weekdays', to_jsonb(a.weekdays),
     'months', (select jsonb_agg(jsonb_build_object('month', to_char(g.month, 'YYYY-MM'), 'days', coalesce(to_jsonb(m.days), '[]'::jsonb), 'sent_at', m.updated_at) order by g.month)
-      from generate_series(date_trunc('month', now() at time zone 'Asia/Tokyo'), date_trunc('month', now() at time zone 'Asia/Tokyo') + interval '2 months', interval '1 month') g(month)
+      from generate_series(date_trunc('month', now() at time zone 'Asia/Tokyo'), date_trunc('month', now() at time zone 'Asia/Tokyo') + interval '1 month', interval '1 month') g(month)
       left join app.bid_days_off_months m on m.staff_id = a.staff_id and m.month = g.month::date))
   from app.bid_assignments a join app.staff s on s.id = a.staff_id and s.is_active
   where a.staff_id = p_staff;
@@ -66,8 +66,8 @@ begin
   if v_weekdays is null then raise exception '入札の担当者だけが送れます' using errcode='42501'; end if;
   if p_month is null or p_month !~ '^\d{4}-(0[1-9]|1[0-2])$' then raise exception '月の形が正しくありません'; end if;
   v_month := (p_month || '-01')::date;
-  if v_month < date_trunc('month', v_today)::date or v_month > (date_trunc('month', v_today) + interval '2 months')::date then
-    raise exception '今月から再来月までの分だけ送れます';
+  if v_month < date_trunc('month', v_today)::date or v_month > (date_trunc('month', v_today) + interval '1 month')::date then
+    raise exception '今月と来月の分だけ送れます';
   end if;
   if p_days is null or cardinality(p_days) > 31 or exists (select 1 from unnest(p_days) d where d is null
       or date_trunc('month', d)::date <> v_month or not extract(dow from d)::smallint = any(v_weekdays)) then
@@ -88,7 +88,7 @@ begin
   return app.bid_calendar_for(v_staff);
 end $$;
 
--- 管理アプリのダッシュボード（管理者だけ）：長部以外の担当者の、今月〜再来月。
+-- 管理アプリのダッシュボード（管理者だけ）：長部以外の担当者の、今月と来月。
 create function app.bid_days_off_overview() returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 begin

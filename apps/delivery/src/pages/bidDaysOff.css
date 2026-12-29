@@ -4,7 +4,7 @@
 .bid-days-off { max-width: 520px; margin-inline: auto; }
 .bid-days-off h2 { margin: 0 0 6px; font-size: 18px; }
 .bid-days-off p { margin: 0 0 12px; line-height: 1.6; }
-.bid-days-off-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.bid-days-off-months { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
 .bid-days-off-months > .btn { width: 100% !important; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: auto !important; min-height: 48px !important; padding: 5px 4px !important; border-radius: 12px; line-height: 1.25; }
 .bid-days-off-months small { font-size: 11px; font-weight: 400; }
 .bid-days-off-months > .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }

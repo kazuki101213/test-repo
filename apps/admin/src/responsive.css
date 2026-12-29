@@ -402,9 +402,11 @@
 @media screen and (min-width:1024px) {
  .layout .management-dashboard > .extension-installs-card { grid-column:1 / -1; grid-row:7; margin-top:0 !important; }
  /* 2026-12-29 ユーザー指示：入札の作業日は横に引き伸ばさず、右の列の「日別売上」の下にスマホと同じくらいの大きさで入れる。担当者のいないアプリでは今までの並びのまま。 */
- .layout .management-dashboard > .bid-days-off-card { grid-column:9 / -1; grid-row:4; align-self:start; margin-top:0 !important; }
+ .layout .management-dashboard > .bid-days-off-card { grid-column:9 / -1; grid-row:4; align-self:stretch; margin-top:0 !important; }
  .layout .management-dashboard:has(> .bid-days-off-card) { grid-template-rows:auto auto auto minmax(auto,1fr); }
  .layout .management-dashboard:has(> .bid-days-off-card) .daily-sales { grid-row:3; }
+ /* 3列（動作不良・Amazonペイメント・作業日）の下の線をそろえる（2026-12-29 ユーザー指示）。いちばん長い列に合わせて、ほかの箱を下まで伸ばす。 */
+ .layout .management-dashboard:has(> .bid-days-off-card) .payout-summary-card { align-self:stretch; }
 }
 
 /* 2026-12-23 ユーザー指示：カードの引き落とし（4日・26日/27日）の前の営業日までの着金期限と、人ごとの振込額。案A・案Bを見比べる。 */
