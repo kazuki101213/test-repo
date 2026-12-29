@@ -17,8 +17,12 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: verify
+        run: node scripts/verify-bid-days-off-ui.mjs
       - run: node scripts/bid-samples.mjs
+        if: always()
       - name: 写真だけを一時的なブランチに置く
+        if: always()
         run: |
           git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
           git checkout --orphan samples-out && git rm -rfq --cached . && git add -f samples

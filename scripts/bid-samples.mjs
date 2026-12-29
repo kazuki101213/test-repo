@@ -161,7 +161,11 @@ try {
       if (card) await board.run(`(() => { const c = document.querySelector('.bid-days-off-card'); c.style.outline = '6px solid #e0302a'; c.style.outlineOffset = '3px'; c.scrollIntoView = () => {}; })()`);
       await board.picture('dashboard-' + (card ? 'after-' : 'before-') + device, true);
       if (card) console.log(device, JSON.stringify(await board.run(`(() => { const o = {}; for (const c of document.querySelectorAll('.card')) { const b = c.getBoundingClientRect(); if (b.width) o[(c.querySelector('h3')?.textContent ?? c.className).slice(0, 14)] = [b.x, b.y, b.width, b.height].map(Math.round); } return o; })()`)));
-      if (card) console.log('bottoms', JSON.stringify(await board.run(`['.invoice-tasks', '.payout-summary-card', '.bid-days-off-card'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().bottom))`)));
+      if (card) { const all = {}; const read = () => board.run(`['.invoice-tasks', '.payout-summary-card', '.bid-days-off-card'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().bottom))`);
+        all.そのまま = await read();
+        for (const q of ['.payout-summary-card', '.bid-days-off-card']) { await board.run(`(() => { const p = document.createElement('div'); p.id = 'pad'; p.style.height = '900px'; document.querySelector('${q}').append(p); })()`); await sleep(200); all[q] = await read(); await board.run(`document.getElementById('pad').remove()`); }
+        await board.run(`document.querySelectorAll('.payout-summary-card details').forEach(d => { d.open = false; })`); await sleep(200); all.内訳を閉じた = await read();
+        writeFileSync(`samples/bottoms-${device}.json`, JSON.stringify(all)); }
       board.close();
     }
     for (const [name, now, value] of [['12', '2026-12-29', months], ['01', '2027-01-04', { '2027-01': months['2027-01'], '2027-02': { days: [], sent_at: null } }]]) {
