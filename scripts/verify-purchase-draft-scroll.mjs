@@ -3,14 +3,13 @@
 // 接続先はこの中で立てる作り物だけ（本番のデータベースには触れない）。
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize } from 'node:path';
 
 const port = 41873, origin = `http://localhost:${port}`;
 const work = mkdtempSync(join(tmpdir(), 'draft-scroll-')), dist = join(work, 'dist');
-const shots = process.env.SCREENSHOT_DIR;
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 const built = spawnSync('pnpm', ['--dir', 'apps/admin', 'exec', 'vite', 'build', '--base', '/', '--outDir', dist, '--emptyOutDir'],
@@ -132,9 +131,9 @@ async function open(width, height) {
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: 'left', clickCount: 1 });
   };
   const shot = async name => {
-    if (!shots) return;
-    mkdirSync(shots, { recursive: true });
-    writeFileSync(join(resolve(shots), `${width}-${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    if (!process.env.SCREENSHOT_LOG) return;
+    const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 45 });
+    for (let n = 0; n < data.length; n += 4000) console.log(`SHOT ${width}-${name} ${data.slice(n, n + 4000)}`);
   };
   return { run, until, press, shot, problems, close: () => socket.close() };
 }

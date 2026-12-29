@@ -98,17 +98,7 @@ jobs:
 
       # 本物のChrome（ランナーに入っているもの）で、スマホ幅・パソコン幅の両方を見る
       - name: 仕入れリストの反映で見ていた位置が動かない
-        env:
-          SCREENSHOT_DIR: ${{ runner.temp }}/draft-scroll
-        run: node scripts/verify-purchase-draft-scroll.mjs
-
-      - name: 確認中の画面（一時）
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: draft-scroll
-          path: ${{ runner.temp }}/draft-scroll
-          if-no-files-found: ignore
+        run: SCREENSHOT_LOG=1 node scripts/verify-purchase-draft-scroll.mjs
 
       # 3アプリ化 第2段階：お二人のアプリを、お試しの接続先で作れること・長部の接続先が混ざらないことを確かめる
       - name: お二人のアプリを同じプログラムから作る
