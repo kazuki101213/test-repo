@@ -10,7 +10,7 @@ function fixture({auth=true,active=true,role='deliverer',configured=true,linked=
  const client={auth:{getUser:async()=>({data:{user:auth?{id:'self'}:null}})},from(table){const query={select(){return query;},eq(field,value){state.lastFilter={table,field,value};return query;},maybeSingle:async()=>({data:table==='profiles'?{staff_id:'own-staff'}:table==='staff'?{id:'own-staff',role,is_active:active}:table==='delivery_line_settings'?{enabled}:linked?{linked_at:'2026-10-24',blocked:false}:null,error:null})};return query;},rpc:async(name,args)=>{state.rpc.push({name,args});return {data:name==='delivery_push_config'?{delivery_push_dispatch_token:'private-dispatch'}:name==='claim_delivery_line'?rows:name==='prepare_delivery_line_message'?prepare:name==='record_staff_bid_report'?'2026-12-28T08:40:00Z':name==='handle_delivery_line_event',error:null};}};
  const shippingRpc=client.rpc;
  client.rpc=async(name,args)=>{
-  if(name==='line_destination'){state.rpc.push({name,args});return{data:{sentTo:null,user:'U'+'1'.repeat(32),group:null,...destination},error:null};}
+  if(name==='line_destination'){state.rpc.push({name,args});return{data:{sentTo:null,user:args.p_kind==='invoice'?invoiceRecipients[args.p_id]:'U'+'1'.repeat(32),group:null,...destination},error:null};}
   if(name==='fix_line_destination'){state.rpc.push({name,args});return{data:args.p_to,error:null};}
   if(name==='refuse_line_group'){state.rpc.push({name,args});return{data:'11111111-2222-4333-8444-555555555555',error:null};}
   if(name==='line_group_staff_candidate'){state.rpc.push({name,args});return{data:line.candidate?[line.candidate]:[],error:null};}
@@ -173,6 +173,18 @@ test('Invoice dispatch sends each approved amount and protected link only to its
  assert.equal(timeout.state.calls[0].init.body,timeout.state.calls[1].init.body);
  assert.equal(timeout.state.calls[0].init.headers['X-Line-Retry-Key'],timeout.state.calls[1].init.headers['X-Line-Retry-Key']);
  assert.equal(timeout.state.rpc.at(-1).args.p_state,'pending');
+});
+
+test('Invoice approval goes only to the bound group, or only to the person when the group cannot be used',async()=>{
+ const row={invoice_id:'872a63bb-6095-43af-98be-7fb1a0623ac4',lease:'lease-a',retry_key:'63004842-ad1d-4d5c-8c57-6556d9ba98ae',staff_name:'担当者A',billing_month:'2026-10',total:21970};
+ const user='U'+'a'.repeat(32),group='C'+'a'.repeat(32);
+ for(const [line,expected] of [[{},[group]],[{used:159},[user]],[{member:false},[user]],[{groupStatus:403},[group,user]]]){
+  const f=fixture({invoiceRows:[row],invoiceRecipients:{[row.invoice_id]:user},destination:{group},line});
+  await f.request('dispatch-invoice-approvals',{'x-delivery-dispatch':'private-dispatch'});
+  assert.deepEqual(f.state.calls.filter(call=>call.url.endsWith('/push')).map(call=>JSON.parse(call.init.body).to),expected);
+  assert.deepEqual({...f.state.rpc.find(call=>call.name==='fix_line_destination').args},{p_kind:'invoice',p_id:row.invoice_id,p_lease:'lease-a',p_to:expected[0]});
+  assert.equal(f.state.rpc.at(-1).args.p_state,'sent');
+ }
 });
 
 test('Invoice approval adds the stalled-items list as a second message only when there is one',async()=>{

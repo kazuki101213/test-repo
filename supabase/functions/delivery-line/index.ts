@@ -50,7 +50,7 @@ async function pushLineMessage(recipient: string, messages: ReturnType<typeof sh
   });
   return result.status;
 }
-// 2026-12-29：発送のお願いと止まっている品物の連絡は、担当者と結び付いたグループへ送る（1か所だけ。請求書の承認は個別のまま）。
+// 2026-12-29：発送のお願い・止まっている品物・請求書の承認の連絡は、担当者と結び付いたグループへ送る（1か所だけ）。
 // グループは人数分の通数になる。無料枠を使い切らないよう、残りがこの数を下回るときは本人への個別（1通）にする。
 const quotaReserve = 40;
 async function lineRead(path: string) {
@@ -71,7 +71,7 @@ async function groupReady(group: string, user: string) {
     return quota.limit === null || quota.used + people <= quota.limit - quotaReserve;
   } catch { return false; } // 確かめられないときは、これまでどおり本人へ送る。
 }
-async function deliverToStaff(kind: 'shipment' | 'notice', id: string, lease: string, messages: ReturnType<typeof shippingMessages>, retryKey: string): Promise<number | null> {
+async function deliverToStaff(kind: 'shipment' | 'notice' | 'invoice', id: string, lease: string, messages: ReturnType<typeof shippingMessages>, retryKey: string): Promise<number | null> {
   const key = { p_kind: kind, p_id: id, p_lease: lease };
   const options = await rpc('line_destination', key);
   if (!options?.user) return null;
@@ -98,8 +98,8 @@ async function dispatchInvoiceApprovals() {
       const messages = invoiceApprovalMessages(row);
       const recipient = await rpc('invoice_approval_line_recipient', key);
       if (typeof recipient === 'string' && /^U[0-9a-f]{32}$/.test(recipient)) {
-        status = await pushLineMessage(recipient, messages, row.retry_key);
-        state = dispatchState(status);
+        status = await deliverToStaff('invoice', row.invoice_id, row.lease, messages, row.retry_key);
+        state = status === null ? 'pending' : dispatchState(status);
       }
     } catch { /* Leave the same retry key for network or database failures. */ }
     await rpc('finish_invoice_approval_line', { ...key, p_state: state, p_status: status });
