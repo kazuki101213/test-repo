@@ -9,6 +9,7 @@ import {yahooTrackingPage,yahooTrackingFallback} from './yahoo-tracking-fallback
 import {paceNavigation} from './navigation-pacing.js';
 import {pacedTabs} from './navigation-pacing.js';
 import {runPurchaseRefresh} from './purchase-refresh.js';
+import {runYahooPaidDates} from './yahoo-paid-date.js';
 import {yahooReceiptContactFlow} from './yahoo-workflow.js';
 import {yahooReceiptPage} from './yahoo-receipt.js';
 import {runSellerReadOnlyInspection,selectProfileRequest} from './seller-inspection.js?v=0.1.143';
@@ -356,6 +357,9 @@ chrome.runtime.onMessage.addListener((m,sender,respond)=>{
 });
 chrome.runtime.onInstalled.addListener(()=>void initialize());
 chrome.runtime.onStartup.addListener(()=>void initialize().then(resumeLauncherRecovery).then(due).then(step).catch(e=>log('error',e.message)));
+// 2026-12-29：ヤフオクの支払い日を1時間おきに確かめる。タブを使わないので、ほかの作業を待たせない・止めない。
+async function checkYahooPaidDates(){const s=await getSettings();if(s.mode!=='diagnostic'&&!(await STORE.get('authProblem')).authProblem)await runYahooPaidDates({accounts:s.accounts,rpc,storage:STORE,log});}
+chrome.alarms.onAlarm.addListener(a=>{if(a.name==='fm:pulse')void checkYahooPaidDates().catch(e=>log('info','支払い日の確認: '+e.message));});
 chrome.alarms.onAlarm.addListener(a=>{if(['fm:seller-patrol','fm:seller-patrol-retry'].includes(a.name)){void (async()=>{if(a.name==='fm:seller-patrol')try{await markLinePatrolDue(STORE,a.scheduledTime||Date.now());}catch(e){await log('error','LINE巡回の予約: '+e.message);}if(initializationPending)await initialization.catch(()=>{});await runSellerWork({patrol:true});})().catch(e=>log('error',e.message));return;}if(a.name==='fm:work'){void (async()=>{if(initializationPending)await initialization.catch(()=>{});try{await step();if(!(await STORE.get('job')).job){await processAppPurchaseSync();await due();await step();await runSellerWork({checkQueues:false});}}finally{await syncActiveWork();}})().catch(e=>log('error',e.message));return;}if(a.name==='fm:update'){void checkPackageUpdate({runtime:chrome.runtime,storage:STORE,fetchFile:fetch,busy:()=>busy||sellerBusy,record:log}).catch(e=>log('error','更新確認: '+e.message));return;}if(a.name.startsWith('fm:'))void (async()=>{if(initializationPending)await initialization.catch(()=>{});if(a.name!=='fm:pulse')await schedule(a.name);await runPendingDiagnostic();if(!busy&&await recoverConnection())await applyProductionPlan();await resumeLauncherRecovery();await processPurchaseRefreshRequest();await processDesktopLaunchRequest();await repairImportedTitles();await retryYahooTrackingRepair();await retryBuyerReceiptRepair();await retryRakumaRepair();await applyRequestedReceiptTime();await inspectMercariReceiptReadinessOnce();await processAppPurchaseSync();await due();await step();await runSellerWork();})().catch(e=>log('error',e.message));});
 void initialize().catch(e=>log('error',e.message));
 
