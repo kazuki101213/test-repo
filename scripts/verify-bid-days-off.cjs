@@ -1,4 +1,4 @@
-// 2026-12-29：入札できない日（納品アプリの入力画面と、管理アプリの表示）の日付の計算と、出す相手。
+// 2026-12-29：入札の作業日（納品アプリの入力画面と、管理アプリの表示）の日付の計算と、出す相手。
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
 const m={exports:{}};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('packages/shared/src/bidDaysOff.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:m.exports,Date,Intl,Object,Array,Number,String});
@@ -19,10 +19,11 @@ assert.equal(b.firstBidMonth(cal('2026-12-29',{'2027-01':'x','2027-02':'x'})),'2
 assert.equal(b.firstBidMonth(cal('2026-12-31')),'2027-01','入力できる日の残っていない月は出さない');
 const app=fs.readFileSync('apps/delivery/src/App.tsx','utf8');
 assert.match(app,/bidContractor = session\.staff\.can_use_bid_calculator === true;/);
-assert.match(app,/tab==='bid-calculator'&&bidContractor&&<nav[^>]*>[\s\S]{0,400}?>計算ツール<\/button>\s*<button[^\n]*>できない日<\/button>/,'入札を頼んでいる担当者だけに、入札計算ツールの中のタブを出す');
+assert.match(app,/tab==='bid-calculator'&&bidContractor&&<nav[^>]*>[\s\S]{0,400}?>計算ツール<\/button>\s*<button[^\n]*>作業日<\/button>/,'入札を頼んでいる担当者だけに、入札計算ツールの中のタブを出す');
 assert(!/data-tab="bid-days-off"/.test(app),'下のメニューは増やさない');
 const page=fs.readFileSync('apps/delivery/src/pages/BidDaysOff.tsx','utf8');
-assert(!/来られない|休み/.test(page),'言葉は「できない日」');
+assert(!/来られない|できない日|休み/.test(page),'言葉は「作業日」');
+assert.equal(b.bidWorkDays('2027-01',[1,3,5],['2027-01-06','2027-01-15']).map(day=>Number(day.slice(8))).join(),'1,4,8,11,13,18,20,22,25,27,29');
 assert.match(fs.readFileSync('apps/admin/src/pages/Dashboard.tsx','utf8'),/\{isAdmin && <BidDaysOffCard \/>\}/,'管理者だけに出す');
 for(const file of ['apps/admin/public/sw.js','apps/delivery/public/sw.js','apps/admin/src/taskNotice.ts'])assert(fs.readFileSync(file,'utf8').includes("'bid_days_off'"),file);
 console.log('PASS: bid days off');

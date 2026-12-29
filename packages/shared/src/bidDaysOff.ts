@@ -1,4 +1,5 @@
-// 2026-12-29：ヤフオク入札の「できない日」（納品アプリで担当者が1か月ごとに送り、管理アプリで見る）。
+// 2026-12-29：ヤフオク入札の「作業日」（納品アプリで担当者が1か月ごとに送り、管理アプリで見る）。
+// 担当の曜日は最初から全部が作業日。days に入るのは、担当の曜日のうち「作業しない日」だけ。
 export type BidMonth = { month: string; days: string[]; sent_at: string | null };
 export type BidCalendar = { staff_id: string; staff_name: string; today: string; weekdays: number[]; months: BidMonth[] };
 
@@ -7,6 +8,9 @@ const WEEKDAYS = '日月火水木金土';
 export const weekdayOf = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 export const bidDayLabel = (day: string) => `${Number(day.slice(8, 10))}日（${WEEKDAYS[weekdayOf(day)]}）`;
 export const bidDaysText = (days: readonly string[]) => days.length ? [...days].sort().map(bidDayLabel).join('、') : 'なし';
+// その月の作業日（担当の曜日から、作業しない日を除いたもの）。
+export const bidWorkDays = (month: string, weekdays: readonly number[], off: readonly string[]) =>
+  bidMonthWeeks(month).flat().filter((day): day is string => day !== null && weekdays.includes(weekdayOf(day)) && !off.includes(day));
 export const bidMonthLabel = (month: string) => `${Number(month.slice(5, 7))}月`;
 export const bidWeekdaysText = (weekdays: readonly number[]) => [...weekdays].sort((a, b) => (a || 7) - (b || 7)).map(day => WEEKDAYS[day]).join('・');
 export function bidSentLabel(at: string): string {

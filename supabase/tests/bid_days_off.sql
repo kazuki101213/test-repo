@@ -1,4 +1,4 @@
--- 2026-12-29：入札できない日。自分の担当の日だけ送れる・変更できる・管理者に知らせる・LINEのお願いは自動で動いていない。
+-- 2026-12-29：入札の作業日。自分の担当の日だけ送れる・変更できる・管理者に知らせる・LINEのお願いは自動で動いていない。
 begin;
 do $test$
 declare mm uuid; hh uuid; aa uuid; u_mm uuid := gen_random_uuid(); u_hh uuid := gen_random_uuid(); u_aa uuid; r jsonb; nm date; d1 date; d2 date; bad date; n integer; msg text; v uuid;
@@ -39,15 +39,15 @@ begin
  select count(*) into n from app.admin_push_events where kind='bid_days_off' and staff_id=aa; if n<>1 then raise exception 'the owner was not told once: %',n; end if;
  select id into v from app.bid_days_off_months where staff_id=mm;
  msg := app.bid_days_off_message(v);
- if position('日（月）、' in msg)=0 or position('日（水）です。' in msg)=0 then raise exception 'wrong message: %',msg; end if;
+ if position('月の作業日が届きました。作業しない日は ' in msg)=0 or position('日（月）、' in msg)=0 or position('日（水）です。' in msg)=0 then raise exception 'wrong message: %',msg; end if;
  perform app.save_my_bid_days_off(to_char(nm,'YYYY-MM'),array[d1,d2]);
  if (select count(*) from app.admin_push_events where kind='bid_days_off' and staff_id=aa)<>1 then raise exception 'the same days were notified twice'; end if;
- if (select count(*) from app.v_bid_days where staff_id=mm and unavailable)<>2 or not exists (select 1 from app.v_bid_days where staff_id=aa and is_owner and weekday=0 and not unavailable)
+ if (select count(*) from app.v_bid_days where staff_id=mm and not is_workday)<>2 or not exists (select 1 from app.v_bid_days where staff_id=aa and is_owner and weekday=0 and is_workday)
    or exists (select 1 from app.v_bid_days where staff_id=mm and weekday not in (1,3,5)) then raise exception 'the day list is wrong'; end if;
 
  -- 変更と「なし」。通知は新しい内容の1通だけが送れる。
  perform app.save_my_bid_days_off(to_char(nm,'YYYY-MM'),'{}');
- if app.bid_days_off_message(v) not like '%「なし」に変わりました。' then raise exception 'wrong changed message: %',app.bid_days_off_message(v); end if;
+ if app.bid_days_off_message(v) not like '%月の作業日が変わりました。作業しない日はありません。' then raise exception 'wrong changed message: %',app.bid_days_off_message(v); end if;
  delete from app.delivery_push_subscriptions;
  insert into app.delivery_push_subscriptions(staff_id,app_kind,endpoint,p256dh,auth,base_url,enabled,created_at) values (aa,'admin','https://web.push.apple.com/bid-test','k','a','https://bussan-admin.vercel.app/',true,now()-interval '1 day');
  select count(*) filter (where c.eligible) into n from app.claim_admin_push() c where c.kind='bid_days_off';

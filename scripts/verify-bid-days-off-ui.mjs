@@ -1,4 +1,4 @@
-// 2026-12-29：入札できない日。ビルドした2つのアプリを本物のChromeで開き、
+// 2026-12-29：入札の作業日。ビルドした2つのアプリを本物のChromeで開き、
 // 納品アプリ（スマホ幅・パソコン幅）で日を押して送れること、管理アプリのダッシュボードに出ることを確かめる。
 // 接続先はこの中で立てる作り物だけ（本番のデータベースには触れない）。見た目は SCREENSHOT_LOG=1 で記録に出す。
 import assert from 'node:assert/strict';
@@ -114,7 +114,8 @@ try {
     await page.until('計算ツール', `document.querySelector('.bid-calculator-frame')?.getBoundingClientRect().height > 300`);
     assert.equal(await page.run(`document.querySelectorAll('.app-navigation-bar nav button').length`), 4, '下のメニューは増やさない');
     await page.shot('0-calculator');
-    await page.press('できない日のタブ', button('.delivery-stock-navigation', 'できない日'));
+    await page.press('作業日のタブ', button('.delivery-stock-navigation', '作業日'));
+    await page.until('最初は全部が作業日', `document.querySelectorAll('.bid-days-off-calendar button[aria-pressed="true"]').length === 13`);
     await page.until('1月のカレンダー', day('1月6日（水）'));
     assert.equal(await page.run(`document.querySelectorAll('.bid-days-off-calendar button').length`), 13, '月・水・金だけが押せる');
     await page.shot('1-open');
@@ -122,9 +123,9 @@ try {
     // パソコン幅は画面全体が縮むので（1280pxで約2/3）、指で押すスマホ幅だけ44px以上にする。
     assert(size.h >= (width <= 760 ? 44 : 36) && size.w >= 36, `幅${width}：日のボタンが小さすぎます ${JSON.stringify(size)}`);
     await page.press('8日', day('1月8日（金）'));
-    await page.until('選んだ日', `document.querySelector('.bid-days-off-summary').textContent === '1月のできない日：6日（水）、8日（金）'`);
-    await page.press('送る', button('.bid-days-off', '1月分を送る'));
-    await page.until('送った知らせ', `document.querySelector('.bid-days-off-done')?.textContent === '1月分を送りました。'`);
+    await page.until('選んだ日', `document.querySelector('.bid-days-off-summary').textContent === '1月の作業日：11日作業しない日：6日（水）、8日（金）'`);
+    await page.press('送る', button('.bid-days-off', '1月の作業日を送る'));
+    await page.until('送った知らせ', `document.querySelector('.bid-days-off-done')?.textContent === '1月の作業日を送りました。'`);
     assert.deepEqual(saved, [{ p_month: '2027-01', p_days: ['2027-01-06', '2027-01-08'] }]);
     assert(await page.run(`${button('.bid-days-off', '送信済み')}?.disabled`), '同じ内容は二度送れない');
     await page.shot('2-sent');
@@ -133,10 +134,10 @@ try {
     await page.press('変更を送る', button('.bid-days-off', '変更を送る'));
     await page.until('変更した', `document.querySelector('.bid-days-off-done')`);
     assert.deepEqual(saved[1], { p_month: '2027-01', p_days: ['2027-01-06'] });
-    // できない日のない月。過ぎた日は押せない。
+    // 全部作業する月。過ぎた日は押せない。
     await page.press('2月', button('.bid-days-off-months', '2月'));
-    await page.press('なしで送る', button('.bid-days-off', '「2月はできない日なし」で送る'));
-    await page.until('2月を送った', `document.querySelector('.bid-days-off-done')?.textContent === '2月分を送りました。'`);
+    await page.press('そのまま送る', button('.bid-days-off', '2月の作業日を送る'));
+    await page.until('2月を送った', `document.querySelector('.bid-days-off-done')?.textContent === '2月の作業日を送りました。'`);
     assert.deepEqual(saved[2], { p_month: '2027-02', p_days: [] });
     await page.press('12月', button('.bid-days-off-months', '12月'));
     await page.until('12月28日は押せない', `${day('12月28日（月）')}?.disabled && !${day('12月30日（水）')}.disabled`);
@@ -145,7 +146,7 @@ try {
     await page.press('計算ツールに戻る', button('.delivery-stock-navigation', '計算ツール'));
     await page.until('計算ツールに戻った', `document.querySelector('.bid-calculator-frame')?.getBoundingClientRect().height > 300 && !document.querySelector('.bid-days-off')?.getClientRects().length`);
     page.close();
-    const linked = await open(width, height, '/#bid-days-off');
+    const linked = await open(width, height, '/#bid-work-days');
     await linked.until('LINEから直接開く', `document.querySelector('.bid-days-off-calendar')`);
     linked.close();
     console.log(`PASS 納品アプリ 幅${width}`);
@@ -153,10 +154,10 @@ try {
   app = 'admin'; months['2027-01'] = { days: ['2027-01-06', '2027-01-08'], sent_at: '2026-12-29T11:00:00Z' };
   for (const [width, height] of [[390, 844], [1280, 900]]) {
     const page = await open(width, height, '/?taskKind=bid_days_off');
-    await page.until('できない日', `document.querySelector('.bid-days-off-card')?.textContent.includes('6日（水）、8日（金）（12/29 20:00）')`);
+    await page.until('作業日', `document.querySelector('.bid-days-off-card')?.textContent.includes('1・4・11・13・15・18・20・22・25・27・29日（計11日）6日（水）、8日（金）12/29 20:00に届きました')`);
     assert(await page.run(`document.querySelector('.bid-days-off-card').textContent.includes('まだ届いていません')`));
     const box = await page.run(`(() => { const card = document.querySelector('.bid-days-off-card'), b = card.getBoundingClientRect(); const over = [...document.querySelectorAll('.management-dashboard .card')].filter(o => o !== card && !card.contains(o)).some(o => { const c = o.getBoundingClientRect(); return c.width && c.left < b.right - 1 && c.right > b.left + 1 && c.top < b.bottom - 1 && c.bottom > b.top + 1; }); return { width: b.width, over }; })()`);
-    assert(box.width > width * 0.8 && !box.over, `幅${width}：管理アプリのカードの置き場所がおかしいです ${JSON.stringify(box)}`);
+    assert((width <= 760 ? box.width > width * 0.8 : box.width > width * 0.25 && box.width < width * 0.4) && !box.over, `幅${width}：管理アプリのカードの置き場所がおかしいです ${JSON.stringify(box)}`);
     await sleep(500); await page.shot('3-admin');
     assert.deepEqual(page.problems, [], `幅${width}：管理アプリで例外が出ました`);
     page.close();

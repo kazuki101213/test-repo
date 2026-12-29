@@ -22,8 +22,8 @@ Deno.test('admin notifications retain their task target and app scope', () => {
   assertEquals(action.taskId,'task');
   assertEquals(notificationPayload({...row,kind:'malfunction'}).body,'【2198】動作不良の報告が届きました。');
   assertEquals(notificationPayload({...row,kind:'photo_review'}).body,'【2198】写真確認のタスクが追加されました。');
-  const bid=notificationPayload({...row,kind:'bid_days_off',billing_month:'2027-01-01',task_name:'株式会社吉光：1月の入札できない日は 6日（水）です。'});
-  assertEquals([bid.body,bid.kind,bid.tag],['株式会社吉光：1月の入札できない日は 6日（水）です。','bid_days_off','admin-bid-days-off-2027-01-01']);
+  const bid=notificationPayload({...row,kind:'bid_days_off',billing_month:'2027-01-01',task_name:'株式会社吉光：1月の作業日が届きました。作業しない日は 6日（水）です。'});
+  assertEquals([bid.body,bid.kind,bid.tag],['株式会社吉光：1月の作業日が届きました。作業しない日は 6日（水）です。','bid_days_off','admin-bid-days-off-2027-01-01']);
   const invoice={...row,kind:'invoice',invoice_staff_id:'staff',billing_month:'2026-10-01',owner_name:'担当者'};
   assertEquals(notificationPayload(invoice).tag,notificationPayload({...invoice,kind:'receipts'}).tag);
   assertEquals(notificationPayload({...row,app_kind:'delivery',kind:'reply'}).body,'【2198】動作不良への返信があります。');

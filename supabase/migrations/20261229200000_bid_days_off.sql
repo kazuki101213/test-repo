@@ -1,6 +1,7 @@
--- 2026-12-29 ユーザー指示：ヤフオク入札は吉光さんが月・水・金、長部が日曜。吉光さんが月・水・金のうち「できない日」を1か月ごとに納品アプリで入力する。
+-- 2026-12-29 ユーザー指示：ヤフオク入札は吉光さんが月・水・金、長部が日曜。吉光さんが自分の「作業日」を1か月ごとに納品アプリで送る。
+-- 担当の曜日は最初から全部が作業日で、作業しない日だけ外す。表に残すのは「作業しない日」（作業日＝担当の曜日から除いたもの）。
 -- 送ったあとも変更できる（過ぎた日だけは変えられない）。送った・変わったときは管理アプリの通知で長部に知らせ、ダッシュボードにも出す。
--- 1人・1か月で1行。days が空＝その月は「できない日なし」と送った。行がない＝まだ届いていない。
+-- 1人・1か月で1行。days が空＝その月は担当の日を全部作業する。行がない＝まだ届いていない。
 create table app.bid_assignments (
   staff_id uuid primary key references app.staff(id) on delete cascade,
   weekdays smallint[] not null check (cardinality(weekdays) between 1 and 7 and weekdays <@ array[0,1,2,3,4,5,6]::smallint[]),
@@ -17,7 +18,7 @@ create table app.bid_days_off_months (
   updated_at timestamptz not null default now(),
   unique (staff_id, month)
 );
-comment on table app.bid_days_off_months is '入札できない日（1人・1か月で1行）。days が空なら「できない日なし」と送った月。';
+comment on table app.bid_days_off_months is '入札の担当の曜日のうち、作業しない日（1人・1か月で1行）。days が空なら全部作業する月。';
 alter table app.bid_assignments enable row level security;
 alter table app.bid_days_off_months enable row level security;
 revoke all on app.bid_assignments, app.bid_days_off_months from public, anon, authenticated;
@@ -27,10 +28,10 @@ insert into app.bid_assignments(staff_id, weekdays)
 insert into app.bid_assignments(staff_id, weekdays)
   select id, array[0]::smallint[] from app.staff where code='AA' and is_owner and exists (select 1 from app.bid_assignments);
 
--- 日ごとの一覧（先月〜再来月）：その日の担当と、できない日かどうか。お知らせの定期実行がここを SELECT で読む。画面の利用者には開けない。
+-- 日ごとの一覧（先月〜再来月）：その日の担当と、作業日かどうか（is_workday）。is_owner でない行の is_workday=false の日は長部が入札する。SELECT で読む。画面の利用者には開けない。
 create view app.v_bid_days with (security_invoker = true) as
 select d.day::date as day, extract(dow from d.day)::integer as weekday, a.staff_id, coalesce(s.display_name, s.name) as staff_name, coalesce(s.is_owner, false) as is_owner,
-  coalesce(d.day::date = any(m.days), false) as unavailable, m.id is not null as month_sent, m.updated_at as sent_at
+  not coalesce(d.day::date = any(m.days), false) as is_workday, m.id is not null as month_sent, m.updated_at as sent_at
 from app.bid_assignments a
 join app.staff s on s.id = a.staff_id and s.is_active
 cross join lateral (select date_trunc('month', now() at time zone 'Asia/Tokyo') as this_month) t
@@ -98,13 +99,12 @@ begin
     from app.bid_assignments a join app.staff s on s.id = a.staff_id and s.is_active where not coalesce(s.is_owner, false));
 end $$;
 
--- 通知の文。例：「株式会社吉光：1月の入札できない日は 6日（水）、8日（金）です。」2回目からは「〜に変わりました。」
+-- 通知の文。例：「株式会社吉光：1月の作業日が届きました。作業しない日は 6日（水）、8日（金）です。」2回目からは「変わりました」。
 create function app.bid_days_off_message(p_id uuid) returns text
 language sql stable security definer set search_path='' as $$
-  select coalesce(s.display_name, s.name) || '：' || extract(month from m.month)::integer || '月の入札できない日は'
-    || case when cardinality(m.days) = 0 then '「なし」'
-       else (select string_agg(extract(day from d)::integer || '日（' || substr('日月火水木金土', extract(dow from d)::integer + 1, 1) || '）', '、' order by d) from unnest(m.days) d) end
-    || case when m.version = 1 then 'です。' else 'に変わりました。' end
+  select coalesce(s.display_name, s.name) || '：' || extract(month from m.month)::integer || '月の作業日が' || case when m.version = 1 then '届きました。' else '変わりました。' end
+    || case when cardinality(m.days) = 0 then '作業しない日はありません。'
+       else '作業しない日は ' || (select string_agg(extract(day from d)::integer || '日（' || substr('日月火水木金土', extract(dow from d)::integer + 1, 1) || '）', '、' order by d) from unnest(m.days) d) || 'です。' end
   from app.bid_days_off_months m join app.staff s on s.id = m.staff_id where m.id = p_id;
 $$;
 
@@ -115,15 +115,15 @@ language plpgsql security definer set search_path='' as $$
 declare v_next date := (date_trunc('month', now() at time zone 'Asia/Tokyo') + interval '1 month')::date; v_count integer;
 begin
   insert into app.staff_line_notice_outbox(staff_id, body, link_id)
-  select s.id, 'お疲れ様です。' || extract(month from v_next)::integer || '月のヤフオク入札で、できない日の入力をお願いいたします。' || E'\n\n'
-    || '納品アプリの「入札計算ツール」にある「できない日」のタブで、できない日を押して送ってください。全部できる場合も、そのまま送っていただけると助かります。' || E'\n'
-    || 'https://test-repo-delivery.vercel.app/#bid-days-off', l.id
+  select s.id, 'お疲れ様です。' || extract(month from v_next)::integer || '月のヤフオク入札の作業日の確認をお願いいたします。' || E'\n\n'
+    || '納品アプリの「入札計算ツール」にある「作業日」のタブで、作業しない日だけ押して外し、送ってください。全部作業できる場合も、そのまま送っていただけると助かります。' || E'\n'
+    || 'https://test-repo-delivery.vercel.app/#bid-work-days', l.id
   from app.bid_assignments a
   join app.staff s on s.id = a.staff_id and s.is_active and not coalesce(s.is_owner, false)
   join app.line_groups g on g.staff_id = s.id and g.left_at is null
   join app.delivery_line_links l on l.staff_id = s.id and not l.blocked
   where not exists (select 1 from app.bid_days_off_months m where m.staff_id = s.id and m.month = v_next)
-    and not exists (select 1 from app.staff_line_notice_outbox o where o.staff_id = s.id and o.state in ('pending','sending') and position('#bid-days-off' in o.body) > 0);
+    and not exists (select 1 from app.staff_line_notice_outbox o where o.staff_id = s.id and o.state in ('pending','sending') and position('#bid-work-days' in o.body) > 0);
   get diagnostics v_count = row_count;
   return v_count;
 end $$;
