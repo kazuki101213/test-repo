@@ -95,7 +95,10 @@ begin
   if not coalesce(app.is_admin(), false) or not exists (select 1 from app.staff where id = app.current_staff_id() and is_active) then
     raise exception '管理者だけが見られます' using errcode='42501';
   end if;
-  return (select coalesce(jsonb_agg(app.bid_calendar_for(a.staff_id) order by s.code), '[]'::jsonb)
+  -- owner：担当者が作業しない日に入札する人（長部）。weekdays は長部の担当の曜日。
+  return (select coalesce(jsonb_agg(app.bid_calendar_for(a.staff_id) || jsonb_build_object('owner',
+      (select jsonb_build_object('name', coalesce(o.display_name, o.name), 'weekdays', to_jsonb(oa.weekdays))
+        from app.bid_assignments oa join app.staff o on o.id = oa.staff_id and o.is_active where coalesce(o.is_owner, false) limit 1)) order by s.code), '[]'::jsonb)
     from app.bid_assignments a join app.staff s on s.id = a.staff_id and s.is_active where not coalesce(s.is_owner, false));
 end $$;
 

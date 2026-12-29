@@ -24,6 +24,8 @@ assert(!/data-tab="bid-days-off"/.test(app),'下のメニューは増やさな�
 const page=fs.readFileSync('apps/delivery/src/pages/BidDaysOff.tsx','utf8');
 assert(!/来られない|できない日|休み/.test(page),'言葉は「作業日」');
 assert.equal(b.bidWorkDays('2027-01',[1,3,5],['2027-01-06','2027-01-15']).map(day=>Number(day.slice(8))).join(),'1,4,8,11,13,18,20,22,25,27,29');
+assert.equal(b.bidOwnerDays('2027-01',[],['2027-01-15','2027-01-06']).join(),'2027-01-06,2027-01-15','担当者が作業しない日だけ');
+assert.equal(b.bidOwnerDays('2027-01',[0],['2027-01-15','2027-01-06']).map(day=>Number(day.slice(8))).join(),'3,6,10,15,17,24,31','日曜も入れるとき');
 assert.match(fs.readFileSync('apps/admin/src/pages/Dashboard.tsx','utf8'),/\{isAdmin && <BidDaysOffCard \/>\}/,'管理者だけに出す');
 for(const file of ['apps/admin/public/sw.js','apps/delivery/public/sw.js','apps/admin/src/taskNotice.ts'])assert(fs.readFileSync(file,'utf8').includes("'bid_days_off'"),file);
 console.log('PASS: bid days off');
