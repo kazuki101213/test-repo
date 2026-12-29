@@ -72,12 +72,42 @@ const FINE=/問題(?:は|も|が)?(?:あり|ござい)ません|問題(?:は|も
 /** 文の中の内容を表す言葉（カタカナ2文字以上・漢字・英数字の型番など）。コメントに1つも無い文は、コメントに無いこととみて捨てる。 */
 function contentWords(line:string):string[]{return line.match(/[ァ-ヶー]{2,}|[一-龥々]+|[A-Za-z][A-Za-z0-9-]+/g)??[];}
 const WEAK=new Set(['付属','動作','確認','状態','可能','必要','場合','本体','商品','中古','使用','有','無','致','品','出']);
+/**
+ * 2026-12-29 ユーザー指示：コメントに「本体のみ」と書いてあれば、説明文にも本体のみと入れる。
+ * 'plain' は「本体のみです。」と言い切っているとき、'mixed' は「本体のみで、〜」のように続きがあるとき、null は書いていないとき。
+ * 「写真は本体のみ」「本体のみ掃除」「本体のみですか」「本体のみですが〜」のような、付属品の話でないもの・打ち消しは数えない。
+ */
+const BODY_ONLY=/([^。．.、,！!？?\n：:（）()「」]*?)本体[ \t　]*(?:のみ|だけ)(?:の?(?:商品|出品|購入|仕入れ?|販売)|の状態)?(です(?:ので)?|でした|[にと]なります|[にと]なっ(?:ています|ております)|でございます|なので|のため|で)?[ \t　]*($|[。．.、,！!\n（）()」]|(?<=[ \t　]))/g;
+const NOT_CONTENTS=/写真|撮影|掃除|清掃|動作|確認|検品|傷|キズ|きず|汚れ|破損|発送|梱包|同梱|返送|返品|処分|破棄|廃棄|登録|ラベル|シール|保証|電源|リモコン|ケーブル|アダプタ/;
+export function bodyOnly(value:string):'plain'|'mixed'|null{
+ let found:'plain'|'mixed'|null=null;
+ for(const match of value.matchAll(BODY_ONLY)){
+  if(NOT_CONTENTS.test(match[1]??''))continue;
+  // 続きがある（「〜で」「〜ので」、読点・かっこ・空白のあとに文が続く）ときは mixed
+  if(!/^(?:のため|で)$|ので$/.test(match[2]??'')&&(match[3]?/[。．.！!\n）)」]/.test(match[3]):(match.index??0)+match[0].length===value.length))return 'plain';
+  found='mixed';
+ }
+ return found;
+}
+/** 「本体のみ」だけを言っている文（ほかの付属品の名前などは入っていない）。 */
+const BODY_ONLY_LINE=/^(?:(?:この|こちらの)?商品は、?|こちらは、?)?(?:本体(?:のみ|だけ)(?:の(?:商品|販売))?(?:です|でございます|となります|になります)|(?:本体(?:のみ|だけ)で、?)?付属品は(?:ありません|ございません|付属しません|付属していません|付属しておりません|付いていません|ついていません))。$/;
+export const BODY_ONLY_TEXT='本体のみです。';
+/**
+ * コメントが「本体のみです。」と言い切っていて、ほかに報告や納品担当者のコメントが無いのに、
+ * Geminiが本体のみの文を作らなかったときだけ、決まった文を足す。あとから付属品を送る話があるときは足さない。
+ */
+const SUPPLIED=/予備|別途|別で|後日|あとから|後から|追加|新しい|交換|送り|送る|送付|付けて|つけて|足して|補充|用意|付属(?:して|し)?(?:い|お)?(?:ます|る)|付属あり|揃って/;
+export function withBodyOnly(lines:string[],memo:string,others:string):string[]{
+ if(others.trim()||bodyOnly(memo)!=='plain'||SUPPLIED.test(memo)||lines.some(line=>/本体(?:のみ|だけ)/.test(line)))return lines;
+ return [BODY_ONLY_TEXT,...lines];
+}
 /** Geminiの文のうち、説明文に入れてよいものだけを返す（形がおかしければ null、内容で外れた文は捨てる）。 */
 export function screenLines(lines:string[],memo:string,names:string[]=[]):string[]{
  const flat=memo.replace(/\s+/g,'');
- const nameParts=staffNameParts(names);
+ const nameParts=staffNameParts(names),only=bodyOnly(memo)!==null;
  return lines.filter(line=>{
   if(INTERNAL.test(line)||FINE.test(line)||/\d{3,}/.test(line)||nameParts.some(part=>line.includes(part)))return false;
+  if(only&&BODY_ONLY_LINE.test(line))return true;
   const words=contentWords(line).filter(word=>!WEAK.has(word));
   // 内容を表す言葉は全部コメントにあること（1字・2字の漢字の言葉は、その字がコメントにあればよい）
   return words.length>0&&words.every(word=>flat.includes(word)||(word.length<=2&&[...word].every(ch=>!/[一-龥]/.test(ch)||flat.includes(ch))));
@@ -96,7 +126,7 @@ export function screenPhotoLines(lines:string[]):string[]{
   &&contentWords(line).every(word=>/^[A-Za-z]/.test(word)?/^[A-Z]{1,2}\d{2}$/.test(word):/[一-龥]/.test(word)?photoKanji.test(word):PHOTO_KANA.includes(word)));
 }
 const MAX_LINES=5,MAX_PHOTO_LINES=3;
-export function validLines(value:unknown,max=MAX_LINES+MAX_PHOTO_LINES):string[]|null{
+export function validLines(value:unknown,max=MAX_LINES+MAX_PHOTO_LINES+1):string[]|null{
  if(!Array.isArray(value)||value.length>max)return null;
  const lines:string[]=[];
  for(const raw of value){
@@ -203,13 +233,14 @@ export async function handler(req:Request):Promise<Response>{
   const photoIds=strings((Array.isArray(photoRows)?photoRows:[]).map((row:{drive_file_id?:unknown})=>row.drive_file_id)).slice(0,MAX_PHOTOS);
   const product={category:CATEGORIES.includes(category)?category:'',comment:memo,report,talks};
   // 文に使ってよい言葉のもと（管理者の返事は、解決した不具合を外すための参考だけ）
+  const others=[report,...talks.map(talk=>talk.text)].filter(Boolean).join('\n');
   const source=[memo,report,...talks.filter(talk=>talk.from==='納品担当者').map(talk=>talk.text)].filter(Boolean).join('\n');
   const screen=(lines:string[])=>{const photoLines=photoIds.length?new Set(screenPhotoLines(lines)):new Set<string>();const textLines=new Set(screenLines(lines,source,names));return lines.filter(line=>textLines.has(line)||photoLines.has(line));};
-  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({version:3,model,product,photoIds})));
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({version:bodyOnly(source)?4:3,model,product,photoIds})));
   const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
   const {data:claim,error:claimError}=await service.rpc('claim_listing_memo_notes',{p_item:itemId,p_hash:hash,p_actor:auth.user.id});
   if(claimError||!claim)throw new RequestError(502,'コメントの読み取り状況を確認できません。');
-  // 使い回すときも、今の決まりで選び直す
+  // 「本体のみ」と書いたコメントだけ版を上げて読み直す（ほかの商品の結果はそのまま使い回す）。使い回すときも、今の決まりで選び直す
   if(claim.cached)return json(200,{lines:screen(validLines(strings(claim.lines))??[]),previous:strings(claim.previous),cached:true});
   if(claim.wait)throw new RequestError(429,'コメントを読み取り中です。少し待ってください。');
   if(claim.limited)throw new RequestError(429,'コメントの読み取りの上限に達しました。説明文はそのまま保存できます。');
@@ -228,7 +259,7 @@ export async function handler(req:Request):Promise<Response>{
    +'comment は仕入担当者のコメント、report は納品担当者の動作不良・破損の報告（「〜：できない」は確認して動かなかった項目）、talks は納品担当者のコメントと管理者の返事（時系列。when は report より前か、あとか）、写真は報告に付けた実物の写真です。'
    +'購入者向けの説明文に書くべき商品の事実だけを、です・ます調の短い文（1文80文字以内、句点で終わる）にしてください。'
    +'lines には comment・report・talks の納品担当者の文に書かれていることだけを0〜'+MAX_LINES+'文で入れてください。言葉は元の文にある言葉をそのまま使い、同じ内容は1つの文にまとめてください。'
-   +'書くべきもの：付属品の有無・欠品（例：イヤホンは付属しません。）、傷・汚れ・破損・へこみ（場所も）、動作の不具合（例：ディスクの読み込みができません。）や確認できていない点、エラーの表示、使用上の注意、仕入担当者が説明文に書くよう求めた内容。'
+   +'書くべきもの：付属品の有無・欠品（例：イヤホンは付属しません。「本体のみ」と書いてあれば必ず「本体のみです。」。書かれていない付属品の名前は挙げない）、傷・汚れ・破損・へこみ（場所も）、動作の不具合（例：ディスクの読み込みができません。）や確認できていない点、エラーの表示、使用上の注意、仕入担当者が説明文に書くよう求めた内容。'
    +'talks の「管理者の返事」は参考です。返事で正常な動きだと説明された不具合と、交換品・新しいリモコンを送るなど直すと分かる不具合は、あとの納品担当者の文でまだ続いていると書かれていない限り、書かないでください。管理者の返事の内容そのものは文にしないでください。'
    +'同じ点について書かれたことが違うときは、あとに書かれた方を正しいとしてください（報告の前 → report → 報告のあと の順）。'
    +'書かないもの：「問題ありません」「正常です」などの保証、同梱する商品の番号、SKU、担当者の名前、仕入れ値や販売価格、仕入先や購入者のこと、着払いなどの受け取り・発送・梱包・保管のこと、社内の連絡や質問、原因の推測、書かれていない推測。'
@@ -247,7 +278,7 @@ export async function handler(req:Request):Promise<Response>{
   const checked=validLines(output?.lines,MAX_LINES),seen=validLines(output?.photoLines??[],MAX_PHOTO_LINES);
   if(!checked||!seen)throw new RequestError(502,'読み取った文が説明文に使える形ではありません。説明文はそのまま保存できます。');
   // コメントに無いこと・社内のこと・名前・お金・番号が入った文は入れない
-  const lines=[...new Set([...screenLines(checked,source,names),...(photos.count?screenPhotoLines(seen):[])])];
+  const lines=[...new Set([...withBodyOnly(screenLines(checked,source,names),memo,others),...(photos.count?screenPhotoLines(seen):[])])];
   if(photos.complete)await store(lines);
   // 写真を読めなかったときは、文章から作った文だけを返し、覚えない（次に開いたとき読み直す）
   else await fail();

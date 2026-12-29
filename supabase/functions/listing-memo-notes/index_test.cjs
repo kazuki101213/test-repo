@@ -100,3 +100,32 @@ test('Real reports: checklist items are read in any layout and true defects pass
   ['本体割れています\n動作は問題なしでした\nはそんがあります。',['本体に割れがあります。']],['BDの読み込みができません。他の動作確認は問題なしです',['BDの読み込みができません。']]];
  for(const [report,lines] of cases)assert.deepEqual([...screenLines(lines,cleanReport(report))],lines.filter(line=>line!=='トレイ開閉ができません。'),report);
 });
+test('2026-12-29: 「本体のみ」 in the comment always reaches the description',async()=>{
+ for(const memo of ['本体のみです','本体のみ','本体のみです。よろしくお願いします。','2576、2579同梱。\n本体だけです。','こちらは本体のみになります！','本体のみとなっております。','本体のみの出品です ','付属品なし、本体のみです。']){
+  const {request,state}=setup({memo,lines:[]});const res=await request();assert.equal(res.status,200);
+  assert.deepEqual([...(await res.json()).lines],['本体のみです。'],memo);assert.deepEqual([...state.updates.at(-1).lines],['本体のみです。'],memo);
+  assert.match(JSON.parse(state.calls[0].init.body).systemInstruction.parts[0].text,/「本体のみ」と書いてあれば/);
+ }
+ // Geminiが作った文はそのまま使い、2回は入れない。書かれていない付属品の名前は入れない
+ {const {request}=setup({memo:'本体のみです。',lines:['本体のみとなります。','充電ケーブルは付属しません。']});assert.deepEqual([...(await(await request()).json()).lines],['本体のみとなります。']);}
+ {const {request}=setup({memo:'本体のみです。充電ケーブルは付属しません。',lines:['本体のみです。','充電ケーブルは付属しません。']});assert.deepEqual([...(await(await request()).json()).lines],['本体のみです。','充電ケーブルは付属しません。']);}
+ // 保存した結果を使い回すときも消えない
+ const {exports}=setup();assert.deepEqual([...exports.screenLines(['本体のみです。','付属品はありません。'],'本体のみです')],['本体のみです。','付属品はありません。']);
+ assert.equal(exports.validLines(Array.from({length:9},(_,i)=>'傷'+i+'。')).length,9,'5文＋写真3文＋本体のみ');
+});
+test('「本体のみ」 is not read from work instructions, questions, denials or other subjects',async()=>{
+ const {exports}=setup();
+ for(const memo of ['本体のみ掃除してください。','写真は本体のみです。','動作確認は本体のみ。','傷は本体のみです','本体のみですか？','本体のみではありません。','本体のみですが、ケーブルは後日届きます。','本体に傷あり','説明文にイヤホンがついていないことを記載お願いします。']){
+  assert.equal(exports.bodyOnly(memo),null,memo);assert.deepEqual([...exports.screenLines(['本体のみです。','付属品はありません。'],memo)],[],memo);
+ }
+ for(const memo of ['本体のみで、充電ケーブルはありません。','本体のみですので、よろしくお願いします。','本体のみ、ケーブルなし','本体のみ　充電ケーブルなし'])assert.equal(exports.bodyOnly(memo),'mixed',memo);
+ // 足すのは言い切りのときだけ。あとから付属品を送る話・納品担当者のコメントがあるときはGeminiの判断に任せる
+ assert.deepEqual([...exports.withBodyOnly([],'本体のみです。ケーブルは予備を付けてください。','')],[]);
+ assert.deepEqual([...exports.withBodyOnly([],'本体のみです。','ケーブルも入っていました。')],[]);
+ {const {request}=setup({memo:'本体のみです。',comments:[{author_id:'staff',body:'ケーブルも入っていました。'}],lines:[]});assert.deepEqual([...(await(await request()).json()).lines],[]);}
+});
+test('Only comments with 「本体のみ」 are read again; other cached results keep their key',async()=>{
+ const {createHash}=require('node:crypto');
+ const hashFor=(version,memo)=>createHash('sha256').update(JSON.stringify({version,model:'gemini-3.5-flash-lite',product:{category:'小物',comment:memo,report:'',talks:[]},photoIds:[]})).digest('hex');
+ for(const [memo,version] of [['リモコンは動作未確認です。',3],['本体のみです。',4]]){const {request,state}=setup({memo});await request();assert.equal(state.rpc[0].args.p_hash,hashFor(version,memo),memo);}
+});
