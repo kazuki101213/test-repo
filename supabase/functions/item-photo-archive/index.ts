@@ -1,4 +1,4 @@
-// 売れてから30日を過ぎ、Googleドライブに保存済みの商品写真を、アプリの保存場所（Storage）から外す。
+// 売れてから決めた日数（app.item_photo_keep_days）を過ぎ、Googleドライブに保存済みの商品写真を、アプリの保存場所（Storage）から外す。
 // 写真の行は残し、archived_at を付ける（画面の写真一覧から外れ、Googleドライブで見られる）。
 // 定期実行（x-amazon-cron-token）だけで動く。dryRun では何も変えず、対象の一覧だけ返す。
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
