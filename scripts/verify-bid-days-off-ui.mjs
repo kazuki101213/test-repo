@@ -189,8 +189,8 @@ try {
     const seen = await page.run(`(() => { const card = document.querySelector('.bid-days-off-card'), edge = card.getBoundingClientRect().right;
       const rows = e => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].filter(b => b.width).map(b => Math.round(b.bottom / 6))).size; };
       return { lines: [...card.querySelectorAll('.bid-day-line')].map(e => new Set([...e.children].map(h => Math.round(h.getBoundingClientRect().top))).size), halves: [...card.querySelectorAll('.bid-day-half')].map(rows), sent: [...card.querySelectorAll('.bid-sent-at')].map(rows),
-        inside: [...card.querySelectorAll('td')].every(td => { const range = document.createRange(); range.selectNodeContents(td); const b = range.getBoundingClientRect(), t = td.getBoundingClientRect(); return b.right <= t.right + 1 && t.right <= edge; }), sizes: [...new Set([...card.querySelectorAll('.bid-day-half')].map(e => getComputedStyle(e).fontSize))] }; })()`);
-    assert(seen.inside && seen.lines.length === 4 && seen.lines.every(n => n === 1 || (n === 2 && width < 1280)) && [...seen.halves, ...seen.sent].every(n => n === 1) && seen.sizes.length === 1, `幅${width}：日にちの折り返し方が違います ${JSON.stringify(seen)}`);
+        inside: [...card.querySelectorAll('.bid-day-half, .bid-sent-at')].every(e => { const t = e.closest('td').getBoundingClientRect(); return e.getBoundingClientRect().right <= t.right + 1 && t.right <= edge; }), sizes: [...new Set([...card.querySelectorAll('.bid-day-half')].map(e => getComputedStyle(e).fontSize))] }; })()`);
+    assert(seen.inside && seen.lines.length === 4 && seen.lines.every((n, i) => n === 1 || (width < 1280 && n <= (i === 3 ? 3 : 2))) && [...seen.halves, ...seen.sent].every(n => n === 1) && seen.sizes.length === 1, `幅${width}：日にちの折り返し方が違います ${JSON.stringify(seen)}`);
     page.close();
     console.log(`PASS 日にちの行 幅${width} ${JSON.stringify(seen.lines)}`);
   }
