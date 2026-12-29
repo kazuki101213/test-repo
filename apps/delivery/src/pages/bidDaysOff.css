@@ -1,3 +1,6 @@
+/* 計算ツールの高さの計算（flex）をそのまま使えるように、包みは無いものとして扱う。 */
+.bid-tools-page { display: contents; }
+.bid-tools-page[hidden] { display: none; }
 .bid-days-off { max-width: 520px; margin-inline: auto; }
 .bid-days-off h2 { margin: 0 0 6px; font-size: 18px; }
 .bid-days-off p { margin: 0 0 12px; line-height: 1.6; }

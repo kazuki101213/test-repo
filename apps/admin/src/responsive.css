@@ -401,6 +401,11 @@
 /* 2026-12-12: 拡張機能の版（PCごと）は月次推移の下に全幅で置く（グリッドで自動配置されると細い列に押し込まれていた）。 */
 @media screen and (min-width:1024px) {
  .layout .management-dashboard > .extension-installs-card { grid-column:1 / -1; grid-row:7; margin-top:0 !important; }
+ /* 2026-12-29 入札できない日：上のカードと「稼働」の間に横いっぱいで1行。担当者のいないアプリでは今までの並びのまま。 */
+ .layout .management-dashboard > .bid-days-off-card { grid-column:1 / -1; grid-row:5; margin-top:0 !important; }
+ .layout .management-dashboard:has(> .bid-days-off-card) .workload-card { grid-row:6; }
+ .layout .management-dashboard:has(> .bid-days-off-card) > .monthly-trend-card { grid-row:7; }
+ .layout .management-dashboard:has(> .bid-days-off-card) > .extension-installs-card { grid-row:8; }
 }
 
 /* 2026-12-23 ユーザー指示：カードの引き落とし（4日・26日/27日）の前の営業日までの着金期限と、人ごとの振込額。案A・案Bを見比べる。 */

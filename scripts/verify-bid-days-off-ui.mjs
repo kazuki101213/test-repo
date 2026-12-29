@@ -110,7 +110,11 @@ try {
     for (const key of Object.keys(months)) months[key] = { days: [], sent_at: null };
     saved = [];
     const page = await open(width, height, '/');
-    await page.press('入札できない日のタブ', button('.app-navigation-bar nav', '入札できない日'));
+    await page.press('入札計算ツール', button('.app-navigation-bar nav', '入札計算ツール'));
+    await page.until('計算ツール', `document.querySelector('.bid-calculator-frame')?.getBoundingClientRect().height > 300`);
+    assert.equal(await page.run(`document.querySelectorAll('.app-navigation-bar nav button').length`), 4, '下のメニューは増やさない');
+    await page.shot('0-calculator');
+    await page.press('できない日のタブ', button('.delivery-stock-navigation', 'できない日'));
     await page.until('1月のカレンダー', day('1月6日（水）'));
     assert.equal(await page.run(`document.querySelectorAll('.bid-days-off-calendar button').length`), 13, '月・水・金だけが押せる');
     await page.shot('1-open');
@@ -137,6 +141,8 @@ try {
     await page.until('12月28日は押せない', `${day('12月28日（月）')}?.disabled && !${day('12月30日（水）')}.disabled`);
     assert(await page.run('document.documentElement.scrollWidth <= innerWidth'), `幅${width}：横にはみ出しています`);
     assert.deepEqual(page.problems, [], `幅${width}：画面で例外が出ました`);
+    await page.press('計算ツールに戻る', button('.delivery-stock-navigation', '計算ツール'));
+    await page.until('計算ツールに戻った', `document.querySelector('.bid-calculator-frame')?.getBoundingClientRect().height > 300 && !document.querySelector('.bid-days-off')?.getClientRects().length`);
     page.close();
     const linked = await open(width, height, '/#bid-days-off');
     await linked.until('LINEから直接開く', `document.querySelector('.bid-days-off-calendar')`);
@@ -148,6 +154,8 @@ try {
     const page = await open(width, height, '/?taskKind=bid_days_off');
     await page.until('できない日', `document.querySelector('.bid-days-off-card')?.textContent.includes('6日（水）、8日（金）（12/29 20:00）')`);
     assert(await page.run(`document.querySelector('.bid-days-off-card').textContent.includes('まだ届いていません')`));
+    const box = await page.run(`(() => { const card = document.querySelector('.bid-days-off-card'), b = card.getBoundingClientRect(); const over = [...document.querySelectorAll('.management-dashboard .card')].filter(o => o !== card && !card.contains(o)).some(o => { const c = o.getBoundingClientRect(); return c.width && c.left < b.right - 1 && c.right > b.left + 1 && c.top < b.bottom - 1 && c.bottom > b.top + 1; }); return { width: b.width, over }; })()`);
+    assert(box.width > width * 0.8 && !box.over, `幅${width}：管理アプリのカードの置き場所がおかしいです ${JSON.stringify(box)}`);
     await sleep(500); await page.shot('3-admin');
     assert.deepEqual(page.problems, [], `幅${width}：管理アプリで例外が出ました`);
     page.close();

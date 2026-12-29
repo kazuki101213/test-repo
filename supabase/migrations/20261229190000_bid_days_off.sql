@@ -116,7 +116,7 @@ declare v_next date := (date_trunc('month', now() at time zone 'Asia/Tokyo') + i
 begin
   insert into app.staff_line_notice_outbox(staff_id, body, link_id)
   select s.id, 'お疲れ様です。' || extract(month from v_next)::integer || '月のヤフオク入札で、できない日の入力をお願いいたします。' || E'\n\n'
-    || '納品アプリの「入札できない日」で、できない日を押して送ってください。全部できる場合も、そのまま送っていただけると助かります。' || E'\n'
+    || '納品アプリの「入札計算ツール」にある「できない日」のタブで、できない日を押して送ってください。全部できる場合も、そのまま送っていただけると助かります。' || E'\n'
     || 'https://test-repo-delivery.vercel.app/#bid-days-off', l.id
   from app.bid_assignments a
   join app.staff s on s.id = a.staff_id and s.is_active and not coalesce(s.is_owner, false)

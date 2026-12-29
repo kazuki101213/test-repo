@@ -18,7 +18,9 @@ assert.equal(b.firstBidMonth(cal('2026-12-10',{'2026-12':'x'})),'2027-01','送�
 assert.equal(b.firstBidMonth(cal('2026-12-29',{'2027-01':'x','2027-02':'x'})),'2027-01','全部送ってあれば来月分');
 assert.equal(b.firstBidMonth(cal('2026-12-31')),'2027-01','入力できる日の残っていない月は出さない');
 const app=fs.readFileSync('apps/delivery/src/App.tsx','utf8');
-assert.match(app,/session\.staff\.can_use_bid_calculator === true && <button[^\n]*data-tab="bid-days-off"/,'入札を頼んでいる担当者だけにタブを出す');
+assert.match(app,/bidContractor = session\.staff\.can_use_bid_calculator === true;/);
+assert.match(app,/tab==='bid-calculator'&&bidContractor&&<nav[^>]*>[\s\S]{0,400}?>計算ツール<\/button>\s*<button[^\n]*>できない日<\/button>/,'入札を頼んでいる担当者だけに、入札計算ツールの中のタブを出す');
+assert(!/data-tab="bid-days-off"/.test(app),'下のメニューは増やさない');
 const page=fs.readFileSync('apps/delivery/src/pages/BidDaysOff.tsx','utf8');
 assert(!/来られない|休み/.test(page),'言葉は「できない日」');
 assert.match(fs.readFileSync('apps/admin/src/pages/Dashboard.tsx','utf8'),/\{isAdmin && <BidDaysOffCard \/>\}/,'管理者だけに出す');
