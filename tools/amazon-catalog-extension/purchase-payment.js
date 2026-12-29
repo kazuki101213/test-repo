@@ -141,6 +141,10 @@
   }
   // 代表の商品と一緒に払うまとめて取引の商品ID。同じ取引ナビの画面を裏で読むだけ（ボタンは押さない）。読めなければ何もしない。
   const bundles = new Map();
+  const readBundle = aid => {
+    if (!bundles.has(aid)) bundles.set(aid, findBundle(aid).catch(() => { bundles.delete(aid); return []; }));
+    return bundles.get(aid);
+  };
   async function pageData(url) {
     const response = await fetch(url, { credentials: 'same-origin' });
     if (!response.ok || new URL(response.url).origin !== location.origin) throw new Error('まとめて取引を読めません');
@@ -154,15 +158,31 @@
     return bundleMembers(JSON.parse(list.getElementById('__NEXT_DATA__')?.textContent || 'null'), aid);
   }
   async function sendBundle(target, found, key) {
-    if (!bundles.has(target.itemId)) bundles.set(target.itemId, findBundle(target.itemId).catch(() => { bundles.delete(target.itemId); return []; }));
-    for (const itemId of await bundles.get(target.itemId)) {
+    for (const itemId of await readBundle(target.itemId)) {
       if (key !== lastSent) return; // 読んでいる間に支払い方法を選び直した
       await chrome.runtime.sendMessage({ type: 'purchase-payment', marketplace: target.marketplace, itemId, bundleOf: target.itemId, method: found.method, last4: found.last4, label: found.label }).catch(() => {});
     }
   }
+  // 2026-12-29 ユーザー指示「まとめて取引の商品は、追跡番号を待たず、登録した時に同梱と入るように」：
+  // 支払い方法が読めなくても、どの商品が同じ組かを管理アプリへ控える（在庫登録の時に「…同梱。」のコメントになる）。
+  const groups = new Map(); // 商品ID → 読んだ回数。読めなかった時は3回まで読み直す
+  let groupBusy = false;
+  async function sendGroup(target) {
+    const tries = groups.get(target.itemId) || 0;
+    if (groupBusy || tries >= 3) return;
+    groupBusy = true;
+    groups.set(target.itemId, tries + 1);
+    try {
+      const members = await readBundle(target.itemId);
+      if (!bundles.has(target.itemId)) return; // 読めなかった
+      if (members.length) await chrome.runtime.sendMessage({ type: 'purchase-bundle', marketplace: target.marketplace, itemId: target.itemId, members });
+      groups.set(target.itemId, 3);
+    } catch { /* 次の見回りで送り直す */ } finally { groupBusy = false; }
+  }
   function check() {
     const target = pageTarget(location);
     if (!target) return;
+    if (target.site === 'contact') void sendGroup(target);
     let found;
     if (target.site.startsWith('paid-')) {
       const fields = paidFields();

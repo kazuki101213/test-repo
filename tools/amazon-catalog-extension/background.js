@@ -203,6 +203,17 @@ async function verifySelection(tabId, asin) {
 const PAYMENT_QUEUE = 'purchasePaymentQueue';
 const PAYMENT_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 let paymentFlush = null;
+// 支払い方法と組の控えは同時に届くので、順番待ちの書きかえは1つずつ行う（後の方が先の分を消さない）
+let paymentQueueTurn = Promise.resolve();
+function updatePaymentQueue(change) {
+  const run = paymentQueueTurn.then(async () => {
+    const { [PAYMENT_QUEUE]: queue = {} } = await storage.get(PAYMENT_QUEUE);
+    change(queue);
+    await storage.set({ [PAYMENT_QUEUE]: queue });
+  });
+  paymentQueueTurn = run.catch(() => {});
+  return run;
+}
 function paymentPageOk(page, message) {
   const path = page.pathname.replace(/\/$/, '');
   if (message.marketplace === 'メルカリ') return page.origin === 'https://jp.mercari.com' && path === '/purchase/' + message.itemId;
@@ -223,14 +234,28 @@ async function queuePurchasePayment(message, sender) {
     typeof message.label === 'string' && message.label.trim().length > 0 && message.label.length <= 80 &&
     paymentPageOk(page, message);
   if (!valid) throw new Error('購入手続きの画面から送ってください。');
-  const { [PAYMENT_QUEUE]: queue = {} } = await storage.get(PAYMENT_QUEUE);
   // 買ったあとの画面の控えは、支払い日として使わない印を付けて別に送る（まだ送れていない支払い画面の控えを消さない）
   const after = ['/order/status', '/order-history/details'].includes(page.pathname.replace(/\/$/, ''));
-  queue[message.marketplace + ':' + message.itemId + (after ? ':after' : '')] = {
-    marketplace: message.marketplace, itemId: message.itemId, method: message.method,
-    last4: message.method === 'card' ? message.last4 : null, label: message.label.trim(), at: Date.now(), after,
-  };
-  await storage.set({ [PAYMENT_QUEUE]: queue });
+  await updatePaymentQueue(queue => {
+    queue[message.marketplace + ':' + message.itemId + (after ? ':after' : '')] = {
+      marketplace: message.marketplace, itemId: message.itemId, method: message.method,
+      last4: message.method === 'card' ? message.last4 : null, label: message.label.trim(), at: Date.now(), after,
+    };
+  });
+  void flushPurchasePayments().catch(() => {});
+  return { queued: true };
+}
+// 2026-12-29：ヤフオクのまとめて取引の組。支払い方法と同じ順番待ちに貯めて送る（送れなければ1分ごとに送り直す）。
+async function queuePurchaseBundle(message, sender) {
+  let page; try { page = new URL(sender.tab?.url || sender.url); } catch { throw new Error('画面を確認できません。'); }
+  const id = value => typeof value === 'string' && /^(?:[a-z][0-9]{6,12}|[0-9]{10})$/.test(value);
+  const valid = sender.id === chrome.runtime.id && Boolean(sender.tab?.id) && message.marketplace === 'ヤフオク' && id(message.itemId) &&
+    Array.isArray(message.members) && message.members.length > 0 && message.members.length < 30 && message.members.every(id) && !message.members.includes(message.itemId) &&
+    page.origin === 'https://contact.auctions.yahoo.co.jp' && page.pathname.replace(/\/$/, '') === '/buyer/payment/input' && page.searchParams.get('aid') === message.itemId;
+  if (!valid) throw new Error('購入手続きの画面から送ってください。');
+  await updatePaymentQueue(queue => {
+    queue['bundle:' + message.itemId] = { marketplace: message.marketplace, itemId: message.itemId, bundle: [message.itemId, ...message.members], at: Date.now() };
+  });
   void flushPurchasePayments().catch(() => {});
   return { queued: true };
 }
@@ -245,10 +270,11 @@ async function flushPurchasePayments() {
       const row = queue[key];
       if (!(Date.now() - row.at < PAYMENT_KEEP_MS)) { sent.push(key); continue; }
       if (!token) continue;
-      const response = await fetch(API + '/rest/v1/rpc/record_purchase_payment', {
+      const response = await fetch(API + '/rest/v1/rpc/' + (row.bundle ? 'record_purchase_bundle' : 'record_purchase_payment'), {
         method: 'POST',
         headers: { apikey: PUBLIC_KEY, Authorization: 'Bearer ' + token, 'Content-Profile': 'app', 'Accept-Profile': 'app', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_marketplace: row.marketplace, p_item_id: row.itemId, p_method: row.method, p_last4: row.last4, p_label: row.label, ...(row.after ? { p_after_purchase: true } : {}) }),
+        body: JSON.stringify(row.bundle ? { p_marketplace: row.marketplace, p_bundle_key: row.itemId, p_item_ids: row.bundle }
+          : { p_marketplace: row.marketplace, p_item_id: row.itemId, p_method: row.method, p_last4: row.last4, p_label: row.label, ...(row.after ? { p_after_purchase: true } : {}) }),
         signal: AbortSignal.timeout(15000),
       }).catch(() => null);
       if (!response) break;
@@ -257,10 +283,8 @@ async function flushPurchasePayments() {
       else break;
     }
     if (!sent.length) return;
-    const { [PAYMENT_QUEUE]: latest = {} } = await storage.get(PAYMENT_QUEUE);
     // 送っている間に同じ商品が読み直されていたら、新しい方は残す
-    for (const key of sent) if (latest[key]?.at === queue[key]?.at) delete latest[key];
-    await storage.set({ [PAYMENT_QUEUE]: latest });
+    await updatePaymentQueue(latest => { for (const key of sent) if (latest[key]?.at === queue[key]?.at) delete latest[key]; });
   })().finally(() => { paymentFlush = null; });
   return paymentFlush;
 }
@@ -268,6 +292,7 @@ async function flushPurchasePayments() {
 async function handle(message, sender) {
   await restrictedStorage;
   if (message?.type === 'purchase-payment') return queuePurchasePayment(message, sender);
+  if (message?.type === 'purchase-bundle') return queuePurchaseBundle(message, sender);
   if (message?.type === 'fm:draftFillAddress') {
     // 送れるのは、そのオークションの購入手続き（取引ナビ）かストアのお届け先の画面からだけ。
     let page; try { page = new URL(sender.tab?.url || sender.url); } catch { throw new Error('画面を確認できません。'); }
