@@ -124,7 +124,9 @@ try {
     assert(size.h >= (width <= 760 ? 44 : 36) && size.w >= 36, `幅${width}：日のボタンが小さすぎます ${JSON.stringify(size)}`);
     await page.press('8日', day('1月8日（金）'));
     await page.until('選んだ日', `document.querySelector('.bid-days-off-summary').textContent === '1月の作業日：11日作業しない日：6日（水）、8日（金）'`);
-    await page.press('送る', button('.bid-days-off', '1月の作業日を送る'));
+    const sendButton = await page.press('送る', button('.bid-days-off', '1月の作業日を送る'));
+    const table = await page.run(`document.querySelector('.bid-days-off-calendar').getBoundingClientRect().width`);
+    assert(sendButton.w > table * 0.95, `幅${width}：送るボタンが横いっぱいになっていません ${sendButton.w} / ${table}`);
     await page.until('送った知らせ', `document.querySelector('.bid-days-off-done')?.textContent === '1月の作業日を送りました。'`);
     assert.deepEqual(saved, [{ p_month: '2027-01', p_days: ['2027-01-06', '2027-01-08'] }]);
     assert(await page.run(`${button('.bid-days-off', '送信済み')}?.disabled`), '同じ内容は二度送れない');
