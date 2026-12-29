@@ -34,8 +34,9 @@ const hideCards = (value: string) => value.replace(/(?<!\d)\d(?:[ -]?\d){13,15}(
 });
 export function readImageText(result: any): string {
   const candidate = result?.candidates?.[0];
-  if (candidate?.finishReason !== 'STOP') throw new Error('Image reading is incomplete');
-  const output = JSON.parse(candidate.content.parts.map((part: any) => part.text || '').join(''));
+  if (candidate?.finishReason !== 'STOP') throw new Error(`Image reading stopped ${String(candidate?.finishReason ?? result?.promptFeedback?.blockReason).slice(0, 30)}`);
+  let output: any;
+  try { output = JSON.parse(candidate.content.parts.map((part: any) => part.text || '').join('')); } catch { throw new Error('Image reading is not JSON'); }
   const summary = typeof output.summary === 'string' ? output.summary.trim() : '';
   const text = typeof output.text === 'string' ? output.text.trim() : '';
   if (!summary) throw new Error('Image reading is empty');
@@ -63,7 +64,11 @@ export async function readLineImages({ admin, token, apiKey, model = 'gemini-3.5
       if (!response.ok) throw new Error(`Image reading HTTP ${response.status}`);
       await save(id, readImageText(await response.json()));
       read++;
-    } catch { console.error('line-group-images photo was not read'); /* 5分後から読み直す。中身は記録しない。 */ }
+    } catch (cause) {
+      // 5分後から読み直す。記録するのは理由の種類だけで、写真の中身は残さない。
+      const reason = cause instanceof Error && /^(?:Image reading|Photo is) /.test(cause.message) ? cause.message : cause instanceof Error ? cause.name : 'unknown';
+      console.error('line-group-images photo was not read:', reason);
+    }
   }));
   return { claimed: (claimed.data || []).length, read };
 }
