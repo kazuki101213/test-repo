@@ -5,7 +5,7 @@ function load(source,extra={}) {
  return context.exports;
 }
 const validation=load(fs.readFileSync(__dirname+'/validation.ts','utf8'));
-function fixture({auth=true,active=true,role='deliverer',configured=true,linked=true,botStatus=200,rows=[],pushStatus=200,prepare=true,mediaFail=false,enabled=true,photoSelectionFail=false,invoiceRows=[],invoiceRecipients={},groupNeeds=null,groupFail=false,destination={},line={}}={}) {
+function fixture({auth=true,active=true,role='deliverer',configured=true,linked=true,botStatus=200,rows=[],pushStatus=200,prepare=true,mediaFail=false,enabled=true,photoSelectionFail=false,invoiceRows=[],invoiceRecipients={},groupNeeds=null,groupFail=false,destination={},line={},reserve=null}={}) {
  const state={rpc:[],calls:[]};let handler;
  const client={auth:{getUser:async()=>({data:{user:auth?{id:'self'}:null}})},from(table){const query={select(){return query;},eq(field,value){state.lastFilter={table,field,value};return query;},maybeSingle:async()=>({data:table==='profiles'?{staff_id:'own-staff'}:table==='staff'?{id:'own-staff',role,is_active:active}:table==='delivery_line_settings'?{enabled}:linked?{linked_at:'2026-10-24',blocked:false}:null,error:null})};return query;},rpc:async(name,args)=>{state.rpc.push({name,args});return {data:name==='delivery_push_config'?{delivery_push_dispatch_token:'private-dispatch'}:name==='claim_delivery_line'?rows:name==='prepare_delivery_line_message'?prepare:name==='record_staff_bid_report'?'2026-12-28T08:40:00Z':name==='handle_delivery_line_event',error:null};}};
  const shippingRpc=client.rpc;
@@ -26,7 +26,7 @@ function fixture({auth=true,active=true,role='deliverer',configured=true,linked=
   }
   return shippingRpc(name,args);
  };
- const source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/^import [^\r\n]*(?:\r?\n|$)/gm,'');
+ const source=fs.readFileSync(__dirname+'/index.ts','utf8').replace('quotaReserve = null as',`quotaReserve = ${reserve} as`).replace(/^import [^\r\n]*(?:\r?\n|$)/gm,'');
  load(source,{...validation,QRCode:{},selectLinePhotos:async()=>{state.photoSelectionCalls=(state.photoSelectionCalls||0)+1;if(photoSelectionFail)throw Error('temporary AI failure');return{processed:0};},prepareShippingMedia:async({media})=>{if(mediaFail)throw Error('fixture media unavailable');return media;},createClient:()=>client,fetch:async(url,init)=>{state.calls.push({url,init});if(url.endsWith('/push')&&pushStatus===0)throw Error('network response lost');if(url.endsWith('/message/quota'))return line.quotaFail?new Response('',{status:500}):Response.json({type:'limited',value:200});if(url.endsWith('/quota/consumption'))return Response.json({totalUsage:line.used??0});if(url.endsWith('/members/count'))return Response.json({count:line.count??2});if(url.includes('/bot/group/')&&url.includes('/member/')&&line.member===false)return new Response('',{status:404});if(url.endsWith('/push')&&line.groupStatus&&JSON.parse(init.body).to.startsWith('C'))return new Response('',{status:line.groupStatus});return Response.json(url.includes('/bot/group/')?{groupName:'グループ',displayName:'表示名'}:url.endsWith('/info')?{basicId:'@fixture',displayName:'Fixture'}:{},{status:url.endsWith('/info')?botStatus:url.endsWith('/push')?pushStatus:200});},Deno:{env:{get:name=>name==='LINE_CHANNEL_SECRET'?'fixture-secret':name==='LINE_CHANNEL_ACCESS_TOKEN'?(configured?'fixture-token':undefined):undefined},serve:fn=>handler=fn}});
  const request=(action,headers={})=>handler(new Request('https://fixture.invalid/delivery-line',{method:'POST',headers:{Origin:validation.deliveryOrigin,Authorization:'Bearer fixture',...headers},body:JSON.stringify({action,staffId:'someone-else'})}));
  async function webhook(events,{sign=true,change=false}={}){let body=JSON.stringify({events});const signature=createHmac('sha256','fixture-secret').update(body).digest('base64');if(change)body+=' ';return handler(new Request('https://fixture.invalid/delivery-line/webhook',{method:'POST',headers:sign?{'x-line-signature':signature}:{},body}));}
@@ -178,7 +178,7 @@ test('Invoice dispatch sends each approved amount and protected link only to its
 test('Invoice approval goes only to the bound group, or only to the person when the group cannot be used',async()=>{
  const row={invoice_id:'872a63bb-6095-43af-98be-7fb1a0623ac4',lease:'lease-a',retry_key:'63004842-ad1d-4d5c-8c57-6556d9ba98ae',staff_name:'担当者A',billing_month:'2026-10',total:21970};
  const user='U'+'a'.repeat(32),group='C'+'a'.repeat(32);
- for(const [line,expected] of [[{},[group]],[{used:159},[user]],[{member:false},[user]],[{groupStatus:403},[group,user]]]){
+ for(const [line,expected] of [[{},[group]],[{used:199},[group]],[{member:false},[user]],[{groupStatus:403},[group,user]]]){
   const f=fixture({invoiceRows:[row],invoiceRecipients:{[row.invoice_id]:user},destination:{group},line});
   await f.request('dispatch-invoice-approvals',{'x-delivery-dispatch':'private-dispatch'});
   assert.deepEqual(f.state.calls.filter(call=>call.url.endsWith('/push')).map(call=>JSON.parse(call.init.body).to),expected);
@@ -257,15 +257,18 @@ test('A group is bound only when the named staff member is really in it',async()
  assert.deepEqual(result,{groups:1,failed:0,quota:{limit:200,used:12}});assert(!sync.state.calls.some(x=>x.url.endsWith('/push')||x.url.endsWith('/reply')));
 });
 
-test('Shipping goes to exactly one place: the staff group, or the staff member when the group is unsafe, short of quota or refused',async()=>{
+test('Shipping goes to exactly one place: the staff group, or the staff member when the group is unsafe or refused',async()=>{
  const group='C'+'2'.repeat(32),user='U'+'1'.repeat(32),retryKey='c8b8391d-b7b2-4de8-a62e-e910410bf7b9';
  const payload={itemId:'afc5bc0f-677e-4c03-b8ff-5aa806ef129b',serial:'2392',sku:'2392-EEMM-20261002-591',supplierUrl:null,images:['front','model','code'].map(x=>'https://fixture.invalid/'+x+'.jpg'),lineRetryKey:retryKey};
  const rows=[{id:'e7ec5622-fef2-4d58-a7a9-9b53e10c2799',lease:'fixture-lease',eligible:true,recipient:user,payload}];
  const send=async options=>{const f=fixture({rows,...options});await f.request('dispatch',{'x-delivery-dispatch':'private-dispatch'});return{f,pushes:f.state.calls.filter(x=>x.url.endsWith('/push')).map(x=>({to:JSON.parse(x.init.body).to,key:x.init.headers['X-Line-Retry-Key']})),state:f.state.rpc.findLast(x=>x.name==='finish_delivery_line').args.p_state};};
  let r=await send({destination:{group}});assert.deepEqual(r.pushes,[{to:group,key:retryKey}]);assert.equal(r.state,'sent');
  r=await send({});assert.deepEqual(r.pushes,[{to:user,key:retryKey}]);
- for(const line of [{member:false},{used:159,count:2},{quotaFail:true},{count:0}]){r=await send({destination:{group},line});assert.deepEqual(r.pushes,[{to:user,key:retryKey}],JSON.stringify(line));}
- r=await send({destination:{group},line:{used:158,count:2}});assert.deepEqual(r.pushes,[{to:group,key:retryKey}]);
+ r=await send({destination:{group},line:{member:false}});assert.deepEqual(r.pushes,[{to:user,key:retryKey}]);
+ // 2026-12-29：残りの通数では個別に切り替えない。数を入れて戻したときだけ切り替わる。
+ for(const line of [{used:159,count:2},{used:200},{quotaFail:true}]){r=await send({destination:{group},line});assert.deepEqual(r.pushes,[{to:group,key:retryKey}],JSON.stringify(line));}
+ for(const line of [{member:false},{used:159,count:2},{quotaFail:true},{count:0}]){r=await send({reserve:40,destination:{group},line});assert.deepEqual(r.pushes,[{to:user,key:retryKey}],JSON.stringify(line));}
+ r=await send({reserve:40,destination:{group},line:{used:158,count:2}});assert.deepEqual(r.pushes,[{to:group,key:retryKey}]);
  r=await send({destination:{group,sentTo:group},line:{member:false}});assert.deepEqual(r.pushes,[{to:group,key:retryKey}],'a retry never moves to another place');
  r=await send({destination:{group,sentTo:user}});assert.deepEqual(r.pushes,[{to:user,key:retryKey}]);
  for(const groupStatus of [429,503]){r=await send({destination:{group},line:{groupStatus}});assert.equal(r.pushes.length,1);assert.equal(r.state,'pending');}
