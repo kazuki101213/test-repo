@@ -29,6 +29,21 @@ export function bidReportReply(kind: 'start' | 'end', at: Date) {
 export function linkCode(text: unknown): string | null {
   return typeof text === 'string' ? /^連携\s+([a-f0-9]{32})$/.exec(text.trim())?.[1] ?? null : null;
 }
+// 2026-12-29：公式LINEが入ったグループの出来事。文字とファイル名だけを本文にし、写真などは種類だけ残す。
+export interface GroupEvent { p_group: string; p_kind: 'join' | 'leave' | 'message' | 'unsend'; p_at: string; p_user: string | null; p_message: string | null; p_type: string | null; p_body: string | null }
+export function groupEvent(event: any): GroupEvent | null {
+  const source = event?.source;
+  if (source?.type !== 'group' || !/^C[0-9a-f]{32}$/.test(source.groupId || '') || !Number.isFinite(event.timestamp)) return null;
+  const base = { p_group: source.groupId, p_at: new Date(event.timestamp).toISOString(), p_user: /^U[0-9a-f]{32}$/.test(source.userId || '') ? source.userId : null, p_message: null, p_type: null, p_body: null };
+  if (event.type === 'join' || event.type === 'leave') return { ...base, p_kind: event.type };
+  const id = event.type === 'unsend' ? event.unsend?.messageId : event.type === 'message' ? event.message?.id : null;
+  if (typeof id !== 'string' || !/^\d{1,64}$/.test(id)) return null;
+  if (event.type === 'unsend') return { ...base, p_kind: 'unsend', p_message: id };
+  const message = event.message;
+  // 連携コードは、まちがえてグループに送られても残さない。
+  const body = message.type === 'text' ? (linkCode(message.text) ? null : message.text) : message.type === 'file' ? message.fileName : null;
+  return { ...base, p_kind: 'message', p_message: id, p_type: typeof message.type === 'string' ? message.type : 'other', p_body: typeof body === 'string' ? body : null };
+}
 export async function validSignature(body: string, signature: string | null, secret: string): Promise<boolean> {
   if (!signature || !secret) return false;
   try {
