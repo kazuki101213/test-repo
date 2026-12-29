@@ -5,11 +5,20 @@ function load(source,extra={}) {
  return context.exports;
 }
 const validation=load(fs.readFileSync(__dirname+'/validation.ts','utf8'));
-function fixture({auth=true,active=true,role='deliverer',configured=true,linked=true,botStatus=200,rows=[],pushStatus=200,prepare=true,mediaFail=false,enabled=true,photoSelectionFail=false,invoiceRows=[],invoiceRecipients={},groupNeeds=null,groupFail=false}={}) {
+function fixture({auth=true,active=true,role='deliverer',configured=true,linked=true,botStatus=200,rows=[],pushStatus=200,prepare=true,mediaFail=false,enabled=true,photoSelectionFail=false,invoiceRows=[],invoiceRecipients={},groupNeeds=null,groupFail=false,destination={},line={}}={}) {
  const state={rpc:[],calls:[]};let handler;
  const client={auth:{getUser:async()=>({data:{user:auth?{id:'self'}:null}})},from(table){const query={select(){return query;},eq(field,value){state.lastFilter={table,field,value};return query;},maybeSingle:async()=>({data:table==='profiles'?{staff_id:'own-staff'}:table==='staff'?{id:'own-staff',role,is_active:active}:table==='delivery_line_settings'?{enabled}:linked?{linked_at:'2026-10-24',blocked:false}:null,error:null})};return query;},rpc:async(name,args)=>{state.rpc.push({name,args});return {data:name==='delivery_push_config'?{delivery_push_dispatch_token:'private-dispatch'}:name==='claim_delivery_line'?rows:name==='prepare_delivery_line_message'?prepare:name==='record_staff_bid_report'?'2026-12-28T08:40:00Z':name==='handle_delivery_line_event',error:null};}};
  const shippingRpc=client.rpc;
  client.rpc=async(name,args)=>{
+  if(name==='line_destination'){state.rpc.push({name,args});return{data:{sentTo:null,user:'U'+'1'.repeat(32),group:null,...destination},error:null};}
+  if(name==='fix_line_destination'){state.rpc.push({name,args});return{data:args.p_to,error:null};}
+  if(name==='refuse_line_group'){state.rpc.push({name,args});return{data:'11111111-2222-4333-8444-555555555555',error:null};}
+  if(name==='line_group_staff_candidate'){state.rpc.push({name,args});return{data:line.candidate?[line.candidate]:[],error:null};}
+  if(name==='live_line_groups'){state.rpc.push({name,args});return{data:line.groups||[],error:null};}
+  if(name==='bind_line_group'||name==='count_line_group'){state.rpc.push({name,args});return{data:true,error:null};}
+  if(name==='claim_staff_line_notice'){state.rpc.push({name,args});return{data:line.notices||[],error:null};}
+  if(name==='staff_line_notice_recipient'){state.rpc.push({name,args});return{data:'U'+'1'.repeat(32),error:null};}
+  if(name==='finish_staff_line_notice'){state.rpc.push({name,args});return{data:null,error:null};}
   if(name==='record_line_group_event'||name==='name_line_group'){state.rpc.push({name,args});return groupFail?{data:null,error:Error('fixture database unavailable')}:{data:groupNeeds,error:null};}
   if(name==='claim_invoice_approval_line'||name==='invoice_approval_line_recipient'||name==='finish_invoice_approval_line'){
    state.rpc.push({name,args});
@@ -18,7 +27,7 @@ function fixture({auth=true,active=true,role='deliverer',configured=true,linked=
   return shippingRpc(name,args);
  };
  const source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/^import [^\r\n]*(?:\r?\n|$)/gm,'');
- load(source,{...validation,QRCode:{},selectLinePhotos:async()=>{state.photoSelectionCalls=(state.photoSelectionCalls||0)+1;if(photoSelectionFail)throw Error('temporary AI failure');return{processed:0};},prepareShippingMedia:async({media})=>{if(mediaFail)throw Error('fixture media unavailable');return media;},createClient:()=>client,fetch:async(url,init)=>{state.calls.push({url,init});if(url.endsWith('/push')&&pushStatus===0)throw Error('network response lost');return Response.json(url.includes('/bot/group/')?{groupName:'グループ',displayName:'表示名'}:url.endsWith('/info')?{basicId:'@fixture',displayName:'Fixture'}:{},{status:url.endsWith('/info')?botStatus:url.endsWith('/push')?pushStatus:200});},Deno:{env:{get:name=>name==='LINE_CHANNEL_SECRET'?'fixture-secret':name==='LINE_CHANNEL_ACCESS_TOKEN'?(configured?'fixture-token':undefined):undefined},serve:fn=>handler=fn}});
+ load(source,{...validation,QRCode:{},selectLinePhotos:async()=>{state.photoSelectionCalls=(state.photoSelectionCalls||0)+1;if(photoSelectionFail)throw Error('temporary AI failure');return{processed:0};},prepareShippingMedia:async({media})=>{if(mediaFail)throw Error('fixture media unavailable');return media;},createClient:()=>client,fetch:async(url,init)=>{state.calls.push({url,init});if(url.endsWith('/push')&&pushStatus===0)throw Error('network response lost');if(url.endsWith('/message/quota'))return line.quotaFail?new Response('',{status:500}):Response.json({type:'limited',value:200});if(url.endsWith('/quota/consumption'))return Response.json({totalUsage:line.used??0});if(url.endsWith('/members/count'))return Response.json({count:line.count??2});if(url.includes('/bot/group/')&&url.includes('/member/')&&line.member===false)return new Response('',{status:404});if(url.endsWith('/push')&&line.groupStatus&&JSON.parse(init.body).to.startsWith('C'))return new Response('',{status:line.groupStatus});return Response.json(url.includes('/bot/group/')?{groupName:'グループ',displayName:'表示名'}:url.endsWith('/info')?{basicId:'@fixture',displayName:'Fixture'}:{},{status:url.endsWith('/info')?botStatus:url.endsWith('/push')?pushStatus:200});},Deno:{env:{get:name=>name==='LINE_CHANNEL_SECRET'?'fixture-secret':name==='LINE_CHANNEL_ACCESS_TOKEN'?(configured?'fixture-token':undefined):undefined},serve:fn=>handler=fn}});
  const request=(action,headers={})=>handler(new Request('https://fixture.invalid/delivery-line',{method:'POST',headers:{Origin:validation.deliveryOrigin,Authorization:'Bearer fixture',...headers},body:JSON.stringify({action,staffId:'someone-else'})}));
  async function webhook(events,{sign=true,change=false}={}){let body=JSON.stringify({events});const signature=createHmac('sha256','fixture-secret').update(body).digest('base64');if(change)body+=' ';return handler(new Request('https://fixture.invalid/delivery-line/webhook',{method:'POST',headers:sign?{'x-line-signature':signature}:{},body}));}
  return{state,request,webhook};
@@ -188,7 +197,7 @@ test('Fixed bid report text from a signed one-to-one chat is recorded once and a
  assert.equal(validation.bidReportReply('start',new Date('2026-12-28T08:40:00Z')),'入札開始を記録しました（12/28 17:40）。');
  const at=Date.now();
  const base={webhookEventId:'bid-event',timestamp:at,type:'message',replyToken:'fixture-reply',source:{type:'user',userId:'U'+'c'.repeat(32)},message:{type:'text',text:'入札開始'}};
- const g=fixture();await g.webhook([{...base,source:{...base.source,type:'group'}}]);assert.equal(g.state.rpc.length,0);
+ 
  const f=fixture();await f.webhook([base]);
  const call=f.state.rpc.find(x=>x.name==='record_staff_bid_report');
  assert(call);assert.equal(call.args.p_kind,'start');assert.equal(call.args.p_event,'bid-event');assert.equal(call.args.p_at,new Date(at).toISOString());
@@ -197,22 +206,61 @@ test('Fixed bid report text from a signed one-to-one chat is recorded once and a
  const other=fixture();await other.webhook([{...base,message:{type:'text',text:'入札始めます'}}]);assert(!other.state.rpc.some(x=>x.name==='record_staff_bid_report'));
 });
 
-test('Group conversation is only saved: names are read, nothing is sent, staff links and bid reports stay one-to-one',async()=>{
+test('Group conversation is saved without any push; names come from LINE; staff links stay one-to-one',async()=>{
  const group='C'+'d'.repeat(32),user='U'+'e'.repeat(32),at=Date.now();
- const base={webhookEventId:'group-event',timestamp:at,type:'message',replyToken:'fixture-reply',source:{type:'group',groupId:group,userId:user},message:{id:'5001',type:'text',text:'入札開始'}};
+ const base={webhookEventId:'group-event',timestamp:at,type:'message',replyToken:'fixture-reply',source:{type:'group',groupId:group,userId:user},message:{id:'5001',type:'text',text:'こんにちは'}};
  const f=fixture({groupNeeds:{group:true,member:true}});
  assert.equal((await f.webhook([base])).status,200);
- assert.deepEqual(f.state.rpc.map(x=>x.name),['record_line_group_event','name_line_group','name_line_group']);
- assert.equal(JSON.stringify(f.state.rpc[0].args),JSON.stringify({p_group:group,p_at:new Date(at).toISOString(),p_user:user,p_message:'5001',p_type:'text',p_body:'入札開始',p_kind:'message'}));
- assert.deepEqual(f.state.calls.map(x=>[x.url,x.init.method||'GET']),[[`https://api.line.me/v2/bot/group/${group}/summary`,'GET'],[`https://api.line.me/v2/bot/group/${group}/member/${user}`,'GET']]);
+ assert.deepEqual(f.state.rpc.map(x=>x.name),['record_line_group_event','name_line_group','count_line_group','line_group_staff_candidate','name_line_group']);
+ assert.equal(JSON.stringify(f.state.rpc[0].args),JSON.stringify({p_group:group,p_at:new Date(at).toISOString(),p_user:user,p_message:'5001',p_type:'text',p_body:'こんにちは',p_kind:'message'}));
+ assert(f.state.calls.every(x=>(x.init.method||'GET')==='GET'));
  const known=fixture();await known.webhook([base]);assert.equal(known.state.rpc.length,1);assert.equal(known.state.calls.length,0);
+ const link=fixture();await link.webhook([{...base,message:{id:'5002',type:'text',text:'連携 '+'b'.repeat(32)}}]);assert.deepEqual(link.state.rpc.map(x=>x.name),['record_line_group_event']);assert.equal(link.state.rpc[0].args.p_body,null);
  const body=message=>validation.groupEvent({...base,message}).p_body;
- assert.equal(body({id:'1',type:'image'}),null);assert.equal(body({id:'1',type:'file',fileName:'明細.pdf'}),'明細.pdf');assert.equal(body({id:'1',type:'text',text:'連携 '+'b'.repeat(32)}),null);
+ assert.equal(body({id:'1',type:'image'}),null);assert.equal(body({id:'1',type:'file',fileName:'明細.pdf'}),'明細.pdf');
  assert.equal(validation.groupEvent({...base,type:'unsend',unsend:{messageId:'5001'}}).p_kind,'unsend');
  for(const type of ['join','leave'])assert.equal(validation.groupEvent({timestamp:at,type,source:{type:'group',groupId:group}}).p_kind,type);
- assert.equal(validation.groupEvent({...base,source:{type:'user',userId:user}}),null);assert.equal(validation.groupEvent({...base,source:{type:'room',roomId:'R'+'d'.repeat(32),userId:user}}),null);assert.equal(validation.groupEvent({...base,type:'memberJoined'}),null);
+ assert.equal(validation.groupEvent({...base,source:{type:'user',userId:user}}),null);assert.equal(validation.groupEvent({...base,source:{type:'room',roomId:'R'+'d'.repeat(32),userId:user}}),null);
  const old=fixture();await old.webhook([{...base,timestamp:at-90000000}]);assert.equal(old.state.rpc.length,0);
  const unsigned=fixture();assert.equal((await unsigned.webhook([base],{sign:false})).status,401);assert.equal(unsigned.state.rpc.length,0);
+});
+
+test('Bid reports in a group are recorded for the sender and answered with a free reply, never a push',async()=>{
+ const group='C'+'d'.repeat(32),user='U'+'c'.repeat(32);
+ const base={webhookEventId:'group-bid',timestamp:Date.now(),type:'message',replyToken:'fixture-reply',source:{type:'group',groupId:group,userId:user},message:{id:'7001',type:'text',text:'入札開始'}};
+ const f=fixture();await f.webhook([base]);
+ assert.deepEqual(f.state.rpc.map(x=>x.name),['record_line_group_event','record_staff_bid_report']);assert.equal(f.state.rpc[1].args.p_user,user);assert.equal(f.state.rpc[1].args.p_event,'group-bid');
+ assert.deepEqual(f.state.calls.map(x=>x.url),['https://api.line.me/v2/bot/message/reply']);
+ const anonymous=fixture();await anonymous.webhook([{...base,source:{type:'group',groupId:group}}]);assert.deepEqual(anonymous.state.rpc.map(x=>x.name),['record_line_group_event']);
+});
+
+test('A group is bound only when the named staff member is really in it',async()=>{
+ const group='C'+'d'.repeat(32),candidate={staff_id:'staff-a',line_user_id:'U'+'a'.repeat(32)},join={timestamp:Date.now(),type:'join',source:{type:'group',groupId:group}};
+ const f=fixture({groupNeeds:{group:true,bind:false},line:{candidate}});await f.webhook([join]);
+ assert.equal(JSON.stringify(f.state.rpc.find(x=>x.name==='bind_line_group').args),JSON.stringify({p_group:group,p_staff:'staff-a'}));
+ const absent=fixture({groupNeeds:{group:true},line:{candidate,member:false}});await absent.webhook([join]);assert(!absent.state.rpc.some(x=>x.name==='bind_line_group'));
+ const later=fixture({line:{candidate}});await later.webhook([{timestamp:Date.now(),type:'memberJoined',source:{type:'group',groupId:group}}]);assert(later.state.rpc.some(x=>x.name==='bind_line_group'));
+ const denied=fixture({line:{groups:[group]}});assert.equal((await denied.request('sync-line-groups')).status,401);assert.equal(denied.state.calls.length,0);
+ const sync=fixture({line:{groups:[group],candidate,used:12}});const result=await (await sync.request('sync-line-groups',{'x-delivery-dispatch':'private-dispatch'})).json();
+ assert.deepEqual(result,{groups:1,failed:0,quota:{limit:200,used:12}});assert(!sync.state.calls.some(x=>x.url.endsWith('/push')||x.url.endsWith('/reply')));
+});
+
+test('Shipping goes to exactly one place: the staff group, or the staff member when the group is unsafe, short of quota or refused',async()=>{
+ const group='C'+'2'.repeat(32),user='U'+'1'.repeat(32),retryKey='c8b8391d-b7b2-4de8-a62e-e910410bf7b9';
+ const payload={itemId:'afc5bc0f-677e-4c03-b8ff-5aa806ef129b',serial:'2392',sku:'2392-EEMM-20261002-591',supplierUrl:null,images:['front','model','code'].map(x=>'https://fixture.invalid/'+x+'.jpg'),lineRetryKey:retryKey};
+ const rows=[{id:'e7ec5622-fef2-4d58-a7a9-9b53e10c2799',lease:'fixture-lease',eligible:true,recipient:user,payload}];
+ const send=async options=>{const f=fixture({rows,...options});await f.request('dispatch',{'x-delivery-dispatch':'private-dispatch'});return{f,pushes:f.state.calls.filter(x=>x.url.endsWith('/push')).map(x=>({to:JSON.parse(x.init.body).to,key:x.init.headers['X-Line-Retry-Key']})),state:f.state.rpc.findLast(x=>x.name==='finish_delivery_line').args.p_state};};
+ let r=await send({destination:{group}});assert.deepEqual(r.pushes,[{to:group,key:retryKey}]);assert.equal(r.state,'sent');
+ r=await send({});assert.deepEqual(r.pushes,[{to:user,key:retryKey}]);
+ for(const line of [{member:false},{used:159,count:2},{quotaFail:true},{count:0}]){r=await send({destination:{group},line});assert.deepEqual(r.pushes,[{to:user,key:retryKey}],JSON.stringify(line));}
+ r=await send({destination:{group},line:{used:158,count:2}});assert.deepEqual(r.pushes,[{to:group,key:retryKey}]);
+ r=await send({destination:{group,sentTo:group},line:{member:false}});assert.deepEqual(r.pushes,[{to:group,key:retryKey}],'a retry never moves to another place');
+ r=await send({destination:{group,sentTo:user}});assert.deepEqual(r.pushes,[{to:user,key:retryKey}]);
+ for(const groupStatus of [429,503]){r=await send({destination:{group},line:{groupStatus}});assert.equal(r.pushes.length,1);assert.equal(r.state,'pending');}
+ r=await send({destination:{group},pushStatus:0});assert.equal(r.pushes.length,1);assert.equal(r.state,'pending');
+ r=await send({destination:{group},line:{groupStatus:403}});assert.deepEqual(r.pushes,[{to:group,key:retryKey},{to:user,key:'11111111-2222-4333-8444-555555555555'}]);assert.equal(r.state,'sent');
+ const notice=fixture({destination:{group},line:{notices:[{id:'n',lease:'l',retry_key:retryKey,body:'作業が止まっている品物'}]}});await notice.request('dispatch-staff-notices',{'x-delivery-dispatch':'private-dispatch'});
+ assert.deepEqual(notice.state.calls.filter(x=>x.url.endsWith('/push')).map(x=>JSON.parse(x.init.body).to),[group]);
 });
 
 test('A group save failure asks LINE to resend but never blocks one-to-one events in the same delivery',async()=>{
