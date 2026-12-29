@@ -11,7 +11,7 @@
 // 写真では、リモコン本体に印刷された「AQUOS BD」を、シャープのブルーレイ機器用リモコンの目印に使う（「AQUOS」だけのテレビ用とは分ける）。
 // 説明文では、「リモコン（電池は付属しません）」「リモコン(電池なし)」の「なし」は電池の話なので、リモコンが付かないとは読まない。
 // 2026-12-29 ユーザー指示「一旦説明文と商品名読んで、写真も見る」「違ったら写真を優先する」（m90415473855 DMR-BCW560）：
-// 商品名・説明文で決まった出品も、必ず写真を見る。説明文が なし でも写真にこの機器用のリモコンが写っていれば あり（根拠に食い違いを残す）。
+// 商品名・説明文で決まった出品も、必ず写真を見る。説明文が なし でも写真にこの機器用のリモコンが写っていれば 写真相違（同じ日の「写真相違と記載」の指示。根拠に食い違いを残す）。
 // 写真に写っていないだけでは、説明文の あり を取り消さない（写っていないことは、付かないことを意味しない）。
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 const headers = { 'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods':'POST, OPTIONS', 'Content-Type':'application/json', 'Cache-Control':'no-store' };
@@ -178,11 +178,20 @@ export function noMentionVerdict(photo:{remote:'あり'|'不明';reason:string;a
  if(/リモコン|remote/i.test((title+'\n'+description).normalize('NFKC')))return {remote:'不明',reason:''};
  return {remote:'なし',reason:NO_MENTION_REASON};
 }
-// 説明文の判定と写真の判定を合わせる。写真にリモコンが写っていれば写真を優先し、写っていなければ説明文の判定を使う。
-export function combineVerdict(text:{remote:'あり'|'なし'|'不明';reason:string},photo:{remote:'あり'|'不明';reason:string;allSeen:boolean;saidNotShown:boolean},description:string,title:string,photosTruncated:boolean):{remote:'あり'|'なし'|'不明';reason:string}{
- if(text.remote==='不明')return noMentionVerdict(photo,description,title,photosTruncated);
- if(photo.remote!=='あり'||text.remote==='あり')return text;
- return {remote:'あり',reason:photo.reason+'。説明文は「'+text.reason+'」で、写真を優先'};
+// リモコンそのものが付かないとはっきり書いた文（「写真のリモコンは付属しません」「リモコン欠品」）。「リモコン動作問題なし」のような別の話は拾わない。
+const EXPLICIT_NO_REMOTE=/リモコン(?:等|など|類)?(?:の付属|付属)?[はがも]?(?:なし|無し|無い|ない|ありません|ございません|欠品|欠損|紛失|付属(?:しません|しない|なし|無し|いたしません|致しません|して(?:い|おり)(?:ません|ない))|付きません|つきません|(?:付い|つい)て(?:い|おり)?(?:ません|ない))/;
+// 商品名・説明文が、リモコンは付かないと言っているか。
+// Gemini が説明文を「あり」と読んだときは、はっきり書いた文があるときだけ「言っている」とする（「リモコン動作問題なし」を付かない話と取り違えないため）。
+export const textDeniesRemote=(said:'あり'|'なし'|'不明',source:string)=>EXPLICIT_NO_REMOTE.test(squash(withoutBatteryNote(source)))||(said!=='あり'&&saysNoRemote(source));
+// 説明文の判定と写真の判定を合わせる。
+// 2026-12-29 ユーザー指示「リモコンの写真と相違ある場合は 写真相違 と記載」：説明文では付かないのに写真にリモコンが写っていれば 写真相違 にする（人が確かめる）。
+// 説明文に記載がなく写真に写っていれば あり。説明文が あり で写真に写っていないだけなら、相違とはみなさず あり のまま。
+export function combineVerdict(text:{remote:'あり'|'なし'|'不明';reason:string},photo:{remote:'あり'|'不明';reason:string;allSeen:boolean;saidNotShown:boolean},description:string,title:string,photosTruncated:boolean,textDenies:boolean):{remote:'あり'|'なし'|'不明'|'写真相違';reason:string}{
+ if(photo.remote==='あり'){
+  if(text.remote==='なし')return {remote:'写真相違',reason:photo.reason+'。説明文は「'+text.reason+'」'};
+  if(text.remote==='不明'&&textDenies)return {remote:'写真相違',reason:photo.reason+'。説明文にはリモコンが付かないという記載あり'};
+ }
+ return text.remote==='不明'?noMentionVerdict(photo,description,title,photosTruncated):text;
 }
 export function parsePhotoVerdict(raw:string,pages:number[]):{remote:'あり'|'不明';reason:string}{
  let o;try{o=JSON.parse(raw);}catch{throw new RequestError(502,'写真の判定結果の形式を確認できません。');}
@@ -377,15 +386,17 @@ export async function handler(req:Request):Promise<Response>{
   if(candidate?.finishReason!=='STOP')console.error('purchase-draft-remote: Gemini finishReason',draftId,candidate?.finishReason??'none');
   if(candidate?.finishReason!=='STOP')throw new RequestError(502,'判定結果を確認できません。');
   const title=String(draft.title??'');
-  let verdict=groundVerdict(parseVerdict(candidate.content?.parts?.filter((part:{thought?:boolean})=>!part.thought).map((part:{text?:string})=>part.text??'').join('')??''),title+'\n'+text);
-  // 写真があれば、説明文で決まっていても必ず見る（食い違ったら写真を優先する）。
+  const source=title+'\n'+text;
+  const said=parseVerdict(candidate.content?.parts?.filter((part:{thought?:boolean})=>!part.thought).map((part:{text?:string})=>part.text??'').join('')??'');
+  let verdict:{remote:'あり'|'なし'|'不明'|'写真相違';reason:string}=groundVerdict(said,source);
+  // 写真があれば、説明文で決まっていても必ず見る（説明文では付かないのに写真に写っていれば 写真相違）。
   // 写真の判定が一時的に失敗したときは、説明文の判定も含めて保存せずにエラーにする（保存すると二度と判定し直さず、写真を見ないまま決まってしまうため）。
   // 説明文・写真どちらの失敗でも、次の取り込みで説明文と写真から判定し直す（1時間あけて最大3回）。
   // 3回目も写真だけ失敗したときは、説明文で あり・なし が決まっていればそれを保存する。決まっていなければ判定なしのまま残り、人が見る。
   if(photos.length){
    const photoModel=Deno.env.get('GEMINI_PHOTO_MODEL')||model;
    if(!/^gemini-[a-z0-9.-]+$/.test(photoModel))throw new RequestError(503,'Geminiの写真用モデル設定を確認してください。');
-   try{verdict=combineVerdict(verdict,await judgeByPhotos(photos,title,key,photoModel,deadline),text,title,photosTruncated);}
+   try{verdict=combineVerdict(groundVerdict(said,source),await judgeByPhotos(photos,title,key,photoModel,deadline),text,title,photosTruncated,textDeniesRemote(said.remote,source));}
    catch(error){
     if(verdict.remote==='不明'||Number(draft.remote_attempts??0)<2)throw error;
     console.error('purchase-draft-remote: photos failed on the last attempt, saving the text verdict',draftId,error instanceof Error?error.message:String(error));

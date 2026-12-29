@@ -119,10 +119,10 @@ test('A listing that says the remote is missing is never turned into "あり" by
  assert.equal(exports.groundVerdict({remote:'あり',reason:'付属品は リモコン'},'付属品は リモコンと電源コードです。').remote,'あり');
  for(const description of ['リモコンなし。付属品は写真で確認','本体のみの出品です','付属品はありません','リモコンは付属していません','リモコンが付いていない状態です','リモコン紛失のため','付属品：リモコン 無し']){
   {const {request}=setup({remote:'不明'});assert.equal((await (await request({draftId,description})).json()).remote,'不明');}
-  // 2026-12-29：写真は必ず見て、写っていれば写真を優先する。写っていなければ、リモコンの記載があれば 不明 のまま、記載もなければ なし（12/12の決まり）。
+  // 2026-12-29：写真は必ず見て、写っていれば 写真相違。写っていなければ、リモコンの記載があれば 不明 のまま、記載もなければ なし（12/12の決まり）。
   const one=['https://auctions.c.yimg.jp/a/1.jpg'];
   {const {request,state}=setup({remote:'不明',photoVerdict:{remote:'不明',photo:null}});assert.equal((await (await request({draftId,description,photos:one})).json()).remote,description.includes('リモコン')?'不明':'なし',description);assert(state.calls.some(c=>String(c.init?.body).includes('inlineData')));}
-  {const {request}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:1}});assert.equal((await (await request({draftId,description,photos:one})).json()).remote,'あり');}}
+  {const {request}=setup({remote:'不明',photoVerdict:{remote:'あり',photo:1}});assert.equal((await (await request({draftId,description,photos:one})).json()).remote,'写真相違',description);}}
 });
 test('2026-12-11: a limited accessory list or "buyer prepares" sentence grounds なし, but not when the remote is mentioned elsewhere',()=>{
  const {exports}=setup();
@@ -310,7 +310,7 @@ test('2026-12-29: the photos are always looked at after the text, and win when t
   const kinds=x.state.calls.filter(c=>c.url.startsWith('https://generativelanguage.')).map(c=>String(c.init.body).includes('inlineData')?'写真':'説明文');
   assert.deepEqual(kinds,['説明文','写真']);assert.equal(x.state.updates.at(-1).remote_status,out.remote);assert.equal(x.state.updates.at(-1).remote_reason,out.reason||null);return out;};
  {const out=await judge({remote:'なし',reason:'リモコンは付属しません'},'リモコンは付属しません。');
-  assert.equal(out.remote,'あり');assert.match(out.reason,/写真2枚目/);assert.match(out.reason,/説明文は「リモコンは付属しません」で、写真を優先/);}
+  assert.equal(out.remote,'写真相違');assert.match(out.reason,/写真2枚目/);assert.match(out.reason,/説明文は「リモコンは付属しません」/);}
  assert.deepEqual({...await judge({remote:'なし',reason:'本体のみ',photoVerdict:none},'本体のみです')},{remote:'なし',reason:'本体のみ',stored:true});
  // 写真に写っていないだけでは、説明文の あり を取り消さない。
  assert.equal((await judge({remote:'あり',reason:'リモコン付き',photoVerdict:none},'リモコン付き')).remote,'あり');
@@ -330,4 +330,22 @@ test('2026-12-29: when the photos cannot be judged, nothing is saved until the l
   for(const attempts of [0,1]){const {request,state}=setup({remote:'なし',reason:'リモコンは付属しません',attempts,...fail});assert.notEqual((await request({draftId,description,photos})).status,200);assert(state.updates.every(u=>!('remote_status' in u)));}
   {const {request,state}=setup({remote:'なし',reason:'リモコンは付属しません',attempts:2,...fail});assert.equal((await (await request({draftId,description,photos})).json()).remote,'なし');assert.equal(state.updates.at(-1).remote_status,'なし');}
   {const {request,state}=setup({remote:'不明',attempts:2,...fail});assert.notEqual((await request({draftId,description,photos})).status,200);assert(state.updates.every(u=>!('remote_status' in u)));}}
+});
+
+// 2026-12-29 ユーザー指示「リモコンの写真と相違ある場合は 写真相違 と記載」
+test('2026-12-29: 写真相違 only when the text denies the remote and a photo shows it',async()=>{
+ const photos=['https://static.mercdn.net/a.jpg','https://static.mercdn.net/b.jpg'];const none={remote:'不明',photo:null};
+ const judge=async(opts,description,title='SONY BDZ-ZW550 ブルーレイレコーダー')=>{const x=setup({title,...opts});const out=await (await x.request({draftId,description,photos})).json();assert.equal(x.state.updates.at(-1).remote_status,out.remote);return out.remote;};
+ const denied='写真のリモコンは付属しません。';
+ // Gemini が説明文をどう読んでも、付かないとはっきり書いてあれば相違
+ for(const opts of [{remote:'なし',reason:'写真のリモコンは付属しません'},{remote:'不明',reason:''},{remote:'あり',reason:'写真のリモコン'}]){
+  assert.equal(await judge(opts,denied),'写真相違',JSON.stringify(opts));
+  assert.notEqual(await judge({...opts,photoVerdict:none},denied),'写真相違');}
+ assert.equal(await judge({remote:'なし',reason:'本体のみ'},'','BDZ-ZW550 本体のみ'),'写真相違');
+ // 記載がない・付くと書いてある・別の話の「なし」・電池だけの「なし」は相違ではない
+ assert.equal(await judge({remote:'不明',reason:''},'通電確認済みです。'),'あり');
+ assert.equal(await judge({remote:'あり',reason:'リモコン付き'},'リモコン付き'),'あり');
+ assert.equal(await judge({remote:'あり',reason:'リモコン付き',photoVerdict:none},'リモコン付き'),'あり');
+ assert.equal(await judge({remote:'あり',reason:'リモコン動作問題なし'},'リモコン動作問題なし'),'あり');
+ assert.equal(await judge({remote:'不明',reason:''},'リモコン(電池なし)'),'あり');
 });
