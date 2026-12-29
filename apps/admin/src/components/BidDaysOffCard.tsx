@@ -39,8 +39,8 @@ export default function BidDaysOffCard() {
           return <tr key={row.month}>
             <th scope="row">{bidMonthLabel(row.month)}</th>
             {row.sent_at ? <>
-              <td>{work.map(day => Number(day.slice(8, 10))).join('・')}日（計{work.length}日）</td>
-              <td>{row.days.length ? <span className="bid-off-mark">{bidDaysText(row.days)}</span> : 'なし'}<span className="sub bid-sent-at">{bidSentLabel(row.sent_at)}に届きました</span></td>
+              <td>{work.map(day => Number(day.slice(8, 10))).join('・')}日<span className="bid-day-text">（計{work.length}日）</span></td>
+              <td>{row.days.length ? <span className="bid-off-mark">{bidDaysText(row.days).split(/(?<=、)/).map(text => <span className="bid-day-text" key={text}>{text}</span>)}</span> : 'なし'}<span className="sub bid-sent-at">{bidSentLabel(row.sent_at)}に届きました</span></td>
             </> : <td colSpan={2} className="sub">まだ届いていません</td>}
           </tr>;
         })}</tbody>
