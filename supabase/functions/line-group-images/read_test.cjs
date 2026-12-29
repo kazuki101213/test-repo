@@ -19,6 +19,7 @@ test('a photo becomes text beside its message and the file is not kept',async()=
 test('one failed photo is left for a retry and does not stop the others',async()=>{
  const f=fixture({ids:['1','2','3'],content:url=>url.includes('/1/')?new Response('',{status:500}):url.includes('/3/')?new Response('',{status:404}):new Response(jpeg)});
  assert.deepEqual({...await f.run()},{claimed:3,read:1});assert.deepEqual(f.saved.map(row=>row.p_message).sort(),['2','3']);
+ const early=fixture({content:()=>new Response('',{status:202})});assert.equal((await early.run()).read,0);assert.equal(early.saved.length,0);
  const down=fixture({ai:()=>new Response('',{status:429})});assert.equal((await down.run()).read,0);assert.equal(down.saved.length,0);
 });
 test('missing settings never contact LINE or claim a photo',async()=>{const f=fixture();assert.equal((await f.run({apiKey:undefined})).claimed,0);assert.equal((await f.run({model:'../evil'})).claimed,0);assert.equal(f.calls.length,0);});

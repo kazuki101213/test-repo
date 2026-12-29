@@ -52,6 +52,7 @@ export async function readLineImages({ admin, token, apiKey, model = 'gemini-3.5
       if (!/^\d{1,64}$/.test(id)) return;
       const content = await fetcher(`https://api-data.line.me/v2/bot/message/${id}/content`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
       if (content.status === 404 || content.status === 410) return await save(id, '（写真はLINEから取れなくなっていました）');
+      if (content.status !== 200) throw new Error('Photo is not ready'); // 202 は、LINEがまだ準備中。
       const bytes = await boundedBytes(content, maxImage), mimeType = imageMime(bytes);
       if (!mimeType) return await save(id, '（読み取れない形式の写真です）');
       const response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
