@@ -48093,7 +48093,7 @@ $$;
 select cron.schedule('dashboard-cache-refresh', '1-59/10 * * * *', $$ set statement_timeout = '170s'; select app.refresh_dashboard_cache(); $$);
 
 
--- ▼▼▼ 20261229110000_lighter_catalog_lookup.sql ▼▼▼
+-- ▼▼▼ 20261229105500_lighter_catalog_lookup.sql ▼▼▼
 
 -- 2026-12-29 ユーザー指示「ほかにもデータ量とか通信量とか少なくできるとこ少なくして」。
 -- 重い画面の計算を軽くする。決め方と結果は変えない（本番の全3,857件・各画面の結果が、直す前と一致することを確かめた）。
