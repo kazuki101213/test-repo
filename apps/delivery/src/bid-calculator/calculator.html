@@ -264,19 +264,15 @@ function appendMobileShippingPresets(containerId,inputId) {
   <!-- STEP 3: Multiplier -->
   </div><div class="calculator-column">
   <div class="card">
-    <div class="card-title"><span class="step-badge">3</span>掛け率を選択</div>
+    <div class="card-title"><span class="step-badge">3</span>もとになる金額を選択</div>
     <div class="rate-list">
-      <label class="rate-label"><input type="radio" name="rate" value="0.55" onchange="onRateChange()">
-        <span class="rate-badge">×0.55</span>
+      <label class="rate-label"><input type="radio" name="rate" value="profit35" onchange="onRateChange()">
+        <span class="rate-badge">利益35%</span>
         <span class="rate-desc">・BD or DVD再生確認<br>・写真上でトレイが開いている(ジャンク品・通電品)<br>・BD・DVDどちらとも再生<br>・BD or DVD再生　＋　地上波受信 or HDD再生 or 初期化（フォーマット）済み<br>・BD or DVD再生　＋　窓表示 (※1)<br>・写真上でトレイが開いている(ジャンク品・通電品)　＋　窓表示 (※1)</span>
       </label>
-      <label class="rate-label"><input type="radio" name="rate" value="0.65" onchange="onRateChange()">
-        <span class="rate-badge">×0.65</span>
-        <span class="rate-desc">・BD・DVDどちらとも再生　＋　初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・タイトルか説明で本体の「動作確認」「動作確認済み」「動作品」を機能を限らずに肯定（「DVD再生の動作確認」など機能だけに付いたものは上の表で判断。あとに「その他未確認」の断り書きがあっても下げない。動作未確認・確認不可・条件付き・別商品や付属品だけの記載は除く。故障の言い切りはNG）<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（販売想定金額 ¥55,000未満）</small></span>
-      </label>
-      <label class="rate-label"><input type="radio" name="rate" value="0.70" onchange="onRateChange()">
-        <span class="rate-badge">×0.70</span>
-        <span class="rate-desc">・BD・DVDどちらとも再生　＋　初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・タイトルか説明で本体の「動作確認」「動作確認済み」「動作品」を機能を限らずに肯定（「DVD再生の動作確認」など機能だけに付いたものは上の表で判断。あとに「その他未確認」の断り書きがあっても下げない。動作未確認・確認不可・条件付き・別商品や付属品だけの記載は除く。故障の言い切りはNG）<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（販売想定金額 ¥55,000以上）</small></span>
+      <label class="rate-label"><input type="radio" name="rate" value="target" onchange="onRateChange()">
+        <span class="rate-badge">仕入れ目標</span>
+        <span class="rate-desc">・BD・DVDどちらとも再生　＋　初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・タイトルか説明で本体の「動作確認」「動作確認済み」「動作品」を機能を限らずに肯定（「DVD再生の動作確認」など機能だけに付いたものは上の表で判断。あとに「その他未確認」の断り書きがあっても下げない。動作未確認・確認不可・条件付き・別商品や付属品だけの記載は除く。故障の言い切りはNG）<br>・BD・DVD・HDD再生、地上波録画</span>
       </label>
     </div>
     <div class="note">
@@ -411,13 +407,12 @@ function appendMobileShippingPresets(containerId,inputId) {
   </div>
 
   <div class="manual-card">
-    <h2 class="blue">📊 掛け率</h2>
+    <h2 class="blue">📊 もとになる金額</h2>
     <table class="data-table">
-      <thead><tr><th>掛け率</th><th>適用条件</th></tr></thead>
+      <thead><tr><th>種類</th><th>適用条件</th></tr></thead>
       <tbody>
-        <tr><td>×0.55</td><td>・BD or DVD再生確認<br>・写真上でトレイが開いている(ジャンク品・通電品)<br>・BD・DVDどちらとも再生<br>・BD or DVD再生＋地上波受信 or HDD再生 or 初期化（フォーマット）済み<br>・BD or DVD再生＋窓表示（※1）<br>・写真上でトレイが開いている(ジャンク品・通電品)＋窓表示（※1）</td></tr>
-        <tr><td>×0.65</td><td>・BD・DVDどちらとも再生＋初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・タイトルか説明で本体の「動作確認」「動作確認済み」「動作品」を機能を限らずに肯定（「DVD再生の動作確認」など機能だけに付いたものは上の表で判断。あとに「その他未確認」の断り書きがあっても下げない。動作未確認・確認不可・条件付き・別商品や付属品だけの記載は除く。故障の言い切りはNG）<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（販売想定金額 ¥55,000未満）</small></td></tr>
-        <tr><td>×0.70</td><td>・BD・DVDどちらとも再生＋初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・タイトルか説明で本体の「動作確認」「動作確認済み」「動作品」を機能を限らずに肯定（「DVD再生の動作確認」など機能だけに付いたものは上の表で判断。あとに「その他未確認」の断り書きがあっても下げない。動作未確認・確認不可・条件付き・別商品や付属品だけの記載は除く。故障の言い切りはNG）<br>・BD・DVD・HDD再生、地上波録画<br><small style="color:#786f61">（販売想定金額 ¥55,000以上）</small></td></tr>
+        <tr><td>利益35%</td><td>・BD or DVD再生確認<br>・写真上でトレイが開いている(ジャンク品・通電品)<br>・BD・DVDどちらとも再生<br>・BD or DVD再生＋地上波受信 or HDD再生 or 初期化（フォーマット）済み<br>・BD or DVD再生＋窓表示（※1）<br>・写真上でトレイが開いている(ジャンク品・通電品)＋窓表示（※1）</td></tr>
+        <tr><td>仕入れ目標</td><td>・BD・DVDどちらとも再生＋初期化（フォーマット）済み<br>・BD・DVD・HDD再生<br>・完動作品<br>・タイトルか説明で本体の「動作確認」「動作確認済み」「動作品」を機能を限らずに肯定（「DVD再生の動作確認」など機能だけに付いたものは上の表で判断。あとに「その他未確認」の断り書きがあっても下げない。動作未確認・確認不可・条件付き・別商品や付属品だけの記載は除く。故障の言い切りはNG）<br>・BD・DVD・HDD再生、地上波録画</td></tr>
       </tbody>
     </table>
     <div class="note">
@@ -459,7 +454,9 @@ function appendMobileShippingPresets(containerId,inputId) {
   <div class="manual-card">
     <h2 class="orange">🔢 最終調整</h2>
     <ul style="list-style:none; font-size:14px; line-height:2.4; padding-left:4px;">
-      <li>📌 販売想定金額×掛け率＋加算−減算−送料を計算し、消費税10%が必要な場合は ÷1.1 する</li>
+      <li>📌 仕入れ目標：商品リストの仕入れ目標金額をそのまま使う</li>
+      <li>📌 利益35%：振込想定金額−販売想定金額×35%</li>
+      <li>📌 もとになる金額＋加算−減算−送料を計算し、消費税10%が必要な場合は ÷1.1 する</li>
       <li>📌 税調整後に10円単位で切り上げ → 300円加算 → 100円単位で切り上げ → 10円加算（自動計算）</li>
     </ul>
   </div>
@@ -471,7 +468,7 @@ function appendMobileShippingPresets(containerId,inputId) {
       <li>型番を入力して販売想定金額・在庫情報を確認する</li>
       <li>商品の状態・動作確認状況を確認する</li>
       <li>NG条件に該当しないか確認する</li>
-      <li>掛け率・加算・減算項目を適用する</li>
+      <li>もとになる金額・加算・減算項目を適用する</li>
       <li>表示された金額でそのまま入札する（端数調整は自動計算済み）</li>
     </ol>
   </div>
@@ -515,19 +512,15 @@ function appendMobileShippingPresets(containerId,inputId) {
 
   </div><div class="calculator-column">
   <div class="card">
-    <div class="card-title"><span class="step-badge">3</span>掛け率を選択</div>
+    <div class="card-title"><span class="step-badge">3</span>もとになる金額を選択</div>
     <div class="rate-list">
-      <label class="rate-label"><input type="radio" name="rate_m" value="0.55" onchange="onRateChange_m()">
-        <span class="rate-badge">×0.55</span>
+      <label class="rate-label"><input type="radio" name="rate_m" value="profit35" onchange="onRateChange_m()">
+        <span class="rate-badge">利益35%</span>
         <span class="rate-desc">・やや傷や汚れあり</span>
       </label>
-      <label class="rate-label"><input type="radio" name="rate_m" value="0.65" onchange="onRateChange_m()">
-        <span class="rate-badge">×0.65</span>
-        <span class="rate-desc">・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（販売想定金額 ¥55,000未満）</small></span>
-      </label>
-      <label class="rate-label"><input type="radio" name="rate_m" value="0.70" onchange="onRateChange_m()">
-        <span class="rate-badge">×0.70</span>
-        <span class="rate-desc">・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（販売想定金額 ¥55,000以上）</small></span>
+      <label class="rate-label"><input type="radio" name="rate_m" value="target" onchange="onRateChange_m()">
+        <span class="rate-badge">仕入れ目標</span>
+        <span class="rate-desc">・未使用<br>・未使用に近い<br>・目立った傷や汚れなし</span>
       </label>
     </div>
   </div>
@@ -606,13 +599,12 @@ function appendMobileShippingPresets(containerId,inputId) {
   </div>
 
   <div class="manual-card">
-    <h2 class="blue">📊 掛け率</h2>
+    <h2 class="blue">📊 もとになる金額</h2>
     <table class="data-table">
-      <thead><tr><th>掛け率</th><th>適用条件</th></tr></thead>
+      <thead><tr><th>種類</th><th>適用条件</th></tr></thead>
       <tbody>
-        <tr><td>×0.55</td><td>・やや傷や汚れあり</td></tr>
-        <tr><td>×0.65</td><td>・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（販売想定金額 ¥55,000未満）</small></td></tr>
-        <tr><td>×0.70</td><td>・未使用<br>・未使用に近い<br>・目立った傷や汚れなし<br><small style="color:#786f61">（販売想定金額 ¥55,000以上）</small></td></tr>
+        <tr><td>利益35%</td><td>・やや傷や汚れあり</td></tr>
+        <tr><td>仕入れ目標</td><td>・未使用<br>・未使用に近い<br>・目立った傷や汚れなし</td></tr>
       </tbody>
     </table>
   </div>
@@ -634,7 +626,9 @@ function appendMobileShippingPresets(containerId,inputId) {
   <div class="manual-card">
     <h2 class="orange">🔢 最終調整</h2>
     <ul style="list-style:none; font-size:14px; line-height:2.4; padding-left:4px;">
-      <li>📌 販売想定金額×掛け率＋加算−減算−送料を計算し、消費税10%が必要な場合は ÷1.1 する</li>
+      <li>📌 仕入れ目標：商品リストの仕入れ目標金額をそのまま使う</li>
+      <li>📌 利益35%：振込想定金額−販売想定金額×35%</li>
+      <li>📌 もとになる金額＋加算−減算−送料を計算し、消費税10%が必要な場合は ÷1.1 する</li>
       <li>📌 税調整後に10円単位で切り上げ → 300円加算 → 100円単位で切り上げ → 10円加算（自動計算）</li>
     </ul>
   </div>
@@ -646,7 +640,7 @@ function appendMobileShippingPresets(containerId,inputId) {
       <li>型番を入力して販売想定金額・在庫情報を確認する</li>
       <li>商品の状態を確認する</li>
       <li>NG条件に該当しないか確認する</li>
-      <li>掛け率・加算・減算項目を適用する</li>
+      <li>もとになる金額・加算・減算項目を適用する</li>
       <li>表示された金額で入札する（端数調整は自動計算済み）</li>
     </ol>
   </div>
@@ -770,6 +764,27 @@ async function readAllBussan(table,select,filters={}) {
   }
   throw Error('取得上限を超えました。管理者に確認してください。');
 }
+// 金額が空・不正なら、その商品は計算せずに理由を出す。0円は計算できる値（仕入れ目標の下限）。
+function readBidCosts(product) {
+  const errors=[],read=(value,label)=>{
+    const amount=value==null||value===''?NaN:Number(value);
+    if(Number.isSafeInteger(amount)&&amount>=0)return amount;
+    errors.push(label+'未設定／不正');return null;
+  };
+  return {targetCost:read(product?.target_cost,'仕入れ目標金額'),payoutEstimate:read(product?.payout_estimate,'振込想定金額'),errors};
+}
+// 公開の商品データ（public-bid-catalog）には金額を載せない。仕入れ目標・振込想定は、ログインした担当者の権限で商品から読んで合わせる。
+function withBidCosts(catalog,products) {
+  const byId=new Map(products.map(p=>[p.id,p])),issues=[...catalog.issues];
+  const add=(row,report)=>{
+    const product=byId.get(row.id),{targetCost,payoutEstimate,errors}=readBidCosts(product);
+    if(product&&Number(product.list_price)!==row.amazonPrice)errors.push('販売想定金額が取得中に変わりました（商品データを読み込み直してください）');
+    if(errors.length&&report)issues.push(row.selection+'：'+errors.join('、'));
+    return {...row,targetCost,payoutEstimate,errors:[...row.errors,...errors]};
+  };
+  const bdIds=new Set(catalog.bd.map(row=>row.id));
+  return {bd:catalog.bd.map(row=>add(row,true)),monitor:catalog.monitor.map(row=>add(row,!bdIds.has(row.id))),issues};
+}
 function preferOwnerProducts(products,ownerId) {
   const preferred=new Map();
   for(const p of products){const a=String(p.asin??'').trim();if(!a)continue;const cur=preferred.get(a);
@@ -801,9 +816,10 @@ function buildBussanCatalog(products,inventory) {
     if(p.list_price===null||p.list_price===''||!Number.isSafeInteger(Number(p.list_price))||Number(p.list_price)<=0)errors.push('販売想定金額未設定／不正');
     const rotation=String(p.turnover??'').trim();
     if(!['低','中','高','低回転','中回転','高回転'].includes(rotation))errors.push('回転未設定／不正');
+    const costs=readBidCosts(p);errors.push(...costs.errors);
     // 2026-12-17 ユーザー指示：仕入れ目標金額8万円以上は回転に関係なく在庫2個以上で入札NG（03時精査・public-bid-catalog と同じ）。
     const highTargetCost=p.target_cost!=null&&Number.isFinite(Number(p.target_cost))&&Number(p.target_cost)>=HIGH_TARGET_COST;
-    const item={id:p.id,productNo:p.product_no,asin,model,maker,amazonPrice:Number(p.list_price),rotation,stock:counts.get(asin)?.size??0,highTargetCost,errors};
+    const item={id:p.id,productNo:p.product_no,asin,model,maker,amazonPrice:Number(p.list_price),rotation,stock:counts.get(asin)?.size??0,highTargetCost,targetCost:costs.targetCost,payoutEstimate:costs.payoutEstimate,errors};
     item.selection=model+' 【品番 '+(p.product_no??p.id)+'／'+maker+'／'+asin+'】';
     if(errors.length)catalog.issues.push(item.selection+'：'+errors.join('、'));
     if(isBd)catalog.bd.push({...item});
@@ -851,13 +867,16 @@ async function loadBussanData() {
   try {
     const access=await verifyStockAccess();
     if(access==='catalog'){
-      const catalog=await readPublicCatalog();
+      const [catalog,costs]=await Promise.all([
+        readPublicCatalog(),
+        readAllBussan('products','id,product_no,list_price,target_cost,payout_estimate',{is_active:'eq.true'})
+      ]);
       if(generation!==bussanGeneration)return;
       if(!catalog.bd.length&&!catalog.monitor.length)throw Error('商品データが0件でした。管理者に確認してください。');
-      installCatalog(catalog);sourceStatus('');return;
+      installCatalog(withBidCosts(catalog,costs));sourceStatus('');return;
     }
     const [products,inventory]=await Promise.all([
-      readAllBussan('products','id,product_no,asin,model_no,maker,list_price,turnover,target_cost,owner_staff_id',{is_active:'eq.true'}),
+      readAllBussan('products','id,product_no,asin,model_no,maker,list_price,payout_estimate,turnover,target_cost,owner_staff_id',{is_active:'eq.true'}),
       readAllBussan('v_inventory_display','id,asin,sku,lot_seq,status,sale_row_count',{sale_row_count:'eq.0',status:'neq.返品処理'})
     ]);
     if(generation!==bussanGeneration)return;
@@ -918,10 +937,6 @@ function onModelSelect() {
   let tags = '';
   if (price >= 60000)
     tags += '<span class="ptag ptag-red">¥60,000以上 → ジャンク品はNG</span>';
-  if (price < 55000)
-    tags += '<span class="ptag ptag-green">¥55,000未満 → ×0.65 適用</span>';
-  else
-    tags += '<span class="ptag ptag-orange">¥55,000以上 → ×0.70 適用</span>';
 
   content.innerHTML =
     `<div style="font-size:12px;margin-bottom:8px;">${escapeText(data.model)}／${escapeText(data.makerFull||data.maker)}／品番 ${escapeText(data.productNo)}／ASIN ${escapeText(data.asin)}</div><div>販売想定金額　<span class="amazon-price">¥${fmt(price)}</span></div>` +
@@ -939,20 +954,6 @@ function onModelSelect() {
 
 // ---- Filter options by price & maker ----
 function filterByModel(price, maker) {
-  // 掛け率：価格帯に合わないものを非表示
-  const rateRules = {
-    '0.55': true,
-    '0.65': price < 55000,
-    '0.70': price >= 55000,
-  };
-  Object.entries(rateRules).forEach(([val, show]) => {
-    const radio = document.querySelector(`input[name="rate"][value="${val}"]`);
-    if (!radio) return;
-    const label = radio.closest('.rate-label');
-    label.style.display = show ? '' : 'none';
-    if (!show && radio.checked) { radio.checked = false; label.classList.remove('selected'); }
-  });
-
   // NG条件：価格に合わないものを非表示
   const ng60k = document.getElementById('ng_amazon60k');
   if (ng60k) {
@@ -993,7 +994,6 @@ document.addEventListener('change', e => {
 
 // ---- Reset filter (型番未選択時) ----
 function resetFilter() {
-  document.querySelectorAll('.rate-label').forEach(el => el.style.display = '');
   const halfEl2 = document.getElementById('junkHalfPrice');
   if (halfEl2) halfEl2.innerHTML = '販売想定金額の半額';
   const ng60kEl = document.getElementById('ng_amazon60k');
@@ -1050,15 +1050,14 @@ function calculate() {
   }
   const rateInput = document.querySelector('input[name="rate"]:checked');
   if (!rateInput) {
-    alert('掛け率を選択してください');
+    alert('もとになる金額を選択してください');
     resultBox.style.display = 'none';
     return;
   }
 
-  const amazonPrice = currentProduct.amazonPrice;
-  const rate = parseFloat(rateInput.value);
-  let amount = amazonPrice * rate;
-  const details = [`販売想定金額 ¥${fmt(amazonPrice)} × ${rate} = ¥${fmt(Math.round(amount))}`];
+  const base = bidBase(currentProduct, rateInput.value);
+  let amount = base.amount;
+  const details = [base.detail];
 
   // Adjustments
   const adjList = [
@@ -1141,6 +1140,17 @@ function calculate() {
   resultBox.scrollIntoView({ behavior: 'smooth' });
 }
 
+// 2026-12-29 ユーザー指示：入札の上限額を、商品リストの仕入れ目標金額と同じ計算にそろえる（前は販売想定金額×0.55／0.65／0.70）。
+// 仕入れ目標（前の×0.65・×0.70）＝商品リストの仕入れ目標金額そのまま。
+// 利益35%（前の×0.55）＝振込想定金額−販売想定金額×35%。金額や回転に関係なく同じ。端数は商品リストと同じ四捨五入。
+const STRICT_PROFIT_PERCENT = 35;
+function bidBase(product, kind) {
+  if (kind === 'target') return { amount: product.targetCost, detail: `仕入れ目標金額 ¥${fmt(product.targetCost)}` };
+  if (kind !== 'profit35') throw Error('もとになる金額の種類が不正です。');
+  const profit = Math.round(product.amazonPrice * STRICT_PROFIT_PERCENT / 100);
+  const amount = product.payoutEstimate - profit;
+  return { amount, detail: `振込想定金額 ¥${fmt(product.payoutEstimate)} − 販売想定金額 ¥${fmt(product.amazonPrice)} × ${STRICT_PROFIT_PERCENT}% = ¥${fmt(amount)}` };
+}
 function fmt(n) { return Math.round(n).toLocaleString('ja-JP'); }
 
 function roundToEnding10(value) { return Math.ceil((value + 300) / 100) * 100 + 10; }
@@ -1149,7 +1159,7 @@ function resetConditions() {
   // ② NG チェック
   document.querySelectorAll('.ng-flag').forEach(el => el.checked = false);
 
-  // ③ 掛け率
+  // ③ もとになる金額
   document.querySelectorAll('input[name="rate"]').forEach(el => { el.checked = false; });
   document.querySelectorAll('.rate-label').forEach(el => el.classList.remove('selected'));
 
@@ -1181,7 +1191,7 @@ function resetAll() {
   // ② NG チェック
   document.querySelectorAll('.ng-flag').forEach(el => el.checked = false);
 
-  // ③ 掛け率
+  // ③ もとになる金額
   document.querySelectorAll('input[name="rate"]').forEach(el => { el.checked = false; });
   document.querySelectorAll('.rate-label').forEach(el => el.classList.remove('selected'));
 
@@ -1235,16 +1245,15 @@ function onModelSelect_m() {
   const model   = document.getElementById('modelNumber_m').value;
   const box     = document.getElementById('priceInfoBox_m');
   const content = document.getElementById('priceInfoContent_m');
-  if (!model) { box.style.display = 'none'; currentProduct_m = null; resetFilter_m(); return; }
+  if (!model) { box.style.display = 'none'; currentProduct_m = null; return; }
   const data = resolveBussanProduct(model,true);
   box.style.display = 'block';
   if (!data) {
     currentProduct_m = null;
     content.innerHTML = '<div class="not-found">型番が見つかりません。データを読み込み直してください。</div>';
-    resetFilter_m();
     return;
   }
-  if(data.errors?.length){content.innerHTML='<div class="not-found">'+escapeText(data.errors.join('、'))+'</div>';resetFilter_m();return;}
+  if(data.errors?.length){content.innerHTML='<div class="not-found">'+escapeText(data.errors.join('、'))+'</div>';return;}
   currentProduct_m = data;
   const price = data.amazonPrice;
   const rot = data.rotation;
@@ -1255,9 +1264,6 @@ function onModelSelect_m() {
   const stockStatus = isOverStock
     ? `<span style="background:#a34f43;color:#fbf8f0;padding:2px 10px;border-radius:4px;font-weight:700;margin-left:8px;">仕入れNG（在庫過多）</span>`
     : `<span style="background:#58734f;color:#fbf8f0;padding:2px 10px;border-radius:4px;font-weight:700;margin-left:8px;">仕入れOK</span>`;
-  const tags = price < 55000
-    ? '<span class="ptag ptag-green">¥55,000未満 → ×0.65 適用</span>'
-    : '<span class="ptag ptag-orange">¥55,000以上 → ×0.70 適用</span>';
   const accSet = [...(data.accessories || [])];
   if (!data.noStand) accSet.unshift('スタンド');
   accSet.push('電源ケーブル');
@@ -1267,24 +1273,7 @@ function onModelSelect_m() {
   content.innerHTML =
     `<div style="font-size:12px;margin-bottom:8px;">${escapeText(data.model)}／${escapeText(data.makerFull||data.maker)}／品番 ${escapeText(data.productNo)}／ASIN ${escapeText(data.asin)}</div><div>販売想定金額　<span class="amazon-price">¥${fmt(price)}</span></div>` +
     `<div class="stock-info" style="color:${stockColor}; margin-top:6px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">回転：${rot || '不明'}　／　在庫数：${stk}個${data.highTargetCost===true?'　／　仕入れ目標8万円以上（在庫2個でNG）':''}${stockStatus}</div>` +
-    accHtml +
-    `<div class="price-tags">${tags}</div>`;
-  filterByModel_m(price);
-}
-
-function filterByModel_m(price) {
-  const rateRules = { '0.55': true, '0.65': price < 55000, '0.70': price >= 55000 };
-  Object.entries(rateRules).forEach(([val, show]) => {
-    const radio = document.querySelector(`input[name="rate_m"][value="${val}"]`);
-    if (!radio) return;
-    const label = radio.closest('.rate-label');
-    label.style.display = show ? '' : 'none';
-    if (!show && radio.checked) { radio.checked = false; label.classList.remove('selected'); }
-  });
-}
-
-function resetFilter_m() {
-  document.querySelectorAll('input[name="rate_m"]').forEach(el => { el.closest('.rate-label').style.display = ''; });
+    accHtml;
 }
 
 function onRateChange_m() {
@@ -1314,11 +1303,10 @@ function calculate_m() {
     alert('型番を入力して販売想定金額を読み込んでください'); resultBox.style.display = 'none'; return;
   }
   const rateInput = document.querySelector('input[name="rate_m"]:checked');
-  if (!rateInput) { alert('掛け率を選択してください'); resultBox.style.display = 'none'; return; }
-  const amazonPrice = currentProduct_m.amazonPrice;
-  const rate = parseFloat(rateInput.value);
-  let amount = amazonPrice * rate;
-  const details = [`販売想定金額 ¥${fmt(amazonPrice)} × ${rate} = ¥${fmt(Math.round(amount))}`];
+  if (!rateInput) { alert('もとになる金額を選択してください'); resultBox.style.display = 'none'; return; }
+  const base = bidBase(currentProduct_m, rateInput.value);
+  let amount = base.amount;
+  const details = [base.detail];
   const boxEl_m = document.getElementById('adj_box_m');
   if (boxEl_m && boxEl_m.checked) { amount += 500; details.push('外箱がある: +¥500'); }
   const shipping = parseFloat(document.getElementById('shippingCost_m').value) || 0;
@@ -1366,7 +1354,6 @@ function resetConditions_m() {
   ['adj_box_m','adj_cash_m'].forEach(id => { const el = document.getElementById(id); if (el) el.checked = false; });
   document.getElementById('shippingCost_m').value = '';
   document.getElementById('resultBox_m').style.display = 'none';
-  if (currentProduct_m) filterByModel_m(currentProduct_m.amazonPrice); else resetFilter_m();
 }
 
 function resetAll_m() {
@@ -1378,7 +1365,6 @@ function resetAll_m() {
   ['adj_box_m','adj_cash_m'].forEach(id => { const el = document.getElementById(id); if (el) el.checked = false; });
   document.getElementById('shippingCost_m').value = '';
   document.getElementById('resultBox_m').style.display = 'none';
-  resetFilter_m();
 }
 
 function getThreshold_m(rot, highTargetCost) {
