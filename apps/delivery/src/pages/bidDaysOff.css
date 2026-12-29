@@ -20,3 +20,13 @@
 .bid-days-off-other { display: grid; place-items: center; height: 50px; color: var(--muted); opacity: .6; font-size: 14px; }
 .bid-days-off-send { display: block; width: 100%; height: auto !important; min-height: 50px !important; margin-bottom: 10px; font-size: 16px !important; }
 .bid-days-off .bid-days-off-done { color: var(--ok); font-weight: 600; }
+/* パソコンは画面全体が縮められて出る（@bussan/shared/appFit）ので、日のボタンと文字をその分大きくする。 */
+@media screen and (min-width: 1280px) {
+  .bid-days-off { max-width: 640px; }
+  .bid-days-off-months > .btn { min-height: 56px !important; font-size: 17px; }
+  .bid-days-off-months small { font-size: 14px; }
+  .bid-days-off-calendar th { font-size: 14px; }
+  .bid-days-off-calendar button { height: 62px; font-size: 20px; }
+  .bid-days-off-calendar button small { font-size: 14px; }
+  .bid-days-off-other { height: 62px; font-size: 17px; }
+}

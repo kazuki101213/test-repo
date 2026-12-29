@@ -119,7 +119,8 @@ try {
     assert.equal(await page.run(`document.querySelectorAll('.bid-days-off-calendar button').length`), 13, '月・水・金だけが押せる');
     await page.shot('1-open');
     const size = await page.press('6日', day('1月6日（水）'));
-    assert(size.h >= 44 && size.w >= 36, `幅${width}：日のボタンが小さすぎます ${JSON.stringify(size)}`);
+    // パソコン幅は画面全体が縮むので（1280pxで約2/3）、指で押すスマホ幅だけ44px以上にする。
+    assert(size.h >= (width <= 760 ? 44 : 36) && size.w >= 36, `幅${width}：日のボタンが小さすぎます ${JSON.stringify(size)}`);
     await page.press('8日', day('1月8日（金）'));
     await page.until('選んだ日', `document.querySelector('.bid-days-off-summary').textContent === '1月のできない日：6日（水）、8日（金）'`);
     await page.press('送る', button('.bid-days-off', '1月分を送る'));
