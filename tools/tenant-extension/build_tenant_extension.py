@@ -151,14 +151,6 @@ def transform(build: Path, config: dict, source_plan: dict) -> None:
     seller = replace_exact(seller, f"'{OSABE_REF}.supabase.co'", f"'{ref}.supabase.co'", 1, "seller-runtime.js")
     (build / "seller-runtime.js").write_text(seller, encoding="utf-8", newline="")
 
-    # アスクルの経費の取り込み（DELLの実行依頼でだけ動く。お二人の版では依頼ファイルが無いので動かない）も、念のため付け替える。
-    askul = (build / "askul-expense-import.js").read_text(encoding="utf-8", newline="")
-    admin_path = admin[len(PAGES_ORIGIN):]
-    askul = replace_exact(askul, f"const adminOrigin = '{OSABE_ADMIN}';", f"const adminOrigin = '{admin.rstrip('/')}';", 1, "askul-expense-import.js")
-    askul = replace_exact(askul, f"location.origin !== '{OSABE_ADMIN}' || location.pathname !== '/'",
-                          f"location.origin !== '{PAGES_ORIGIN}' || location.pathname !== '{admin_path}'", 1, "askul-expense-import.js")
-    (build / "askul-expense-import.js").write_text(askul, encoding="utf-8", newline="")
-
     manifest = json.loads((build / "manifest.json").read_text(encoding="utf-8-sig"))
     hosts = manifest["host_permissions"]
     for old in (f"{OSABE_ADMIN}/*", f"{OSABE_DELIVERY}/*", f"https://{OSABE_REF}.supabase.co/*"):

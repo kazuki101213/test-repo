@@ -49016,7 +49016,13 @@ end $patch$;
 notify pgrst, 'reload schema';
 
 
--- ▼▼▼ 20261229210000_yahoo_paid_date_hourly.sql ▼▼▼
+-- ▼▼▼ 20261229210000_bid_days_off_reminder_schedule.sql ▼▼▼
+
+-- 2026-12-29 ユーザー指示：入札作業日のお願いLINEを毎月送る。毎月25日 10:00（日本時間）に、翌月分がまだの担当者にだけ1通。
+select cron.schedule('bid-days-off-reminder','0 1 25 * *','select app.queue_bid_days_off_reminder();');
+
+
+-- ▼▼▼ 20261229220000_yahoo_paid_date_hourly.sql ▼▼▼
 
 -- 2026-12-29 ユーザー指示「1時間おきにやってくださいね」（ヤフオクの支払い日。「スマホで支払ったとき、それだと読み取れないから」）：
 -- 拡張機能「フリマ取引サポート」が1時間おきに、支払い日がまだ「—」のヤフオクだけ取引ナビの履歴を読み、支払い完了の日を入れる。
