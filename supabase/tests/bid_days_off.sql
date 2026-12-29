@@ -66,6 +66,7 @@ begin
  perform set_config('request.jwt.claim.sub',u_aa::text,true); perform set_config('request.jwt.claims',json_build_object('sub',u_aa)::text,true);
  r := app.bid_days_off_overview();
  if jsonb_array_length(r)<>1 or r->0->>'staff_id'<>mm::text then raise exception 'wrong overview: %',r; end if;
+ if r->0->'owner'->'weekdays' <> '[0]'::jsonb or coalesce(r->0->'owner'->>'name','')='' then raise exception 'wrong owner: %',r; end if;
 
  -- 毎月のお願い（呼んだときだけ動く）：翌月分がまだのときだけ1通。
  delete from app.staff_line_notice_outbox; delete from app.line_groups; delete from app.delivery_line_links where staff_id=mm;

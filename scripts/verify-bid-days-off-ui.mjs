@@ -27,16 +27,16 @@ const people = {
   admin: { id: 'staff-aa', code: 'AA', name: '長部一輝', display_name: null, role: 'admin', is_active: true, is_owner: true, can_use_bid_calculator: false },
 };
 const user = { id: 'user-fixture', aud: 'authenticated', role: 'authenticated', email: 'fixture@example.invalid', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
-let app = 'delivery', saved = [];
+let app = 'delivery', saved = [], overview = null;
 const months = { '2026-12': { days: [], sent_at: null }, '2027-01': { days: [], sent_at: null } };
-const calendar = () => ({ staff_id: 'staff-mm', staff_name: '株式会社吉光', today: '2026-12-29', weekdays: [1, 3, 5], months: Object.entries(months).map(([month, value]) => ({ month, ...value })) });
+const calendar = () => ({ staff_id: 'staff-mm', staff_name: '株式会社吉光', today: '2026-12-29', weekdays: [1, 3, 5], months: Object.entries(overview ?? months).map(([month, value]) => ({ month, ...value })) });
 function database(url, body) {
   const path = url.pathname;
   if (path === '/auth/v1/user') return user;
   if (path === '/rest/v1/profiles') return [{ staff_id: people[app].id }];
   if (path === '/rest/v1/staff') return [people[app]];
   if (path === '/rest/v1/rpc/my_bid_calendar') return calendar();
-  if (path === '/rest/v1/rpc/bid_days_off_overview') return [calendar()];
+  if (path === '/rest/v1/rpc/bid_days_off_overview') return [{ ...calendar(), owner: { name: '長部一輝', weekdays: [0] } }];
   if (path === '/rest/v1/rpc/save_my_bid_days_off') { saved.push(body); months[body.p_month] = { days: body.p_days, sent_at: '2026-12-29T11:00:00Z' }; return calendar(); }
   if (path === '/rest/v1/rpc/read_resource_snapshot') return { rows: [], ids: [], fingerprints: {}, total: 0, revision: '1' };
   return undefined;
@@ -157,12 +157,14 @@ try {
   app = 'admin'; months['2026-12'] = { days: [], sent_at: null }; months['2027-01'] = { days: ['2027-01-06', '2027-01-08'], sent_at: '2026-12-29T11:00:00Z' };
   for (const [width, height] of [[390, 844], [1280, 900]]) {
     const page = await open(width, height, '/?taskKind=bid_days_off');
-    await page.until('作業日', `document.querySelector('.bid-days-off-card')?.textContent.includes('1・4・11・13・15・18・20・22・25・27・29日（計11日）6日（水）、8日（金）12/29 20:00に届きました')`);
-    assert(await page.run(`document.querySelector('.bid-days-off-card').textContent.includes('まだ届いていません')`));
+    await page.until('作業日', `document.querySelector('.bid-days-off-card')?.textContent.includes('1・4・11・13・15・18・20・22・25・27・29日計11日12/29 20:00に届きました3・6・8・10・17・24・31日')`);
+    assert(await page.run(`document.querySelector('.bid-days-off-card').textContent.includes('12月まだ届いていません6・13・20・27日')`));
     const box = await page.run(`(() => { const card = document.querySelector('.bid-days-off-card'), b = card.getBoundingClientRect(); const over = [...document.querySelectorAll('.management-dashboard .card')].filter(o => o !== card && !card.contains(o)).some(o => { const c = o.getBoundingClientRect(); return c.width && c.left < b.right - 1 && c.right > b.left + 1 && c.top < b.bottom - 1 && c.bottom > b.top + 1; }); return { width: b.width, over }; })()`);
     assert((width <= 760 ? box.width > width * 0.8 : box.width > width * 0.25 && box.width < width * 0.4) && !box.over, `幅${width}：管理アプリのカードの置き場所がおかしいです ${JSON.stringify(box)}`);
     assert(!(await page.run(`document.querySelector('.bid-days-off-card').textContent`)).includes('担当'), '担当の行は出さない');
     assert.equal(await page.run(`document.querySelector('.bid-days-off-card h3').textContent`), '入札作業日');
+    const names = await page.run(`[...document.querySelectorAll('.bid-days-off-card thead th')].slice(1).map(e => e.textContent)`);
+    assert.deepEqual(names, ['MM 株式会社吉光', 'AA 長部 一輝'], '見出しは人の名前');
     if (width > 760) {
       // 3列の下の線がそろう：右の列がいちばん長いとき、真ん中の列がいちばん長いとき、左だけのとき
       const bottoms = () => page.run(`['.invoice-tasks', '.payout-summary-card', '.bid-days-off-card'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().bottom))`);
@@ -177,6 +179,20 @@ try {
     assert.deepEqual(page.problems, [], `幅${width}：管理アプリで例外が出ました`);
     page.close();
     console.log(`PASS 管理アプリ 幅${width}`);
+  }
+  // 担当の日がいちばん多い月（14日分）でも、パソコン幅は1行、入らない幅はちょうど半分ずつの2行。文字の大きさは変えない。
+  overview = { '2027-03': { days: [], sent_at: '2027-03-01T03:30:00Z' }, '2027-05': { days: ['2027-05-03', '2027-05-28', '2027-05-31'], sent_at: '2027-04-28T12:30:00Z' } };
+  for (const [width, height] of [[375, 740], [390, 844], [1024, 800], [1280, 900], [1440, 900], [1920, 1080]]) {
+    const page = await open(width, height, '/');
+    await page.until('14日分', `document.querySelector('.bid-days-off-card')?.textContent.includes('1・3・5・8・10・12・15・17・19・22・24・26・29・31日計14日')`);
+    await sleep(300);
+    const seen = await page.run(`(() => { const card = document.querySelector('.bid-days-off-card'), edge = card.getBoundingClientRect().right;
+      const rows = e => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].filter(b => b.width).map(b => Math.round(b.bottom / 6))).size; };
+      return { lines: [...card.querySelectorAll('.bid-day-line')].map(e => new Set([...e.children].map(h => Math.round(h.getBoundingClientRect().top))).size), halves: [...card.querySelectorAll('.bid-day-half')].map(rows), sent: [...card.querySelectorAll('.bid-sent-at')].map(rows),
+        inside: [...card.querySelectorAll('td')].every(td => { const range = document.createRange(); range.selectNodeContents(td); const b = range.getBoundingClientRect(), t = td.getBoundingClientRect(); return b.right <= t.right + 1 && t.right <= edge; }), sizes: [...new Set([...card.querySelectorAll('.bid-day-half')].map(e => getComputedStyle(e).fontSize))] }; })()`);
+    assert(seen.inside && seen.lines.length === 4 && seen.lines.every(n => n === 1 || (n === 2 && width < 1280)) && [...seen.halves, ...seen.sent].every(n => n === 1) && seen.sizes.length === 1, `幅${width}：日にちの折り返し方が違います ${JSON.stringify(seen)}`);
+    page.close();
+    console.log(`PASS 日にちの行 幅${width} ${JSON.stringify(seen.lines)}`);
   }
 } finally {
   chrome.kill(); server.close(); server.closeAllConnections();
