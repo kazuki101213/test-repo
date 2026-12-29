@@ -51,8 +51,9 @@ async function pushLineMessage(recipient: string, messages: ReturnType<typeof sh
   return result.status;
 }
 // 2026-12-29：発送のお願い・止まっている品物・請求書の承認の連絡は、担当者と結び付いたグループへ送る（1か所だけ）。
-// グループは人数分の通数になる。無料枠を使い切らないよう、残りがこの数を下回るときは本人への個別（1通）にする。
-const quotaReserve = 40;
+// グループは人数分の通数になる。残りがこの数を下回るときに本人への個別（1通）へ切り替える動きは、2026-12-29 ユーザー指示で一旦なし（null）。
+// 戻すときは 40 のように数を入れる。null のあいだは、無料枠を使い切ると翌月まで LINE が送信を受け付けない（料金はかからない）。
+const quotaReserve = null as number | null;
 async function lineRead(path: string) {
   const result = await fetch(`https://api.line.me/v2/bot/${path}`, { headers: { Authorization: `Bearer ${accessToken()}` }, signal: AbortSignal.timeout(5000) });
   return { status: result.status, value: result.ok ? await result.json() : null };
@@ -64,7 +65,8 @@ async function lineQuota() {
 }
 async function groupReady(group: string, user: string) {
   try {
-    // 本人がグループにいることと人数を、送る直前にLINEへ確かめる。
+    // 本人がグループにいることを、送る直前にLINEへ確かめる。
+    if (quotaReserve === null) return (await lineRead(`group/${group}/member/${user}`)).status === 200;
     const [member, count, quota] = await Promise.all([lineRead(`group/${group}/member/${user}`), lineRead(`group/${group}/members/count`), lineQuota()]);
     const people = count.value?.count;
     if (member.status !== 200 || !Number.isInteger(people) || people < 1) return false;
