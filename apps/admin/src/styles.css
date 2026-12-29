@@ -512,4 +512,4 @@ tr.search-current > td { background:#ffefad; }
 .bid-days-off-card .bid-day-count { display: block; }
 .bid-days-off-card .bid-sent-at { display: block; margin: 0; font-size: 12px; }
 @media screen and (min-width: 1280px) { .bid-days-off-card .bid-day-line { white-space: nowrap; } }
-@media screen and (max-width: 760px) { .bid-days-off-card :is(th, td) { padding-inline: 6px; } .bid-days-off-card tr > :first-child { padding-left: 0; } .bid-days-off-card tr > :last-child { padding-right: 0; } }
+@media screen and (max-width: 1279px) { .bid-days-off-card :is(th, td) { padding-inline: 6px; } .bid-days-off-card tr > :first-child { padding-left: 0; } .bid-days-off-card tr > :last-child { padding-right: 0; } }
