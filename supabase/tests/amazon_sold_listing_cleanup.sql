@@ -5,6 +5,18 @@ do $$ begin
   if (select enabled from app.amazon_listing_cleanup_settings) then raise exception 'スイッチは最初は切れていること'; end if;
 end $$;
 
+-- 11月と12月に売れた分は、翌年2月1日まで消さない。ほかの月は30日
+do $$ begin
+  if app.amazon_return_window_closed('2026-11-01','2027-01-31') or app.amazon_return_window_closed('2026-12-31','2027-01-31')
+    or not app.amazon_return_window_closed('2026-11-01','2027-02-01') or not app.amazon_return_window_closed('2026-12-31','2027-02-01')
+    or app.amazon_return_window_closed('2026-10-31','2026-11-29') or not app.amazon_return_window_closed('2026-10-31','2026-11-30')
+    or app.amazon_return_window_closed('2027-01-01','2027-01-30') or not app.amazon_return_window_closed('2027-01-01','2027-01-31')
+    then raise exception '返品期間の判定が違います'; end if;
+end $$;
+-- 以下は選び方そのものの確認。流す日で結果が変わらないよう、返品期間の判定をこのテストの中だけ「過ぎた」にする
+create or replace function app.amazon_return_window_closed(p_sold_on date, p_today date default (now() at time zone 'Asia/Tokyo')::date)
+returns boolean language sql stable set search_path = '' as $$ select true $$;
+
 insert into app.items(lot_seq, purchaser_id, deliverer_id, purchased_at, title, cost_amount, marketplace, sales_channel, asin)
 select n, (select id from app.staff where code='AA'), (select id from app.staff where code='DD'), current_date-90, 'cleanup fixture', 100, 'メルカリ', 'FBA2', 'B00TEST'||lpad((n-998900)::text,3,'0')
 from generate_series(998901, 998909) n;
