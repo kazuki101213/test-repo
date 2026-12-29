@@ -223,6 +223,8 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/purchase_draft_model_description.
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/purchase_draft_variant_color.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/purchase_draft_work_stream.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/purchase_draft_require_date.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/purchase_payment_more_sources.sql"
+echo "purchase_payment_more_sources ok"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/yahoo_purchase_payment_date.sql"
 echo "yahoo_purchase_payment_date ok"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/purchase_draft_purchaser.sql"
