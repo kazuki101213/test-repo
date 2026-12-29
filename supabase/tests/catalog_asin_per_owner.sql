@@ -27,6 +27,10 @@ begin
   if app.catalog_product_for_item(i_qw, 'B0OWNERX01') <> p_qw then raise exception 'admin purchaser should use own product'; end if;
   if app.catalog_product_for_item(i_ee, 'B0OWNERX01') <> p_aa then raise exception 'non-admin purchaser should use AA product'; end if;
   if app.catalog_product_for_item(i_only, 'B0OWNERX02') <> p_only then raise exception 'fallback to the other owner product'; end if;
+  -- 2026-12-29 型を合わせて軽くした後も、空白の付いたASIN・空のASIN・長すぎる文字の扱いは同じ
+  if app.catalog_product_for_item(i_qw, ' B0OWNERX01 ') is distinct from p_qw then raise exception 'padded asin should match'; end if;
+  if app.catalog_product_for_item(i_qw, '  ') is not null or app.catalog_product_for_item(i_qw, null) is not null then raise exception 'blank asin should not match'; end if;
+  if app.catalog_product_for_item(i_qw, 'B0OWNERX01EXTRA') is not null then raise exception 'longer text should not match'; end if;
   if (select count(*) from app.v_items where id in (i_qw, i_ee, i_only)) <> 3 then raise exception 'v_items rows duplicated'; end if;
   if (select count(*) from app.v_inventory_display where id in (i_qw, i_ee, i_only)) <> 3 then raise exception 'v_inventory_display rows duplicated'; end if;
   if (select model_no from app.v_items where id = i_qw) is distinct from 'OWN-Q' then raise exception 'v_items should show the owner product'; end if;
