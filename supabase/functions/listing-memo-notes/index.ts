@@ -77,14 +77,14 @@ const WEAK=new Set(['付属','動作','確認','状態','可能','必要','場�
  * 'plain' は「本体のみです。」と言い切っているとき、'mixed' は「本体のみで、〜」のように続きがあるとき、null は書いていないとき。
  * 「写真は本体のみ」「本体のみ掃除」「本体のみですか」「本体のみですが〜」のような、付属品の話でないもの・打ち消しは数えない。
  */
-const BODY_ONLY=/([^。．.、,！!？?\n：:（）()「」]*?)本体[ \t　]*(?:のみ|だけ)(?:の(?:商品|出品|購入|仕入れ?|販売|状態|付属))?(です(?:ので)?|でした|になります|となります|でございます|なので|のため|で)?[ \t　]*(?=$|[。．.、,！!\n（）()」])/g;
+const BODY_ONLY=/([^。．.、,！!？?\n：:（）()「」]*?)本体[ \t　]*(?:のみ|だけ)(?:の?(?:商品|出品|購入|仕入れ?|販売)|の状態)?(です(?:ので)?|でした|[にと]なります|[にと]なっ(?:ています|ております)|でございます|なので|のため|で)?[ \t　]*($|[。．.、,！!\n（）()」]|(?<=[ \t　]))/g;
 const NOT_CONTENTS=/写真|撮影|掃除|清掃|動作|確認|検品|傷|キズ|きず|汚れ|破損|発送|梱包|同梱|返送|返品|処分|破棄|廃棄|登録|ラベル|シール|保証|電源|リモコン|ケーブル|アダプタ/;
 export function bodyOnly(value:string):'plain'|'mixed'|null{
  let found:'plain'|'mixed'|null=null;
  for(const match of value.matchAll(BODY_ONLY)){
   if(NOT_CONTENTS.test(match[1]??''))continue;
-  const next=value[(match.index??0)+match[0].length]??'';
-  if(!/^(?:ので|なので|のため|で)$|ので$/.test(match[2]??'')&&!/[、,（(]/.test(next))return 'plain';
+  // 続きがある（「〜で」「〜ので」、読点・かっこ・空白のあとに文が続く）ときは mixed
+  if(!/^(?:のため|で)$|ので$/.test(match[2]??'')&&(match[3]?/[。．.！!\n）)」]/.test(match[3]):(match.index??0)+match[0].length===value.length))return 'plain';
   found='mixed';
  }
  return found;

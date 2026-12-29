@@ -101,7 +101,7 @@ test('Real reports: checklist items are read in any layout and true defects pass
  for(const [report,lines] of cases)assert.deepEqual([...screenLines(lines,cleanReport(report))],lines.filter(line=>line!=='トレイ開閉ができません。'),report);
 });
 test('2026-12-29: 「本体のみ」 in the comment always reaches the description',async()=>{
- for(const memo of ['本体のみです','本体のみ','本体のみです。よろしくお願いします。','2576、2579同梱。\n本体だけです。','こちらは本体のみになります！']){
+ for(const memo of ['本体のみです','本体のみ','本体のみです。よろしくお願いします。','2576、2579同梱。\n本体だけです。','こちらは本体のみになります！','本体のみとなっております。','本体のみの出品です ','付属品なし、本体のみです。']){
   const {request,state}=setup({memo,lines:[]});const res=await request();assert.equal(res.status,200);
   assert.deepEqual([...(await res.json()).lines],['本体のみです。'],memo);assert.deepEqual([...state.updates.at(-1).lines],['本体のみです。'],memo);
   assert.match(JSON.parse(state.calls[0].init.body).systemInstruction.parts[0].text,/「本体のみ」と書いてあれば/);
@@ -118,7 +118,7 @@ test('「本体のみ」 is not read from work instructions, questions, denials 
  for(const memo of ['本体のみ掃除してください。','写真は本体のみです。','動作確認は本体のみ。','傷は本体のみです','本体のみですか？','本体のみではありません。','本体のみですが、ケーブルは後日届きます。','本体に傷あり','説明文にイヤホンがついていないことを記載お願いします。']){
   assert.equal(exports.bodyOnly(memo),null,memo);assert.deepEqual([...exports.screenLines(['本体のみです。','付属品はありません。'],memo)],[],memo);
  }
- for(const memo of ['本体のみで、充電ケーブルはありません。','本体のみですので、よろしくお願いします。','本体のみ、ケーブルなし'])assert.equal(exports.bodyOnly(memo),'mixed',memo);
+ for(const memo of ['本体のみで、充電ケーブルはありません。','本体のみですので、よろしくお願いします。','本体のみ、ケーブルなし','本体のみ　充電ケーブルなし'])assert.equal(exports.bodyOnly(memo),'mixed',memo);
  // 足すのは言い切りのときだけ。あとから付属品を送る話・納品担当者のコメントがあるときはGeminiの判断に任せる
  assert.deepEqual([...exports.withBodyOnly([],'本体のみです。ケーブルは予備を付けてください。','')],[]);
  assert.deepEqual([...exports.withBodyOnly([],'本体のみです。','ケーブルも入っていました。')],[]);
