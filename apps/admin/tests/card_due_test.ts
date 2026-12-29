@@ -1,6 +1,6 @@
 import {
   addBusinessDays, cycleForArrival, expectedArrival, isBusinessDay, japaneseHolidays, previousBusinessDay,
-  previousCycle, shiftReason, upcomingCycles,
+  previousCycle, shiftReason, TRANSFER_DAY_CHANGES, upcomingCycles,
 } from '../src/cardDue.ts';
 
 function equal(actual: unknown, expected: unknown) {
@@ -39,15 +39,14 @@ Deno.test('Amazon payouts arrive two business days after the request (December 2
 Deno.test('weekly cycles: transfer every Friday, each card withdrawal on the last transfer before it (2026-12-26)', () => {
   const [a, b, c, d, e] = upcomingCycles('2026-12-23', 5);
   equal([a.deadline, a.withdrawals.map(w => [w.card, w.actual])], ['2026-12-25', [['アメックス', '2026-12-28'], ['PayPayカード', '2026-12-28']]]);
-  // 1/1（金）は銀行の休みなので、前の営業日の12/30に振り込む
-  equal([b.deadline, b.withdrawals.map(w => w.actual)], ['2026-12-30', ['2027-01-04']]);
+  // 1/1（金）の週は、2026-12-29 ユーザー指示で12/30ではなく1/4に振り込む。1/4のセゾンは同じ行に出す
+  equal([b.deadline, b.withdrawals.map(w => [w.card, w.actual])], ['2027-01-04', [['セゾン', '2027-01-04']]]);
   equal([c.deadline, c.withdrawals.length, d.deadline, d.withdrawals.length], ['2027-01-08', 0, '2027-01-15', 0]);
   equal([e.deadline, e.withdrawals.map(w => w.actual)], ['2027-01-22', ['2027-01-26', '2027-01-27']]);
   equal(upcomingCycles('2027-01-23', 1)[0]!.withdrawals.map(w => w.actual), ['2027-02-04']);
   // 引き落としが金曜なら、その前の週の金曜の行に出す（2027-06-04 は金曜）
   equal(upcomingCycles('2027-05-28', 1)[0]!.withdrawals.map(w => w.actual), ['2027-06-04']);
-  equal(upcomingCycles('2026-12-26', 1)[0]!.deadline, '2026-12-30');
-  equal(upcomingCycles('2026-12-31', 1)[0]!.deadline, '2027-01-08');
+  equal(upcomingCycles('2026-12-26', 1)[0]!.deadline, '2027-01-04');
   equal(shiftReason('2026-12-26', '2026-12-28'), '26日が土曜');
   equal(previousCycle('2026-12-25').deadline, '2026-12-18');
   equal(previousCycle('2026-12-26').deadline, '2026-12-25');
@@ -56,7 +55,25 @@ Deno.test('weekly cycles: transfer every Friday, each card withdrawal on the las
 Deno.test('a payout belongs to the first transfer day on or after its arrival', () => {
   equal(cycleForArrival('2026-12-24').deadline, '2026-12-25');
   equal(cycleForArrival('2026-12-25').deadline, '2026-12-25');
-  equal(cycleForArrival('2026-12-28').deadline, '2026-12-30');
+  equal(cycleForArrival('2026-12-28').deadline, '2027-01-04');
   equal(cycleForArrival('2026-12-04').deadline, '2026-12-04');
   equal(cycleForArrival('2026-12-07').deadline, '2026-12-11');
+});
+
+Deno.test('only the 12/30 transfer day moves to 1/4; every other week and the holiday rule stay (2026-12-29)', () => {
+  equal(TRANSFER_DAY_CHANGES, { '2027-01-01': '2027-01-04' });
+  // 画面を開く日が12/26〜1/4のどの日でも、次の振込日は1/4、前の回は12/25、その次は1/8
+  for (const today of ['2026-12-26', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-03', '2027-01-04'])
+    equal(upcomingCycles(today, 3).map(c => c.deadline), ['2027-01-04', '2027-01-08', '2027-01-15']);
+  equal(previousCycle('2027-01-04').deadline, '2026-12-25');
+  equal(previousCycle('2027-01-08').deadline, '2027-01-04');
+  equal(upcomingCycles('2027-01-05', 1)[0]!.deadline, '2027-01-08');
+  // 1/4のセゾンは1回だけ、1/4の行に出る
+  equal(upcomingCycles('2026-12-01', 8).filter(c => c.withdrawals.some(w => w.actual === '2027-01-04')).map(c => c.deadline), ['2027-01-04']);
+  // 12/28〜1/4に入る分は1/4の行、1/5からは1/8の行（どこにも入らない日はない）
+  for (const day of ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-03', '2027-01-04']) equal(cycleForArrival(day).key, '2027-01-01');
+  equal(cycleForArrival('2026-12-25').deadline, '2026-12-25');
+  equal(cycleForArrival('2027-01-05').deadline, '2027-01-08');
+  // 決まりは変えない：ほかの年の1/1が金曜の週は、前の営業日のまま（2032-01-02 は金曜で年末年始の休み）
+  equal(upcomingCycles('2031-12-27', 1)[0]!.deadline, '2031-12-30');
 });
