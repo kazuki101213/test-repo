@@ -46,7 +46,7 @@ function database(url, body) {
   if (path === '/rest/v1/profiles') return [{ staff_id: people[app].id }];
   if (path === '/rest/v1/staff') return [people[app]];
   if (path === '/rest/v1/rpc/my_bid_calendar') return calendar();
-  if (path === '/rest/v1/rpc/bid_days_off_overview') return withCard ? [calendar()] : [];
+  if (path === '/rest/v1/rpc/bid_days_off_overview') return withCard ? [{ ...calendar(), owner: { name: '長部一輝', weekdays: [0] } }] : [];
   if (path === '/rest/v1/rpc/read_dashboard_cached') return cached[body.p_name] ?? null;
   if (path === '/rest/v1/rpc/read_card_payment_info') return { bills: [], transfers: [] };
   if (path === '/rest/v1/rpc/admin_amazon_removal_tasks' || path === '/rest/v1/rpc/receipt_overdue_report_items') return [];
