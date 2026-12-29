@@ -7,11 +7,13 @@ import { adminTaskNotice } from '../taskNotice';
 // 列の見出しは人の名前にし、日にちに曜日は付けない（同日のユーザー指示）。長部の列には、毎週の日曜日と、担当者が作業しない日を日付の順に出す。
 // 担当者のいないアプリ（お二人のアプリなど）や、まだ関数のないDBでは何も出さない。
 // 曜日なしの日にち。例「6・15日」。半分ずつのかたまりにし、1行に入らない幅では、ちょうど半分で2行に分かれる（2026-12-29 ユーザー指示）。
-function DayNumbers({ days }: { days: readonly string[] }) {
+// 長部の列は幅が狭いので、8日以上になる月だけ3日ずつに分ける。
+function DayNumbers({ days, narrow = false }: { days: readonly string[]; narrow?: boolean }) {
   if (!days.length) return <>なし</>;
-  const half = Math.ceil(days.length / 2);
-  return <span className="bid-day-line">{[days.slice(0, half), days.slice(half)].filter(part => part.length).map((part, side) => <span className="bid-day-half" key={part[0]}>
-    {part.map((day, n) => <Fragment key={day}>{Number(day.slice(8, 10))}{side * half + n < days.length - 1 ? <span className="bid-dot">・</span> : '日'}</Fragment>)}
+  const size = narrow && days.length > 7 ? 3 : Math.ceil(days.length / 2);
+  const parts = Array.from({ length: Math.ceil(days.length / size) }, (_, n) => days.slice(n * size, (n + 1) * size));
+  return <span className="bid-day-line">{parts.map((part, side) => <span className="bid-day-half" key={part[0]}>
+    {part.map((day, n) => <Fragment key={day}>{Number(day.slice(8, 10))}{side * size + n < days.length - 1 ? <span className="bid-dot">・</span> : '日'}</Fragment>)}
   </span>)}</span>;
 }
 
@@ -49,7 +51,7 @@ export default function BidDaysOffCard() {
             <span className="bid-day-count">計{work.length}日</span>
             <span className="sub bid-sent-at">{bidSentLabel(row.sent_at)}に届きました</span>
           </> : <span className="sub">まだ届いていません</span>}</td>
-          <td><DayNumbers days={bidOwnerDays(row.month, person.owner?.weekdays ?? [], row.days)} /></td>
+          <td><DayNumbers narrow days={bidOwnerDays(row.month, person.owner?.weekdays ?? [], row.days)} /></td>
         </tr>;
       })}</tbody>
     </table>)}
