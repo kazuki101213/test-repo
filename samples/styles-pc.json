@@ -1,0 +1,42 @@
+{
+ "作業日": {
+  "枠": "14px 16px | 8px | 1.33333px | rgb(210, 200, 182) | rgb(251, 248, 240) | none",
+  "見出し": "14px | 700 | rgb(52, 47, 40) | normal | 0px | 0px 0px 10px | system-ui, -apple-sy",
+  "説明": null,
+  "表の見出し": "12px | 500 | rgb(120, 111, 97) | normal | 8px | 0px | system-ui, -apple-sy",
+  "行の見出し": "12px | 500 | rgb(120, 111, 97) | normal | 8px | 0px | system-ui, -apple-sy",
+  "本文": "14px | 400 | rgb(52, 47, 40) | normal | 8px | 0px | system-ui, -apple-sy"
+ },
+ "日別売上": {
+  "枠": "14px 16px | 8px | 1.33333px | rgb(210, 200, 182) | rgb(251, 248, 240) | none",
+  "見出し": "14px | 700 | rgb(52, 47, 40) | normal | 0px | 0px 0px 10px | system-ui, -apple-sy",
+  "説明": null,
+  "表の見出し": null,
+  "行の見出し": null,
+  "本文": null
+ },
+ "稼働": {
+  "枠": "14px 16px | 8px | 1.33333px | rgb(210, 200, 182) | rgb(251, 248, 240) | none",
+  "見出し": "14px | 700 | rgb(52, 47, 40) | normal | 0px | 0px 0px 10px | system-ui, -apple-sy",
+  "説明": "12px | 400 | rgb(120, 111, 97) | normal | 0px | 0px 0px 8px | system-ui, -apple-sy",
+  "表の見出し": "12px | 500 | rgb(120, 111, 97) | normal | 8px | 0px | system-ui, -apple-sy",
+  "行の見出し": "12px | 400 | rgb(120, 111, 97) | normal | 8px | 0px | system-ui, -apple-sy",
+  "本文": "14px | 700 | rgb(52, 47, 40) | normal | 8px | 0px | system-ui, -apple-sy"
+ },
+ "今月仕入": {
+  "枠": "14px 16px | 8px | 1.33333px | rgb(210, 200, 182) | rgb(251, 248, 240) | none",
+  "見出し": "14px | 700 | rgb(52, 47, 40) | normal | 0px | 0px 0px 10px | system-ui, -apple-sy",
+  "説明": null,
+  "表の見出し": null,
+  "行の見出し": null,
+  "本文": null
+ },
+ "月次推移": {
+  "枠": "14px 16px | 8px | 1.33333px | rgb(210, 200, 182) | rgb(251, 248, 240) | none",
+  "見出し": "14px | 700 | rgb(52, 47, 40) | normal | 0px | 0px 0px 10px | system-ui, -apple-sy",
+  "説明": "12px | 400 | rgb(120, 111, 97) | normal | 0px | 0px 0px 8px | system-ui, -apple-sy",
+  "表の見出し": "12px | 500 | rgb(120, 111, 97) | normal | 8px | 0px | system-ui, -apple-sy",
+  "行の見出し": "12px | 500 | rgb(120, 111, 97) | normal | 8px | 0px | system-ui, -apple-sy",
+  "本文": "14px | 400 | rgb(52, 47, 40) | normal | 8px | 0px | system-ui, -apple-sy"
+ }
+}
