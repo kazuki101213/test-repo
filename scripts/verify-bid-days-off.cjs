@@ -1,0 +1,26 @@
+// 2026-12-29：入札できない日（納品アプリの入力画面と、管理アプリの表示）の日付の計算と、出す相手。
+const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
+const m={exports:{}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('packages/shared/src/bidDaysOff.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:m.exports,Date,Intl,Object,Array,Number,String});
+const b=m.exports;
+assert.equal(b.bidDaysText(['2027-01-08','2027-01-06']),'6日（水）、8日（金）');
+assert.equal(b.bidDaysText([]),'なし');
+assert.equal(b.bidWeekdaysText([5,1,3]),'月・水・金');
+assert.equal(b.bidSentLabel('2026-12-29T15:05:00Z'),'12/30 0:05','日本時間で出す');
+const jan=b.bidMonthWeeks('2027-01');
+assert.equal(jan.length,6);assert(jan.every(week=>week.length===7));
+assert.equal(jan[0][5],'2027-01-01');assert.equal(jan[5][0],'2027-01-31');assert.equal(jan.flat().filter(Boolean).length,31);
+assert.equal(b.bidMonthWeeks('2028-02').flat().filter(Boolean).length,29);
+const cal=(today,sent={})=>({today,weekdays:[1,3,5],months:['2026-12','2027-01','2027-02'].map(month=>({month,days:[],sent_at:sent[month]??null}))});
+assert.equal(b.firstBidMonth(cal('2026-12-29')),'2027-01','月末は来月分を先に出す');
+assert.equal(b.firstBidMonth(cal('2026-12-10')),'2026-12');
+assert.equal(b.firstBidMonth(cal('2026-12-10',{'2026-12':'x'})),'2027-01','送った月の次を出す');
+assert.equal(b.firstBidMonth(cal('2026-12-29',{'2027-01':'x','2027-02':'x'})),'2027-01','全部送ってあれば来月分');
+assert.equal(b.firstBidMonth(cal('2026-12-31')),'2027-01','入力できる日の残っていない月は出さない');
+const app=fs.readFileSync('apps/delivery/src/App.tsx','utf8');
+assert.match(app,/session\.staff\.can_use_bid_calculator === true && <button[^\n]*data-tab="bid-days-off"/,'入札を頼んでいる担当者だけにタブを出す');
+const page=fs.readFileSync('apps/delivery/src/pages/BidDaysOff.tsx','utf8');
+assert(!/来られない|休み/.test(page),'言葉は「できない日」');
+assert.match(fs.readFileSync('apps/admin/src/pages/Dashboard.tsx','utf8'),/\{isAdmin && <BidDaysOffCard \/>\}/,'管理者だけに出す');
+for(const file of ['apps/admin/public/sw.js','apps/delivery/public/sw.js','apps/admin/src/taskNotice.ts'])assert(fs.readFileSync(file,'utf8').includes("'bid_days_off'"),file);
+console.log('PASS: bid days off');

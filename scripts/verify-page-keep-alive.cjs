@@ -22,6 +22,6 @@ assert.match(fs.readFileSync('apps/admin/src/responsive.css','utf8'),/\.layout m
 // 両アプリがこの仕組みでタブを描き、請求書とFBA納品（納品アプリ）は残さないこと。
 const admin=fs.readFileSync('apps/admin/src/App.tsx','utf8'),delivery=fs.readFileSync('apps/delivery/src/App.tsx','utf8');
 assert.match(admin,/<KeptPages active=\{visiblePage\}/);
-assert.match(delivery,/<KeptPages active=\{tab\} keep=\{\['tasks', 'spares', 'bid-calculator', 'notifications'\]\}/);
+assert.match(delivery,/<KeptPages active=\{tab\} keep=\{\['tasks', 'spares', 'bid-calculator', 'bid-days-off', 'notifications'\]\}/);
 for(const app of ['admin','delivery'])assert.match(fs.readFileSync(`apps/${app}/src/styles.css`,'utf8'),/\.kept-page\[hidden\] \{ display: none; \}/);
 console.log('verify-page-keep-alive: ok');

@@ -1,0 +1,160 @@
+// 2026-12-29：入札できない日。ビルドした2つのアプリを本物のChromeで開き、
+// 納品アプリ（スマホ幅・パソコン幅）で日を押して送れること、管理アプリのダッシュボードに出ることを確かめる。
+// 接続先はこの中で立てる作り物だけ（本番のデータベースには触れない）。見た目は SCREENSHOT_LOG=1 で記録に出す。
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { extname, join, normalize } from 'node:path';
+
+const port = 41874, origin = `http://localhost:${port}`;
+const work = mkdtempSync(join(tmpdir(), 'bid-days-off-'));
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+const binary = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find(path => path && existsSync(path));
+assert(binary, 'Chromeが見つかりません。CHROME_BIN に場所を入れてください。');
+const profile = join(work, 'profile');
+const chrome = spawn(binary, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--hide-scrollbars',
+  '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-component-update', '--disable-sync', 'about:blank'], { stdio: 'ignore' });
+const build = app => new Promise((done, fail) => {
+  const child = spawn('pnpm', ['--dir', `apps/${app}`, 'exec', 'vite', 'build', '--base', '/', '--outDir', join(work, app), '--emptyOutDir'],
+    { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, VITE_SUPABASE_URL: origin, VITE_SUPABASE_ANON_KEY: 'fixture' } });
+  child.on('exit', code => code === 0 ? done() : fail(new Error(`${app} のビルドに失敗しました`)));
+});
+
+const people = {
+  delivery: { id: 'staff-mm', code: 'MM', name: '株式会社吉光', display_name: null, role: 'deliverer', is_active: true, is_owner: false, can_use_bid_calculator: true },
+  admin: { id: 'staff-aa', code: 'AA', name: '長部一輝', display_name: null, role: 'admin', is_active: true, is_owner: true, can_use_bid_calculator: false },
+};
+const user = { id: 'user-fixture', aud: 'authenticated', role: 'authenticated', email: 'fixture@example.invalid', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
+let app = 'delivery', saved = [];
+const months = { '2026-12': { days: [], sent_at: null }, '2027-01': { days: [], sent_at: null }, '2027-02': { days: [], sent_at: null } };
+const calendar = () => ({ staff_id: 'staff-mm', staff_name: '株式会社吉光', today: '2026-12-29', weekdays: [1, 3, 5], months: Object.entries(months).map(([month, value]) => ({ month, ...value })) });
+function database(url, body) {
+  const path = url.pathname;
+  if (path === '/auth/v1/user') return user;
+  if (path === '/rest/v1/profiles') return [{ staff_id: people[app].id }];
+  if (path === '/rest/v1/staff') return [people[app]];
+  if (path === '/rest/v1/rpc/my_bid_calendar') return calendar();
+  if (path === '/rest/v1/rpc/bid_days_off_overview') return [calendar()];
+  if (path === '/rest/v1/rpc/save_my_bid_days_off') { saved.push(body); months[body.p_month] = { days: body.p_days, sent_at: '2026-12-29T11:00:00Z' }; return calendar(); }
+  if (path === '/rest/v1/rpc/read_resource_snapshot') return { rows: [], ids: [], fingerprints: {}, total: 0, revision: '1' };
+  return undefined;
+}
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url, origin);
+  const send = (status, value) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)); };
+  if (/^\/(rest|auth|functions|storage|realtime)\/v1\//.test(url.pathname)) {
+    let text = ''; for await (const chunk of request) text += chunk;
+    let body = null; try { body = text ? JSON.parse(text) : null; } catch { /* JSON 以外は使わない */ }
+    const value = database(url, body);
+    if (value === undefined) return send(400, { message: '作り物のデータベースにありません', code: 'FIXTURE' });
+    return send(200, Array.isArray(value) && String(request.headers.accept).includes('pgrst.object') ? value[0] : value);
+  }
+  const dist = join(work, app), file = join(dist, normalize(url.pathname));
+  const found = file.startsWith(dist) && extname(file) && existsSync(file) ? file : join(dist, 'index.html');
+  response.writeHead(200, { 'content-type': types[extname(found)] ?? 'application/octet-stream' }); response.end(readFileSync(found));
+});
+
+async function open(width, height, path) {
+  const portFile = join(profile, 'DevToolsActivePort');
+  const ready = () => existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n');
+  for (let n = 0; n < 600 && !ready() && chrome.exitCode === null; n++) await sleep(100);
+  assert(ready(), 'Chromeが立ち上がりませんでした');
+  const target = await (await fetch(`http://127.0.0.1:${readFileSync(portFile, 'utf8').split('\n')[0]}/json/new?about:blank`, { method: 'PUT' })).json();
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
+  let sequence = 0; const waiting = new Map(), problems = [];
+  socket.onmessage = ({ data }) => {
+    const message = JSON.parse(data);
+    if (message.id) { const { done, fail } = waiting.get(message.id); waiting.delete(message.id); message.error ? fail(new Error(message.error.message)) : done(message.result); }
+    else if (message.method === 'Runtime.exceptionThrown') problems.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+  };
+  const send = (method, params = {}) => new Promise((done, fail) => { const id = ++sequence; waiting.set(id, { done, fail }); socket.send(JSON.stringify({ id, method, params })); });
+  const run = async expression => {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  };
+  await send('Runtime.enable'); await send('Page.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 760 });
+  const token = ['{"alg":"none"}', JSON.stringify({ sub: user.id, exp: 4102444800 }), 'x'].map(part => Buffer.from(part).toString('base64url')).join('.');
+  const session = JSON.stringify({ access_token: token, refresh_token: 'fixture', token_type: 'bearer', expires_in: 3600000, expires_at: 4102444800, user });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('sb-localhost-auth-token', ${JSON.stringify(session)});` });
+  await send('Page.navigate', { url: origin + path });
+  const until = async (label, expression) => {
+    for (let n = 0; n < 150; n++) { if (await run(`!!(${expression})`).catch(() => false)) return; await sleep(100); }
+    throw new Error(`幅${width}：${label} を待ちましたが出ませんでした。\n画面：${await run('document.body.innerText.slice(0, 1500)')}\n例外：${problems.join('\n')}`);
+  };
+  const press = async (label, expression) => {
+    await until(label, expression);
+    const point = await run(`(() => { const found = ${expression}; found.scrollIntoView({ block: 'center' }); const b = found.getBoundingClientRect(); const x = b.x + b.width / 2, y = b.y + b.height / 2; return { x, y, w: b.width, h: b.height, hit: found.contains(document.elementFromPoint(x, y)) }; })()`);
+    assert(point.hit, `幅${width}：${label} が押せる場所にありません`);
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: 'left', clickCount: 1 });
+    return point;
+  };
+  const shot = async name => {
+    if (!process.env.SCREENSHOT_LOG) return;
+    const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 60 });
+    for (let n = 0; n < data.length; n += 4000) console.log(`SHOT ${name}-${width} ${data.slice(n, n + 4000)}`);
+  };
+  return { run, until, press, shot, problems, close: () => socket.close() };
+}
+const button = (scope, text) => `[...document.querySelectorAll('${scope} button')].find(b => b.getClientRects().length && b.textContent.trim().startsWith('${text}'))`;
+const day = label => `document.querySelector('.bid-days-off-calendar button[aria-label^="${label}"]')`;
+
+try {
+  await Promise.all([build('delivery'), build('admin'), new Promise(done => server.listen(port, done))]);
+  for (const [width, height] of [[360, 740], [390, 844], [1280, 900]]) {
+    for (const key of Object.keys(months)) months[key] = { days: [], sent_at: null };
+    saved = [];
+    const page = await open(width, height, '/');
+    await page.press('入札できない日のタブ', button('.app-navigation-bar nav', '入札できない日'));
+    await page.until('1月のカレンダー', day('1月6日（水）'));
+    assert.equal(await page.run(`document.querySelectorAll('.bid-days-off-calendar button').length`), 13, '月・水・金だけが押せる');
+    await page.shot('1-open');
+    const size = await page.press('6日', day('1月6日（水）'));
+    assert(size.h >= 44 && size.w >= 36, `幅${width}：日のボタンが小さすぎます ${JSON.stringify(size)}`);
+    await page.press('8日', day('1月8日（金）'));
+    await page.until('選んだ日', `document.querySelector('.bid-days-off-summary').textContent === '1月のできない日：6日（水）、8日（金）'`);
+    await page.press('送る', button('.bid-days-off', '1月分を送る'));
+    await page.until('送った知らせ', `document.querySelector('.bid-days-off-done')?.textContent === '1月分を送りました。'`);
+    assert.deepEqual(saved, [{ p_month: '2027-01', p_days: ['2027-01-06', '2027-01-08'] }]);
+    assert(await page.run(`${button('.bid-days-off', '送信済み')}?.disabled`), '同じ内容は二度送れない');
+    await page.shot('2-sent');
+    // あとから変更する
+    await page.press('8日を戻す', day('1月8日（金）'));
+    await page.press('変更を送る', button('.bid-days-off', '変更を送る'));
+    await page.until('変更した', `document.querySelector('.bid-days-off-done')`);
+    assert.deepEqual(saved[1], { p_month: '2027-01', p_days: ['2027-01-06'] });
+    // できない日のない月。過ぎた日は押せない。
+    await page.press('2月', button('.bid-days-off-months', '2月'));
+    await page.press('なしで送る', button('.bid-days-off', '「2月はできない日なし」で送る'));
+    await page.until('2月を送った', `document.querySelector('.bid-days-off-done')?.textContent === '2月分を送りました。'`);
+    assert.deepEqual(saved[2], { p_month: '2027-02', p_days: [] });
+    await page.press('12月', button('.bid-days-off-months', '12月'));
+    await page.until('12月28日は押せない', `${day('12月28日（月）')}?.disabled && !${day('12月30日（水）')}.disabled`);
+    assert(await page.run('document.documentElement.scrollWidth <= innerWidth'), `幅${width}：横にはみ出しています`);
+    assert.deepEqual(page.problems, [], `幅${width}：画面で例外が出ました`);
+    page.close();
+    const linked = await open(width, height, '/#bid-days-off');
+    await linked.until('LINEから直接開く', `document.querySelector('.bid-days-off-calendar')`);
+    linked.close();
+    console.log(`PASS 納品アプリ 幅${width}`);
+  }
+  app = 'admin'; months['2027-01'] = { days: ['2027-01-06', '2027-01-08'], sent_at: '2026-12-29T11:00:00Z' };
+  for (const [width, height] of [[390, 844], [1280, 900]]) {
+    const page = await open(width, height, '/?taskKind=bid_days_off');
+    await page.until('できない日', `document.querySelector('.bid-days-off-card')?.textContent.includes('6日（水）、8日（金）（12/29 20:00）')`);
+    assert(await page.run(`document.querySelector('.bid-days-off-card').textContent.includes('まだ届いていません')`));
+    await sleep(500); await page.shot('3-admin');
+    assert.deepEqual(page.problems, [], `幅${width}：管理アプリで例外が出ました`);
+    page.close();
+    console.log(`PASS 管理アプリ 幅${width}`);
+  }
+} finally {
+  chrome.kill(); server.close(); server.closeAllConnections();
+  await sleep(300);
+  try { rmSync(work, { recursive: true, force: true }); } catch { /* Chrome の片付けが遅れても、確認の結果は変わらない */ }
+}

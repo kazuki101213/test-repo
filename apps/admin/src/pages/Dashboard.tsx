@@ -10,6 +10,7 @@ import InvoiceTasks from '../components/InvoiceTasks';
 import MalfunctionTasks from '../components/MalfunctionTasks';
 import SpareShippingTasks from '../components/SpareShippingTasks';
 import ExtensionInstalls from '../components/ExtensionInstalls';
+import BidDaysOffCard from '../components/BidDaysOffCard';
 import PushSettings from '../components/PushSettings';
 import AmazonPayoutCard from '../components/AmazonPayoutCard';
 import { errorMessage } from '../errorMessage';
@@ -216,6 +217,8 @@ export default function Dashboard({ staff, userId }: { staff: Staff; userId: str
           <p className="muted">納品担当者から届いた報告です。返信は納品アプリの商品詳細のコメント欄に表示されます。</p>
           <ul className="invoice-task-rows"><MalfunctionTasks staff={staff} /><SpareShippingTasks staff={staff} management /></ul>
         </section>}
+
+        {isAdmin && <BidDaysOffCard />}
 
         <div className="dashboard-charts">
           <DailySalesChart key={staff.id} purchaserName={scopeNames.mine} cacheUser={staff.id} />
