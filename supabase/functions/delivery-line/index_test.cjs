@@ -5,11 +5,12 @@ function load(source,extra={}) {
  return context.exports;
 }
 const validation=load(fs.readFileSync(__dirname+'/validation.ts','utf8'));
-function fixture({auth=true,active=true,role='deliverer',configured=true,linked=true,botStatus=200,rows=[],pushStatus=200,prepare=true,mediaFail=false,enabled=true,photoSelectionFail=false,invoiceRows=[],invoiceRecipients={}}={}) {
+function fixture({auth=true,active=true,role='deliverer',configured=true,linked=true,botStatus=200,rows=[],pushStatus=200,prepare=true,mediaFail=false,enabled=true,photoSelectionFail=false,invoiceRows=[],invoiceRecipients={},groupNeeds=null,groupFail=false}={}) {
  const state={rpc:[],calls:[]};let handler;
  const client={auth:{getUser:async()=>({data:{user:auth?{id:'self'}:null}})},from(table){const query={select(){return query;},eq(field,value){state.lastFilter={table,field,value};return query;},maybeSingle:async()=>({data:table==='profiles'?{staff_id:'own-staff'}:table==='staff'?{id:'own-staff',role,is_active:active}:table==='delivery_line_settings'?{enabled}:linked?{linked_at:'2026-10-24',blocked:false}:null,error:null})};return query;},rpc:async(name,args)=>{state.rpc.push({name,args});return {data:name==='delivery_push_config'?{delivery_push_dispatch_token:'private-dispatch'}:name==='claim_delivery_line'?rows:name==='prepare_delivery_line_message'?prepare:name==='record_staff_bid_report'?'2026-12-28T08:40:00Z':name==='handle_delivery_line_event',error:null};}};
  const shippingRpc=client.rpc;
  client.rpc=async(name,args)=>{
+  if(name==='record_line_group_event'||name==='name_line_group'){state.rpc.push({name,args});return groupFail?{data:null,error:Error('fixture database unavailable')}:{data:groupNeeds,error:null};}
   if(name==='claim_invoice_approval_line'||name==='invoice_approval_line_recipient'||name==='finish_invoice_approval_line'){
    state.rpc.push({name,args});
    return {data:name==='claim_invoice_approval_line'?invoiceRows:name==='invoice_approval_line_recipient'?invoiceRecipients[args.p_invoice]:null,error:null};
@@ -17,7 +18,7 @@ function fixture({auth=true,active=true,role='deliverer',configured=true,linked=
   return shippingRpc(name,args);
  };
  const source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/^import [^\r\n]*(?:\r?\n|$)/gm,'');
- load(source,{...validation,QRCode:{},selectLinePhotos:async()=>{state.photoSelectionCalls=(state.photoSelectionCalls||0)+1;if(photoSelectionFail)throw Error('temporary AI failure');return{processed:0};},prepareShippingMedia:async({media})=>{if(mediaFail)throw Error('fixture media unavailable');return media;},createClient:()=>client,fetch:async(url,init)=>{state.calls.push({url,init});if(url.endsWith('/push')&&pushStatus===0)throw Error('network response lost');return Response.json(url.endsWith('/info')?{basicId:'@fixture',displayName:'Fixture'}:{},{status:url.endsWith('/info')?botStatus:url.endsWith('/push')?pushStatus:200});},Deno:{env:{get:name=>name==='LINE_CHANNEL_SECRET'?'fixture-secret':name==='LINE_CHANNEL_ACCESS_TOKEN'?(configured?'fixture-token':undefined):undefined},serve:fn=>handler=fn}});
+ load(source,{...validation,QRCode:{},selectLinePhotos:async()=>{state.photoSelectionCalls=(state.photoSelectionCalls||0)+1;if(photoSelectionFail)throw Error('temporary AI failure');return{processed:0};},prepareShippingMedia:async({media})=>{if(mediaFail)throw Error('fixture media unavailable');return media;},createClient:()=>client,fetch:async(url,init)=>{state.calls.push({url,init});if(url.endsWith('/push')&&pushStatus===0)throw Error('network response lost');return Response.json(url.includes('/bot/group/')?{groupName:'グループ',displayName:'表示名'}:url.endsWith('/info')?{basicId:'@fixture',displayName:'Fixture'}:{},{status:url.endsWith('/info')?botStatus:url.endsWith('/push')?pushStatus:200});},Deno:{env:{get:name=>name==='LINE_CHANNEL_SECRET'?'fixture-secret':name==='LINE_CHANNEL_ACCESS_TOKEN'?(configured?'fixture-token':undefined):undefined},serve:fn=>handler=fn}});
  const request=(action,headers={})=>handler(new Request('https://fixture.invalid/delivery-line',{method:'POST',headers:{Origin:validation.deliveryOrigin,Authorization:'Bearer fixture',...headers},body:JSON.stringify({action,staffId:'someone-else'})}));
  async function webhook(events,{sign=true,change=false}={}){let body=JSON.stringify({events});const signature=createHmac('sha256','fixture-secret').update(body).digest('base64');if(change)body+=' ';return handler(new Request('https://fixture.invalid/delivery-line/webhook',{method:'POST',headers:sign?{'x-line-signature':signature}:{},body}));}
  return{state,request,webhook};
@@ -194,4 +195,29 @@ test('Fixed bid report text from a signed one-to-one chat is recorded once and a
  assert(!f.state.rpc.some(x=>x.name==='handle_delivery_line_event'),'Bid text must not be treated as a link code');
  assert(f.state.calls.some(x=>x.url.endsWith('/reply')&&JSON.parse(x.init.body).messages[0].text.startsWith('入札開始を記録しました')));
  const other=fixture();await other.webhook([{...base,message:{type:'text',text:'入札始めます'}}]);assert(!other.state.rpc.some(x=>x.name==='record_staff_bid_report'));
+});
+
+test('Group conversation is only saved: names are read, nothing is sent, staff links and bid reports stay one-to-one',async()=>{
+ const group='C'+'d'.repeat(32),user='U'+'e'.repeat(32),at=Date.now();
+ const base={webhookEventId:'group-event',timestamp:at,type:'message',replyToken:'fixture-reply',source:{type:'group',groupId:group,userId:user},message:{id:'5001',type:'text',text:'入札開始'}};
+ const f=fixture({groupNeeds:{group:true,member:true}});
+ assert.equal((await f.webhook([base])).status,200);
+ assert.deepEqual(f.state.rpc.map(x=>x.name),['record_line_group_event','name_line_group','name_line_group']);
+ assert.equal(JSON.stringify(f.state.rpc[0].args),JSON.stringify({p_group:group,p_at:new Date(at).toISOString(),p_user:user,p_message:'5001',p_type:'text',p_body:'入札開始',p_kind:'message'}));
+ assert.deepEqual(f.state.calls.map(x=>[x.url,x.init.method||'GET']),[[`https://api.line.me/v2/bot/group/${group}/summary`,'GET'],[`https://api.line.me/v2/bot/group/${group}/member/${user}`,'GET']]);
+ const known=fixture();await known.webhook([base]);assert.equal(known.state.rpc.length,1);assert.equal(known.state.calls.length,0);
+ const body=message=>validation.groupEvent({...base,message}).p_body;
+ assert.equal(body({id:'1',type:'image'}),null);assert.equal(body({id:'1',type:'file',fileName:'明細.pdf'}),'明細.pdf');assert.equal(body({id:'1',type:'text',text:'連携 '+'b'.repeat(32)}),null);
+ assert.equal(validation.groupEvent({...base,type:'unsend',unsend:{messageId:'5001'}}).p_kind,'unsend');
+ for(const type of ['join','leave'])assert.equal(validation.groupEvent({timestamp:at,type,source:{type:'group',groupId:group}}).p_kind,type);
+ assert.equal(validation.groupEvent({...base,source:{type:'user',userId:user}}),null);assert.equal(validation.groupEvent({...base,source:{type:'room',roomId:'R'+'d'.repeat(32),userId:user}}),null);assert.equal(validation.groupEvent({...base,type:'memberJoined'}),null);
+ const old=fixture();await old.webhook([{...base,timestamp:at-90000000}]);assert.equal(old.state.rpc.length,0);
+ const unsigned=fixture();assert.equal((await unsigned.webhook([base],{sign:false})).status,401);assert.equal(unsigned.state.rpc.length,0);
+});
+
+test('A group save failure asks LINE to resend but never blocks one-to-one events in the same delivery',async()=>{
+ const f=fixture({groupFail:true}),at=Date.now();
+ const direct={webhookEventId:'bid-event',timestamp:at,type:'message',replyToken:'fixture-reply',source:{type:'user',userId:'U'+'c'.repeat(32)},message:{id:'6001',type:'text',text:'入札開始'}};
+ const result=await f.webhook([{...direct,source:{type:'group',groupId:'C'+'d'.repeat(32)},message:{id:'6000',type:'text',text:'こんにちは'}},direct]);
+ assert.equal(result.status,500);assert(f.state.rpc.some(x=>x.name==='record_staff_bid_report'));assert.equal(f.state.calls.filter(x=>x.url.endsWith('/reply')).length,1);
 });
