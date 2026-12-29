@@ -12,9 +12,18 @@ const port = 41873, origin = `http://localhost:${port}`;
 const work = mkdtempSync(join(tmpdir(), 'draft-scroll-')), dist = join(work, 'dist');
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
+// Chrome は起動に時間がかかることがあるので、ビルドの前に起こしておく。
+const candidates = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
+const binary = candidates.find(path => path && existsSync(path));
+assert(binary, 'Chromeが見つかりません。CHROME_BIN に場所を入れてください。');
+const profile = join(work, 'profile');
+const chrome = spawn(binary, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--hide-scrollbars',
+  '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-component-update', '--disable-sync', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+let chromeLog = ''; chrome.stderr.on('data', chunk => { chromeLog = (chromeLog + chunk).slice(-3000); });
+
 const built = spawnSync('pnpm', ['--dir', 'apps/admin', 'exec', 'vite', 'build', '--base', '/', '--outDir', dist, '--emptyOutDir'],
   { encoding: 'utf8', env: { ...process.env, VITE_SUPABASE_URL: origin, VITE_SUPABASE_ANON_KEY: 'fixture' } });
-assert.equal(built.status, 0, `ビルドに失敗しました\n${built.stdout}\n${built.stderr}`);
+if (built.status !== 0) { chrome.kill(); throw new Error(`ビルドに失敗しました\n${built.stdout}\n${built.stderr}`); }
 
 // ── 作り物のデータベース ─────────────────────────────
 const me = { id: 'staff-aa', code: 'AA', name: '長部一輝', display_name: 'AA 長部 一輝', role: 'admin', is_active: true, is_owner: true };
@@ -86,15 +95,11 @@ const server = createServer(async (request, response) => {
 await new Promise(done => server.listen(port, done));
 
 // ── Chrome（DevTools の口だけを使うので、追加のライブラリは要らない） ─────────
-const candidates = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
-const binary = candidates.find(path => path && existsSync(path));
-assert(binary, 'Chromeが見つかりません。CHROME_BIN に場所を入れてください。');
-const profile = join(work, 'profile');
-const chrome = spawn(binary, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
-
 async function open(width, height) {
   const portFile = join(profile, 'DevToolsActivePort');
-  for (let n = 0; n < 150 && !existsSync(portFile); n++) await sleep(100);
+  const ready = () => existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n');
+  for (let n = 0; n < 600 && !ready() && chrome.exitCode === null; n++) await sleep(100);
+  assert(ready(), `Chromeが立ち上がりませんでした（終了 ${chrome.exitCode}）\n${chromeLog}`);
   const devtools = `http://127.0.0.1:${readFileSync(portFile, 'utf8').split('\n')[0]}`;
   const target = await (await fetch(`${devtools}/json/new?about:blank`, { method: 'PUT' })).json();
   const socket = new WebSocket(target.webSocketDebuggerUrl);
