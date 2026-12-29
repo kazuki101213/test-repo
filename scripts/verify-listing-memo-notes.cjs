@@ -27,6 +27,11 @@ assert(/《商品状態》\n●イヤホンは付属しません。/.test(amazon
 assert.equal(notes.insertMemoNotes(amazon,'amazon',line),amazon);
 assert(notes.hasMemoNotes(amazon,line),'●付きでも入っているとみる');
 
+// 2026-12-29：コメントが「本体のみ」のときの文も、3つの販売先に入る
+assert(/《商品状態》\n●本体のみです。/.test(notes.insertMemoNotes(body('amazon'),'amazon',['本体のみです。'])));
+assert(notes.insertMemoNotes(body('mercari'),'mercari',['本体のみです。']).includes('本体のみです。\n\n1枚目に写っているもののみです。'));
+assert(notes.insertMemoNotes(body('yahoo-auction'),'yahoo-auction',['本体のみです。']).includes('本体のみです。\n素人保管ですので'));
+
 // 目印が無い手入力の説明文：最後に足す
 assert.equal(notes.insertMemoNotes('手入力の本文\n','mercari',line),'手入力の本文\n\nイヤホンは付属しません。');
 assert.equal(notes.insertMemoNotes('手入力の本文','yahoo-auction',line),'手入力の本文\nイヤホンは付属しません。');
