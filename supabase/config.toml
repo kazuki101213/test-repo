@@ -166,3 +166,7 @@ verify_jwt = false
 
 [functions.purchase-draft-shipping]
 verify_jwt = false
+
+# 2026-12-29 LINEグループの写真を文字にする（データベースだけが呼ぶ。中で delivery_push_dispatch_token を確かめる）
+[functions.line-group-images]
+verify_jwt = false
