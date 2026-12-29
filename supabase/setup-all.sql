@@ -47693,7 +47693,7 @@ $rewrite$;
 notify pgrst, 'reload schema';
 
 
--- ▼▼▼ 20261229070000_purchase_draft_remote_photo_mismatch.sql ▼▼▼
+-- ▼▼▼ 20261229090000_purchase_draft_remote_photo_mismatch.sql ▼▼▼
 
 -- 2026-12-29 ユーザー指示「リモコンの写真と相違ある場合は 写真相違 と記載」：
 -- 説明文ではリモコンが付かないのに、写真にはリモコンが写っている出品を「写真相違」として残せるようにする。
