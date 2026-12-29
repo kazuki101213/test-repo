@@ -49,6 +49,9 @@ export function notificationPayload(row: { app_kind: string; kind: string; lot_s
   if (row.kind === 'buyer_message') {
     return { body: `${row.lot_seq ? `【${row.lot_seq}】` : ''}Amazonの購入者（${row.task_name || '購入者'}様）から連絡がありました。`, kind: 'buyer_message', itemId: row.item_id, taskId: row.task_id, tag: `admin-buyer-message-${row.task_id}` };
   }
+  if (row.kind === 'bid_days_off') {
+    return { body: row.task_name || '入札作業日が届きました。', kind: 'bid_days_off', billingMonth: row.billing_month, tag: `admin-bid-days-off-${row.billing_month}` };
+  }
   if (row.kind === 'sale') {
     return { body: row.task_name || '商品が売れました。', kind: 'sale', itemId: row.item_id, tag: `admin-sale-${row.task_id}` };
   }
