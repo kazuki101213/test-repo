@@ -502,3 +502,16 @@ tr.search-current > td { background:#ffefad; }
 /* 在庫の行は行ごとに背景色を付けているので、当たりの色はそれより優先する（本体・付属品どちらも）。 */
 .approved-inventory-row.search-hit { background-color:#fff8db !important; }
 .approved-inventory-row.search-current { background-color:#ffefad !important; }
+
+/* 2026-12-29 入札作業日：文字・余白・枠は隣のカードや表と同じ共通の決まりのまま。日にちは1行で出し、入らない幅では半分ずつ2行にする（文字は小さくしない）。 */
+.bid-days-off-card :is(td, tbody th) { vertical-align: top; }
+.bid-days-off-card thead th:nth-child(2) { width: 100%; }
+.bid-days-off-card .bid-day-line { white-space: normal; }
+.bid-days-off-card .bid-day-half { display: inline-block; white-space: nowrap; }
+.bid-days-off-card .bid-dot { margin: 0 -0.25em; }
+.bid-days-off-card .bid-day-count { display: block; }
+.bid-days-off-card .bid-sent-at { display: block; margin: 0; font-size: 12px; }
+@media screen and (min-width: 1280px) { .bid-days-off-card .bid-day-line { white-space: nowrap; } }
+/* 3列に並んで縮小もしない狭いパソコン幅では、半分でも入らないので、入る所で折り返す。 */
+@media screen and (min-width: 1024px) and (max-width: 1279px) { .bid-days-off-card .bid-day-half { display: inline; white-space: normal; } }
+@media screen and (max-width: 1279px) { .bid-days-off-card :is(th, td) { padding-inline: 6px; } .bid-days-off-card tr > :first-child { padding-left: 0; } .bid-days-off-card tr > :last-child { padding-right: 0; } }
