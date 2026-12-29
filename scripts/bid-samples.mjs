@@ -38,8 +38,8 @@ const payout = (account, d, k) => ({ account, group_id: account + d, fund_transf
 const cached = { stock: stock(2), monthly: monthsOf(2), workload: helpers, purchaser_summary: { stock: stock(1), months: monthsOf(1), workload: helpers.map(({ deliverer_name, ...row }) => row) }, purchase_forecast: { all: 400000, mine: 200000 },
   sell_through: { from: '2026-10-30', to: '2026-11-28', all: { items: 40, sold: 30 }, mine: { items: 20, sold: 14 } }, daily_sales_by_notice: { all: days(2), mine: days(1) },
   amazon_payout_summary: { owners: [{ code: 'AA', name: '長部一輝' }, { code: 'OO', name: '石嶋俊紀' }], payouts: [payout('Amazon2', '2026-12-25T03:00:00Z', 10), payout('Amazon2', '2026-12-18T03:00:00Z', 30)] } };
-const months = { '2026-12': { days: [], sent_at: null }, '2027-01': { days: [], sent_at: null }, '2027-02': { days: [], sent_at: null } };
-const calendar = () => ({ staff_id: 'staff-mm', staff_name: '株式会社吉光', today: '2026-12-29', weekdays: [1, 3, 5], months: Object.entries(months).map(([month, value]) => ({ month, ...value })) });
+let today = '2026-12-29', months = { '2026-12': { days: [], sent_at: '2026-12-01T01:00:00Z' }, '2027-01': { days: [], sent_at: null } };
+const calendar = () => ({ staff_id: 'staff-mm', staff_name: '株式会社吉光', today, weekdays: [1, 3, 5], months: Object.entries(months).map(([month, value]) => ({ month, ...value })) });
 function database(url, body) {
   const path = url.pathname;
   if (path === '/auth/v1/user') return user;
@@ -114,6 +114,11 @@ async function open(width, height, path) {
     const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 60 });
     for (let n = 0; n < data.length; n += 4000) console.log(`SHOT ${name}-${width} ${data.slice(n, n + 4000)}`);
   };
+  const crop = async (name, query) => {
+    const clip = await run(`(() => { const b = document.querySelector('${query}').getBoundingClientRect(); return { x: b.x + scrollX - 8, y: b.y + scrollY - 8, width: b.width + 16, height: b.height + 16, scale: 1 }; })()`);
+    const { data } = await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
+    mkdirSync('samples', { recursive: true }); writeFileSync(`samples/${name}.png`, Buffer.from(data, 'base64'));
+  };
   const picture = async (name, full) => {
     if (full) { // 全体が1枚に入る高さにしてから撮る
       const scale = await run(`Number(document.documentElement.style.zoom) || 1`);
@@ -125,7 +130,7 @@ async function open(width, height, path) {
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     mkdirSync('samples', { recursive: true }); writeFileSync(`samples/${name}.png`, Buffer.from(data, 'base64'));
   };
-  return { picture, run, until, press, shot, problems, close: () => socket.close() };
+  return { crop, picture, run, until, press, shot, problems, close: () => socket.close() };
 }
 const button = (scope, text) => `[...document.querySelectorAll('${scope} button')].find(b => b.getClientRects().length && b.textContent.trim().startsWith('${text}'))`;
 const day = label => `document.querySelector('.bid-days-off-calendar button[aria-label^="${label}"]')`;
@@ -133,7 +138,7 @@ const day = label => `document.querySelector('.bid-days-off-calendar button[aria
 try {
   await Promise.all([build('delivery'), build('admin'), new Promise(done => server.listen(port, done))]);
   for (const [device, width, height] of [['phone', 390, 844], ['pc', 1440, 900]]) {
-    app = 'delivery'; for (const key of Object.keys(months)) months[key] = { days: [], sent_at: null };
+    app = 'delivery'; today = '2026-12-29'; months = { '2026-12': { days: [], sent_at: '2026-12-01T01:00:00Z' }, '2027-01': { days: [], sent_at: null } };
     const page = await open(width, height, '/');
     await page.press('入札計算ツール', button('.app-navigation-bar nav', '入札計算ツール'));
     await page.until('計算ツール', `document.querySelector('.bid-calculator-frame')?.getBoundingClientRect().height > 300`);
@@ -156,7 +161,14 @@ try {
       if (card) await board.run(`(() => { const c = document.querySelector('.bid-days-off-card'); c.style.outline = '6px solid #e0302a'; c.style.outlineOffset = '3px'; c.scrollIntoView = () => {}; })()`);
       await board.picture('dashboard-' + (card ? 'after-' : 'before-') + device, true);
       if (card) console.log(device, JSON.stringify(await board.run(`(() => { const o = {}; for (const c of document.querySelectorAll('.card')) { const b = c.getBoundingClientRect(); if (b.width) o[(c.querySelector('h3')?.textContent ?? c.className).slice(0, 14)] = [b.x, b.y, b.width, b.height].map(Math.round); } return o; })()`)));
+      if (card) console.log('bottoms', JSON.stringify(await board.run(`['.invoice-tasks', '.payout-summary-card', '.bid-days-off-card'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().bottom))`)));
       board.close();
+    }
+    for (const [name, now, value] of [['12', '2026-12-29', months], ['01', '2027-01-04', { '2027-01': months['2027-01'], '2027-02': { days: [], sent_at: null } }]]) {
+      today = now; months = value; withCard = true;
+      const board = await open(width, height, '/');
+      await board.until('作業日', `document.querySelector('.bid-days-off-card') && document.querySelector('.sales-chart')`); await sleep(1200);
+      await board.crop('card-' + name + '-' + device, '.bid-days-off-card'); board.close();
     }
   }
 } finally {
