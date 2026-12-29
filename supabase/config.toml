@@ -160,5 +160,9 @@ verify_jwt = false
 [functions.amazon-fba-removal-request]
 verify_jwt = false
 
+# 2026-12-29 売れて30日たったAmazonの出品の削除（定期処理だけが呼ぶ。中で verify_amazon_cron_token を確かめる）
+[functions.amazon-sold-listing-cleanup]
+verify_jwt = false
+
 [functions.purchase-draft-shipping]
 verify_jwt = false
