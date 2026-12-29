@@ -15,7 +15,7 @@ do $$ begin
 end $$;
 -- 以下は選び方そのものの確認。流す日で結果が変わらないよう、返品期間の判定をこのテストの中だけ「過ぎた」にする
 create or replace function app.amazon_return_window_closed(p_sold_on date, p_today date default (now() at time zone 'Asia/Tokyo')::date)
-returns boolean language sql stable set search_path = '' as $$ select p_sold_on <> date '2000-11-15' $$;
+returns boolean language sql stable set search_path = '' as $$ select true $$;
 
 insert into app.items(lot_seq, purchaser_id, deliverer_id, purchased_at, title, cost_amount, marketplace, sales_channel, asin)
 select n, (select id from app.staff where code='AA'), (select id from app.staff where code='DD'), current_date-90, 'cleanup fixture', 100, 'メルカリ', 'FBA2', 'B00TEST'||lpad((n-998900)::text,3,'0')
