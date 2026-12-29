@@ -93,7 +93,7 @@ export function addBusinessDays(value: string, n: number): string {
 export interface CardCycle {
   key: string;
   label: string;
-  /** 振込日（毎週金曜。休みなら前の営業日） */
+  /** 振込日（毎週金曜。休みなら前の営業日。TRANSFER_DAY_CHANGES にある週はその日） */
   deadline: string;
   withdrawals: { card: string; scheduled: string; actual: string }[];
 }
@@ -104,10 +104,16 @@ export interface CardCycle {
  */
 export const TRANSFER_WEEKDAY = 5;
 
+/**
+ * ユーザーが1回だけ変えた振込日（その週の金曜 → 実際の振込日）。前後の週の振込日を越えない日にする。
+ * 2026-12-29 ユーザー指示：12/30(水)の振込日を1/4(月)にする。年末年始・祝日の決まりは変えない。
+ */
+export const TRANSFER_DAY_CHANGES: Readonly<Record<string, string>> = { '2027-01-01': '2027-01-04' };
+
 /** その日か、それより前の一番近い金曜。 */
 const fridayOnOrBefore = (value: string) => addDays(value, -((weekday(value) - TRANSFER_WEEKDAY + 7) % 7));
-/** その週の振込日（金曜。休みなら前の営業日）。 */
-const transferDayOf = (friday: string) => isBusinessDay(friday) ? friday : previousBusinessDay(friday);
+/** 決まりどおりの、その週の振込日（金曜。休みなら前の営業日）。 */
+const regularTransferDayOf = (friday: string) => isBusinessDay(friday) ? friday : previousBusinessDay(friday);
 
 /** after より後で upTo まで（after < 引き落とし日 <= upTo）のカードの引き落とし。日付の早い順。 */
 function withdrawalsBetween(after: string, upTo: string): CardCycle['withdrawals'] {
@@ -124,10 +130,13 @@ function withdrawalsBetween(after: string, upTo: string): CardCycle['withdrawals
   return list.sort((a, b) => a.actual.localeCompare(b.actual) || a.scheduled.localeCompare(b.scheduled));
 }
 
-/** 金曜 friday の週の回。次の週の振込日までに引き落とされるカードを持つ。 */
+/**
+ * 金曜 friday の週の回。次の週の振込日までに引き落とされるカードを持つ。
+ * 振込日を1回だけ変えた週も、カードの引き落としは決まりどおりの振込日で分ける（1/4のセゾンは、1/4に変えた行に出したままにする）。
+ */
 function weeklyCycle(friday: string): CardCycle {
-  const deadline = transferDayOf(friday);
-  return { key: friday, label: '金曜', deadline, withdrawals: withdrawalsBetween(deadline, transferDayOf(addDays(friday, 7))) };
+  const deadline = TRANSFER_DAY_CHANGES[friday] ?? regularTransferDayOf(friday);
+  return { key: friday, label: '金曜', deadline, withdrawals: withdrawalsBetween(regularTransferDayOf(friday), regularTransferDayOf(addDays(friday, 7))) };
 }
 
 /** 振込日が from 以降の回を、早い順に count 件。 */
