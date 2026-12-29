@@ -65,7 +65,7 @@ export default function BidDaysOff() {
     <div className="bid-days-off-months" role="group" aria-label="月の切り替え">
       {calendar.months.map(row => <button type="button" key={row.month} className="btn" aria-pressed={row.month === month} disabled={busy}
         onClick={() => { setMonth(row.month); setDone(''); setError(''); }}>
-        <strong>{bidMonthLabel(row.month)}</strong><small>{!same(drafts[row.month] ?? row.days, row.days) ? '未送信の変更' : row.sent_at ? '送信済み' : '未送信'}</small>
+        <strong>{bidMonthLabel(row.month)}</strong><small>{!row.sent_at ? '未送信' : same(drafts[row.month] ?? row.days, row.days) ? '送信済み' : '変更あり'}</small>
       </button>)}
     </div>
     <table className="bid-days-off-calendar" aria-label={`${label}のカレンダー`}>
