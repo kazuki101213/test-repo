@@ -47693,7 +47693,7 @@ $rewrite$;
 notify pgrst, 'reload schema';
 
 
--- ▼▼▼ 20261229070000_purchase_payment_more_sources.sql ▼▼▼
+-- ▼▼▼ 20261229075000_purchase_payment_more_sources.sql ▼▼▼
 
 -- 2026-12-27 ユーザー指示「判断できなかったらハイフンにしてほしい」「なるだけハイフンをなくす」：
 -- 支払い方法の控えを増やす。
