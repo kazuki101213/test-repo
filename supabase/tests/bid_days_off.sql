@@ -1,4 +1,4 @@
--- 2026-12-29：入札作業日。自分の担当の日だけ送れる・変更できる・管理者に知らせる・LINEのお願いは自動で動いていない。
+-- 2026-12-29：入札作業日。自分の担当の日だけ送れる・変更できる・管理者に知らせる・LINEのお願いは毎月25日10時に、翌月分がまだの時だけ。
 begin;
 do $test$
 declare mm uuid; hh uuid; aa uuid; u_mm uuid := gen_random_uuid(); u_hh uuid := gen_random_uuid(); u_aa uuid; r jsonb; nm date; d1 date; d2 date; bad date; n integer; msg text; v uuid;
@@ -6,7 +6,6 @@ begin
  if has_function_privilege('anon','app.save_my_bid_days_off(text,date[])','execute') or has_function_privilege('authenticated','app.bid_calendar_for(uuid)','execute')
    or has_function_privilege('authenticated','app.queue_bid_days_off_reminder()','execute') or has_table_privilege('authenticated','app.bid_days_off_months','select')
    or has_table_privilege('authenticated','app.v_bid_days','select') then raise exception 'bid days off is too open'; end if;
- if exists (select 1 from cron.job where command like '%queue_bid_days_off_reminder%') then raise exception 'the LINE reminder must stay off'; end if;
  select id into strict hh from app.staff where code='HH'; select id into strict aa from app.staff where code='AA';
  select id into mm from app.staff where code='MM';
  if mm is null then mm := (select id from app.staff where code='DD'); end if;
