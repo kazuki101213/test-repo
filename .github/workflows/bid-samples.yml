@@ -7,7 +7,7 @@ jobs:
   samples:
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get install -y fonts-noto-cjk
@@ -18,9 +18,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node scripts/bid-samples.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: samples
-          path: samples
-          retention-days: 1
+      - name: 写真だけを一時的なブランチに置く
+        run: |
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git checkout --orphan samples-out && git rm -rfq --cached . && git add -f samples
+          git commit -qm "見本の写真（一時的）" && git push -f origin HEAD:claude/bid-work-days-samples-out
