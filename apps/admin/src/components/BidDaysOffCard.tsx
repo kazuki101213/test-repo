@@ -30,7 +30,7 @@ export default function BidDaysOffCard() {
   return <section className="card bid-days-off-card" style={{ marginTop: 16 }} aria-label="入札の作業日" ref={card}>
     <h3>入札の作業日</h3>
     {people.map(person => <div key={person.staff_id}>
-      <p className="muted">{staffDisplayName(person.staff_name)}（{bidWeekdaysText(person.weekdays)}の担当）</p>
+      <p className="dashboard-scope-legend">{staffDisplayName(person.staff_name)}（{bidWeekdaysText(person.weekdays)}の担当）</p>
       <table>
         <thead><tr><th scope="col">月</th><th scope="col">作業日</th><th scope="col">作業しない日</th></tr></thead>
         <tbody>{person.months.map(row => {
@@ -39,8 +39,8 @@ export default function BidDaysOffCard() {
             <th scope="row">{bidMonthLabel(row.month)}</th>
             {row.sent_at ? <>
               <td>{work.map(day => Number(day.slice(8, 10))).join('・')}日（計{work.length}日）</td>
-              <td>{row.days.length ? <span className="bid-off-mark">{bidDaysText(row.days)}</span> : 'なし'}<span className="muted bid-sent-at">{bidSentLabel(row.sent_at)}に届きました</span></td>
-            </> : <td colSpan={2} className="muted">まだ届いていません</td>}
+              <td>{row.days.length ? <span className="bid-off-mark">{bidDaysText(row.days)}</span> : 'なし'}<span className="sub bid-sent-at">{bidSentLabel(row.sent_at)}に届きました</span></td>
+            </> : <td colSpan={2} className="sub">まだ届いていません</td>}
           </tr>;
         })}</tbody>
       </table>
