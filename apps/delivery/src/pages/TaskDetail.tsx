@@ -320,7 +320,7 @@ export default function TaskDetail({
           {savingPhotoId === 'all' ? '…' : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></svg>}
         </button>
       </div>
-      {(()=>{const archived=archivedPhotoInfo(itemId,purpose);return archived&&<p className="muted photo-archived-note">売れてから30日を過ぎた{packing?'梱包写真':'写真'}{archived.count}枚はGoogleドライブに移しました。{archived.driveFolderUrl&&<> <a href={archived.driveFolderUrl} target="_blank" rel="noreferrer">Googleドライブで見る</a></>}</p>;})()}
+      {(()=>{const archived=archivedPhotoInfo(itemId,purpose);return archived&&<p className="muted photo-archived-note">販売済の商品の{packing?'梱包写真':'写真'}{archived.count}枚はGoogleドライブに移しました。{archived.driveFolderUrl&&<> <a href={archived.driveFolderUrl} target="_blank" rel="noreferrer">Googleドライブで見る</a></>}</p>;})()}
       {driveMessage && <p className="ok" role="status">{driveMessage}</p>}
       {photoSaveMessage && <p className="muted" role="status">{photoSaveMessage}</p>}
       <div className="product-photos">
