@@ -8,6 +8,8 @@ declare
   worker_invoice uuid;
   other_invoice uuid;
   worker_recipient text := 'U'||repeat('a',32);
+  worker_group text := 'C'||repeat('a',32);
+  fresh uuid;
   other_recipient text := 'U'||repeat('b',32);
   billing date := '2098-02-01';
   claimed record;
@@ -83,6 +85,23 @@ begin
   select * into strict retry from app.claim_invoice_approval_line();
   if retry.retry_key<>claimed.retry_key or retry.lease=claimed.lease or retry.total<>claimed.total then
     raise exception 'Retry identity or amount changed';
+  end if;
+  execute 'reset role';
+  insert into app.line_groups(group_id,staff_id) values(worker_group,worker);
+  execute 'set local role service_role';
+  if app.line_destination('invoice',retry.invoice_id,retry.lease) is distinct from jsonb_build_object('sentTo',null,'user',worker_recipient,'group',worker_group)
+     or app.line_destination('invoice',retry.invoice_id,claimed.lease) is not null or app.line_destination('notice',retry.invoice_id,retry.lease) is not null then
+    raise exception 'Invoice destination is wrong';
+  end if;
+  if app.fix_line_destination('invoice',retry.invoice_id,retry.lease,other_recipient) is not null
+     or app.fix_line_destination('invoice',retry.invoice_id,retry.lease,worker_group)<>worker_group
+     or app.fix_line_destination('invoice',retry.invoice_id,retry.lease,worker_recipient)<>worker_group then
+    raise exception 'Invoice destination moved';
+  end if;
+  fresh:=app.refuse_line_group('invoice',retry.invoice_id,retry.lease);
+  if fresh is null or fresh=retry.retry_key or app.fix_line_destination('invoice',retry.invoice_id,retry.lease,worker_group) is not null
+     or app.fix_line_destination('invoice',retry.invoice_id,retry.lease,worker_recipient)<>worker_recipient then
+    raise exception 'Invoice did not fall back to the person';
   end if;
   perform app.finish_invoice_approval_line(retry.invoice_id,retry.lease,'sent',409);
   if exists(select 1 from app.claim_invoice_approval_line()) then
