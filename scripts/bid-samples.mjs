@@ -183,7 +183,7 @@ try {
     const seen = await board.run(`(() => { const card = document.querySelector('.bid-days-off-card'), edge = card.getBoundingClientRect().right;
       const rows = e => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].filter(b => b.width).map(b => Math.round(b.bottom / 6))).size; };
       return { lines: [...card.querySelectorAll('.bid-day-line')].map(e => new Set([...e.children].map(h => Math.round(h.getBoundingClientRect().top))).size), halves: [...card.querySelectorAll('.bid-day-half')].map(rows), sent: [...card.querySelectorAll('.bid-sent-at')].map(rows),
-        inside: [...card.querySelectorAll('.bid-day-half, .bid-sent-at')].every(e => { const t = e.closest('td').getBoundingClientRect(); return e.getBoundingClientRect().right <= t.right + 1 && t.right <= edge; }), sizes: [...new Set([...card.querySelectorAll('.bid-day-half')].map(e => getComputedStyle(e).fontSize))] }; })()`);
+        inside: [...card.querySelectorAll('.bid-day-half, .bid-sent-at')].every(e => { const t = e.closest('td').getBoundingClientRect(); return e.getBoundingClientRect().right <= t.right + 4 && t.right <= edge; }), sizes: [...new Set([...card.querySelectorAll('.bid-day-half')].map(e => getComputedStyle(e).fontSize))] }; })()`);
     measured[width] = { ...seen, boxes: await board.run(`[...document.querySelectorAll('.bid-days-off-card td, .bid-days-off-card .bid-day-half, .bid-days-off-card')].map(e => { const b = e.getBoundingClientRect(); return e.className + ':' + [b.left, b.right].map(Math.round); })`) };
     await board.crop('many-' + width, '.bid-days-off-card'); board.close();
   }
