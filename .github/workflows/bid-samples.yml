@@ -1,0 +1,26 @@
+# 見本の写真を撮るためだけの一時的なもの（mainには入れない）
+name: bid samples
+on:
+  push:
+    branches: [claude/bid-work-days-samples]
+jobs:
+  samples:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y fonts-noto-cjk
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/bid-samples.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: samples
+          path: samples
+          retention-days: 1
