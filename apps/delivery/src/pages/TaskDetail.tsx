@@ -1,6 +1,6 @@
 import ColoredLabel from '../components/ColoredLabel';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { jpDate, canViewDeliveryAssignee, canAddPackingPhotos } from '@bussan/shared';
+import { jpDate, canViewDeliveryAssignee, canAddPackingPhotos, savePhotosToDevice, savesPhotosFromShareMenu } from '@bussan/shared';
 import type { DeliveryTask, ItemComment, Staff } from '@bussan/shared';
 import {
   addPhotosToDrive, deletePhoto, fetchComments, generateReturnMessage, fetchSupplierConversation, fetchSupplierOperation, fetchPhotoReview, fetchPhotoUrls, archivedPhotoInfo, fetchTask, postComment,
@@ -35,6 +35,8 @@ export default function TaskDetail({
   const photoOperation = useRef(false);
   const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
   const [savingPhotoId, setSavingPhotoId] = useState<string | null>(null);
+  // iPhoneで「もう一度押す」になった時に、用意した写真を取り直さないで使う。
+  const preparedSave = useRef<{ key: string; files: File[] } | null>(null);
   const [photoSaveMessage, setPhotoSaveMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [marketplaceConversation, setMarketplaceConversation] = useState<MarketplaceConversation & {account_id?: string | null}>({ messages: [], outbox: [] });
@@ -200,29 +202,22 @@ export default function TaskDetail({
     setSavingPhotoId(saveId);
     setPhotoSaveMessage('');
     try {
-      const files: File[] = [];
-      for (let index = 0; index < list.length; index++) {
-        const photo = list[index];
-        if (!photo) continue;
-        const response = await fetch(photo.url);
-        if (!response.ok) throw new Error('写真をダウンロードできませんでした。通信状態を確認してください。');
-        const blob = await response.blob();
+      const key = saveId + '|' + list.map(photo => photo.url).join('|');
+      let files = preparedSave.current?.key === key ? preparedSave.current.files : null;
+      if (!files) {
         const safeSku = task.sku.replace(/[^a-zA-Z0-9_-]/g, '_');
-        files.push(new File([blob], safeSku + '_photo_' + (index + 1) + '.jpg', { type: blob.type || 'image/jpeg' }));
+        files = await Promise.all(list.map(async (photo, index) => {
+          const response = await fetch(photo.url);
+          if (!response.ok) throw new Error('写真を読み込めませんでした。画面を更新してから、もう一度お試しください。');
+          const blob = await response.blob();
+          return new File([blob], safeSku + '_photo_' + (index + 1) + '.jpg', { type: blob.type || 'image/jpeg' });
+        }));
       }
-      if (navigator.share && navigator.canShare?.({ files })) {
-        setPhotoSaveMessage('端末の共有メニューから「写真に保存」または「画像を保存」を選んでください。');
-        await navigator.share({ files, title: task.sku + ' ' + label });
-      } else {
-        for (const file of files) {
-          const url = URL.createObjectURL(file);
-          const link = document.createElement('a');
-          link.href = url; link.download = file.name; document.body.appendChild(link); link.click(); link.remove();
-          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-          await new Promise(resolve => window.setTimeout(resolve, 250));
-        }
-        setPhotoSaveMessage(files.length + '枚をダウンロードしました。端末の写真アプリに保存してください。');
-      }
+      if (savesPhotosFromShareMenu(navigator)) setPhotoSaveMessage('端末の共有メニューから「写真に保存」または「画像を保存」を選んでください。');
+      const result = await savePhotosToDevice(files, task.sku + ' ' + label);
+      preparedSave.current = result === 'press-again' ? { key, files } : null;
+      if (result === 'press-again') setPhotoSaveMessage('写真の準備ができました。もう一度、保存のボタンを押してください。');
+      else if (result === 'download') setPhotoSaveMessage(files.length + '枚のダウンロードを始めました。端末の「ダウンロード」フォルダを開いてください。「複数のファイルのダウンロード」と出たら「許可」を押してください。');
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === 'AbortError') setPhotoSaveMessage('保存をキャンセルしました。');
       else setPhotoSaveMessage(cause instanceof Error ? cause.message : String(cause));
