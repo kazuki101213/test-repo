@@ -129,6 +129,16 @@ test('通信の失敗はログイン切れの通知にしない',async()=>{
  const logs=[];t.args.log=async(kind,text)=>logs.push(kind);
  const st=await runYahooAucpay(t.args);assert.match(st.error,/通信/);assert.ok(!logs.includes('warn'));
 });
+test('通信の失敗が3回続いたら、その回は打ち切る。記録の失敗も3回で飛ばす',async()=>{
+ const rows=[1,2,3,4,5].map(i=>row('2612300000000'+i,'w125755026'+i,'1,000'));
+ const t=setup({pages:{'202612:1':list(rows)},details:{}});const f=t.args.fetchPage;let n=0;
+ t.args.fetchPage=async(u,o)=>u.includes('PaymentDetailItem')?(n++,{ok:false,status:500,url:u,headers:{get:()=>''}}):f(u,o);
+ await runYahooAucpay(t.args);assert.equal(n,3);
+ const r=setup({pages:{'202612:1':list([row('26123000000001','w1257550264','7,360')])},details:{'26123000000001':detail({sid:'26123000000001'})}});
+ r.args.rpc=async name=>{if(name==='yahoo_aucpay_record')throw new Error('constraint');return [];};
+ for(let i=0;i<3;i++){r.args.now=()=>NOW+i*AUCPAY_CHECK_MS;await runYahooAucpay(r.args);}
+ assert.deepEqual(r.args.storage.data.yahooAucpay.skipped,['26123000000001']);
+});
 test('ボタンを押す・書き込む読み方はしない（GETだけ）',async()=>{
  const t=setup({pages:{'202612:1':list([row('26123000000001','w1257550264','7,360')])},details:{'26123000000001':detail({sid:'26123000000001'})}});
  const opts=[];const f=t.args.fetchPage;t.args.fetchPage=async(u,o)=>{opts.push(o);return f(u,o);};

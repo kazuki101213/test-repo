@@ -74,7 +74,7 @@ function reader({fetchPage,sleep}){
   if(!first)await sleep(GAP_MS);first=false;
   const response=await fetchPage(url,{credentials:'include',cache:'no-store',signal:AbortSignal.timeout(20000)}).catch(()=>null);
   // ログインが切れていると、許可の無いログイン画面へ移されて読み込み自体が失敗する
-  if(!response)throw new Stop('かんたん決済の画面を開けません（通信の失敗かログイン切れ）');
+  if(!response)throw new Stop('かんたん決済の画面を開けません（通信の失敗）');
   if(response.url&&new URL(response.url).origin!==new URL(url).origin)throw new Stop('ヤフオクのログイン切れ（かんたん決済の再認証）',{login:true});
   if([401,403,429,503].includes(response.status))throw new Stop('かんたん決済に読み取りを断られました（HTTP '+response.status+'）',{pause:true});
   if(!response.ok)throw new Stop('かんたん決済の画面を読めません（HTTP '+response.status+'）');
@@ -103,10 +103,12 @@ export async function runYahooAucpay({accounts,rpc,storage,log=async()=>{},fetch
   // 2026-12-30 ユーザー指示「ログイン切れたら止まんないで、次の商品に進んじゃって」「ログイン確認できなかっただけで止まるのは本当やめてね」：
   // ログイン切れ・読めない画面・1件の記録の失敗では止めず、次のページ・次の明細へ進む。ログイン切れは通知だけ出す（1回に1回まで）。
   // 止めるのは、Yahoo!に読み取りを断られた時（429など）だけ。続けると余計に断られるため、6時間休む。
-  let loginWarned=false;
+  // 通信の失敗・サーバーのエラー（ログイン切れ以外）が3回続いたら、この回は打ち切って次の1時間に回す（読み直しを増やさない）
+  let loginWarned=false,outage=0;
   const trouble=async error=>{
    if(!(error instanceof Stop))throw error;
    status.error=error.message;
+   if(!error.login&&!error.pause&&++outage>=3)return true;
    if(error.pause){status.pausedUntil=now()+PAUSE_MS;await log('info','かんたん決済の支払い明細を休みます：'+error.message,{account:account.label});return true;}
    if(error.login&&!loginWarned){loginWarned=true;await log('warn','かんたん決済の支払い明細：'+error.message+'（飛ばして次へ進みます）',{account:account.label});}
    return false;
@@ -121,6 +123,7 @@ export async function runYahooAucpay({accounts,rpc,storage,log=async()=>{},fetch
       list=readList(await read(`${BASE}PaymentDetailList?_indication=${month}&_menu=1&_page=${page}`),page);
       if(!list)throw new Stop('支払い一覧を読めません（ログイン切れか再認証の画面かもしれません）',{login:true});
      }catch(error){if(await trouble(error))break run;break;} // この月は飛ばして次の月へ
+     outage=0;
      status.listed+=list.rows.length;
      const ids=list.rows.map(row=>row.settleId);
      const known=new Set(ids.length?(await rpc('yahoo_aucpay_known',{p_settle_ids:ids}))||[]:[]);
@@ -134,16 +137,14 @@ export async function runYahooAucpay({accounts,rpc,storage,log=async()=>{},fetch
     let detail;
     try{detail=readDetail(await read(`${BASE}PaymentDetailItem?_settle_id=${row.settleId}&_menu=1&_indication=${row.month}&_page=1`),row.settleId);}
     catch(error){if(await trouble(error))break run;continue;} // 飛ばして次の明細へ
+    outage=0;
     if(detail?.skip){status.skipped.push(row.settleId);continue;} // この形でない明細は次から読まない
-    // 一覧の商品と明細の商品が違う・読めない明細は使わない。3回続けて読めなければ次から読まない（後ろの決済をふさがない）
-    if(!detail||detail.item_id!==row.itemId||detail.bundled!==row.bundled){
-     status.unreadable++;status.failures[row.settleId]=(status.failures[row.settleId]||0)+1;
-     if(status.failures[row.settleId]>=3){status.skipped.push(row.settleId);delete status.failures[row.settleId];}
-     continue;
-    }
-    delete status.failures[row.settleId];
-    try{await rpc('yahoo_aucpay_record',{p:{...detail,account_label:account.label}});status.recorded++;}
-    catch(error){status.error='控えに送れない明細があります：'+String(error?.message||error).slice(0,80);await log('info',status.error);}
+    // 一覧の商品と明細の商品が違う・読めない・控えに送れない明細は使わない。3回続けばその決済は次から読まない（後ろの決済をふさがない）
+    const failed=()=>{status.failures[row.settleId]=(status.failures[row.settleId]||0)+1;
+     if(status.failures[row.settleId]>=3){status.skipped.push(row.settleId);delete status.failures[row.settleId];}};
+    if(!detail||detail.item_id!==row.itemId||detail.bundled!==row.bundled){status.unreadable++;failed();continue;}
+    try{await rpc('yahoo_aucpay_record',{p:{...detail,account_label:account.label}});status.recorded++;delete status.failures[row.settleId];}
+    catch(error){failed();status.error='控えに送れない明細があります：'+String(error?.message||error).slice(0,80);await log('info',status.error);}
    }
   }
   if(status.unreadable&&!status.error)status.error=`読めない明細が${status.unreadable}件あります`;
