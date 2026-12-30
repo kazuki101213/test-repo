@@ -64,6 +64,76 @@ export function cleanReport(report:string,names:string[]=[]):string{
  return cleanMemo(rows.join('\n'),names);
 }
 
+/**
+ * 2026-12-30 ユーザー指示：一部だけ動く商品は、動かない所だけでなく、動く所も説明文に入れる（例：BDは読めないがDVDは再生できる）。
+ * 不具合が1つも無い商品は今までどおり（指示文も結果の使い回しも変えない）。「問題ありません」などの保証の言葉は書かない。
+ */
+const DEFECT=/(?<!確認(?:が|は|も)?)(?:でき|出来)(?:て(?:い|おり)?)?(?:ない|ません|ず)|(?:読み?込みを?|読込を?|再生|起動|反応|認識|動作|作動|点灯|受信|録画|発光)(?:が|は|を)?(?:し|され)(?:て(?:い|おり)?)?(?:ない|ません|ず)|不可|不良|不具合|故障|壊れ|エラー|(?:読(?:め|み込(?:め|ま))|読み込み|開(?:か|き)|閉(?:ま|じ)(?:ら|り)?|映(?:ら|り)|動(?:か|き)|入(?:ら|り)|き(?:か|き)|効(?:か|き)|利(?:か|き)|進(?:ま|み)|回(?:ら|り)|付(?:か|き)|出)(?:ない|ません)|落ち|切れ|止ま|停ま|停止|固ま|フリーズ/;
+/** 「〜はありません」「不良なし」のように、不具合が無いと書いた所は数えない。 */
+const NO_DEFECT=/(?:動作|初期)?(?:不良|不具合|故障|エラー|固まり|途切れ)(?:等|など)?(?:は|も|が)?(?:な[くしい]|ありません|ございません|無[くしい])/g;
+export const hasDefect=(value:string)=>DEFECT.test(value.replace(NO_DEFECT,''));
+/** 本体の不具合の文か（リモコンだけの話は、本体が一部だけ動く話ではないので含めない）。 */
+const isBodyDefect=(line:string)=>hasDefect(line)&&!/^[●・\s]*(?:付属の)?リモコン/.test(line);
+/** 一部だけ動く商品として読むか。リモコンだけの不具合は数えない。「DVD再生のみ確認」のように、確かめた範囲だけが書かれたものは数える。 */
+export const isPartial=(source:string)=>source.split(/[。\n]/).some(row=>hasDefect(row)&&(!/リモコン/.test(row)||/本体/.test(row)))||/(?:再生|受信|録画|動作)の?(?:のみ|だけ)(?:を|は)?確認/.test(source);
+/** 途中で止まる・電源が落ちるなど、商品全体に関わる不具合。このときは「◯」の項目も普通に使えるとは言えないので書かない。 */
+const WHOLE=/電源|停止|止ま|停ま|固ま|フリーズ|暗く|真っ暗|落ち|切れ|動か(?:な|ず)|起動しな|起動しま|勝手に|時々|ときどき|たまに|不安定|途中|検品不可|操作(?:が|も|は)?(?:全く|一切)?(?:でき|出来|不可)/;
+type WorkPart='受信'|'録画'|'BD'|'DVD'|'開閉';
+const PART_ITEMS:[WorkPart,RegExp][]=[['受信',/受信/],['録画',/録画/],['BD',/(?:BD|ブルーレイ).*(?:再生|読)/i],['DVD',/DVD.*(?:再生|読)/i],['開閉',/開閉/]];
+const PART_WORDS:Record<WorkPart,RegExp>={受信:/受信|地デジ|地上波(?!の?録画)|チャンネル|B-?CAS|Bキャス/i,録画:/録画|HDD|ハードディスク/i,BD:/BD|ブルーレイ|ディスク(?!トレイ|の?開閉|が?開)/i,DVD:/DVD|ディスク(?!トレイ|の?開閉|が?開)/i,開閉:/開閉|トレイ|トレー|開(?:か|き)|閉/};
+/** 報告のチェック項目のうち、「◯」だけ（または「×」だけ）が付いた項目。「◯×」のまま・「△」・かっこ書きのある「◯」は数えない。 */
+export function reportParts(report:string,mark:'◯'|'×'):WorkPart[]{
+ const found=new Set<WorkPart>();
+ for(const raw of report.split(/\r?\n/)){
+  if(isPersonal(raw))continue;
+  const row=raw.replace(/[◯○〇]\s*[×✕✖]\s*当てはまる方[。、]?\s*(?:詳しく文章で[。、]?)?/g,'').replace(new RegExp(ITEM+'[◯○〇]\\s*[×✕✖]'+AFTER,'g'),'');
+  const pattern=mark==='◯'?new RegExp('('+ITEM_NAME+')[:：\\s]*[◯○〇](?=$|[\\s。、,/／])','g'):new RegExp('('+ITEM_NAME+')[:：\\s]*[×✕✖]'+AFTER,'g');
+  for(const match of row.matchAll(pattern)){const name=match[1]??'';if(/リモコン/.test(name))continue;for(const [part,test] of PART_ITEMS)if(test.test(name))found.add(part);}
+ }
+ return PART_ITEMS.map(([part])=>part).filter(part=>found.has(part));
+}
+/** 項目を購入者向けの言葉にまとめる（例：地上波の受信・録画、BD・DVDの再生、ディスクの開閉）。 */
+function partText(parts:WorkPart[]):string{
+ const join=(names:WorkPart[],before:string,after:string)=>{const list=names.filter(name=>parts.includes(name));return list.length?before+list.join('・')+after:'';};
+ return [join(['受信','録画'],'地上波の',''),join(['BD','DVD'],'','の再生'),join(['開閉'],'ディスクの','')].filter(Boolean).join('、');
+}
+const WORKS=/(?:でき|出来)ます|可能です|再生します/;
+/**
+ * 不具合の文がある商品に、報告で「◯」が付いた項目を「〜はできます。」の1文で足す（Geminiには任せず、チェックのとおりに書く）。
+ * source はコメント・報告・納品担当者のコメント。そこに同じ機能の不具合が書かれていれば、その項目は外す。
+ */
+export function withWorking(lines:string[],report:string,source:string):string[]{
+ const broken=reportParts(report,'×');
+ // 「×」の項目を動くと書いた文は入れない
+ const kept=lines.filter(line=>!(WORKS.test(line)&&!hasDefect(line)&&broken.some(part=>PART_WORDS[part].test(line))));
+ // 不具合の文が無いとき（返事で解決したなど）は、動く所だけを書かない
+ if(!kept.some(isBodyDefect)||WHOLE.test(source))return kept;
+ const bad=source.split(/[。\n]/).filter(hasDefect),said=kept.filter(line=>WORKS.test(line));
+ const works=reportParts(report,'◯').filter(part=>![...bad,...said].some(row=>PART_WORDS[part].test(row)));
+ return works.length?[...kept,partText(works)+'はできます。']:kept;
+}
+/** Geminiの文に本体の不具合が1つも無いとき、報告で「×」が付いた項目を「〜はできません。」の1文で足す。管理者の返事があるときは、解決した話かもしれないので足さない。 */
+export function withBroken(lines:string[],report:string,replied:boolean):string[]{
+ const broken=reportParts(report,'×');
+ return replied||!broken.length||lines.some(isBodyDefect)?lines:[partText(broken)+'はできません。',...lines];
+}
+/** コメントに「説明文に書く内容：〜」と書いてあるときの文。書いたとおりに入れる。 */
+export function requestedLines(memo:string):string[]{
+ const lines:string[]=[];
+ for(const match of memo.matchAll(/説明文に(?:書く|入れる|載せる)(?:内容|こと|文)?[:：][ \t　]*([^\n]+)/g))
+  for(const part of (match[1]??'').split('。')){const line=part.trim();if(line)lines.push(line+'。');}
+ return validLines(lines)??[];
+}
+const tokens=(line:string)=>new Set((line.match(/[ァ-ヶー]{2,}|[一-龥々]|[A-Za-z][A-Za-z0-9-]+/g)??[]).filter(word=>!['ディスク','本','体','商','品'].includes(word)));
+/** 書く内容が決まっているときは、その文をそのまま使い、同じことを言っているGeminiの文は外す。 */
+export function withRequested(lines:string[],requested:string[]):string[]{
+ const own=requested.map(tokens);
+ return [...requested,...lines.filter(line=>{const words=[...tokens(line)];return !own.some(set=>words.every(word=>set.has(word)));})];
+}
+/** Geminiの文の書き方のゆれ（句点が無い・報告の「〜：できない」のまま）を直す。 */
+export const tidyLines=(value:unknown):unknown=>Array.isArray(value)?value.map(raw=>typeof raw!=='string'?raw
+ :raw.trim().replace(/[:：]\s*できない[。．]?$/,'ができません。').replace(/([ぁ-んァ-ヶー一-龥A-Za-z0-9])$/,'$1。')):value;
+
 /** Geminiの文が説明文に入れてよい形か。だめなら null。 */
 // 購入者向けの文に入っていたら捨てる言葉（社内の連絡・お金・作業のこと）
 const INTERNAL=/仕入|担当|同梱|発送|梱包|納品|出品|検品|SKU|利益|値段|価格|金額|円|¥|￥|返品|返金|購入者|落札者|出品者|仕入先|在庫|作業|連絡|確認お願い|お願いします|ください/i;
@@ -125,8 +195,9 @@ export function screenPhotoLines(lines:string[]):string[]{
  return lines.filter(line=>!INTERNAL.test(line)&&!FINE.test(line)&&!/\d{3,}|ありません|ございません|できません|できない/.test(line)&&DAMAGE.test(line)
   &&contentWords(line).every(word=>/^[A-Za-z]/.test(word)?/^[A-Z]{1,2}\d{2}$/.test(word):/[一-龥]/.test(word)?photoKanji.test(word):PHOTO_KANA.includes(word)));
 }
-const MAX_LINES=5,MAX_PHOTO_LINES=3;
-export function validLines(value:unknown,max=MAX_LINES+MAX_PHOTO_LINES+1):string[]|null{
+// Geminiには5文までと頼む。報告の「×」が多いと超えることがあるので、受け取るのは10文まで
+const MAX_LINES=5,ACCEPT_LINES=10,MAX_PHOTO_LINES=3;
+export function validLines(value:unknown,max=ACCEPT_LINES+MAX_PHOTO_LINES+3):string[]|null{
  if(!Array.isArray(value)||value.length>max)return null;
  const lines:string[]=[];
  for(const raw of value){
@@ -236,12 +307,17 @@ export async function handler(req:Request):Promise<Response>{
   const others=[report,...talks.map(talk=>talk.text)].filter(Boolean).join('\n');
   const source=[memo,report,...talks.filter(talk=>talk.from==='納品担当者').map(talk=>talk.text)].filter(Boolean).join('\n');
   const screen=(lines:string[])=>{const photoLines=photoIds.length?new Set(screenPhotoLines(lines)):new Set<string>();const textLines=new Set(screenLines(lines,source,names));return lines.filter(line=>textLines.has(line)||photoLines.has(line));};
-  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({version:bodyOnly(source)?4:3,model,product,photoIds})));
+  // 不具合が書かれた商品だけ、動く所も書くように頼む（ほかの商品は指示文も結果もそのまま）
+  const partial=isPartial(source),rawReport=reported&&typeof item.malfunction_comment==='string'?item.malfunction_comment:'';
+  const requested=screenLines(requestedLines(memo),source,names);
+  const replied=talks.some(talk=>talk.from==='管理者の返事');
+  const complete=(lines:string[])=>partial?withWorking(withBroken(withRequested(lines,requested),rawReport,replied),rawReport,source):withRequested(lines,requested);
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({version:partial||requested.length?5:bodyOnly(source)?4:3,model,product,photoIds})));
   const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
   const {data:claim,error:claimError}=await service.rpc('claim_listing_memo_notes',{p_item:itemId,p_hash:hash,p_actor:auth.user.id});
   if(claimError||!claim)throw new RequestError(502,'コメントの読み取り状況を確認できません。');
-  // 「本体のみ」と書いたコメントだけ版を上げて読み直す（ほかの商品の結果はそのまま使い回す）。使い回すときも、今の決まりで選び直す
-  if(claim.cached)return json(200,{lines:screen(validLines(strings(claim.lines))??[]),previous:strings(claim.previous),cached:true});
+  // 「本体のみ」・不具合・「説明文に書く内容」が書かれた商品だけ版を上げて読み直す（ほかの商品の結果はそのまま使い回す）。使い回すときも、今の決まりで選び直す
+  if(claim.cached)return json(200,{lines:complete(screen(validLines(strings(claim.lines))??[])),previous:strings(claim.previous),cached:true});
   if(claim.wait)throw new RequestError(429,'コメントを読み取り中です。少し待ってください。');
   if(claim.limited)throw new RequestError(429,'コメントの読み取りの上限に達しました。説明文はそのまま保存できます。');
   const store=async(lines:string[])=>{
@@ -260,6 +336,7 @@ export async function handler(req:Request):Promise<Response>{
    +'購入者向けの説明文に書くべき商品の事実だけを、です・ます調の短い文（1文80文字以内、句点で終わる）にしてください。'
    +'lines には comment・report・talks の納品担当者の文に書かれていることだけを0〜'+MAX_LINES+'文で入れてください。言葉は元の文にある言葉をそのまま使い、同じ内容は1つの文にまとめてください。'
    +'書くべきもの：付属品の有無・欠品（例：イヤホンは付属しません。「本体のみ」と書いてあれば必ず「本体のみです。」。書かれていない付属品の名前は挙げない）、傷・汚れ・破損・へこみ（場所も）、動作の不具合（例：ディスクの読み込みができません。）や確認できていない点、エラーの表示、使用上の注意、仕入担当者が説明文に書くよう求めた内容。'
+   +(partial?'この商品は一部だけ動きます。不具合の文に加えて、comment・report・talks の納品担当者の文に、動いた・できる・可能と機能の名前を挙げて書かれているものは、「DVDは再生できます。」のように、確認した事実だけを短い文で書いてください。「DVD再生のみ確認」のように確かめた範囲だけが書かれているときは、「DVDの再生のみ確認しています。」のように、その範囲が分かる文にしてください。機能の名前が無い「ほかは問題なし」からは書かないでください。途中で止まる・電源が落ちるなどで普通に使えない機能も、できるとは書かないでください。':'')
    +'talks の「管理者の返事」は参考です。返事で正常な動きだと説明された不具合と、交換品・新しいリモコンを送るなど直すと分かる不具合は、あとの納品担当者の文でまだ続いていると書かれていない限り、書かないでください。管理者の返事の内容そのものは文にしないでください。'
    +'同じ点について書かれたことが違うときは、あとに書かれた方を正しいとしてください（報告の前 → report → 報告のあと の順）。'
    +'書かないもの：「問題ありません」「正常です」などの保証、同梱する商品の番号、SKU、担当者の名前、仕入れ値や販売価格、仕入先や購入者のこと、着払いなどの受け取り・発送・梱包・保管のこと、社内の連絡や質問、原因の推測、書かれていない推測。'
@@ -275,10 +352,13 @@ export async function handler(req:Request):Promise<Response>{
   const candidate=result.candidates?.[0];
   if(candidate?.finishReason!=='STOP')throw new RequestError(502,'読み取り結果を確認できません。説明文はそのまま保存できます。');
   let output;try{output=JSON.parse(candidate.content?.parts?.map((part:{text?:string})=>part.text??'').join('')??'');}catch{throw new RequestError(502,'読み取り結果の形式を確認できません。');}
-  const checked=validLines(output?.lines,MAX_LINES),seen=validLines(output?.photoLines??[],MAX_PHOTO_LINES);
+  // 写真が無いときの photoLines は使わないので、形も見ない
+  const read=validLines(tidyLines(output?.lines),ACCEPT_LINES),seen=photos.count?validLines(tidyLines(output?.photoLines??[]),MAX_PHOTO_LINES):[];
+  // 文の形が使えなくても、報告の「×」や「説明文に書く内容」から決まった文を作れるときは、それを使う
+  const checked=read??(complete([]).length?[]:null);
   if(!checked||!seen)throw new RequestError(502,'読み取った文が説明文に使える形ではありません。説明文はそのまま保存できます。');
   // コメントに無いこと・社内のこと・名前・お金・番号が入った文は入れない
-  const lines=[...new Set([...withBodyOnly(screenLines(checked,source,names),memo,others),...(photos.count?screenPhotoLines(seen):[])])];
+  const lines=[...new Set([...complete(withBodyOnly(screenLines(checked,source,names),memo,others)),...(photos.count?screenPhotoLines(seen):[])])];
   if(photos.complete)await store(lines);
   // 写真を読めなかったときは、文章から作った文だけを返し、覚えない（次に開いたとき読み直す）
   else await fail();

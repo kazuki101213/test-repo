@@ -51,6 +51,15 @@ assert.equal(notes.insertMemoNotes('手入力の本文','amazon',line),'手入�
  assert.equal(notes.notesForBody(body('mercari',recorder),['リモコンの操作ができません。']).length,1);
 }
 
+// 2026-12-30：一部だけ動く商品は、動かない所と動く所の両方が入り、ひな形の「動作は確認済み」は外れる
+for(const both of [['BDは読み込みできません。','DVDは再生できます。'],['BDの読込しません。','DVDは再生できます。'],['DVDの再生ができません。','地上波の受信・録画、BDの再生、ディスクの開閉はできます。']]){
+ const recorder='ブルーレイレコーダー';
+ const a=notes.insertMemoNotes(body('amazon',recorder),'amazon',both);assert(a.includes(`《商品状態》\n●${both[0]}\n●${both[1]}`),a);assert(!a.includes('の確認 】をしております'),a);
+ const m=notes.insertMemoNotes(body('mercari',recorder),'mercari',both);assert(m.startsWith(`${both[0]}\n${both[1]}\n\n1枚目に`),m);assert(!/確認済み|BD、DVD再生/.test(m));
+ const y=notes.insertMemoNotes(body('yahoo-auction',recorder),'yahoo-auction',both);assert(y.includes(`${both[0]}\n${both[1]}\n素人保管ですので`),y);
+ for(const [target,text] of [['amazon',a],['mercari',m],['yahoo-auction',y]])assert.equal(notes.insertMemoNotes(text,target,both),text);
+}
+
 async function hooks(){
  let state=[],index=0,effects=[],apiCalls=0,resolve,applied=[];
  const react={useRef(value){const i=index++;state[i]??={current:value};return state[i];},useState(value){const i=index++;if(!(i in state))state[i]=value;return[state[i],v=>{state[i]=typeof v==='function'?v(state[i]):v;}];},useEffect(fn,deps){const i=index++;if(!state[i]||deps.some((v,n)=>v!==state[i].deps[n])){state[i]?.cleanup?.();state[i]={deps};effects.push(()=>state[i].cleanup=fn());}}};
