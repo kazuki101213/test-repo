@@ -49281,7 +49281,7 @@ notify pgrst, 'reload schema';
 -- 「支払ったカード」と「金額」を、拡張機能「フリマ取引サポート」が1時間おきに読んで控える。
 -- ・控えは決済ごとに1行（決済ID）。まとめ買いは代表の商品IDと合計金額で1行。
 -- ・登録済みの商品・仕入れリストの金額やカードは書き換えない（書き換えてよいかは未確認）。
--- ・支払い方法の控え（purchase_payment_observations）がまだ無い商品にだけ、今ある record_purchase_payment で控えを足す。
+-- ・支払い方法の控え（purchase_payment_observations）がまだ無い商品にだけ控えを足す（今ある record_purchase_payment と同じ決まり。前からある控えは上書きしない）。
 --   これで、まだ登録していない商品は登録の画面でカードが最初から入り、「—」で登録した商品は空のカードだけが埋まる（今の決まりのまま）。
 
 create table if not exists app.yahoo_aucpay_payments (
@@ -49330,6 +49330,8 @@ declare
   v_last4 text := nullif(p->>'card_last4', '');
   v_label text := left(btrim(regexp_replace(coalesce(p->>'method_label', ''), '\s+', ' ', 'g')), 80);
   v_handled timestamptz := (p->>'handled_at')::timestamptz;
+  v_added integer;
+  v_card uuid;
 begin
   if not (auth.uid() is not null and app.is_admin()) then raise exception '管理者認証が必要です' using errcode = '42501'; end if;
   if v_handled > now() + interval '10 minutes' then raise exception '取扱日を確認してください。' using errcode = '22023'; end if;
@@ -49346,13 +49348,27 @@ begin
     card_brand = excluded.card_brand, card_last4 = excluded.card_last4, method_label = excluded.method_label,
     status = excluded.status, read_at = now();
 
-  -- 前からある控え（購入手続きの画面で読んだもの・手で直したもの）は変えない
-  if exists (select 1 from app.purchase_payment_observations o where o.marketplace = v_market and o.marketplace_item_id = v_item) then
-    return false;
+  -- 前からある控え（購入手続きの画面で読んだもの・手で直したもの）は変えない：無い時だけ足す（on conflict do nothing で、同時に書かれても上書きしない）
+  insert into app.purchase_payment_observations (marketplace, marketplace_item_id, method, card_last4, label, observed_at, recorded_by, after_purchase)
+  values (v_market, v_item, v_method, case when v_method = 'card' then v_last4 end,
+    case when v_method = 'card' then v_label else coalesce(nullif(btrim(regexp_replace(v_label, '[0-9０-９]', '', 'g')), ''), 'その他') end,
+    now(), auth.uid(), true)
+  on conflict (marketplace, marketplace_item_id) do nothing;
+  get diagnostics v_added = row_count;
+  if v_added = 0 then return false; end if;
+
+  -- 足した控えで、空のカードだけ埋める（record_purchase_payment と同じ条件。手で入れたカードは変えない）
+  v_card := app.purchase_payment_card(v_market, v_item);
+  if v_card is not null then
+    begin
+      update app.items i set card_id = v_card
+      where i.card_id is null and i.source_purchase_draft_id is not null
+        and i.created_at >= timestamptz '2026-12-27 16:00:00+09'
+        and i.marketplace::text = v_market and i.marketplace_item_id = v_item;
+    exception when others then
+      raise warning '支払い方法の空欄を埋められませんでした: %', sqlerrm;
+    end;
   end if;
-  -- カード以外は数字を含まない名前で控える（控えの決まり）
-  perform app.record_purchase_payment(v_market, v_item, v_method, v_last4,
-    case when v_method = 'card' then v_label else coalesce(nullif(btrim(regexp_replace(v_label, '[0-9０-９]', '', 'g')), ''), 'その他') end, true);
   return true;
 end $$;
 
