@@ -87,13 +87,27 @@ test('ページは最後まで見る（読み残しに届く）。月初は先�
  await runYahooAucpay(jan.args);
  assert.deepEqual(jan.fetched.map(u=>new URL(u).searchParams.get('_indication')),['202701','202612']);
 });
-test('ログインが切れていたら止めて、ログイン切れとして知らせる',async()=>{
- const t=setup({pages:{'202612:1':list([row('26123000000001','w1257550264','7,360')])},details:{},redirect:'PaymentDetailItem'});
+test('ログインが切れていても止まらず、次の明細へ進む。通知は1回だけ',async()=>{
+ const t=setup({pages:{'202612:1':list([row('26123000000001','w1257550264','7,360'),row('26123000000002','x1257613165','4,000')])},
+  details:{'26123000000002':detail({sid:'26123000000002',id:'x1257613165'})},redirect:'_settle_id=26123000000001'});
  const logs=[];t.args.log=async(kind,text,extra)=>logs.push([kind,text,extra]);
  const status=await runYahooAucpay(t.args);
- assert.match(status.error,/ログイン切れ/);assert.equal(status.recorded,0);
- assert.deepEqual(logs.map(([k,,e])=>[k,e?.account]),[['warn','ヤフオク1']]);
- assert.ok(!t.calls.some(([n])=>n==='yahoo_aucpay_record'));
+ assert.match(status.error,/ログイン切れ/);assert.equal(status.recorded,1);
+ assert.deepEqual(logs.filter(([k])=>k==='warn').map(([k,,e])=>[k,e?.account]),[['warn','ヤフオク1']]);
+ assert.equal(t.calls.find(([n])=>n==='yahoo_aucpay_record')[1].p.settle_id,'26123000000002');
+});
+test('一覧が読めない月は飛ばして次の月へ。断られた時（429）だけ休む',async()=>{
+ const jan=setup({pages:{'202612:1':list([row('26120100000001','a1250000001','1,000')])},details:{'26120100000001':detail({sid:'26120100000001',id:'a1250000001'})},redirect:'_indication=202701'});
+ jan.args.now=()=>Date.parse('2027-01-02T10:00:00+09:00');
+ const st=await runYahooAucpay(jan.args);assert.equal(st.recorded,1);
+ const busy=setup({pages:{},details:{}});busy.args.fetchPage=async url=>({ok:false,status:429,url,headers:{get:()=>''}});
+ const bs=await runYahooAucpay(busy.args);assert.ok(bs.pausedUntil>NOW);assert.equal(busy.args.storage.data.yahooAucpay.pausedUntil,bs.pausedUntil);
+});
+test('1件の記録に失敗しても次の明細へ進む',async()=>{
+ const t=setup({pages:{'202612:1':list([row('26123000000001','w1257550264','7,360'),row('26123000000002','x1257613165','4,000')])},
+  details:{'26123000000001':detail({sid:'26123000000001'}),'26123000000002':detail({sid:'26123000000002',id:'x1257613165'})}});
+ const rpc=t.args.rpc;let n=0;t.args.rpc=async(name,args)=>{if(name==='yahoo_aucpay_record'&&n++===0)throw new Error('constraint');return rpc(name,args);};
+ const st=await runYahooAucpay(t.args);assert.equal(st.recorded,1);assert.match(st.error,/控えに送れない/);
 });
 test('ショッピングの明細は次から読まない。ヤフオクのアカウントが無いプロファイルは何もしない',async()=>{
  const t=setup({pages:{'202612:1':list([row('26123000000009','w1257550269','500')])},details:{'26123000000009':detail({sid:'26123000000009',site:'購入：',siteName:'Yahoo!ショッピング'})}});
@@ -113,7 +127,7 @@ test('一覧と明細の商品が違えば使わない。3回読めなければ�
 test('通信の失敗はログイン切れの通知にしない',async()=>{
  const t=setup({pages:{},details:{}});t.args.fetchPage=async()=>{throw new Error('network');};
  const logs=[];t.args.log=async(kind,text)=>logs.push(kind);
- const st=await runYahooAucpay(t.args);assert.match(st.error,/通信/);assert.deepEqual(logs,['info']);
+ const st=await runYahooAucpay(t.args);assert.match(st.error,/通信/);assert.ok(!logs.includes('warn'));
 });
 test('ボタンを押す・書き込む読み方はしない（GETだけ）',async()=>{
  const t=setup({pages:{'202612:1':list([row('26123000000001','w1257550264','7,360')])},details:{'26123000000001':detail({sid:'26123000000001'})}});
