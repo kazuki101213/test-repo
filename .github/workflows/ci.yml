@@ -103,6 +103,9 @@ jobs:
       - name: 入札作業日を送れる・管理アプリに出る
         run: node scripts/verify-bid-days-off-ui.mjs
 
+      - name: パソコンでも写真を全部保存できる
+        run: node scripts/verify-photo-save.mjs
+
       # 3アプリ化 第2段階：お二人のアプリを、お試しの接続先で作れること・長部の接続先が混ざらないことを確かめる
       - name: お二人のアプリを同じプログラムから作る
         env:
