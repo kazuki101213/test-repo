@@ -485,6 +485,19 @@ export async function performInventoryAction(task:Pick<DeliveryTask,'id'|'status
  if(error)throw error;
  announceReturnTaskChange();
 }
+/** 受取の前に追跡番号が要るのに空のもの（本体と、結び付いた付属品）。追跡番号のない発送は入らない。 */
+export interface ReceiveMissingTracking {item_id:string;sku:string;title:string;is_accessory:boolean}
+export async function fetchReceiveMissingTracking(itemId:string):Promise<ReceiveMissingTracking[]>{
+ const {data,error}=await getSupabase().rpc('receive_missing_tracking',{p_item_id:itemId});
+ if(error)throw error;
+ return (data??[]) as ReceiveMissingTracking[];
+}
+/** 受取の確認画面で入れた追跡番号の保存と受取を1回で行う（受取できなければ番号も保存しない）。 */
+export async function receiveInventoryItem(task:Pick<DeliveryTask,'id'|'status'>,tracking:Record<string,string>,requestId:string):Promise<void>{
+ const {error}=await getSupabase().rpc('receive_inventory_item',{p_item_id:task.id,p_expected_status:task.status,p_tracking:tracking,p_request_id:requestId});
+ if(error)throw error;
+ announceReturnTaskChange();
+}
 export interface AmazonListingResult {verified:boolean;state:string;note:string;offerVerified?:boolean;requestId?:string;workCompletedOn?:string;verifiedAt?:string;}
 export async function fetchAmazonListingPending(itemId:string):Promise<{requestId:string;date:string;photoIds:string[];state:string;verifiedAt:string|null;sku:string;asin:string;price:number;followedPrice:number|null;condition:string;salesChannel:string;description:string}|null>{
  const {data,error}=await getSupabase().from('amazon_listing_submissions').select('request_id,work_completed_on,photo_ids,state,verified_at,sku,asin,price,followed_price,item_condition,sales_channel,description').eq('item_id',itemId).in('state',['submitting','accepted','uncertain','verified']).order('created_at',{ascending:false}).limit(1).maybeSingle();

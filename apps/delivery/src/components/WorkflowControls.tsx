@@ -6,6 +6,7 @@ import {performInventoryAction,submitMalfunctionReport,completeSupplierReturn,co
 import type {ReportAttachment} from '../api';
 import WorkflowConfirmation from './WorkflowConfirmation';
 import WorkDateConfirmation from './WorkDateConfirmation';
+import ReceiveConfirmation from './ReceiveConfirmation';
 
 const panels=new Set(['photos','packingPhotos','description','messages','comments','listing','shipping','selfShipping']);
 const isReversal=(button:WorkflowButton)=>button.key.endsWith('_cancel')||button.key==='resell';
@@ -117,7 +118,8 @@ export default function WorkflowControls({task,onChanged,onError,onPanel,onClose
     await completeDeliveryWork(task.id,date);
     await onChanged();
    }}/>}
-  {confirming&&confirming.key!=='supplier_return_complete'&&confirming.key!=='work_complete'&&
+  {confirming?.key==='receive'&&<ReceiveConfirmation button={confirming} task={task} requestId={request.current} onReceived={onChanged} onCancel={()=>setConfirming(null)}/>}
+  {confirming&&!['supplier_return_complete','work_complete','receive'].includes(confirming.key)&&
    <WorkflowConfirmation button={confirming} busy={busy} onConfirm={()=>void run(confirming,true)} onCancel={()=>setConfirming(null)}/>}
  </div>;
 }
