@@ -1,8 +1,8 @@
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),{test}=require('node:test'),assert=require('node:assert/strict'),{webcrypto}=require('node:crypto');
 const itemId='00000000-0000-0000-0000-000000000001';
-function setup({assigned=true,active=true,key=true,cached=false,status=200,lines=['イヤホンは付属しません。'],auth=true,claimState='claim',memo='説明文にイヤホンがついていないことを記載お願いします。2576、2579同梱。',finish='STOP',report=null,event='report',comments=[],photos=[],photoLines=[],driveStatus=200}={}){
+function setup({assigned=true,active=true,key=true,cached=false,cachedLines=['イヤホンは付属しません。','保証書が付属します。'],status=200,lines=['イヤホンは付属しません。'],auth=true,claimState='claim',memo='説明文にイヤホンがついていないことを記載お願いします。2576、2579同梱。',finish='STOP',report=null,event='report',comments=[],photos=[],photoLines=[],driveStatus=200}={}){
  const state={calls:[],drive:[],rpc:[],updates:[],profiles:[{staff_id:'staff'}],staff:[{id:'staff',name:'久保田 真由',role:'deliverer',is_active:active},{id:'boss',name:'長部 一輝',role:'admin',is_active:true}],items:[{id:itemId,deliverer_id:assigned?'staff':'other',memo,malfunction_comment:report,malfunction_reported_at:report||photos.length?'2026-12-19T00:00:00Z':null}],item_comments:comments,inventory_workflow_events:report||photos.length?[{id:'event',action:event}]:[],malfunction_report_photos:photos.map((id,i)=>({drive_file_id:id,sort_order:i}))};
- const client={auth:{getUser:async()=>({data:{user:auth?{id:'user'}:null},error:null})},rpc:async(name,args)=>{state.rpc.push({name,args});return{data:cached?{cached:true,lines:['イヤホンは付属しません。','保証書が付属します。'],previous:[]}:{[claimState]:true,claim:claimState==='claim'?'token':undefined,previous:['古い文です。']},error:null};},from(table){const query={select(){return query;},eq(){return query;},in(){return query;},order(){return query;},limit(){return query;},update(value){state.updates.push(value);return query;},maybeSingle:async()=>({data:state[table]?.[0]??null,error:null}),then:(a,b)=>Promise.resolve({data:table==='listing_memo_notes'?[{item_id:itemId}]:state[table]??[],error:null}).then(a,b)};return query;}};
+ const client={auth:{getUser:async()=>({data:{user:auth?{id:'user'}:null},error:null})},rpc:async(name,args)=>{state.rpc.push({name,args});return{data:cached?{cached:true,lines:cachedLines,previous:[]}:{[claimState]:true,claim:claimState==='claim'?'token':undefined,previous:['古い文です。']},error:null};},from(table){const query={select(){return query;},eq(){return query;},in(){return query;},order(){return query;},limit(){return query;},update(value){state.updates.push(value);return query;},maybeSingle:async()=>({data:state[table]?.[0]??null,error:null}),then:(a,b)=>Promise.resolve({data:table==='listing_memo_notes'?[{item_id:itemId}]:state[table]??[],error:null}).then(a,b)};return query;}};
  let source=fs.readFileSync(__dirname+'/index.ts','utf8').replace(/import \{ createClient \}[^\n]+\n/,'').replace('if(import.meta.main)Deno.serve(handler);','');
  const context={exports:{},createClient:()=>client,crypto:webcrypto,TextEncoder,Uint8Array,URLSearchParams,btoa,AbortSignal,Response,Request,JSON,fetch:async(url,init)=>{if(String(url).includes('oauth2'))return Response.json({access_token:'drive-token'});if(String(url).includes('/drive/v3/')){state.drive.push({url,init});return driveStatus===200?new Response(new Uint8Array([255,216,255,1])):new Response('',{status:driveStatus});}state.calls.push({url,init});return Response.json({candidates:[{finishReason:finish,content:{parts:[{text:JSON.stringify({lines,photoLines})}]}}]},{status});},Deno:{env:{get:name=>name==='GEMINI_API_KEY'?(key?'test-key':undefined):name==='GEMINI_KEYWORDS_MODEL'?undefined:'test-setting'}}};
  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
@@ -27,7 +27,7 @@ test('An empty comment never calls Gemini; cache, wait and quota never call Gemi
  {const {request,state}=setup({key:false});assert.equal((await request()).status,503);assert.equal(state.calls.length,0);assert.equal(state.updates.at(-1).state,'failed');}
 });
 test('Bad Gemini output is never stored and releases the claim',async()=>{
- for(const opts of [{status:429},{status:502},{finish:'MAX_TOKENS'},{lines:['<b>bad</b>。']},{lines:['改行\nあり。']},{lines:['句点なし']},{lines:['a。','b。','c。','d。','e。','f。']},{lines:['あ'.repeat(81)+'。']},{lines:['詳しくは https://x.invalid です。']}]){
+ for(const opts of [{status:429},{status:502},{finish:'MAX_TOKENS'},{lines:['<b>bad</b>。']},{lines:['改行\nあり。']},{lines:Array.from({length:11},(_,i)=>'傷'+i+'。')},{lines:['あ'.repeat(81)+'。']},{lines:['詳しくは https://x.invalid です。']}]){
   const {request,state}=setup(opts);const st=(await request()).status;assert([429,502].includes(st),JSON.stringify(opts)+' '+st);assert.equal(state.updates.at(-1)?.state,'failed',JSON.stringify(opts));assert(!state.updates.some(row=>row.state==='ready'));
  }
  const {request}=setup({lines:[]});const res=await request();assert.equal(res.status,200);assert.deepEqual([...(await res.json()).lines],[]);
@@ -63,7 +63,7 @@ test('2026-12-20: the malfunction report, deliverer comments and report photos a
  const comments=[{author_id:'staff',body:'前面パネルに破損有。'},{author_id:'boss',body:'差し戻し理由：メルカリ販売でお願いします'},{author_id:'boss',body:'内緒の話'},{author_id:'boss',task_kind:'SONY◯ヤフオク',body:'差し戻し理由：定型文'},{author_id:'staff',body:'332-0035 埼玉県川口市1-2 山田'}];
  const {request,state}=setup({memo:'',report,comments,photos:['p1','p2'],lines:['BDの再生ができません。','前面パネルに破損があります。','地上波の受信ができません。','動作は問題ありません。'],photoLines:['前面パネルの右側に割れがあります。','付属のケースに傷があります。']});
  const res=await request();assert.equal(res.status,200);const body=await res.json();
- assert.deepEqual([...body.lines],['BDの再生ができません。','前面パネルに破損があります。','前面パネルの右側に割れがあります。'],'◯の項目・保証・決まった言葉にない写真の文は入れない');
+ assert.deepEqual([...body.lines],['BDの再生ができません。','前面パネルに破損があります。','地上波の受信はできます。','前面パネルの右側に割れがあります。'],'Geminiが書いた◯の項目・保証・決まった言葉にない写真の文は入れない。◯の項目は決まった文で入れる');
  const sent=sentOf(state);assert.equal(sent.report,'BD再生：できない\nリモコン発光：できない（端子腐食）\nディスクの読み込みができません。');
  assert.deepEqual(sent.talks,[{from:'納品担当者',when:'報告のあと',text:'前面パネルに破損有。'},{from:'管理者の返事',when:'報告のあと',text:'差し戻し理由：メルカリ販売でお願いします'}]);
  const parts=JSON.parse(state.calls[0].init.body).contents[0].parts;assert.equal(parts.filter(p=>p.inlineData).length,2);assert.equal(state.drive.length,2);
@@ -128,4 +128,49 @@ test('Only comments with 「本体のみ」 are read again; other cached results
  const {createHash}=require('node:crypto');
  const hashFor=(version,memo)=>createHash('sha256').update(JSON.stringify({version,model:'gemini-3.5-flash-lite',product:{category:'小物',comment:memo,report:'',talks:[]},photoIds:[]})).digest('hex');
  for(const [memo,version] of [['リモコンは動作未確認です。',3],['本体のみです。',4]]){const {request,state}=setup({memo});await request();assert.equal(state.rpc[0].args.p_hash,hashFor(version,memo),memo);}
+});
+
+// 2026-12-30 ユーザー指示：一部だけ動く商品は、動く所も説明文に入れる
+const checklist=(marks,note='')=>'◯×当てはまる方。詳しく文章で。\n'+['地上波受信','地上波録画','ディスク開閉','BD再生','DVD再生','初期化','リモコン操作','リモコン全ボタン発光'].map((name,i)=>name+({o:'◯',x:'×',u:'◯×'})[marks[i]]).join('\n')+'\n'+note;
+const linesOf=async opts=>{const {request,state}=setup({memo:'',...opts});const res=await request();assert.equal(res.status,200);return {lines:[...(await res.json()).lines],state};};
+test('2026-12-30: partly working products say what works, from the checked items of the report',async()=>{
+ for(const [report,gemini,want] of [
+  [checklist('oooox'+'ooo','DVDだけ読み込み中から進まないので視聴できません。'),['DVDの再生ができません。'],['DVDの再生ができません。','地上波の受信・録画、BDの再生、ディスクの開閉はできます。']],
+  [checklist('oxoooooo','HDDが認識されず、録画できません。'),['HDDが認識されず、録画ができません。'],['HDDが認識されず、録画ができません。','地上波の受信、BD・DVDの再生、ディスクの開閉はできます。']],
+  [checklist('oooxxooo','DVD,BDどちらも再生不可です。'),['DVD、BDどちらも再生ができません。'],['DVD、BDどちらも再生ができません。','地上波の受信・録画、ディスクの開閉はできます。']],
+  // 句点が無い・報告の書き方のまま、でも使える。文が無くても「×」と「◯」から作る
+  [checklist('oxoooooo'),['地上波録画：できない'],['地上波録画ができません。','地上波の受信、BD・DVDの再生、ディスクの開閉はできます。']],
+  [checklist('oxoooooo'),[],['地上波の録画はできません。','地上波の受信、BD・DVDの再生、ディスクの開閉はできます。']],
+  [checklist('oxoooooo'),['改行\nあり。'],['地上波の録画はできません。','地上波の受信、BD・DVDの再生、ディスクの開閉はできます。']],
+  // 「×」の項目を動くと書いた文は捨てる
+  [checklist('oooxoooo'),['BDの再生ができます。','BDの再生ができません。'],['BDの再生ができません。','地上波の受信・録画、DVDの再生、ディスクの開閉はできます。']],
+ ]){const got=await linesOf({report,lines:gemini});assert.deepEqual(got.lines,want,report);assert.deepEqual([...got.state.updates.at(-1).lines],want);assert.equal(got.state.updates.at(-1).state,'ready');}
+});
+test('What works is not written when it is not certain, or when nothing is wrong',async()=>{
+ const none=async(opts,want)=>assert.deepEqual((await linesOf(opts)).lines,want,JSON.stringify(opts));
+ // 商品全体が止まる・電源が落ちる不具合
+ await none({report:checklist('ooooooxo','起動して2分ほどすると画面が停止してしまい、次の操作ができなくなります。'),lines:['画面が停止してしまい、次の操作ができなくなります。']},['画面が停止してしまい、次の操作ができなくなります。']);
+ await none({report:checklist('xxoxxxoo','電源を入れると勝手にトレイが開きます。'),lines:['電源を入れると勝手にトレイが開きます。']},['地上波の受信・録画、BD・DVDの再生はできません。','電源を入れると勝手にトレイが開きます。']);
+ // 文章で不具合が書かれた機能・未記入・かっこ書き付きの「◯」は外す
+ await none({report:'BD再生×\nDVD再生◯\n地上波受信◯×\n地上波録画◯（音ずれあり）\nディスク開閉◯\nトレイが開かないことがあります。',lines:['BDの再生ができません。']},['BDの再生ができません。','DVDの再生はできます。']);
+ // リモコンだけの不具合、返事で解決した不具合、不具合なし
+ await none({report:checklist('ooooooxo'),lines:['リモコンの操作ができません。']},['リモコンの操作ができません。']);
+ await none({report:checklist('ooooxooo'),lines:[],comments:[{author_id:'boss',body:'差し戻し理由：それは正常な動きです。'}]},[]);
+ await none({report:checklist('oooooooo'),lines:[]},[]);
+ await none({report:'前面パネルに破損有。\n地上波受信◯',lines:['前面パネルに破損があります。']},['前面パネルに破損があります。']);
+});
+test('2714: 「説明文に書く内容」 in the comment is used as written, with both what fails and what works',async()=>{
+ const memo='説明文に書く内容：BDは読み込みできません。DVDは再生できます。',want=['BDは読み込みできません。','DVDは再生できます。'];
+ for(const lines of [want,['BDの読み込みができません。','DVDの再生ができます。'],['BDの読み込みができません。'],[],['BDディスクの読込ができません。']]){
+  const got=await linesOf({memo,report:'BD読込しません',lines});assert.deepEqual(got.lines,want,JSON.stringify(lines));assert.deepEqual([...got.state.updates.at(-1).lines],want);
+ }
+ // 書いた内容でも、社内の言葉・保証・値段は入れない
+ assert.deepEqual((await linesOf({memo:'説明文に書く内容：傷があります。動作は問題ありません。仕入れは3000円です。',lines:[]})).lines,['傷があります。']);
+});
+test('Works lines survive the cache, and only products with a defect get the new instruction and key',async()=>{
+ const report=checklist('ooooxooo'),want=['DVDの再生ができません。','地上波の受信・録画、BDの再生、ディスクの開閉はできます。'];
+ const {request,state}=setup({memo:'',report,cached:true,cachedLines:want});assert.deepEqual([...(await(await request()).json()).lines],want);assert.equal(state.calls.length,0);
+ const prompt=async opts=>{const {request,state}=setup({memo:'',lines:[],...opts});await request();return JSON.parse(state.calls[0].init.body).systemInstruction.parts[0].text;};
+ for(const opts of [{memo:'リモコンは動作未確認です。'},{memo:'本体のみです。\n充電ケーブルは付属しません。'},{memo:'付属リモコンの十字キー左が効かない。新しいリモコンを送る。'},{report:'本体割れています\n動作は問題なしでした'},{report:'リモコン赤外線が出ていない為、動作確認ができないです'},{memo:'エラーなし。不具合はありません。'}])assert(!(await prompt(opts)).includes('一部だけ動きます'),JSON.stringify(opts));
+ for(const opts of [{report},{report:'BD読込しません'},{memo:'現状品。リモコンなし。DVD再生のみ確認。'},{report:'レコーダー本体は地デジ、録画再生はできますが、トレイが開きません。'}])assert((await prompt(opts)).includes('一部だけ動きます'),JSON.stringify(opts));
 });
