@@ -301,7 +301,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
                 return <td key={date} className={`invoice-auction-cell${line ? ' checked' : ''}`}>
                   <label><input type="checkbox" aria-label={`${date}を作業日にする`} checked={!!line} disabled={busy || receiptBusy || pdfBusy} onChange={e => toggleWorkday(date, e.target.checked)} /><span>{shortDate(date)}<span className="invoice-auction-weekday">（{auctionWeekdays[slot]?.label}）</span></span></label>
                   {line && <span className="invoice-auction-price"><NumberInput aria-label={`${date}の料金(円)`} comma required min="0" max="10000000" step="1" value={Number.isFinite(line.unit_price) ? line.unit_price : ''} disabled={busy || receiptBusy || pdfBusy} onChange={e => setWorkdayPrice(date, e.target.valueAsNumber)} />円</span>}
-                  {!line && bidDays?.planned.includes(date) && <span className="invoice-auction-planned">予定</span>}
+                  {!line && bidDays?.planned.includes(date) && !(bidDays.recorded_through && date <= bidDays.recorded_through) && <span className="invoice-auction-planned">予定</span>}
                 </td>;
               })}
             </tr>)}</tbody>

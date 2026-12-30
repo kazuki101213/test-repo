@@ -88,6 +88,13 @@ end $$;
 revoke all on function app.bid_invoice_days(uuid, text) from public, anon, authenticated;
 grant execute on function app.bid_invoice_days(uuid, text) to authenticated;
 
+-- 2026-12-30 ユーザー指示：管理者のログインでも「作業日」を見られるようにする。見るだけで、管理者が自分の分として送ることはDBでも止める。
+do $patch$ declare original text := pg_get_functiondef('app.save_my_bid_days_off(text,date[])'::regprocedure); patched text; begin
+  patched := replace(original, 'and s.is_active where a.staff_id = v_staff;', 'and s.is_active and s.role <> ''admin'' where a.staff_id = v_staff;');
+  if patched = original then raise exception 'save_my_bid_days_off anchor missing'; end if;
+  execute patched;
+end $patch$;
+
 -- 2026-12-30 ユーザー指示「作業した日してない日を書いといて」：吉光さんの12月は 21・23・25・28日の4日（共有シートの〇×）。始めた日は21日。30日から1月3日は会社の休み。
 update app.bid_assignments a set started_on = '2026-12-21'
   from app.staff s where s.id = a.staff_id and s.id = '6c5d2bef-9a7c-44cb-9c54-ee61be563f2f' and s.name = '株式会社吉光';

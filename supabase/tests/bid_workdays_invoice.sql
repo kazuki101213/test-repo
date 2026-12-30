@@ -42,8 +42,9 @@ begin
  if (select days from app.bid_days_off_months where staff_id=mm and month=pm) <> array[d1] then raise exception 'the plan was rewritten'; end if;
  r := app.bid_invoice_days(mm,to_char(pm,'YYYY-MM')); if r->'worked' <> jsonb_build_array(d1,d1+1) then raise exception 'worked not returned: %',r; end if;
 
- -- 管理者が直しても、同じ日になる。
+ -- 管理者が直しても、同じ日になる。管理者は作業日（予定）を自分の分として送れない。
  perform set_config('request.jwt.claim.sub',u_aa::text,true); perform set_config('request.jwt.claims',json_build_object('sub',u_aa)::text,true);
+ begin perform app.save_my_bid_days_off(to_char(tm,'YYYY-MM'),'{}'); raise exception 'an admin can send'; exception when insufficient_privilege then null; end;
  perform app.submit_invoice_documents(mm,pm,true,false,today,jsonb_build_array(jsonb_build_object('date',d1+2,'description','ヤフオク入札作業日','quantity',1,'unit_price',2000)),'',inv.version);
  if (select days from app.bid_work_months where staff_id=mm and month=pm) <> array[d1+2] then raise exception 'the admin edit was not copied'; end if;
 

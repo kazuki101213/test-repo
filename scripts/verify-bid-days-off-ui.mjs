@@ -3,7 +3,7 @@
 // 接続先はこの中で立てる作り物だけ（本番のデータベースには触れない）。見た目は SCREENSHOT_LOG=1 で記録に出す。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
@@ -27,18 +27,35 @@ const people = {
   admin: { id: 'staff-aa', code: 'AA', name: '長部一輝', display_name: null, role: 'admin', is_active: true, is_owner: true, can_use_bid_calculator: false },
 };
 const user = { id: 'user-fixture', aud: 'authenticated', role: 'authenticated', email: 'fixture@example.invalid', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
-let app = 'delivery', saved = [], overview = null;
+let app = 'delivery', me = 'delivery', saved = [], overview = null, invoice = null, submitted = [];
+// 2026-12-30：12月は実際に作業した日が決まっている月（21・23・25・28日）。
+const december = { days: [], sent_at: null, worked: ['2026-12-21', '2026-12-23', '2026-12-25', '2026-12-28'], recorded_through: '2026-12-31' };
 const months = { '2026-12': { days: [], sent_at: null }, '2027-01': { days: [], sent_at: null } };
-const calendar = () => ({ staff_id: 'staff-mm', staff_name: '株式会社吉光', today: '2026-12-29', weekdays: [1, 3, 5], months: Object.entries(overview ?? months).map(([month, value]) => ({ month, ...value })) });
+const calendar = () => ({ staff_id: 'staff-mm', staff_name: '株式会社吉光', today: '2026-12-29', weekdays: [1, 3, 5], started_on: '2026-12-21', months: Object.entries(overview ?? months).map(([month, value]) => ({ month, ...value })) });
 function database(url, body) {
   const path = url.pathname;
   if (path === '/auth/v1/user') return user;
-  if (path === '/rest/v1/profiles') return [{ staff_id: people[app].id }];
-  if (path === '/rest/v1/staff') return [people[app]];
+  if (path === '/rest/v1/profiles') return [{ staff_id: people[me].id }];
+  if (path === '/rest/v1/staff') return [people[me]];
   if (path === '/rest/v1/rpc/my_bid_calendar') return calendar();
   if (path === '/rest/v1/rpc/bid_days_off_overview') return [{ ...calendar(), owner: { name: '長部一輝', weekdays: [0] } }];
   if (path === '/rest/v1/rpc/save_my_bid_days_off') { saved.push(body); months[body.p_month] = { days: body.p_days, sent_at: '2026-12-29T11:00:00Z' }; return calendar(); }
   if (path === '/rest/v1/rpc/read_resource_snapshot') return { rows: [], ids: [], fingerprints: {}, total: 0, revision: '1' };
+  // 請求書の画面（作り物の1か月分）
+  if (path === '/rest/v1/delivery_invoice_profiles') return [{ staff_id: 'staff-mm', unit_price: 500, enabled: true, details: { issuer_name: '株式会社吉光', recipient: '見本', bank: '見本銀行', branch: '見本', account_number: '', holder: '見本' }, staff: { code: 'MM', roster_order: 1, is_active: true } }];
+  if (path === '/rest/v1/delivery_invoices') return invoice ? [invoice] : [];
+  if (path === '/rest/v1/delivery_invoice_approvals') return [];
+  if (path === '/rest/v1/rpc/prepare_delivery_invoice') return { profile: { issuer_name: '株式会社吉光', recipient: '見本' }, lines: [], subtotal: 0, tax_percent: 0 };
+  if (path === '/rest/v1/rpc/bid_invoice_days') return body.p_month === '2026-12' ? { planned: ['21', '23', '25', '28', '30'].map(day => `2026-12-${day}`), worked: december.worked, recorded_through: december.recorded_through }
+    : { planned: ['04', '06', '08', '11', '13', '15', '18', '20', '22', '25', '27', '29'].map(day => `2027-01-${day}`), worked: null, recorded_through: null };
+  if (path === '/rest/v1/rpc/submit_invoice_documents') {
+    submitted.push(body);
+    const total = body.p_extras.reduce((sum, line) => sum + line.unit_price * line.quantity, 0);
+    invoice = { id: 'invoice', staff_id: 'staff-mm', billing_month: body.p_month, issued_on: body.p_issued, version: 1, note: '', extras: body.p_extras, total, snapshot: { profile: { issuer_name: '株式会社吉光', recipient: '見本' }, lines: [], extras: body.p_extras, subtotal: total, tax_percent: 0 } };
+    return { invoice, receipt_version: null };
+  }
+  if (path === '/rest/v1/rpc/staff_bid_report_days') return [];
+  if (path === '/rest/v1/invoice_receipts' || path === '/rest/v1/outsourced_amazon_accounts') return [];
   return undefined;
 }
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -57,7 +74,7 @@ const server = createServer(async (request, response) => {
   response.writeHead(200, { 'content-type': types[extname(found)] ?? 'application/octet-stream' }); response.end(readFileSync(found));
 });
 
-async function open(width, height, path) {
+async function open(width, height, path, now) {
   const portFile = join(profile, 'DevToolsActivePort');
   const ready = () => existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n');
   for (let n = 0; n < 600 && !ready() && chrome.exitCode === null; n++) await sleep(100);
@@ -82,6 +99,8 @@ async function open(width, height, path) {
   const token = ['{"alg":"none"}', JSON.stringify({ sub: user.id, exp: 4102444800 }), 'x'].map(part => Buffer.from(part).toString('base64url')).join('.');
   const session = JSON.stringify({ access_token: token, refresh_token: 'fixture', token_type: 'bearer', expires_in: 3600000, expires_at: 4102444800, user });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('sb-localhost-auth-token', ${JSON.stringify(session)});` });
+  // 請求書の画面は端末の日付を使うので、決まった日で開く。
+  if (now) await send('Page.addScriptToEvaluateOnNewDocument', { source: `{ const Real = Date, start = Real.now(), at = Real.parse(${JSON.stringify(now)}); window.Date = class extends Real { constructor(...a) { a.length ? super(...a) : super(at + Real.now() - start); } static now() { return at + Real.now() - start; } }; }` });
   await send('Page.navigate', { url: origin + path });
   const until = async (label, expression) => {
     for (let n = 0; n < 150; n++) { if (await run(`!!(${expression})`).catch(() => false)) return; await sleep(100); }
@@ -95,6 +114,7 @@ async function open(width, height, path) {
     return point;
   };
   const shot = async name => {
+    if (process.env.SCREENSHOT_DIR) { const { data } = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(process.env.SCREENSHOT_DIR, `${name}-${width}.png`), Buffer.from(data, 'base64')); return; }
     if (!process.env.SCREENSHOT_LOG) return;
     const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 60 });
     for (let n = 0; n < data.length; n += 4000) console.log(`SHOT ${name}-${width} ${data.slice(n, n + 4000)}`);
@@ -153,8 +173,63 @@ try {
     linked.close();
     console.log(`PASS 納品アプリ 幅${width}`);
   }
+  // 2026-12-30：請求書。実際に作業した日が最初のチェックになり、スマホでも枠からはみ出さない。予定のまま送らないように確かめる。
+  const tick = date => `document.querySelector('input[aria-label="${date}を作業日にする"]')`;
+  const ticked = `[...document.querySelectorAll('.invoice-auction-calendar input[type=checkbox]:checked')].map(e => e.getAttribute('aria-label').slice(0, 10)).join()`;
+  for (const [width, height] of [[320, 640], [360, 740], [402, 874], [768, 1024], [1280, 900]]) {
+    invoice = null; submitted = []; me = 'delivery';
+    let page = await open(width, height, '/', '2026-12-30T14:14:00+09:00');
+    const inside = async label => {
+      const seen = await page.run(`(() => { const card = document.querySelector('.invoice-workspace').getBoundingClientRect(), table = document.querySelector('.invoice-auction-calendar'); const parts = [table, ...table.querySelectorAll('td, label, input, .invoice-auction-price, .invoice-auction-planned')].filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect());
+        const cells = [...table.querySelectorAll('td')].every(td => { const b = td.getBoundingClientRect(); return [...td.querySelectorAll('label, .invoice-auction-price, .invoice-auction-planned')].every(e => e.getBoundingClientRect().right <= b.right + 1); });
+        const cut = [...table.querySelectorAll('.invoice-auction-price input')].some(e => e.scrollWidth > e.clientWidth);
+        return { cut, right: Math.round(Math.max(...parts.map(b => b.right))), card: Math.round(card.right), cells, page: document.documentElement.scrollWidth <= innerWidth }; })()`);
+      assert(seen.right <= seen.card && seen.cells && seen.page && !seen.cut, `幅${width}：${label}で表が枠からはみ出しています ${JSON.stringify(seen)}`);
+    };
+    await page.press('請求書', button('.app-navigation-bar nav', '請求書・領収書'));
+    await page.until('12月の4日', `${ticked} === '2026-12-21,2026-12-23,2026-12-25,2026-12-28'`);
+    await page.until('8,000円', `document.querySelector('.invoice-auction-workdays').textContent.includes('作業日：4日　作業日分：¥8,000')`);
+    assert.equal(await page.run(`document.querySelectorAll('.invoice-auction-planned').length`), 0, '実際の日が決まった日に「予定」は出さない');
+    await inside('12月');
+    await page.run(`document.querySelector('.invoice-auction-workdays').scrollIntoView({ block: 'center' })`); await sleep(200); await page.shot('4-invoice');
+    // 1つ外して、別の日を付けて送る。送る前に日付を見せて確かめる。
+    await page.run(`window.asked = []; window.confirm = text => { window.asked.push(text); return window.asked.length > 1; }`);
+    await page.press('28日を外す', tick('2026-12-28'));
+    await page.press('30日を付ける', tick('2026-12-30'));
+    await page.until('送るボタン', `!document.querySelector('.invoice-send-button').disabled`);
+    await page.press('やめる', `document.querySelector('.invoice-send-button')`); await sleep(200);
+    assert.equal(submitted.length, 0, '「いいえ」なら送らない');
+    await page.press('送る', `document.querySelector('.invoice-send-button')`);
+    await page.until('送った', `document.body.textContent.includes('請求書を送信しました。')`);
+    assert.equal(await page.run('window.asked[1]'), '入札作業日は4日（12/21、12/23、12/25、12/30）です。実際に作業した日と合っていますか？');
+    assert.deepEqual(submitted[0].p_extras.map(line => [line.date, line.description, line.unit_price]), ['21', '23', '25', '30'].map(day => [`2026-12-${day}`, 'ヤフオク入札作業日', 2000]));
+    assert.deepEqual(page.problems, [], `幅${width}：請求書で例外が出ました`);
+    page.close();
+    // 1月の途中：来ていない日は「予定」と出るだけで、金額に入らない。いちばん長い金額でもはみ出さない。
+    invoice = null;
+    page = await open(width, height, '/', '2027-01-20T10:00:00+09:00');
+    await page.press('請求書', button('.app-navigation-bar nav', '請求書・領収書'));
+    await page.until('1月の予定', `${ticked} === '2027-01-04,2027-01-06,2027-01-08,2027-01-11,2027-01-13,2027-01-15,2027-01-18,2027-01-20' && document.querySelectorAll('.invoice-auction-planned').length === 4`);
+    await inside('1月'); await page.run(`document.querySelector('.invoice-auction-workdays').scrollIntoView({ block: 'center' })`); await sleep(200); await page.shot('5-invoice-plan');
+    page.close();
+    // 管理者：同じ請求書と、作業日のタブ（見るだけ）。今日の分には、連絡がないというお知らせを出さない。
+    me = 'admin'; overview = { '2026-12': december, '2027-01': { days: ['2027-01-01'], sent_at: '2026-12-29T21:34:00Z', worked: null, recorded_through: null } };
+    page = await open(width, height, '/#bid-calculator', '2026-12-30T14:14:00+09:00');
+    await page.press('作業日のタブ', button('.delivery-stock-navigation', '作業日'));
+    await page.until('だれの作業日か', `document.querySelector('.bid-days-off-person')?.textContent.includes('株式会社吉光')`);
+    await page.press('12月', button('.bid-days-off-months', '12月'));
+    await page.until('12月の実際の日', `document.querySelector('.bid-days-off-summary').textContent.startsWith('12月の作業日：4日') && document.querySelectorAll('.bid-days-off-calendar button[aria-pressed="true"]').length === 4`);
+    assert(await page.run(`[...document.querySelectorAll('.bid-days-off-calendar button')].every(b => b.disabled) && !document.querySelector('.bid-days-off-send')`), '管理者は見るだけ');
+    await page.shot('6-admin-days');
+    await page.press('請求書', button('.app-navigation-bar nav', '請求書・領収書'));
+    await page.until('管理者の請求書', `${ticked} === '2026-12-21,2026-12-23,2026-12-25,2026-12-28' && document.querySelector('.invoice-bid-check')?.textContent.includes('すべて一致')`);
+    await inside('管理者の12月'); await page.run(`document.querySelector('.invoice-auction-workdays').scrollIntoView({ block: 'center' })`); await sleep(200); await page.shot('7-admin-invoice');
+    assert.deepEqual(page.problems, [], `幅${width}：管理者の画面で例外が出ました`);
+    page.close(); overview = null;
+    console.log(`PASS 請求書と管理者の作業日 幅${width}`);
+  }
   // 12月は上の納品アプリの確認で送信済みになっているので、「まだ届いていない」に戻す
-  app = 'admin'; months['2026-12'] = { days: [], sent_at: null }; months['2027-01'] = { days: ['2027-01-06', '2027-01-08'], sent_at: '2026-12-29T11:00:00Z' };
+  app = 'admin'; me = 'admin'; months['2026-12'] = { days: [], sent_at: null }; months['2027-01'] = { days: ['2027-01-06', '2027-01-08'], sent_at: '2026-12-29T11:00:00Z' };
   for (const [width, height] of [[390, 844], [1280, 900]]) {
     const page = await open(width, height, '/?taskKind=bid_days_off');
     await page.until('作業日', `document.querySelector('.bid-days-off-card')?.textContent.includes('1・4・11・13・15・18・20・22・25・27・29日計11日12/29 20:00に届きました3・6・8・10・17・24・31日')`);
@@ -178,6 +253,12 @@ try {
     await sleep(500); await page.shot('3-admin');
     assert.deepEqual(page.problems, [], `幅${width}：管理アプリで例外が出ました`);
     page.close();
+    // 実際に作業した日が決まった月は、その日を出す。
+    overview = { '2026-12': { ...december }, '2027-01': { days: ['2027-01-01'], sent_at: '2026-12-29T21:34:00Z', worked: null, recorded_through: null } };
+    const recorded = await open(width, height, '/');
+    await recorded.until('12月の実際の日', `document.querySelector('.bid-days-off-card')?.textContent.includes('12月21・23・25・28日計4日実際に作業した日')`);
+    await recorded.run(`document.querySelector('.bid-days-off-card').scrollIntoView({ block: 'center' })`); await sleep(600); await recorded.shot('8-dashboard');
+    recorded.close(); overview = null;
     console.log(`PASS 管理アプリ 幅${width}`);
   }
   // 担当の日がいちばん多い月（14日分）でも、パソコン幅は1行、入らない幅はちょうど半分ずつの2行。文字の大きさは変えない。

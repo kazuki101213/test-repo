@@ -14,17 +14,20 @@
 .invoices .invoice-auction-guide { margin:0 0 4px; font-size:13px; }
 /* 2026-12-30 ユーザー指示：スマホでは枠からはみ出さないように、横幅いっぱいの3列にして、料金は日付の下に出す（曜日は見出しにあるので省く）。 */
 @media screen and (max-width:1023px) {
+ .invoices .invoice-auction-guide { margin-bottom:10px; }
  .invoice-auction-workdays { min-width:0; }
  .invoice-auction-calendar { width:100%; max-width:560px; }
- .invoice-auction-calendar th:first-child { width:48px; }
- .invoice-auction-calendar :is(th,td) { padding-right:4px; }
+ .invoice-auction-calendar th:first-child { width:44px; }
+ .invoice-auction-calendar :is(th,td),.invoice-auction-calendar tbody th { padding-right:2px; }
  .invoice-auction-cell { width:auto; height:36px; padding-block:3px; vertical-align:top; }
  .invoice-auction-calendar tbody th { padding-top:12px; vertical-align:top; }
  .invoices .invoice-auction-cell > label { display:flex; min-height:34px; font-size:14px; }
  .invoice-auction-weekday { display:none; }
  .invoice-auction-price { display:flex; margin-left:0; }
+ .app .invoices .invoice-auction-price > input { width:58px; padding:0 2px; text-align:center; }
  .invoice-auction-planned { display:block; margin:-6px 0 0 21px; }
 }
+@media screen and (max-width:359px) { .invoice-auction-calendar tr > th:first-child { display:none; } }
 .invoice-auction-add { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; }
 .invoices .invoice-auction-add > .calendar-control { flex:0 0 170px; width:170px; max-width:100%; }
 .invoice-auction-workday-list { display:grid; gap:6px; margin:8px 0; max-width:930px; }

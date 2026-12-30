@@ -19,7 +19,8 @@ assert.equal(b.firstBidMonth(cal('2026-12-29',{'2027-01':'x'})),'2027-01','全�
 assert.equal(b.firstBidMonth(cal('2026-12-31')),'2027-01','入力できる日の残っていない月は出さない');
 const app=fs.readFileSync('apps/delivery/src/App.tsx','utf8');
 assert.match(app,/bidContractor = session\.staff\.can_use_bid_calculator === true;/);
-assert.match(app,/tab==='bid-calculator'&&bidContractor&&<nav[^>]*>[\s\S]{0,400}?>計算ツール<\/button>\s*<button[^\n]*>作業日<\/button>/,'入札を頼んでいる担当者だけに、入札計算ツールの中のタブを出す');
+assert.match(app,/tab==='bid-calculator'&&showWorkDays&&<nav[^>]*>[\s\S]{0,400}?>計算ツール<\/button>\s*<button[^\n]*>作業日<\/button>/,'入札を頼んでいる担当者だけに、入札計算ツールの中のタブを出す');
+assert.match(app,/showWorkDays = isAdmin \? adminWorkDays : bidContractor;/,'担当者と管理者だけ');
 assert(!/data-tab="bid-days-off"/.test(app),'下のメニューは増やさない');
 const page=fs.readFileSync('apps/delivery/src/pages/BidDaysOff.tsx','utf8');
 assert(!/来られない|できない日|休み/.test(page),'言葉は「作業日」');
@@ -28,4 +29,20 @@ assert.equal(b.bidOwnerDays('2027-01',[],['2027-01-15','2027-01-06']).join(),'20
 assert.equal(b.bidOwnerDays('2027-01',[0],['2027-01-15','2027-01-06']).map(day=>Number(day.slice(8))).join(),'3,6,10,15,17,24,31','日曜も入れるとき');
 assert.match(fs.readFileSync('apps/admin/src/pages/Dashboard.tsx','utf8'),/\{isAdmin && <BidDaysOffCard \/>\}/,'管理者だけに出す');
 for(const file of ['apps/admin/public/sw.js','apps/delivery/public/sw.js','apps/admin/src/taskNotice.ts'])assert(fs.readFileSync(file,'utf8').includes("'bid_days_off'"),file);
+// 2026-12-30：実際に作業した日（請求書で選んだ日）が決まっている日は、予定より優先する。
+const dec={month:'2026-12',days:[],sent_at:null,worked:['2026-12-21','2026-12-23','2026-12-25','2026-12-28'],recorded_through:'2026-12-31'};
+const nums=days=>days.map(day=>Number(day.slice(8))).join();
+assert.equal(nums(b.bidMonthDays(dec,[1,3,5],'2026-12-21').work),'21,23,25,28');assert.equal(nums(b.bidMonthDays(dec,[1,3,5],'2026-12-21').off),'30','始める前の日は入れない');
+const half={month:'2027-01',days:['2027-01-01','2027-01-20'],sent_at:'x',worked:['2027-01-05','2027-01-06'],recorded_through:'2027-01-08'};
+assert.equal(nums(b.bidMonthDays(half,[1,3,5],null).work),'5,6,11,13,15,18,22,25,27,29','記録が済んだ日までは実際の日、あとは予定');
+assert.equal(nums(b.bidMonthDays(half,[1,3,5],null).off),'1,4,8,20');
+assert.equal(nums(b.bidMonthDays({month:'2027-01',days:['2027-01-01'],sent_at:'x'},[1,3,5],null).off),'1','新しい項目のないDBでも動く');
+const closedCal=cal('2026-12-10');closedCal.months[0]=dec;assert.equal(b.firstBidMonth(closedCal),'2027-01','決まった月は最初に開かない');
+const inv={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync('apps/delivery/src/invoices.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:inv.exports,Date,Intl,Set,require:()=>({})});
+const plan=['2027-01-04','2027-01-06','2027-01-08','2027-01-11'];
+assert.equal(inv.exports.startingBidDays({planned:plan,worked:null,recorded_through:null},'2027-01-08').join(),plan.slice(0,3).join(),'来ていない日は入れない');
+assert.equal(inv.exports.startingBidDays({planned:['2026-12-30',...dec.worked],worked:dec.worked,recorded_through:'2026-12-31'},'2026-12-30').join(),dec.worked.join());
+assert.equal(inv.exports.startingBidDays({planned:plan,worked:['2027-01-05'],recorded_through:'2027-01-06'},'2027-01-31').join(),'2027-01-05,2027-01-08,2027-01-11');
+const bidCheck={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync('apps/delivery/src/components/BidReportCheck.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports:bidCheck.exports,Set,require:()=>({})});
+assert.equal(bidCheck.exports.compareBidDays(['2027-01-04','2027-01-06'],[],'2027-01-06').missing.join(),'2027-01-04','今日の分は、まだ警告しない');
 console.log('PASS: bid days off');
