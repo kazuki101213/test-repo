@@ -50,7 +50,8 @@ try {
   const ready = () => existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n');
   for (let n = 0; n < 600 && !ready() && chrome.exitCode === null; n++) await sleep(100);
   assert(ready(), 'Chromeが立ち上がりませんでした');
-  await Promise.all(cases.map(async (test, index) => {
+  // 保存先はChrome全体で1つなので、1つずつ順番に確かめる。
+  for (const [index, test] of cases.entries()) {
     const target = await (await fetch(`http://127.0.0.1:${readFileSync(portFile, 'utf8').split('\n')[0]}/json/new?about:blank`, { method: 'PUT' })).json();
     const socket = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
@@ -80,7 +81,7 @@ try {
       saved().forEach((name, n) => assert.equal(readFileSync(join(folder, name)).length, 1000 + n, `${test.name}：${name} の中身`));
     } else assert.deepEqual(readdirSync(folder), [], test.name);
     socket.close();
-  }));
+  }
   const detail = readFileSync('apps/delivery/src/pages/TaskDetail.tsx', 'utf8');
   assert.match(detail, /savePhotosToDevice\(files, /, '納品アプリの保存ボタンがこの決まりを使う');
   assert.doesNotMatch(detail, /navigator\.share/, '共有画面を直接開かない');
