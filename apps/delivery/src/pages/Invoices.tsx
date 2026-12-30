@@ -5,7 +5,7 @@ import type { Staff, InvoiceReceipt } from '@bussan/shared';
 import { staffDisplayName, deliveryStaffOptions, invoiceReceiptDetails, downloadInvoicePdf } from '@bussan/shared';
 import DateInput from '../components/DateInput';
 import MonthInput from '../components/MonthInput';
-import { findInvoice, invoiceProfiles, prepareInvoice, submitDocuments, saveInvoiceProfile, japanToday, monthlyGrossProfit, recentInvoiceMonths } from '../invoices';
+import { findInvoice, invoiceProfiles, prepareInvoice, submitDocuments, saveInvoiceProfile, japanToday, monthlyGrossProfit, recentInvoiceMonths, bidInvoiceDays, startingBidDays } from '../invoices';
 import PackedSummary from '../components/PackedSummary';
 import GrossProfitSummary from '../components/GrossProfitSummary';
 import InvoiceSheet from '../components/InvoiceSheet';
@@ -14,7 +14,7 @@ import InvoiceExtraRows from '../components/InvoiceExtraRows';
 import ReceiptSheets from '../components/ReceiptSheets';
 import InvoiceAttachmentPreview from '../components/InvoiceAttachmentPreview';
 import DocumentPreview from '../components/DocumentPreview';
-import type { Invoice, InvoiceDetails, InvoiceLine, InvoiceProfile, InvoiceSnapshot } from '../invoices';
+import type { BidInvoiceDays, Invoice, InvoiceDetails, InvoiceLine, InvoiceProfile, InvoiceSnapshot } from '../invoices';
 import '../invoice.css';
 import NumberInput from '../components/NumberInput';
 import BidReportCheck from '../components/BidReportCheck';
@@ -32,10 +32,11 @@ const defaultAuctionDays = (month: string) => {
     .filter(date => date <= japanToday());
 };
 // 入札作業の変更カレンダー（ユーザーと石川さんの取り決め）：2026-11-21までは従来の方法（11/8〜21はCodex方式と併用）で4,500円、2026-11-22からはCodex方式のみで2,500円。
-// 2026-12-17 ユーザー指示：ヤフオク入札作業（月水金）を株式会社吉光にも任せる。単価は1日2,000円、初期値は2026-12-18以降の日だけ。粗利益連動調整は石川さんだけ。
+// 2026-12-17 ユーザー指示：ヤフオク入札作業（月水金）を株式会社吉光にも任せる。単価は1日2,000円。粗利益連動調整は石川さんだけ。
+// 2026-12-30 ユーザー指示：吉光さんの初期値は、前の月に送った「作業日」（予定）。請求書で実際に作業した日を選び直すと「作業日」にも入る。始めた日は2026-12-21。
 const ISHIKAWA = '石川秀樹';
 const YOSHIMITSU = '株式会社吉光';
-const YOSHIMITSU_AUCTION_START = '2026-12-18';
+const YOSHIMITSU_AUCTION_START = '2026-12-21';
 const hasAuctionWork = (issuer?: string) => issuer === ISHIKAWA || issuer === YOSHIMITSU;
 const auctionWorkdayLine = (date: string, issuer?: string): InvoiceLine => ({ date, description: 'ヤフオク入札作業日', quantity: 1,
   unit_price: issuer === YOSHIMITSU ? 2000 : date < '2026-11-22' ? 4500 : 2500 });
@@ -108,6 +109,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
   const [snapshot, setSnapshot] = useState<InvoiceSnapshot | null>(null);
   const [extras, setExtras] = useState<InvoiceLine[]>([]);
   const [workdays, setWorkdays] = useState<InvoiceLine[]>([]);
+  const [bidDays, setBidDays] = useState<BidInvoiceDays | null>(null);
   const [newWorkday, setNewWorkday] = useState('');
   const [grossProfit, setGrossProfit] = useState<number | null>(null);
   const [grossProfitLoading, setGrossProfitLoading] = useState(false);
@@ -161,19 +163,22 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
 
   useEffect(() => {
     let cancelled = false;
-    setSnapshot(null); setInvoice(null); setReceiptRows([]); setExtras([]); setWorkdays([]); setNewWorkday(''); setNote(''); setDirty(false); setSettings(false); setMessage('');
+    setSnapshot(null); setInvoice(null); setReceiptRows([]); setExtras([]); setWorkdays([]); setBidDays(null); setNewWorkday(''); setNote(''); setDirty(false); setSettings(false); setMessage('');
     if (profileLoading) return;
     if (!profile || !month) { setLoading(false); return; }
     setLoading(true); setError('');
     void (async () => {
       const saved = await findInvoice(staffId, month);
       const preview = saved?.snapshot ?? await prepareInvoice(staffId, month);
+      const issuer = profile.details.issuer_name;
+      const bid = issuer === YOSHIMITSU ? await bidInvoiceDays(staffId, month) : null;
       if (cancelled) return;
+      setBidDays(bid);
       const savedExtras = saved?.extras ?? [];
       const savedWorkdays = savedExtras.filter(line => line.description === 'ヤフオク入札作業日');
       setInvoice(saved); setSnapshot(preview);
       setExtras(savedExtras.filter(line => line.description !== 'ヤフオク入札作業日' && line.description !== '粗利益連動調整'));
-      setWorkdays(hasAuctionWork(profile.details.issuer_name) ? (saved ? savedWorkdays : defaultAuctionLines(month, profile.details.issuer_name)) : []);
+      setWorkdays(hasAuctionWork(issuer) ? (saved ? savedWorkdays : bid ? startingBidDays(bid).map(date => auctionWorkdayLine(date, issuer)) : defaultAuctionLines(month, issuer)) : []);
       setNote(saved?.note ?? ''); setIssued(saved?.issued_on ?? japanToday());
     })().catch(e => { if (!cancelled) setError(errorText(e)); }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -237,7 +242,11 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
       await downloadInvoicePdf(elements, files, `請求書_明細表_領収書_${month}.pdf`);
     } catch (e) { setError(errorText(e)); } finally { setPdfBusy(false); }
   }
+  // 予定のまま請求しないように、担当者が送る前に、実際に作業した日かどうかを1回だけ確かめる。
+  const confirmWorkdays = () => !bidDays || !!review || staff.role === 'admin' || !workdays.length
+    || window.confirm(`入札作業日は${workdays.length}日（${workdays.map(row => shortDate(row.date ?? '')).join('、')}）です。実際に作業した日と合っていますか？`);
   async function save() {
+    if (!confirmWorkdays()) return;
     setBusy(true); setError(''); setMessage('');
     try {
       const saved = await submitDocuments(staffId, month, issued, editableExtras, note, invoice, true, receiptRows.some(row => row.document_type !== 'invoice'), result => setReceiptVersion(current => result.receipt_version ?? current));
@@ -281,6 +290,7 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
       <form id="invoice-submit-form" className="no-print invoice-editor" onSubmit={e => { e.preventDefault(); void save(); }}>
         {showAuctionWork && <section className="invoice-auction-workdays">
           <h3>ヤフオク入札作業</h3>
+          {bidDays && <p className="invoice-auction-guide">実際に作業した日だけにチェックを付けてください。送った日は「作業日」にも入ります。</p>}
           <table className="invoice-auction-calendar">
             <thead><tr><th scope="col">週</th>{auctionWeekdays.map(w => <th scope="col" key={w.dow}>{w.label}</th>)}</tr></thead>
             <tbody>{weeks.map(week => <tr key={week.monday}>
@@ -289,8 +299,9 @@ export default function Invoices({ staff, onNavigationChange, review, initialMon
                 if (!date) return <td key={slot} className="invoice-auction-cell invoice-auction-blank" />;
                 const line = workdays.find(row => row.date === date);
                 return <td key={date} className={`invoice-auction-cell${line ? ' checked' : ''}`}>
-                  <label><input type="checkbox" aria-label={`${date}を作業日にする`} checked={!!line} disabled={busy || receiptBusy || pdfBusy} onChange={e => toggleWorkday(date, e.target.checked)} /><span>{shortDate(date)}（{auctionWeekdays[slot]?.label}）</span></label>
+                  <label><input type="checkbox" aria-label={`${date}を作業日にする`} checked={!!line} disabled={busy || receiptBusy || pdfBusy} onChange={e => toggleWorkday(date, e.target.checked)} /><span>{shortDate(date)}<span className="invoice-auction-weekday">（{auctionWeekdays[slot]?.label}）</span></span></label>
                   {line && <span className="invoice-auction-price"><NumberInput aria-label={`${date}の料金(円)`} comma required min="0" max="10000000" step="1" value={Number.isFinite(line.unit_price) ? line.unit_price : ''} disabled={busy || receiptBusy || pdfBusy} onChange={e => setWorkdayPrice(date, e.target.valueAsNumber)} />円</span>}
+                  {!line && bidDays?.planned.includes(date) && !(bidDays.recorded_through && date <= bidDays.recorded_through) && <span className="invoice-auction-planned">予定</span>}
                 </td>;
               })}
             </tr>)}</tbody>

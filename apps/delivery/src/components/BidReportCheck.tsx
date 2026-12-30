@@ -13,7 +13,8 @@ export function compareBidDays(checked: string[], reported: Day[], today: string
   const reportedSet = new Set(reported.map(row => row.day));
   const checkedSet = new Set(checked);
   return {
-    missing: [...checkedSet].filter(date => inRange(date) && !reportedSet.has(date)).sort(),
+    // 今日の分は、まだ連絡が来ていないだけかもしれないので、日が変わるまで出さない（2026-12-30）。
+    missing: [...checkedSet].filter(date => inRange(date) && date < today && !reportedSet.has(date)).sort(),
     unclaimed: reported.filter(row => inRange(row.day) && !checkedSet.has(row.day)).map(row => row.day),
     noEnd: reported.filter(row => inRange(row.day) && !row.ended).map(row => row.day),
     counted: reported.filter(row => inRange(row.day)).length,

@@ -47,6 +47,18 @@ export async function monthlyGrossProfit(purchaserId: string | null, month: stri
   if (error) throw error;
   return data as MonthlyGrossProfit;
 }
+// 2026-12-30：入札作業日の予定（planned）と、実際に作業した日（worked。まだなければ null）。任せる前の月・担当でない人・この仕組みのないDBでは null。
+export interface BidInvoiceDays { planned: string[]; worked: string[] | null; recorded_through: string | null }
+export async function bidInvoiceDays(staff: string, month: string): Promise<BidInvoiceDays | null> {
+  const { data, error } = await getSupabase().rpc('bid_invoice_days', { p_staff: staff, p_month: month });
+  if (error) { if (error.code === 'PGRST202') return null; throw error; }
+  return data as BidInvoiceDays | null;
+}
+// 請求書を初めて開いたときにチェックを入れておく日：実際の日が決まっていればその日、まだの日は予定。まだ来ていない日は入れない。
+export const startingBidDays = (bid: BidInvoiceDays, today = japanToday()): string[] => {
+  const recorded = (day: string) => !!bid.worked && !!bid.recorded_through && day <= bid.recorded_through;
+  return [...new Set([...(bid.worked ?? []), ...bid.planned.filter(day => day <= today && !recorded(day))])].sort();
+};
 export async function saveInvoice(staff: string, month: string, issued: string, extras: InvoiceLine[], note: string, previous: Invoice | null): Promise<Invoice> {
   const fields = { issued_on: issued, extras, note };
   const query = previous

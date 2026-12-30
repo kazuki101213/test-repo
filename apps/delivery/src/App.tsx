@@ -1,7 +1,7 @@
 import { applicationModeKey, canOpenManagement, canUseBidCalculator, isAppOwner, opensManagementByDefault, switchApplication, staffDisplayName } from '@bussan/shared';
 import { loadShopsProducts } from '@bussan/shared';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { loadSession, signOut } from '@bussan/shared';
+import { getSupabase, loadSession, signOut } from '@bussan/shared';
 import type { Session } from '@bussan/shared';
 import Login from './components/Login';
 import TaskList from './pages/TaskList';
@@ -70,6 +70,8 @@ export default function App() {
   const [invoiceSub, setInvoiceSub] = useState<'documents' | 'outsourced'>('documents');
   // 2026-12-07 ユーザー指示：長部（AA）はすべて、ほかの人は自分が「見られる人」になっている外注アカウントがあるときだけ出す。
   const [outsourcedVisible, setOutsourcedVisible] = useState(false);
+  // 2026-12-30 ユーザー指示：管理者のログインでは、担当者だけに出していた「作業日」も見られるようにする（見るだけ）。入札の担当者がいないアプリでは出さない。
+  const [adminWorkDays, setAdminWorkDays] = useState(false);
   // スマホ：右上の人のマークのメニューと、在庫の「検索・絞り込み」（2026-12-02）
   const [accountOpen, setAccountOpen] = useState(false);
   const [stockFiltersOpen, setStockFiltersOpen] = useState(false);
@@ -142,6 +144,14 @@ export default function App() {
     return () => { active = false; };
   }, [session?.user.id]);
 
+  useEffect(() => {
+    let active = true;
+    setAdminWorkDays(false);
+    if (session?.staff.role !== 'admin') return;
+    void getSupabase().rpc('bid_days_off_overview').then(({ data }) => { if (active) setAdminWorkDays(Array.isArray(data) && data.length > 0); });
+    return () => { active = false; };
+  }, [session?.user.id]);
+
   if (!checked) return <div className="empty">読み込み中…</div>;
 
   if (!session) {
@@ -153,8 +163,10 @@ export default function App() {
     );
   }
 
+  const isAdmin = session.staff.role === 'admin';
   const bidContractor = session.staff.can_use_bid_calculator === true;
-  const bidSub: BidSub = bidContractor ? bidSubTab : 'calculator';
+  const showWorkDays = isAdmin ? adminWorkDays : bidContractor;
+  const bidSub: BidSub = showWorkDays ? bidSubTab : 'calculator';
   const openBidSub = (next: BidSub) => { setBidSubTab(next); history.replaceState(null,'',window.location.pathname+window.location.search+(next === 'work-days' ? '#bid-work-days' : '#bid-calculator')); };
   const inventoryTab=tab==='tasks'||tab==='fba'||tab==='spares';
   return (
@@ -191,8 +203,8 @@ export default function App() {
         <button type="button" className="btn" aria-current={invoiceSub==='documents'?'page':undefined} onClick={()=>setInvoiceSub('documents')}>請求書・領収書</button>
         <button type="button" className="btn" aria-current={invoiceSub==='outsourced'?'page':undefined} onClick={()=>{if(invoiceSub!=='outsourced'&&canLeave()){setInvoiceNavigation(null);setInvoiceSub('outsourced');}}}>委託業務報酬</button>
       </nav>}
-      {/* 入札を頼んでいる担当者（吉光さん）だけ。ほかの人の計算ツールは今までどおり。 */}
-      {tab==='bid-calculator'&&bidContractor&&<nav className="row delivery-stock-navigation invoice-subtabs no-print" aria-label="入札計算ツールの切り替え">
+      {/* 入札を頼んでいる担当者（吉光さん）と管理者だけ。ほかの人の計算ツールは今までどおり。 */}
+      {tab==='bid-calculator'&&showWorkDays&&<nav className="row delivery-stock-navigation invoice-subtabs no-print" aria-label="入札計算ツールの切り替え">
         <button type="button" className="btn" aria-current={bidSub==='calculator'?'page':undefined} onClick={()=>openBidSub('calculator')}>計算ツール</button>
         <button type="button" className="btn" aria-current={bidSub==='work-days'?'page':undefined} onClick={()=>openBidSub('work-days')}>作業日</button>
       </nav>}
@@ -203,7 +215,7 @@ export default function App() {
         fba: () => <Suspense fallback={<p>納品する商品を読み込み中…</p>}><FbaDelivery key={session.user.id} staff={session.staff} itemIds={fbaSelectedIds} createSelectedDrafts={createFbaDrafts} onSelectionChange={setFbaSelectedIds} /></Suspense>,
         spares: () => <Spares staff={session.staff} />,
         invoices: () => invoiceSub==='outsourced'&&outsourcedVisible&&!invoiceTarget ? <Suspense fallback={<p>委託業務報酬を読み込み中…</p>}><OutsourcedSettlement /></Suspense> : invoiceTarget ? <ApprovedInvoiceLink key={session.user.id} staff={session.staff} target={invoiceTarget} onNavigationChange={setInvoiceNavigation} /> : <Invoices key={session.user.id} staff={session.staff} onNavigationChange={setInvoiceNavigation} />,
-        'bid-calculator': () => canUseBidCalculator(session.staff) ? <Suspense fallback={<p>計算ツールを読み込み中…</p>}><BidTools key={session.user.id} workDays={bidSub === 'work-days'} /></Suspense> : <p className="error" role="alert">入札計算ツールは管理者・仕入担当者と、使える設定の担当者向けです。管理者に確認してください。</p>,
+        'bid-calculator': () => canUseBidCalculator(session.staff) ? <Suspense fallback={<p>計算ツールを読み込み中…</p>}><BidTools key={session.user.id} workDays={bidSub === 'work-days'} admin={isAdmin} /></Suspense> : <p className="error" role="alert">入札計算ツールは管理者・仕入担当者と、使える設定の担当者向けです。管理者に確認してください。</p>,
         notifications: () => <div id="notification-settings">
           <PushSettings key={session.user.id} userId={session.user.id} />
           <LineSettings key={`line-${session.user.id}`} userId={session.user.id} />

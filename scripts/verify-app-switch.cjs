@@ -27,11 +27,11 @@ access.switchApplication('management');assert.equal(reloads,1);assert.equal(stor
 ctx.document.documentElement.dataset.appHost='';access.switchApplication('delivery');assert.equal(destinations[0],'https://test-repo-delivery.vercel.app/');
 async function mount(role,kind){let hooks=[],cursor=0,pending=[],dirty=true,tree,switched=[];const session={user:{id:'fixture'},staff:{id:'fixture',code:role==='admin'?'AA':role==='purchaser'?'EE':'DD',name:'検証',role}};
 const react={lazy:()=> 'BidCalculator',Suspense:'Suspense',useState(initial){const n=cursor++;hooks[n]??={value:typeof initial==='function'?initial():initial};return[hooks[n].value,v=>{hooks[n].value=typeof v==='function'?v(hooks[n].value):v;dirty=true}]},useEffect(fn,deps){const n=cursor++,old=hooks[n];if(!old||deps.some((v,i)=>v!==old.deps[i])){old?.cleanup?.();const entry=hooks[n]={deps};pending.push(()=>entry.cleanup=fn())}}};
-const w={location:{hash:'',pathname:'/',search:''},sessionStorage:{getItem:()=> 'delivery'},addEventListener(){},removeEventListener(){},confirm:()=>false};
+const w={location:{hash:'',pathname:'/',search:''},history:{pushState(){},replaceState(){}},sessionStorage:{getItem:()=> 'delivery'},addEventListener(){},removeEventListener(){},confirm:()=>false};
 const notices={exports:{},URLSearchParams};
 vm.runInNewContext(compile('apps/admin/src/taskNotice.ts'),notices);
 const expandKept=n=>!n||typeof n!=='object'?n:Array.isArray(n)?n.map(expandKept):n.type==='KeptPages'?expandKept(n.props.pages[n.props.active]()):{...n,props:{...n.props,children:expandKept(n.props?.children)}};
-const mocks={exports:{},window:w,location:w.location,URLSearchParams,require:name=>name==='./components/KeptPages'?{__esModule:true,default:'KeptPages'}:name==='react'?react:name==='react/jsx-runtime'?{jsx,jsxs:jsx}:name==='@bussan/shared'?{...access,loadShopsProducts:async()=>false,loadSession:async()=>session,staffDisplayName:()=>session.staff.name,switchApplication:mode=>switched.push(mode)}:name==='./taskNotice'?notices.exports:name.endsWith('useCompactBidViewport')?{useCompactBidViewport:()=>false}:name==='./outsourced'?{hasVisibleOutsourcedAccount:async()=>false}:name.endsWith('.css')?{}:{__esModule:true,default:name.split('/').at(-1)}};
+const mocks={exports:{},history:w.history,window:w,location:w.location,URLSearchParams,require:name=>name==='./components/KeptPages'?{__esModule:true,default:'KeptPages'}:name==='react'?react:name==='react/jsx-runtime'?{jsx,jsxs:jsx}:name==='@bussan/shared'?{...access,loadShopsProducts:async()=>false,getSupabase:()=>({rpc:async name=>{assert.equal(name,'bid_days_off_overview');assert.equal(role,'admin','作業日の一覧は管理者だけが読む');return{data:[{staff_id:'mm'}],error:null}}}),loadSession:async()=>session,staffDisplayName:()=>session.staff.name,switchApplication:mode=>switched.push(mode)}:name==='./taskNotice'?notices.exports:name.endsWith('useCompactBidViewport')?{useCompactBidViewport:()=>false}:name==='./outsourced'?{hasVisibleOutsourcedAccount:async()=>false}:name.endsWith('.css')?{}:{__esModule:true,default:name.split('/').at(-1)}};
 vm.runInNewContext(compile('apps/'+kind+'/src/App.tsx'),mocks);
 async function settle(){for(let n=0;n<40;n++){if(dirty){cursor=0;dirty=false;tree=expandKept(mocks.exports.default());pending.splice(0).forEach(fn=>fn())}await Promise.resolve()}}
 await settle();
@@ -62,5 +62,11 @@ if(kind==='admin'&&role!=='deliverer'){
  all(tree).find(n=>n.type==='button'&&text(n)==='納品アプリへ').props.onClick();assert.deepEqual(switched,['delivery']);
 }
 if(kind==='admin'&&role==='deliverer'){assert(!all(tree).some(n=>n.type==='nav'));assert(!all(tree).some(n=>n.type==='Inventory'));}
+if(kind==='delivery'&&role!=='deliverer'){
+ // 2026-12-30：管理者には、担当者だけに出していた「作業日」のタブも出す（見るだけ）。仕入担当者は今までどおり計算ツールだけ。
+ all(tree).find(n=>n.type==='button'&&text(n)==='入札計算ツール').props.onClick();await settle();
+ const tabs=all(tree).find(n=>n.type==='nav'&&n.props['aria-label']==='入札計算ツールの切り替え');assert.equal(!!tabs,role==='admin');
+ if(tabs){all(tabs).find(n=>n.type==='button'&&text(n)==='作業日').props.onClick();await settle();const page=all(tree).find(n=>'workDays' in (n.props??{}));assert.equal(page.props.workDays,true);assert.equal(page.props.admin,true);}
+}
 if(kind==='delivery'){let button=()=>all(tree).find(n=>n.type==='button'&&text(n)==='管理アプリへ');assert.equal(!!button(),role!=='deliverer');if(role==='purchaser'){all(tree).find(n=>n.type==='button'&&text(n)==='請求書・領収書').props.onClick();await settle();const invoice=()=>all(tree).find(n=>n.type==='Invoices');invoice().props.onNavigationChange('busy');await settle();assert(button().props.disabled);invoice().props.onNavigationChange('dirty');await settle();button().props.onClick();assert.equal(switched.length,0);w.confirm=()=>true;button().props.onClick();assert.deepEqual(switched,['management']);}}}
 (async()=>{for(const role of ['admin','purchaser','deliverer']){await mount(role,'admin');await mount(role,'delivery')}console.log('App switch roles, purchaser-only inventory/spares, same URL, notification routing and unsaved invoice guard passed')})().catch(e=>{console.error(e);process.exitCode=1});
