@@ -849,103 +849,180 @@ export function mountCatalogView(root, priceRoot = null) {
 
   // 2026-12-21 ユーザー指示：出品中の在庫の価格を、このパネルで入れて「反映」する。入力欄の横に
   // 「同じコンディションの最安値」「全体の最安値」「カートの価格」のボタン（押すとその価格が入る）。
+  // 2026-12-31 ユーザー指示：窓を早く出す。在庫とアプリの金額ですぐ出し、手入力の「反映」はAmazonを待たずに押せる。
+  // 今のAmazonの価格と相場は、読めた順に入れる。アプリの金額とずれていたら、書き込む直前の確認（Edge関数）で止まる。
   let listingBusy = false;
   let listingDisposed = false; // 商品が変わったら、前の商品の読み込み結果を新しいカードに出さない（Codex指摘）
   let listingLoad = 0; // 読み直しが重なったとき、古い結果で上書きしない（Codex指摘）
-  function marketButton(label, price, input) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'listing-chip';
-    button.textContent = label + ' ' + (Number.isSafeInteger(price) ? format.format(price) : '—');
-    button.title = label + 'の価格を入れる';
-    button.disabled = !Number.isSafeInteger(price);
-    button.addEventListener('click', () => { input.value = String(price); input.focus(); });
-    return button;
+  let market; // 相場。undefined は読み込み中、null は読めなかった
+  let marketRequest = null;
+  const CUT_YEN = 500; // 2026-12-31 ユーザー指示：自分の価格が最安値の時は、その価格から500円引いた金額のボタンも出す
+  const listingRows = new Map(); // 在庫のid → 1件分の欄。読み直しても作り直さない（入力中の文字とカーソルを残すため）
+  function drawListingRow(entry) {
+    const { row, head, input, chips, submit, note } = entry;
+    head.textContent = row.serial + '　' + (row.condition || 'コンディション不明') + '　' + (row.salesChannel || '') + '　今 ' + (row.price == null ? '—' : yen(row.price));
+    // 触っていない欄だけ、今の価格に合わせる。打った文字・選んだ価格は変えない。
+    if (input.value === entry.filled && priceRoot.activeElement !== input) {
+      entry.filled = row.price == null ? '' : String(row.price);
+      if (input.value !== entry.filled) input.value = entry.filled;
+    }
+    const stopped = listingBusy || Boolean(row.error);
+    const cheapest = Number.isSafeInteger(market?.lowest) && row.price != null && row.price <= market.lowest;
+    const values = {
+      same: row.conditionKey ? market?.byCondition?.[row.conditionKey] : null, lowest: market?.lowest, cart: market?.buyBox,
+      cut: cheapest && row.price > CUT_YEN ? row.price - CUT_YEN : null,
+    };
+    for (const chip of chips) {
+      const price = values[chip.key];
+      if (chip.key === 'cut') chip.button.hidden = price == null;
+      chip.price = Number.isSafeInteger(price) ? price : null;
+      chip.button.textContent = chip.label + ' ' + (chip.price != null ? format.format(chip.price) : market === undefined ? '…' : '—');
+      chip.button.disabled = stopped || chip.price == null;
+    }
+    input.disabled = Boolean(row.error);
+    submit.disabled = stopped || entry.waiting || !row.accountId || row.price == null;
+    note.textContent = row.error || entry.message;
   }
-  function renderListingPrices(data) {
-    const section = $price('#listing-prices');
+  const drawListingRows = () => { for (const entry of listingRows.values()) drawListingRow(entry); };
+  function createListingRow(row) {
+    const make = (tag, className) => Object.assign(document.createElement(tag), { className });
+    const wrap = make('form', 'listing-row');
+    const head = make('p', 'listing-head');
+    const input = enhanceNumberInput(document.createElement('input'), 'money');
+    input.setAttribute('aria-label', row.serial + 'のAmazon出品価格（円）');
+    const chipBox = make('div', 'listing-chips');
+    const chips = [['same', '同条件'], ['lowest', '最安'], ['cart', 'カート'], ['cut', '−' + CUT_YEN + '円']].map(([key, label]) => {
+      const chip = { key, label, price: null, button: make('button', 'listing-chip') };
+      chip.button.type = 'button';
+      chip.button.title = key === 'cut' ? '今の価格から' + CUT_YEN + '円引いた価格を入れる' : label + 'の価格を入れる';
+      chip.button.addEventListener('click', () => { input.value = String(chip.price); input.focus(); });
+      chipBox.append(chip.button);
+      return chip;
+    });
+    const submit = make('button', 'primary');
+    submit.type = 'submit';
+    submit.textContent = '反映';
+    const unit = make('span', 'unit');
+    unit.textContent = '円';
+    const line = make('div', 'listing-input');
+    line.append(input, unit, submit);
+    const note = make('p', 'meta');
+    note.setAttribute('role', 'status');
+    wrap.append(head, chipBox, line, note);
+    // filled：こちらで入れた金額（打ち直されたかの見分け）。fromAmazon：row.price がAmazonの価格か。
+    // waiting：変えられなかった・反映を確かめられていないので、Amazonの価格を読み直すまで「反映」を押せない。
+    const entry = { row: { ...row, error: null }, wrap, head, input, chips, submit, note, filled: '', message: '', fromAmazon: false, waiting: false };
+    wrap.addEventListener('submit', event => { event.preventDefault(); void submitListingPrice(entry); });
+    return entry;
+  }
+  async function submitListingPrice(entry) {
+    const { row, input } = entry;
+    if (listingBusy || entry.submit.disabled) return;
+    const price = Number(input.value);
+    if (!/^\d+$/.test(input.value) || !Number.isSafeInteger(price) || price < 1) { entry.message = '1円以上の整数を入れてください。'; drawListingRow(entry); return; }
+    const status = $price('#listing-price-status');
+    listingBusy = true;
+    listingLoad += 1; // 読み込み中の古い価格を、変えたあとに出さない
+    entry.message = 'Amazonに反映しています…';
+    status.textContent = '';
+    drawListingRows();
+    let moved = false;
+    try {
+      const result = await send('listing-price-write', { asin: product.asin, itemId: row.id, accountId: row.accountId, sellerSku: row.sellerSku, expectedPrice: row.price, price });
+      const parts = [result.verified ? '価格を反映しました。' : 'Amazonが変更を受け付けました。反映を確認中です。'];
+      const list = items => items.map(d => d.serial + '（' + yen(d.price) + '）').join('、');
+      if (result.done.length) parts.push('同じASIN・コンディションの' + list(result.done) + 'にも反映しました。');
+      if (result.pending.length) parts.push(list(result.pending) + 'はAmazonが受け付けました。反映を確認中です。');
+      if (result.failed.length) parts.push('反映できなかった在庫：' + result.failed.map(f => f.serial + '（' + f.reason + '）').join('、'));
+      for (const done of [...(result.verified ? [{ id: row.id, price }] : []), ...result.done]) {
+        const changed = listingRows.get(done.id);
+        if (changed) { changed.row.price = done.price; changed.fromAmazon = true; }
+      }
+      if (result.verified) entry.filled = String(price);
+      else entry.waiting = true;
+      for (const waiting of result.pending) if (listingRows.has(waiting.id)) listingRows.get(waiting.id).waiting = true;
+      if (!listingDisposed) status.textContent = parts.join('');
+    } catch (error) {
+      entry.waiting = true;
+      moved = /価格が変更されています/.test(error.message);
+      if (!listingDisposed) status.textContent = row.serial + '：' + (moved ? 'Amazonの今の価格が、出していた金額と違うため、変えていません。今の価格を読み直しています…' : error.message);
+    } finally {
+      listingBusy = false;
+      entry.message = '';
+      if (!listingDisposed) drawListingRows();
+      await loadListingPrices(false);
+      if (moved && !entry.waiting && !listingDisposed) status.textContent = row.serial + '：Amazonの今の価格が、出していた金額と違ったため、変えていません。今の価格を確かめて、もう一度「反映」を押してください。';
+    }
+  }
+  function showListingItems(rows) {
     const box = $price('#listing-price-rows');
-    box.replaceChildren();
-    section.hidden = !data?.rows?.length;
-    if (!data?.rows?.length) return;
-    const market = data.market;
-    $price('#listing-market').textContent = data.marketError
-      ? data.marketError
-      : ''; // 2026-12-21 ユーザー指示：説明の文はいらない（相場を読めなかったときの知らせだけ出す）
-    for (const row of data.rows) {
-      const wrap = document.createElement('form');
-      wrap.className = 'listing-row';
-      const head = document.createElement('p');
-      head.className = 'listing-head';
-      head.textContent = row.serial + '　' + (row.condition || 'コンディション不明') + '　' + (row.salesChannel || '') + '　今 ' + (row.price == null ? '—' : yen(row.price));
-      const input = enhanceNumberInput(document.createElement('input'), 'money');
-      input.value = row.price == null ? '' : String(row.price);
-      input.setAttribute('aria-label', row.serial + 'のAmazon出品価格（円）');
-      const chips = document.createElement('div');
-      chips.className = 'listing-chips';
-      chips.append(
-        marketButton('同条件', row.conditionKey ? market?.byCondition?.[row.conditionKey] : null, input),
-        marketButton('最安', market?.lowest, input),
-        marketButton('カート', market?.buyBox, input));
-      const submit = document.createElement('button');
-      submit.type = 'submit';
-      submit.className = 'primary';
-      submit.textContent = '反映';
-      const unit = document.createElement('span');
-      unit.className = 'unit';
-      unit.textContent = '円';
-      const line = document.createElement('div');
-      line.className = 'listing-input';
-      line.append(input, unit, submit);
-      const note = document.createElement('p');
-      note.className = 'meta';
-      note.setAttribute('role', 'status');
-      if (row.error) note.textContent = row.error;
-      const canWrite = Boolean(row.accountId) && row.price != null;
-      input.disabled = !canWrite;
-      submit.disabled = !canWrite;
-      wrap.append(head, chips, line, note);
-      wrap.addEventListener('submit', async event => {
-        event.preventDefault();
-        if (listingBusy || !canWrite) return;
-        const price = Number(input.value);
-        if (!/^\d+$/.test(input.value) || !Number.isSafeInteger(price) || price < 1) { note.textContent = '1円以上の整数を入れてください。'; return; }
-        listingBusy = true;
-        for (const button of box.querySelectorAll('button')) button.disabled = true;
-        note.textContent = 'Amazonに反映しています…';
-        try {
-          const result = await send('listing-price-write', { asin: product.asin, itemId: row.id, accountId: row.accountId, sellerSku: row.sellerSku, expectedPrice: row.price, price });
-          const parts = [result.verified ? '価格を反映しました。' : 'Amazonが変更を受け付けました。反映を確認中です。'];
-          const list = items => items.map(d => d.serial + '（' + yen(d.price) + '）').join('、');
-          if (result.done.length) parts.push('同じASIN・コンディションの' + list(result.done) + 'にも反映しました。');
-          if (result.pending.length) parts.push(list(result.pending) + 'はAmazonが受け付けました。反映を確認中です。');
-          if (result.failed.length) parts.push('反映できなかった在庫：' + result.failed.map(f => f.serial + '（' + f.reason + '）').join('、'));
-          if (!listingDisposed) $price('#listing-price-status').textContent = parts.join('');
-        } catch (error) {
-          if (!listingDisposed) $price('#listing-price-status').textContent = row.serial + '：' + error.message;
-        } finally {
-          listingBusy = false;
-          void loadListingPrices(false);
-        }
-      });
-      box.append(wrap);
+    $price('#listing-prices').hidden = !rows.length;
+    for (const [id, entry] of listingRows) if (!rows.some(row => row.id === id)) { entry.wrap.remove(); listingRows.delete(id); }
+    rows.forEach((row, index) => {
+      let entry = listingRows.get(row.id);
+      if (!entry) listingRows.set(row.id, entry = createListingRow(row));
+      else {
+        // Amazonから読んだ価格があれば、アプリの金額で古く戻さない。
+        const { price, accountId, sellerSku, error } = entry.row;
+        entry.row = { ...row, error, ...(entry.fromAmazon ? { price, accountId, sellerSku } : {}) };
+      }
+      if (box.children[index] !== entry.wrap) box.insertBefore(entry.wrap, box.children[index] ?? null);
+      drawListingRow(entry);
+    });
+  }
+  function loadListingMarket() {
+    // 読み込み中なら、その結果を使う（Amazonへの読み込みを増やさない）。
+    marketRequest ??= send('listing-market', { asin: product.asin }).then(
+      data => { market = data; return ''; },
+      error => { market = null; return error.message || '相場の価格を読めませんでした。'; },
+    ).then(message => {
+      marketRequest = null;
+      if (listingDisposed) return;
+      $price('#listing-market').textContent = message; // 2026-12-21 ユーザー指示：説明の文はいらない（相場を読めなかったときの知らせだけ出す）
+      drawListingRows();
+    });
+    return marketRequest;
+  }
+  async function loadAmazonPrices(stale) {
+    try {
+      const data = await send('listing-prices', { asin: product.asin, itemIds: [...listingRows.keys()] });
+      if (stale()) return;
+      for (const { id, price, accountId, sellerSku, error } of data.rows) {
+        const entry = listingRows.get(id);
+        if (!entry) continue;
+        entry.row = { ...entry.row, error, ...(error ? {} : { price, accountId, sellerSku }) };
+        entry.fromAmazon = !error;
+        entry.waiting = false;
+      }
+      drawListingRows();
+    } catch (error) {
+      if (stale()) return;
+      if (error?.code === 'login-required' || /管理者のみ/.test(error.message)) { $price('#listing-prices').hidden = true; return; }
+      // 読めなかっただけなら、アプリの金額のまま反映できる（書き込む直前にもう一度確かめる）。
+      const status = $price('#listing-price-status');
+      status.textContent += error.message + ([...listingRows.values()].some(entry => entry.waiting) ? 'ページを読み直してください。' : '');
     }
   }
   async function loadListingPrices(clearStatus = true) {
     if (!priceRoot || !product || listingDisposed) return; // 価格変更のカードを出さないときは読み込まない
     if (clearStatus) $price('#listing-price-status').textContent = '';
     const load = ++listingLoad;
+    const stale = () => load !== listingLoad || listingDisposed;
     try {
-      const data = await send('listing-prices', { asin: product.asin });
-      if (load === listingLoad && !listingDisposed) renderListingPrices(data);
+      const data = await send('listing-items', { asin: product.asin });
+      if (stale()) return;
+      showListingItems(data.rows);
     } catch (error) {
-      if (load !== listingLoad || listingDisposed) return;
+      if (stale()) return;
       // 管理者でない・ログインしていないときは、出品中の在庫の欄を出さない（ほかの欄の動きは変えない）。
       if (error?.code === 'login-required') { $price('#listing-prices').hidden = true; return; }
       $price('#listing-prices').hidden = false;
-      $price('#listing-price-rows').replaceChildren();
       $price('#listing-price-status').textContent = error.message;
+      if (!listingRows.size) return;
     }
+    if (!listingRows.size) return;
+    void loadListingMarket();
+    await loadAmazonPrices(stale);
   }
 
   async function initialize() {

@@ -14,7 +14,9 @@ function mountAmazonCatalog(panelStyle) {
   priceHost.id = id + '-price';
   const priceRoot = priceHost.attachShadow({ mode: 'closed' });
   const priceSheet = new CSSStyleSheet();
-  priceSheet.replaceSync(':host { inset: 50% auto auto 16px !important; } :host(.on-left) { inset: 50% 16px auto auto !important; }');
+  // 2026-12-31 ユーザー指示：相場のボタンはどの金額でも1段。ボタンが4つの時や6桁の金額の時は、その分だけカードを横に広げる（登録のカードの幅は変えない）。
+  priceSheet.replaceSync(':host { inset: 50% auto auto 16px !important; width: max-content !important; min-width: min(268px, calc(100vw - 24px)) !important; max-width: calc(100vw - 24px) !important; }'
+    + ' :host(.panel-closed) { min-width: 0 !important; } :host(.on-left) { inset: 50% 16px auto auto !important; }');
   priceRoot.adoptedStyleSheets = [sheet, priceSheet];
   let pricePosition;
   // 2026-12-22 ユーザー指示：入力している途中に新しい版へ自動で切り替わらないよう、パネルで打ったことを知らせる
@@ -58,6 +60,7 @@ function mountAmazonCatalog(panelStyle) {
   };
   const sizeObserver = new ResizeObserver(placePanel);
   sizeObserver.observe(host);
+  sizeObserver.observe(priceHost);
   window.addEventListener('resize', placePanel);
 
   function closePanel() {
@@ -77,7 +80,16 @@ function mountAmazonCatalog(panelStyle) {
     };
   }
 
+  // 動かした価格変更のカードが、幅が広がった時も画面からはみ出さないようにする。
+  function placePriceCard() {
+    if (!pricePosition) return;
+    priceHost.classList.add('positioned');
+    priceHost.style.setProperty('--panel-x', Math.max(0, Math.min(pricePosition.x, document.documentElement.clientWidth - priceHost.offsetWidth)) + 'px');
+    priceHost.style.setProperty('--panel-y', Math.max(0, Math.min(pricePosition.y, document.documentElement.clientHeight - priceHost.offsetHeight)) + 'px');
+  }
+
   function placePanel() {
+    placePriceCard();
     host.classList.toggle('positioned', Boolean(position));
     if (!position) return;
     const point = boundedPosition(position);
@@ -196,9 +208,7 @@ function mountAmazonCatalog(panelStyle) {
         x: Math.max(0, Math.min(drag.x + event.clientX - drag.startX, document.documentElement.clientWidth - priceHost.offsetWidth)),
         y: Math.max(0, Math.min(drag.y + event.clientY - drag.startY, document.documentElement.clientHeight - priceHost.offsetHeight)),
       };
-      priceHost.classList.add('positioned');
-      priceHost.style.setProperty('--panel-x', pricePosition.x + 'px');
-      priceHost.style.setProperty('--panel-y', pricePosition.y + 'px');
+      placePriceCard();
     });
     header.addEventListener('lostpointercapture', () => { drag = undefined; });
     priceRoot.replaceChildren(card, show);
