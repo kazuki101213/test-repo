@@ -81,7 +81,7 @@ do $$declare payload jsonb; begin
     then raise exception 'Inspected body does not stay beside its unconfirmed accessory'; end if;
   if (select array_agg((r->>'lot_seq')::int order by (r->>'lot_seq')::int)
     from jsonb_array_elements(payload->'rows') r where (r->>'lot_seq')::int between 997630 and 997634)
-    is distinct from array[997630,997631,997634]
+    is distinct from array[997630,997631,997633,997634] -- 997633は3日に1秒足りないが、本体（997617）が出ているので一緒に出る
     then raise exception 'Accessory deadline or inspection history incorrect'; end if;
   if not exists(select 1 from jsonb_array_elements(payload->'rows') r
     where r->>'lot_seq'='997630' and r->>'action_item_id'=(select id::text from app.items where lot_seq=997617))

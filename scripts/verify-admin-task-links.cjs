@@ -79,6 +79,10 @@ function inventoryLink(nodes,label,item){
  assert.deepEqual(pairNodes.filter(n=>n.type==='small').map(text),['リモコン、2681-REMOTE（未検品）','BDZ-1、2681-BODY（検品済み）']);
  assert.equal(pairNodes.filter(n=>n.type==='li').length,1,'Body and remote stay on one card');
  assert.equal(new URL(pairNodes.find(n=>n.type==='a'&&n.props.children==='確認').props.href).searchParams.get('itemId'),'body');
+ const newerNodes=await render('apps/admin/src/components/ShippingReminderTasks.tsx',{admin_inspection_tasks:[
+  {id:'body',item_id:'body',action_item_id:'body',sku:'2722-BODY',lot_seq:2722,marketplace:'メルカリ',purchase_account_label:'メルカリ2',model_no:'BDZ-1',created_at:new Date(now-4*day).toISOString(),inspection_done:false},
+  {id:'remote',item_id:'remote',action_item_id:'body',sku:'2722-REMOTE',lot_seq:2722,marketplace:'ヤフオク',purchase_account_label:'ヤフオク1',title:'リモコン',created_at:new Date(now-1.5*day).toISOString(),inspection_done:false}]},[],{kind:'inspection'});
+ assert.deepEqual(newerNodes.filter(n=>n.type==='strong').map(text),['動作確認メルカリ2(3日経過)','動作確認ヤフオク1(0日経過)']);
  const itemId='22222222-2222-4222-8222-222222222222';
  const actionNodes=await render('apps/admin/src/components/MalfunctionTasks.tsx',{malfunctions:['動作不良','Amazon補填申請中'].map((status,n)=>({id:'report'+n,status,sku:(2400+n)+'b-REPORT',lot_seq:2400+n,title:'報告商品',asin:null,marketplace_item_id:'report-product-'+n,people:[],malfunction_reported_at:'2026-10-18T01:00:00Z',malfunction_comment:'報告内容'})),actions:[{id:'different-comment-id',item_id:itemId,task_kind:'SONY◯ヤフオク',sku:'auction',created_at:'2026-10-18'},{id:'supplier-task',item_id:'supplier-item',task_kind:'仕入先確認',lot_seq:2395,marketplace_item_id:'mSUPPLIER',sku:'2395b-SUPPLIER',created_at:'2026-10-18'}]});
  assert(!actionNodes.some(n=>n.props?.id==='admin-action-different-comment-id'),'Obsolete Yahoo sale card is hidden');

@@ -7,16 +7,17 @@ set local request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
 insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,marketplace_item_id,sales_channel,tracking_no)
 select n,(select id from app.staff where code='AA'),(select id from app.staff where code='DD'),current_date-10,
   'Separate inspection body',1000,'メルカリ','m99770000'||n,'メルカリ','body-tracking'
-from generate_series(997701,997704) n;
+from generate_series(997701,997706) n;
 insert into app.items(sku,lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,marketplace_item_id,sales_channel,tracking_no,is_accessory,parent_item_id)
 select n||'a-AADD-20261001-100',n,p.purchaser_id,p.deliverer_id,p.purchased_at,'リモコン',100,'メルカリ','m99771000'||n,'メルカリ','accessory-tracking',true,p.id
-from generate_series(997701,997704) n join app.items p on p.lot_seq=n and not p.is_accessory;
-update app.items set status='検品中' where lot_seq between 997701 and 997704 and not is_accessory;
-update app.item_tracking_recordings t set recorded_at=now()-interval '5 days' from app.items i where i.id=t.item_id and i.lot_seq between 997701 and 997704;
+from generate_series(997701,997706) n join app.items p on p.lot_seq=n and not p.is_accessory;
+update app.items set status='検品中' where lot_seq between 997701 and 997706 and not is_accessory;
+update app.item_tracking_recordings t set recorded_at=now()-interval '5 days' from app.items i where i.id=t.item_id and i.lot_seq between 997701 and 997706;
+update app.item_tracking_recordings t set recorded_at=now()-interval '1 day' from app.items i where i.id=t.item_id and (i.lot_seq=997706 or (i.lot_seq=997705 and i.is_accessory));
 -- 997703：この決まりの前に、本体だけ検品した商品。付属品は今までどおり済んだものとする
 update app.items set inspected_at=now()-interval '2 days',status='商品登録前' where lot_seq=997703 and not is_accessory;
 
-create temp table ids as select lot_seq,is_accessory,id from app.items where lot_seq between 997701 and 997704;
+create temp table ids as select lot_seq,is_accessory,id from app.items where lot_seq between 997701 and 997706;
 grant select on ids to authenticated;
 create function pg_temp.shown(p_lot int) returns text language sql as $$
   select string_agg((case when i.is_accessory then '付属品' else '本体' end)||case when v.inspection_done then '済' else '未' end,',' order by i.is_accessory)
@@ -35,6 +36,9 @@ declare body uuid:=(select id from ids where lot_seq=997701 and not is_accessory
 begin
   if pg_temp.shown(997701) is distinct from '本体未,付属品未' then raise exception 'Start: %',pg_temp.shown(997701); end if;
   if pg_temp.shown(997703) is not null or pg_temp.state(997703) is not null then raise exception 'Old inspections reappeared: %',pg_temp.shown(997703); end if;
+
+  -- 追跡番号が新しい付属品も、本体が出ていれば一緒に出る。どちらも3日たっていなければ出ない
+  if pg_temp.shown(997705) is distinct from '本体未,付属品未' or pg_temp.shown(997706) is not null then raise exception 'Newer accessory: %, %',pg_temp.shown(997705),pg_temp.shown(997706); end if;
 
   -- 本体だけ検品：付属品は残り、本体も「済」で一緒に出る
   perform app.perform_inventory_action(body,'inspection_complete','検品中');

@@ -11,7 +11,8 @@ function inspectionReminderDays(trackingRecordedAt:string|undefined,checkedAt:nu
  const recordedAt=trackingRecordedAt?Date.parse(trackingRecordedAt):NaN;
  if(!Number.isFinite(recordedAt))return 2;
  // The card appears after three full days and starts at “2日経過”.
- return Math.max(2,Math.floor((checkedAt-recordedAt)/DAY_MS)-1);
+ // A body or accessory shown beside its overdue partner can be newer, so its own count may be smaller.
+ return Math.max(0,Math.floor((checkedAt-recordedAt)/DAY_MS)-1);
 }
 
 export default function ShippingReminderTasks({kind='shipping'}:{kind?:'shipping'|'inspection'}={}){

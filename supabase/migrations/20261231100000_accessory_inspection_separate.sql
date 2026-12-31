@@ -136,10 +136,10 @@ union all
 select i.id, i.id, i.sku, i.lot_seq, i.sales_channel, i.marketplace, i.marketplace_item_id, i.marketplace_url,
   i.recorded_at, 'inspection'::text, i.group_id, not i.pending
 from inspections i
-where (i.pending and i.recorded_at <= now() - interval '3 days')
-  -- 本体か付属品のどちらかが残っている間は、済んだ方も「検品済み」として一緒に出す
-  or (not i.pending and exists (select 1 from inspections other
-    where other.group_id = i.group_id and other.pending and other.recorded_at <= now() - interval '3 days'))
+-- 追跡番号から3日たって確認が残っている物が1つでもあれば、同じ商品の本体と付属品を全部一緒に出す
+-- （済んだ方は inspection_done で「検品済み」、追跡番号が新しい方は経過日数が小さいまま出る）
+where exists (select 1 from inspections waiting
+  where waiting.group_id = i.group_id and waiting.pending and waiting.recorded_at <= now() - interval '3 days')
 union all
 select t.id, i.id, i.sku, i.lot_seq, i.sales_channel, i.marketplace, i.marketplace_item_id, i.marketplace_url,
   t.created_at, 'shipping'::text, i.id, null::boolean
