@@ -63,7 +63,8 @@ do $$
 declare today date := (now() at time zone 'Asia/Tokyo')::date; src text;
 begin
   update app.expenses set incurred_on = today where name = 'Amazon2大口';
-  insert into app.expenses(incurred_on, category, name, amount) values (today, '固定費', '手数料テストの固定費', 100);
+  insert into app.expenses(incurred_on, category, name, amount, card_id)
+    select today, '固定費', '手数料テストの固定費', 100, c.id from app.payment_cards c where c.name = 'アメックスカード';
   src := pg_get_functiondef('app.generate_next_month_fixed_expenses()'::regprocedure);
   execute replace(replace(src, 'app.generate_next_month_fixed_expenses()', 'pg_temp.month_end_drafts()'),
     'today_jst <> next_month - 1', 'false');
