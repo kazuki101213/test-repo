@@ -48,8 +48,7 @@ function mountAmazonCatalog(panelStyle) {
   let view;
   let main;
   let openButton;
-  let closed = false;
-  let priceWanted = false; // 価格変更のカードを出すページか
+  let closed = false; // 登録のカード（商品リスト）だけの開け閉め。価格変更のカードは mountPriceCard で別に持つ
   let side = 'right';
   let position;
   let layoutRequest;
@@ -116,11 +115,6 @@ function mountAmazonCatalog(panelStyle) {
     host.classList.toggle('panel-closed', closed);
     main.hidden = closed;
     openButton.hidden = !closed;
-    // 2026-12-22 ユーザー指示：「閉じる」1回で全部閉じる。価格変更のカードも一緒に閉じ、「商品リストを表示」で一緒に戻す。
-    if (priceWanted) {
-      if (closed) priceHost.remove();
-      else if (!priceHost.isConnected) document.documentElement.append(priceHost);
-    }
     placePanel();
     if (!closed && !view) view = mountCatalogView(root, priceHost.isConnected ? priceRoot : null);
   }
@@ -129,17 +123,18 @@ function mountAmazonCatalog(panelStyle) {
     void chrome.runtime.sendMessage(message).catch(() => {});
   }
 
+  function makeButton(label, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    // 2026-12-22 押した瞬間（ボタンを下げたとき）に動かす。離すまでのあいだにパネルの位置が変わっても1回で効く。
+    // キーボード（Enter・スペース）は click で動かす。
+    button.addEventListener('pointerdown', event => { if (event.isPrimary && event.button === 0) { event.preventDefault(); onClick(); } });
+    button.addEventListener('click', event => { if (event.detail === 0) onClick(); });
+    return button;
+  }
+
   function mountPanel() {
-    const makeButton = (label, onClick) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = label;
-      // 2026-12-22 押した瞬間（ボタンを下げたとき）に動かす。離すまでのあいだにパネルの位置が変わっても1回で効く。
-      // キーボード（Enter・スペース）は click で動かす。
-      button.addEventListener('pointerdown', event => { if (event.isPrimary && event.button === 0) { event.preventDefault(); onClick(); } });
-      button.addEventListener('click', event => { if (event.detail === 0) onClick(); });
-      return button;
-    };
     main = createCatalogMarkup();
     const header = main.querySelector('header');
     header.querySelector('h1').title = 'ドラッグで移動';
@@ -162,8 +157,7 @@ function mountAmazonCatalog(panelStyle) {
     openButton.className = 'panel-open primary';
     openButton.id = 'panel-show';
     root.replaceChildren(main, openButton);
-    priceWanted = priceCardWanted(currentAsin);
-    if (priceWanted) mountPriceCard();
+    if (priceCardWanted(currentAsin)) mountPriceCard();
     else priceHost.remove();
     updateLayout();
   }
@@ -172,13 +166,21 @@ function mountAmazonCatalog(panelStyle) {
     const card = createPriceCardMarkup();
     const header = card.querySelector('header');
     header.title = 'ドラッグで移動';
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.textContent = '閉じる';
-    // 2026-12-22 ユーザー指示：「閉じる」1回で、登録のカードも価格変更のカードも閉じる（「商品リストを表示」で両方戻る）。
-    const closeAll = () => { closed = true; updateLayout(); openButton?.focus(); };
-    close.addEventListener('pointerdown', event => { if (event.isPrimary && event.button === 0) { event.preventDefault(); closeAll(); } });
-    close.addEventListener('click', event => { if (event.detail === 0) closeAll(); });
+    // 2026-12-31 ユーザー指示：2つの窓は、押した方の「閉じる」でその窓だけを閉じる（2026-12-22の「1回で全部閉じる」はやめた）。
+    // 閉じたあとは登録のカードと同じく小さいボタンを残し、押すと戻る。カードは隠すだけなので、入れかけの金額は消えない。
+    const setPriceClosed = value => {
+      card.classList.toggle('closed', value);
+      show.hidden = !value;
+      priceHost.classList.toggle('panel-closed', value);
+      (value ? show : close).focus();
+    };
+    const close = makeButton('閉じる', () => setPriceClosed(true));
+    close.id = 'price-close';
+    const show = makeButton('価格変更を表示', () => setPriceClosed(false));
+    show.id = 'price-show';
+    show.className = 'panel-open primary';
+    show.hidden = true;
+    priceHost.classList.remove('panel-closed'); // 前の商品で閉じていても、次の商品では開いて出す
     header.append(close);
     // 価格変更のカードは自分だけで動かせる（登録のカードの位置は変えない）。
     let drag;
@@ -199,7 +201,7 @@ function mountAmazonCatalog(panelStyle) {
       priceHost.style.setProperty('--panel-y', pricePosition.y + 'px');
     });
     header.addEventListener('lostpointercapture', () => { drag = undefined; });
-    priceRoot.replaceChildren(card);
+    priceRoot.replaceChildren(card, show);
     priceHost.classList.toggle('on-left', side === 'left');
     if (!priceHost.isConnected) document.documentElement.append(priceHost);
   }
