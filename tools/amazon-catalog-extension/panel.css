@@ -242,8 +242,10 @@ input[data-number-kind] { text-align: right; }
 .price-card .listing-row { margin: 4px 0 0; padding-top: 4px; border-top: 1px dashed #d5dfd8; }
 .price-card .listing-row:first-child { border-top: 0; }
 .price-card .listing-head { margin: 0; font-size: 12px; }
-.price-card .listing-chips { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0; }
-.price-card .listing-chip { padding: 2px 5px; font-size: 11px; line-height: 1.4; border: 1px solid #a5b4aa; border-radius: 6px; background: white; }
+/* 2026-12-31 ユーザー指示：相場のボタンは必ず1段（折り返さない）。幅はこの段に合わせて広がり、下の文の長さでは広がらない。 */
+.price-card .listing-chips { display: flex; flex-wrap: nowrap; gap: 3px; margin: 3px 0; overflow-x: auto; scrollbar-width: none; }
+.price-card p, #listing-market { width: 0; min-width: 100%; }
+.price-card .listing-chip { flex: 0 0 auto; white-space: nowrap; padding: 2px 5px; font-size: 11px; line-height: 1.4; border: 1px solid #a5b4aa; border-radius: 6px; background: white; }
 .price-card .listing-input { display: flex; align-items: center; gap: 4px; }
 .price-card .listing-input input { width: 7em; }
 .price-card p[role=status] { margin: 2px 0 0; }

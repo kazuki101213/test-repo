@@ -1,7 +1,7 @@
 import { asinFromUrl, readAmazonProduct } from './amazon.js';
 import { adminCall, catalogInsight, draftFillAddress, openAdminToken, catalogLookup, catalogNumberPreview, catalogOwnerPreference, catalogPayout, catalogRegister, moveCatalogNumber, moveOptionNumber, catalogOptionNumberPreview, sharedKeepaKey, updateCatalogPrice, updateOptionPrice, validateAsin } from './catalog.js';
 import { lookupKeepa } from './keepa.js';
-import { listingPrices, writeListingPrice } from './listing-price.js';
+import { listingItems, listingMarket, listingPrices, writeListingPrice } from './listing-price.js';
 import { bidStock } from './bid-stock.js';
 import { API, PUBLIC_KEY } from './public-config.js';
 import { filesReady } from './update-files.js';
@@ -397,10 +397,20 @@ async function handle(message, sender) {
     // 送り元のパネルと、確かめるタブが同じページか（Codex指摘）。
     if (!sender.tab?.url || asinFromUrl(sender.tab.url) !== asinFromUrl(sender.url)) throw new Error('商品ページが変わりました。ページを読み直してください。');
   };
+  if (message.type === 'listing-items') {
+    sameDocument();
+    await verifySelection(tabId, message.asin);
+    return listingItems(message.asin, adminCall);
+  }
   if (message.type === 'listing-prices') {
     sameDocument();
     await verifySelection(tabId, message.asin);
-    return listingPrices(message.asin, adminCall);
+    return listingPrices((Array.isArray(message.itemIds) ? message.itemIds : []).map(String), adminCall);
+  }
+  if (message.type === 'listing-market') {
+    sameDocument();
+    await verifySelection(tabId, message.asin);
+    return listingMarket(message.asin, adminCall);
   }
   if (message.type === 'listing-price-write') {
     sameDocument();
