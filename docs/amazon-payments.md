@@ -29,6 +29,7 @@
 
 - 毎日1:00の取り込みで保存した明細から、毎日1:30に `app.apply_pending_amazon_fees()` が未登録のサービス料金・配送ラベル代を経費に入れる（Amazonへの通信なし）。Amazon2の残高不足分の精算も同じ回で処理する。
 - 取引IDごとに `app.amazon_fee_expense_links` に記録するので、拡張機能の週1回（月曜4:00）や画面の「反映」と重なっても1回だけ入る。未反映分から「削除」した明細は入れない。
+- 毎日9:35に `app.check_amazon_fee_health()` が登録をやり直し、それでも残る時・明細の取り込みが26時間以上止まった時だけ管理アプリに通知する（同じ理由は週1回まで）。
 - `app.expenses` は `service_role` に列ごとの権限しかない。処理で新しい列を読む時は `grant select (列)` も足し、`supabase/tests/amazon_fee_expenses_daily.sql` のように `set local role service_role` で確かめる。
 
 ## 表示の意味

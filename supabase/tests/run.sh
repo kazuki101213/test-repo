@@ -104,6 +104,7 @@ $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/amazon_fba_removal_tracking.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/admin_sale_notifications.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/amazon_payout_by_fee_api.sql"
 $PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/amazon_fee_expenses_daily.sql"
+$PSQL -v ON_ERROR_STOP=1 -q -d "$DB" -f "$HERE/amazon_fee_failure_notice.sql"
 
 DB="$DB" "$HERE/check-app-schema.py"
 
