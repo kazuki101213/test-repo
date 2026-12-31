@@ -267,6 +267,8 @@ export interface DeliveryTask {
   memo?: string | null;
   product_registered: boolean;
   inspected: boolean;
+  /** 結び付いた付属品そのものの検品。pending＝まだ、done＝検品済み、null＝対象外（本体・受取前・この決まりの前の商品） */
+  accessory_inspection?: 'pending' | 'done' | null;
   photo_uploaded: boolean;
   packed_on: string | null;
   shipped_on: string | null;

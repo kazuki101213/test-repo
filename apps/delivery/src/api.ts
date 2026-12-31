@@ -485,6 +485,11 @@ export async function performInventoryAction(task:Pick<DeliveryTask,'id'|'status
  if(error)throw error;
  announceReturnTaskChange();
 }
+/** 結び付いた付属品の検品完了・取消。本体の状態や受取評価は動かさない。 */
+export async function setAccessoryInspection(itemId:string,done:boolean):Promise<void>{
+ const {error}=await getSupabase().rpc('set_accessory_inspection',{p_item_id:itemId,p_done:done});
+ if(error)throw error;
+}
 /** 受取の前に追跡番号が要るのに空のもの（本体と、結び付いた付属品）。追跡番号のない発送は入らない。 */
 export interface ReceiveMissingTracking {item_id:string;sku:string;title:string;is_accessory:boolean}
 export async function fetchReceiveMissingTracking(itemId:string):Promise<ReceiveMissingTracking[]>{

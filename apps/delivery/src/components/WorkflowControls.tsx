@@ -10,7 +10,7 @@ import ReceiveConfirmation from './ReceiveConfirmation';
 
 const panels=new Set(['photos','packingPhotos','description','messages','comments','listing','shipping','selfShipping']);
 const isReversal=(button:WorkflowButton)=>button.key.endsWith('_cancel')||button.key==='resell';
-export default function WorkflowControls({task,onChanged,onError,onPanel,onClosePanel}:{task:DeliveryTask;onChanged:()=>Promise<void>;onError:(message:string|null)=>void;onPanel?:(panel:ProductPanel)=>void;onClosePanel?:()=>void}){
+export default function WorkflowControls({task,inspectionNote,onChanged,onError,onPanel,onClosePanel}:{task:DeliveryTask;inspectionNote?:string;onChanged:()=>Promise<void>;onError:(message:string|null)=>void;onPanel?:(panel:ProductPanel)=>void;onClosePanel?:()=>void}){
  const [busy,setBusy]=useState(false),[form,setForm]=useState<WorkflowButton|null>(null),[note,setNote]=useState('');
  const [reportTemplate,setReportTemplate]=useState(''),[loadingReportTemplate,setLoadingReportTemplate]=useState(false);
  const templateRequest=useRef(0),noteEdited=useRef(false);
@@ -85,7 +85,7 @@ export default function WorkflowControls({task,onChanged,onError,onPanel,onClose
      if(templateRequest.current===generation)onError('動作確認項目を取得できませんでした。内容を入力するか、開き直してください。'+(cause instanceof Error?' '+cause.message:''));
     }).finally(()=>{if(templateRequest.current===generation)setLoadingReportTemplate(false);});
    }
-  }else setConfirming(button);
+  }else setConfirming(button.key==='inspection_complete'&&inspectionNote?{...button,confirmation:inspectionNote}:button);
  }
  // 閉じるは操作ボタンの最後に1つ（入力欄が開いていれば入力欄を、なければパネルを閉じる）。PCは縦並びの右上、スマホはボタンの下の左（2026-11-24 ユーザー指定）
  const formOpen=!!form&&buttons.some(button=>button.key===form.key);

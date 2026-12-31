@@ -103,6 +103,9 @@ jobs:
       - name: 入札作業日を送れる・管理アプリに出る
         run: node scripts/verify-bid-days-off-ui.mjs
 
+      - name: 本体と付属品の検品を別々に記録できる
+        run: node scripts/verify-accessory-inspection-ui.mjs
+
       - name: パソコンでも写真を全部保存できる
         run: node scripts/verify-photo-save.mjs
 

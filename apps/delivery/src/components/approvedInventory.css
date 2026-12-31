@@ -32,6 +32,10 @@
 .delivery-accessory-title .inventory-label { font-size:10px; padding:1px 5px; }
 .delivery-accessory-text > .copyable-text { display:block; font-size:13px; line-height:19px; }
 .delivery-bundled-record { position:relative; }
+/* 2026-12-31：付属品だけの「検品完了」。本体の操作ボタンと同じ大きさ・色で、付属品の行の中に出す */
+.accessory-inspection { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:6px; }
+.app .task-card.approved-delivery-card .accessory-inspection > .btn { width:auto; min-height:28px; height:auto; padding:4px 6px; font-size:11px; }
+.accessory-inspection-done { font-size:12px; color:var(--muted); }
 .delivery-mobile-accessory-name { display:none; }
 .delivery-accessory-details { font-size:12px; line-height:21px; }
 .delivery-accessory-details .copyable-text { display:block; }
@@ -88,6 +92,7 @@
  .delivery-bundled-record .delivery-accessory-identity { grid-column:1; grid-row:1; }
  .delivery-bundled-record .delivery-people { grid-column:2; grid-row:1/4; align-self:center; }
  .delivery-bundled-record .delivery-accessory-details { grid-column:1; grid-row:2; }
+ .delivery-bundled-record .accessory-inspection { grid-column:1; grid-row:3; }
  .approved-delivery-card .delivery-accessory-details :is(.delivery-accessory-usage,.task-item-id-line .copyable-text) > span:first-child { display:inline; margin-right:4px; color:var(--muted); }
  .delivery-independent-record { display:grid; grid-template-columns:minmax(310px,1fr) minmax(120px,.4fr) minmax(135px,.5fr) var(--delivery-bundled-column) var(--delivery-action-column); gap:8px 12px; align-items:center; min-height:64px; border-top:1px solid var(--border); padding:4px 12px; }
  .delivery-independent-record .delivery-accessory-identity { display:grid; grid-template-columns:96px minmax(0,1fr); gap:12px; }
