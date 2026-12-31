@@ -50207,6 +50207,13 @@ begin
   next_src := replace(src, $q$in ('fbainventoryreturnfee',$q$, $q$in ('fbaremoval', 'fbainventoryreturnfee',$q$);
   if next_src = src then raise exception '返送手数料の区分が見つかりません'; end if;
   execute next_src;
+
+  -- 月末に作る翌月の入力待ちから、手数料として自動で入る大口を外す（手入力と自動で二重にならないように）。
+  src := pg_get_functiondef('app.generate_next_month_fixed_expenses()'::regprocedure);
+  next_src := replace(src, E'\n on conflict(target_month,category,name) do nothing;',
+    E'\n and not exists(select 1 from app.amazon_fee_expense_links l join app.expenses e on e.id=l.expense_id where e.category::text=src.category and e.name=src.name)\n on conflict(target_month,category,name) do nothing;');
+  if next_src = src then raise exception '翌月の入力待ちの処理が見つかりません'; end if;
+  execute next_src;
 end
 $patch$;
 

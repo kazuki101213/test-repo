@@ -57,4 +57,18 @@ begin
   r := app.apply_amazon_service_fee_expenses(k, 'A1VC38T7YXB528', array['d-sub', 'd-storage'], 'Amazon2');
   if (r ->> 'linked') <> '2' or (r ->> 'created') <> '0' then raise exception '二重に登録した: %', r; end if;
 end $$;
+
+-- 月末に作る翌月の入力待ちに、自動で入る大口は出さない（ほかの固定費は出す）。
+do $$
+declare today date := (now() at time zone 'Asia/Tokyo')::date; src text;
+begin
+  update app.expenses set incurred_on = today where name = 'Amazon2大口';
+  insert into app.expenses(incurred_on, category, name, amount) values (today, '固定費', '手数料テストの固定費', 100);
+  src := pg_get_functiondef('app.generate_next_month_fixed_expenses()'::regprocedure);
+  execute replace(replace(src, 'app.generate_next_month_fixed_expenses()', 'pg_temp.month_end_drafts()'),
+    'today_jst <> next_month - 1', 'false');
+  perform pg_temp.month_end_drafts();
+  if not exists (select 1 from app.expense_drafts where name = '手数料テストの固定費') then raise exception 'ほかの固定費の入力待ちが出ない'; end if;
+  if exists (select 1 from app.expense_drafts where name = 'Amazon2大口') then raise exception '自動で入る大口の入力待ちが出る'; end if;
+end $$;
 rollback;
