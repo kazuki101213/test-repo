@@ -232,6 +232,8 @@ input[data-number-kind] { text-align: right; }
 /* 2026-12-21 価格変更のカード（登録のカードとは別の枠・反対側） */
 .price-card { background: #f6f7f3; border: 1px solid #a5b4aa; border-radius: 10px; box-shadow: 0 4px 20px #172a2326; overflow: hidden; }
 .price-card[hidden], .price-card.closed { display: none; }
+/* 出品中の在庫がなくなってカードが出ないときは、「価格変更を表示」も出さない。 */
+.price-card[hidden] ~ .panel-open { display: none; }
 .price-card header { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; background: #e6eef6; cursor: grab; user-select: none; touch-action: none; }
 .price-card header button { padding: 2px 6px; font-size: 12px; }
 .price-card h2 { margin: 0; font-size: 13px; }
