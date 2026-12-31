@@ -37,6 +37,16 @@ export function inventoryPurchaserOptions(rows: readonly (Pick<Staff, 'id' | 'co
     return person ? [{ id: person.id, name: staffDisplayName(person) }] : [];
   });
 }
+// 辞めた人が仕入れた商品を引き継いで見る人。石川秀樹（EE）の分は長部一輝（AA）：2026-12-31 ユーザー指示。商品に入っている仕入担当者は変えない。
+const RETIRED_PURCHASER_SUCCESSORS: Record<string, string> = { EE: 'AA' };
+/** その人の担当分として絞り込む仕入担当者（本人＋引き継いだ辞めた人）。仕入担当者の選択肢にいない人は空（絞り込まない）。 */
+export function ownPurchaserOptions(rows: Parameters<typeof inventoryPurchaserOptions>[0], staffId: string): { id: string; name: string }[] {
+  const own = inventoryPurchaserOptions(rows).find(option => option.id === staffId);
+  if (!own) return [];
+  const code = rows.find(row => row.id === staffId)!.code;
+  return [own, ...rows.filter(row => row.id !== staffId && isRetiredStaff(row) && RETIRED_PURCHASER_SUCCESSORS[row.code] === code)
+    .map(person => ({ id: person.id, name: staffDisplayName(person) }))];
+}
 /** Keep assignment choices and the full roster in the same display order. */
 export function deliveryStaffOptions<T extends { name: string; code?: string; is_active?: boolean; role?: Staff['role'] } & StaffRosterFields>(
   rows: T[], purpose: 'roster' | 'assignee' = 'roster',

@@ -16,8 +16,8 @@ for(const ch of ['FBA','FBA1','FBA2','自己発送','自己発送1','自己発�
 for(const ch of ['メルカリ','ヤフオク','ヤフフリ','その他'])assert(!match({sales_channel:ch,status:'出品中'},revision),ch);
 for(const st of ['商品登録前','取引中','販売済','受取前'])assert(!match({sales_channel:'FBA2',status:st},revision),st);
 const page=fs.readFileSync('apps/admin/src/pages/Inventory.tsx','utf8');
-assert(/AmazonSalesSync[^\n]*\n[^\n]*amazon-price-revision[^\n]*onClick=\{showAmazonPriceRevision\}>Amazon価格改定</.test(page.replace(/\r/g,'')),'Amazon価格改定はAmazon情報更新の右');
-assert(/function showAmazonPriceRevision\(\) \{\s*clearFilters\(\);\s*setInventoryFilters\(/.test(page),'ほかの絞り込みを外してから入れる');
+assert(/AmazonSalesSync[^\n]*\n[^\n]*amazon-price-revision[^\n]*onClick=\{\(\) => void showAmazonPriceRevision\(\)\}>Amazon価格改定</.test(page.replace(/\r/g,'')),'Amazon価格改定はAmazon情報更新の右');
+assert(/function showAmazonPriceRevision\(\) \{[^}]*?\n\s*clearFilters\(\);\s*setPurchaserIds\([^\n]*\n[^\n]*\n\s*setInventoryFilters\(/.test(page.replace(/\r/g,'')),'ほかの絞り込みを外してから入れる');
 function all(n,out=[]){if(!n||typeof n!=='object')return out;if(Array.isArray(n)){n.forEach(v=>all(v,out));return out;}out.push(n);all(n.props?.children,out);return out;}
 function text(n){return n==null?'':Array.isArray(n)?n.map(text).join(''):typeof n==='object'?text(n.props?.children):String(n);}
 for(const app of ['admin','delivery']){
