@@ -49430,7 +49430,7 @@ comment on column app.items.accessory_inspected_at is
 -- この時刻より前に本体を検品した分は、付属品の記録がないのが当たり前なので、今までどおり本体と一緒に済んだものとする。
 create or replace function app.accessory_inspection_started_at() returns timestamptz
 language sql immutable parallel safe set search_path to '' as
-$$ select '2026-12-31 10:00:00+09'::timestamptz $$;
+$$ select '2026-12-31 09:00:00+09'::timestamptz $$;
 
 create or replace function app.accessory_covered_by_old_inspection(
   p_status app.item_status, p_parent_action_at timestamptz, p_parent_work_completed_on date, p_recorded_at timestamptz)
