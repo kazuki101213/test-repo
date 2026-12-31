@@ -100,6 +100,9 @@ jobs:
       - name: 仕入れリストの反映で見ていた位置が動かない
         run: node scripts/verify-purchase-draft-scroll.mjs
 
+      - name: Amazon価格改定でログインした人の担当分だけが並ぶ
+        run: node scripts/verify-price-revision-ui.mjs
+
       - name: 入札作業日を送れる・管理アプリに出る
         run: node scripts/verify-bid-days-off-ui.mjs
 

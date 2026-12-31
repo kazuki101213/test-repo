@@ -23,4 +23,8 @@ const tenant=[{id:'II',code:'II',name:'久保田真由',display_name:null,role:'
 assert.equal(codes(s.deliveryStaffOptions(tenant)),'II,PP,QQ,AA','一覧に無いコードの人も並び順で出る');
 assert.equal(codes(s.deliveryStaffOptions(tenant,'assignee')),'II,PP','選べない人は出ない');
 assert.equal(s.inventoryPurchaserOptions(tenant).map(o=>o.id).join(','),'II');
+// 「Amazon価格改定」で入れる仕入担当者：本人だけ。辞めた石川（EE）の分は長部（AA）に入る（2026-12-31）
+const own=(rows,id)=>s.ownPurchaserOptions(rows,id).map(o=>o.id).join(',');
+for(const rows of [withDb,base]){assert.equal(own(rows,'AA'),'AA,EE');assert.equal(own(rows,'OO'),'OO');assert.equal(own(rows,'DD'),'','選択肢にいない人は絞り込まない');}
+assert.equal(own(tenant,'II'),'II');assert.equal(own(tenant,'AA'),'','別のアプリでは長部を決め打ちしない');
 console.log('担当者の並び・選択肢：OK');

@@ -1,7 +1,7 @@
 import { SALES_DESTINATIONS, PURCHASE_SOURCES, accountLabelFor, marketplaceSelectOptions, purchaseSourceFields, salesDestinationFields, salesChannelLabel, siteDisplayName } from '@bussan/shared';
 import InventoryOverview from '../components/InventoryOverview';
 import {usePurchaseSync} from '../hooks/usePurchaseSync';
-import { staffDisplayName, deliveryStaffOptions, inventoryPurchaserOptions, purchaserChoices, inventorySiteStyle } from '@bussan/shared';
+import { staffDisplayName, deliveryStaffOptions, inventoryPurchaserOptions, ownPurchaserOptions, purchaserChoices, inventorySiteStyle } from '@bussan/shared';
 import {useInventoryPage} from '../hooks/useInventoryPage';
 import { usePurchaseDrafts } from '../hooks/usePurchaseDrafts';
 import { useDraftPlace, type DraftPlace } from '../hooks/useDraftPlace';
@@ -75,6 +75,8 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
   }, [saleItemId]);
   const [inventoryFilters, setInventoryFilters] = useState<InventoryFilters>({});
   const [purchaserIds, setPurchaserIds] = useState<string[]>([]);
+  // 「Amazon価格改定」で一緒に入れた、辞めた人の選択肢（ふだんの選択肢には出ない）。チェックが見えて外せるように並べる。
+  const [extraPurchasers, setExtraPurchasers] = useState<{ id: string; name: string }[]>([]);
   const [assigneeFilterIds, setAssigneeFilterIds] = useState<string[]>([]);
   const [purchasedFrom, setPurchasedFrom] = useState('');
   const [purchasedTo, setPurchasedTo] = useState('');
@@ -278,11 +280,16 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
 
   function clearFilters() {
     setInventoryFilters({}); setColumnFilters({}); setOpenColumn(null); setQueryField('serial');
-    setQuery(''); setPurchasedFrom(''); setPurchasedTo(''); setPurchaserIds([]); setAssigneeFilterIds([]);
+    setQuery(''); setPurchasedFrom(''); setPurchasedTo(''); setPurchaserIds([]); setExtraPurchasers([]); setAssigneeFilterIds([]);
   }
   // ほかの絞り込みを外してから、Amazonで出品中の在庫だけにする（2026-11-29 ユーザー指定）。
-  function showAmazonPriceRevision() {
+  // 仕入担当者には、ログインしている本人（と、引き継いだ辞めた人）のチェックを入れる（2026-12-31 ユーザー指示）。
+  async function showAmazonPriceRevision() {
+    const people = staff.length ? staff : await fetchStaff().catch(() => [me]);
+    const own = ownPurchaserOptions(people, me.id), usual = inventoryPurchaserOptions(people);
     clearFilters();
+    setPurchaserIds(own.map(person => person.id));
+    setExtraPurchasers(own.filter(person => !usual.some(option => option.id === person.id)));
     setInventoryFilters({ sales_channel: [...AMAZON_PRICE_REVISION_FILTERS.sales_channel], status: [...AMAZON_PRICE_REVISION_FILTERS.status] });
   }
   const filterHeading = (field: string) => <button type="button" className={`inventory-column-heading${isColumnFilterActive(columnFilters[field]) ? ' active' : ''}`}
@@ -306,7 +313,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
           在庫登録
         </button>
         {me.role === 'admin' && <AmazonSalesSync onApplied={() => void load()} />}
-        {me.role === 'admin' && <button type="button" className="btn amazon-price-revision" onClick={showAmazonPriceRevision}>Amazon価格改定</button>}
+        {me.role === 'admin' && <button type="button" className="btn amazon-price-revision" onClick={() => void showAmazonPriceRevision()}>Amazon価格改定</button>}
         <button type="button" className="inventory-filter-toggle mobile-only" aria-label="検索・絞り込み" aria-expanded={filtersOpen} data-active={filtersActive} onClick={() => setFiltersOpen(open => !open)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
           <span>検索・絞り込み</span>
@@ -323,7 +330,7 @@ export default function Inventory({ me, saleItemId, onCountChange }: { me: Staff
           <SearchJumpNav active={searching} loading={loading} jump={jump} />
         </div>
         <InventoryStateFilter value={inventoryFilters} onChange={setInventoryFilters}
-          purchaser={{ value: purchaserIds, options: inventoryPurchaserOptions(staff), onChange: setPurchaserIds }}
+          purchaser={{ value: purchaserIds, options: [...inventoryPurchaserOptions(staff), ...extraPurchasers], onChange: setPurchaserIds }}
           assignee={{ value: assigneeFilterIds, options: deliveryStaffOptions(staff, 'assignee').map(person => ({ id: person.id, name: staffDisplayName(person) })), onChange: setAssigneeFilterIds }} />
         <div className="inventory-date-range" role="group" aria-label="仕入日の期間">
           <label className="inventory-date-field">
