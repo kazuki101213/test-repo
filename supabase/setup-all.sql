@@ -49510,7 +49510,8 @@ create or replace view app.v_admin_work_deadlines
 with (security_invoker = true, security_barrier = true) as
 with candidates as (
   select i.id, i.sku, i.lot_seq, i.sales_channel, i.marketplace, i.marketplace_item_id, i.marketplace_url,
-    t.recorded_at, i.status, greatest(i.inspected_at, i.malfunction_reported_at) as action_at, i.listed_on,
+    t.recorded_at, i.status, i.inspected_at,
+    i.malfunction_reported_at, i.malfunction_resolved_at, greatest(i.inspected_at, i.malfunction_reported_at) as action_at, i.listed_on,
     app.sales_channel_family(i.sales_channel) as channel,
     i.is_accessory and not app.is_standalone_accessory_serial(i.sku, i.lot_seq) as linked_accessory,
     i.accessory_inspected_at,
@@ -49534,7 +49535,9 @@ with candidates as (
       and not app.accessory_covered_by_old_inspection(i.status, i.parent_action_at, i.parent_work_completed_on, i.recorded_at)
       and (i.status in ('受取前', '検品中', '商品登録前')
         or coalesce(i.parent_action_at >= app.accessory_inspection_started_at(), false))
-    else i.action_at is null and i.status in ('受取前', '検品中') end as pending
+    -- 動作不良を取り消して検品中に戻った本体は、まだ検品していないので「検品済み」にしない
+    else i.inspected_at is null and i.status in ('受取前', '検品中')
+      and (i.malfunction_reported_at is null or coalesce(i.malfunction_resolved_at >= i.malfunction_reported_at, false)) end as pending
   from candidates i
 )
 select i.id, i.id as item_id, i.sku, i.lot_seq, i.sales_channel, i.marketplace, i.marketplace_item_id, i.marketplace_url,
