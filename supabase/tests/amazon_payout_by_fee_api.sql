@@ -74,6 +74,29 @@ begin
   perform app.finish_amazon_payout_check(upd,17164);
   if (select (planned_price,planned_payout) from app.items where id=f) is distinct from (20000::bigint,17164::bigint) then raise exception '出品前の見直しができない'; end if;
 
+  -- 自己発送だけ、送料500円をさらに引く。FBAに切り替えたら取り直し、500円は残らない。
+  insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,sales_channel,asin,planned_price,planned_payout)
+    select 989711,p.id,d.id,(t at time zone 'Asia/Tokyo')::date,'Self fixture',12800,'ヤフオク','自己発送2','B000000024',17140,14525
+    from app.staff p,app.staff d where p.code='AA' and d.code='DD' returning id into strict f;
+  update app.items set status='出品中',product_registered_at=t-interval '1 minute' where id=f;
+  select * into c from app.claim_amazon_payout_check();
+  if c.price is distinct from 17140 or c.fba then raise exception '自己発送の出品で取り直さない: %',c; end if;
+  perform app.finish_amazon_payout_check(c.id,15200);
+  if (select planned_payout from app.items where id=f)<>14700 then raise exception '自己発送の送料が引かれていない'; end if;
+  if exists(select 1 from app.claim_amazon_payout_check()) then raise exception '自分の書き込みで待ちが増えた'; end if;
+  update app.items set sales_channel='FBA2' where id=f;
+  select * into c from app.claim_amazon_payout_check();
+  if c.fba is distinct from true then raise exception 'FBAへの切り替えで取り直さない'; end if;
+  perform app.finish_amazon_payout_check(c.id,14525);
+  if (select planned_payout from app.items where id=f)<>14525 then raise exception 'FBAに切り替えた後も送料が残る'; end if;
+  update app.items set sales_channel='自己発送2' where id=f;
+  row_json:=jsonb_build_array(jsonb_build_object('order_id','123-1234567-0000003','line_id','fee-3','sku',(select sku from app.items where id=f),
+    'asin','B000000024','product_title','x','fulfillment','MERCHANT','purchased_at',t,'amount',17140,'payout',15200));
+  if app.record_amazon_sale_page('amazon-2',lease,row_json)<>1 then raise exception '自己発送の注文が通知されない'; end if;
+  select message,payout_estimate into msg,est from app.sale_notices where item_id=f;
+  if msg not like '%｜17,140円｜1,900円／11.1\%' or est<>14700 or (select planned_payout from app.items where id=f)<>14700
+    or (select shipping_cost from app.items where id=f)<>0 then raise exception '自己発送の売れた時の利益が違う: % %',msg,est; end if;
+
   -- メルカリ・ヤフオクの見込みは今までと同じ。
   if exists(select 1 from app.items i where i.sales_channel in ('メルカリ','ヤフオク')
       and app.sale_notice_payout(i,10000,'["mercari-1", "m1", "m1"]',null) is distinct from app.dashboard_notice_payout(i,10000)) then
