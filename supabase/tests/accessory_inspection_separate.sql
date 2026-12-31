@@ -81,6 +81,17 @@ begin
   begin perform app.perform_inventory_action(remote2,'inspection_complete','検品中'); raise exception 'Accessory accepted by body action'; exception when invalid_parameter_value then null; end;
 end $$;
 
+-- ストア購入の本体・Amazonで買ったリモコンでも、片方だけ隠れず一緒に出る
+reset role;
+update app.items set marketplace='ヤフオク',marketplace_item_id='w9977004',marketplace_url='https://buy.auctions.yahoo.co.jp/order/status?auctionId=w9977004' where id=(select id from ids where lot_seq=997704 and not is_accessory);
+insert into workload_private.yahoo_auction_seller_types(auction_id,is_store) values('w9977004',true);
+update app.items set marketplace='Amazon' where id=(select id from ids where lot_seq=997704 and is_accessory);
+set local role authenticated;
+do $$ begin
+  if (select count(*) from jsonb_array_elements(app.read_resource_snapshot('admin_inspection_tasks')->'rows') r where r->>'lot_seq'='997704' and r->'inspection_done'='false'::jsonb)<>2
+    then raise exception 'Store body or Amazon remote hidden from its pair'; end if;
+end $$;
+
 -- 担当の納品担当者は押せて、ほかの人は押せない。受取前は押せない
 set local request.jwt.claim.sub='22222222-2222-2222-2222-222222222222';
 do $$ declare remote uuid:=(select id from ids where lot_seq=997704 and is_accessory); begin

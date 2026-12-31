@@ -49564,15 +49564,26 @@ where (select auth.uid()) is not null and (select app.is_admin())
   and app.sales_channel_family(i.sales_channel) in ('メルカリ', 'ヤフオク', '自己発送');
 
 -- 「※（本体・付属品の到着確認がそろっていない）」の判定に、付属品の検品完了も「届いた」証拠として足す。
+-- あわせて、同じ商品の本体とリモコンの片方だけが隠れないようにする（2590は、本体がヤフオクのストア購入なのでリモコンだけ出ていた）。
+-- ストアの商品も動作確認は要る（同日ユーザー：「ストアもさ、確認しないとダメくない？」）ので、ストアを外す条件はやめる。
 do $migration$
 declare
   d text := pg_get_functiondef('app.read_resource_snapshot(text,jsonb,jsonb)'::regprocedure);
+  first_line constant text := 'where t.kind=''inspection''';
+  tail text;
+  condition text;
   old_text constant text := 'member.inspected_at is null and member.malfunction_reported_at is null';
 begin
   if position('member.accessory_inspected_at' in d) > 0 then return; end if;
   if (length(d) - length(replace(d, old_text, ''))) / length(old_text) <> 1 then
     raise exception 'read_resource_snapshot の到着確認の条件が見つかりません';
   end if;
+  tail := substr(d, position(first_line in d));
+  condition := substr(tail, 1, position('$q$;' in tail) - 1);
+  if position(first_line in d) = 0 or position('yahoo_auction_seller_types' in condition) = 0 or length(condition) > 900 then
+    raise exception 'read_resource_snapshot の動作確認の条件が見つかりません';
+  end if;
+  d := replace(d, condition, first_line || E'\n      and (app.receipt_purchase_market(i.marketplace) in (''メルカリ'', ''ヤフオク'', ''Yahoo!フリマ'', ''ラクマ'')\n        or parts.member_count > 1)');
   execute replace(d, old_text, old_text || ' and member.accessory_inspected_at is null');
 end $migration$;
 
