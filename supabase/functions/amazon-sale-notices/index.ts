@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { amazonAccounts, amazonCredentials, type AmazonAccountId } from '../_shared/amazonAccounts.ts';
-import { japanMarketplace, orderSaleLines } from './orders.ts';
+import { quotePayout } from '../_shared/amazonFees.ts';
+import { japanMarketplace, orderSaleLines, type SaleOrderItem } from './orders.ts';
 
 const createService = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   db: { schema: 'app' }, auth: { persistSession: false, autoRefreshToken: false },
@@ -10,6 +11,67 @@ const endpoint = 'https://sellingpartnerapi-fe.amazon.com/orders/2026-01-01/orde
 const minute = 60000;
 class OrderPollError extends Error {
   constructor(message: string, public retryAfterMinutes = 5) { super(message); }
+}
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function accessToken(account: AmazonAccountId): Promise<string | null> {
+  try {
+    const credentials = amazonCredentials(account);
+    const response = await fetch('https://api.amazon.com/auth/o2/token', {
+      method: 'POST',
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: credentials.refreshToken,
+        client_id: credentials.clientId, client_secret: credentials.clientSecret }),
+      signal: AbortSignal.timeout(12000),
+    });
+    const auth = await response.json().catch(() => null);
+    return response.ok && typeof auth?.access_token === 'string' ? auth.access_token : null;
+  } catch { return null; }
+}
+
+// 2026-12-31 ユーザー指示：売れた時の利益は比率ではなく、実際に売れた値段でAmazonの手数料APIから取り直して出す。
+// まだ通知していない注文だけ取る（同じ注文は何度も読むため）。取れなくても通知は止めない（DB側で概算と付け、後で取り直す）。
+async function withPayouts(db: Service, account: AmazonAccountId, token: string, rows: SaleOrderItem[]) {
+  if (!rows.some(row => row.amount !== null)) return rows;
+  const { data, error } = await db.rpc('amazon_sale_lines_to_price', { p_account: account, p_rows: rows });
+  if (error) return rows;
+  const targets = new Set((data ?? []) as string[]);
+  const started = Date.now();
+  const result: (SaleOrderItem & { payout?: number | null })[] = [];
+  for (const row of rows) {
+    if (row.amount === null || !targets.has(row.line_id) || Date.now() - started > 45000) { result.push(row); continue; }
+    result.push({ ...row, payout: await quotePayout(token, { asin: row.asin, sku: row.sku, price: row.amount, fba: row.fulfillment === 'AMAZON' }) });
+    await sleep(1100);
+  }
+  return result;
+}
+
+// 価格を変えた商品・売れた時に手数料が取れなかった商品だけ、振込想定金額を取り直す。待ちがなければAPIは呼ばない。
+async function refreshPayouts(db: Service, started: number) {
+  const tokens = new Map<AmazonAccountId, string | null>();
+  const result = { applied: 0, failed: 0 };
+  while (Date.now() - started < 95000) {
+    const { data, error } = await db.rpc('claim_amazon_payout_check');
+    if (error) return { ...result, error: '振込想定金額の確認待ちを読めません。' };
+    const check = (data ?? [])[0] as { id: string; asin: string; sku: string; price: number; fba: boolean; account_id: AmazonAccountId } | undefined;
+    if (!check) return result;
+    let payout: number | null = null;
+    // 出品しているアカウントで取り、使えなければもう一方でASINの見積もりを取る。
+    const accounts = amazonAccounts().filter(a => a.configured).map(a => a.id)
+      .sort((a, b) => Number(b === check.account_id) - Number(a === check.account_id));
+    for (const account of accounts) {
+      if (!tokens.has(account)) tokens.set(account, await accessToken(account));
+      const token = tokens.get(account);
+      if (token) payout = await quotePayout(token, { asin: check.asin, price: Number(check.price), fba: check.fba,
+        sku: account === check.account_id ? check.sku : null });
+      if (payout !== null) break;
+    }
+    const { data: saved } = await db.rpc('finish_amazon_payout_check', { p_id: check.id, p_payout: payout,
+      p_error: payout === null ? 'Amazonの手数料見積もりが返りませんでした' : null });
+    if (saved === true) result.applied++; else result.failed++;
+    await sleep(1100);
+  }
+  return result;
 }
 
 async function poll(db: Service, account: AmazonAccountId) {
@@ -48,11 +110,12 @@ async function poll(db: Service, account: AmazonAccountId) {
       const page = await result.json().catch(() => null);
       if (!Array.isArray(page?.orders)) throw new OrderPollError('Amazonの注文一覧を確認できません。');
       checked += page.orders.length;
-      const lines = page.orders.map(orderSaleLines);
+      const lines: ReturnType<typeof orderSaleLines>[] = page.orders.map(orderSaleLines);
       const items = lines.flatMap(line => line.sales);
       for (let offset = 0; offset < items.length; offset += 200) {
+        const rows = await withPayouts(db, account, auth.access_token, items.slice(offset, offset + 200));
         const { data, error } = await db.rpc('record_amazon_sale_page', { p_account: account, p_lease: claim.lease,
-          p_rows: items.slice(offset, offset + 200) });
+          p_rows: rows });
         if (error) throw new OrderPollError('Amazonの販売通知を登録できません。');
         queued += data ?? 0;
       }
@@ -89,6 +152,7 @@ Deno.serve(async req => {
   if (req.method !== 'POST') return Response.json({ error: 'POSTのみ利用できます。' }, { status: 405 });
   const token = req.headers.get('x-amazon-cron-token');
   if (!token) return Response.json({ error: '認証が必要です。' }, { status: 401 });
+  const started = Date.now();
   const db = createService();
   const check = await db.rpc('verify_amazon_cron_token', { p_token: token });
   if (check.error || check.data !== true) return Response.json({ error: '認証が必要です。' }, { status: 401 });
@@ -96,5 +160,8 @@ Deno.serve(async req => {
     try { return await poll(db, account.id); }
     catch { return { account: account.id, state: 'error', error: '注文確認を開始できません。' }; }
   }));
-  return Response.json({ accounts });
+  let payouts: Awaited<ReturnType<typeof refreshPayouts>> | { error: string };
+  try { payouts = await refreshPayouts(db, started); }
+  catch { payouts = { error: '振込想定金額を取り直せませんでした。' }; }
+  return Response.json({ accounts, payouts });
 });
