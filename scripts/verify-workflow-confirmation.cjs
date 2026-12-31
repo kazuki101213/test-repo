@@ -21,4 +21,19 @@ async function check(status,key,extra={},failure=false){
  if(['listing_cancel','trade_cancel','resell'].includes(key))assert(calls[0][2].trim());
  release();for(let i=0;i<10;i++)await Promise.resolve();render();assert.equal(changes,failure?0:1);assert(!dialog());if(failure)assert.equal(messages.at(-1),'実行中の操作の結果を確認してから状態を変更してください');
 }
-(async()=>{await check('商品登録前','inspection_cancel',{},true);for(const entry of cases)await check(...entry);console.log('PASS: all reversal and direct forward actions ask Yes/Cancel, cancel sends nothing, yes executes once with required note');})().catch(error=>{console.error(error);process.exitCode=1;});
+// 2026-12-31 付属品の行の「検品完了」：確認してから1回だけ保存し、本体の操作は呼ばない。対象外の付属品には出さない。
+async function checkAccessory(state,expected){
+ let cursor=0,hooks=[],tree,calls=[],changes=0;
+ const react={useState(v){const n=cursor++;hooks[n]??={value:v};return[hooks[n].value,next=>{hooks[n].value=next;}];},useRef(v){return hooks[cursor++]??={current:v};}};
+ const jsx=(type,props)=>({type,props}),confirmation=()=>null;
+ const context={exports:{},require:id=>id==='react'?react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='./WorkflowConfirmation'?{default:confirmation}:{setAccessoryInspection:async(...args)=>{calls.push(args);}}};
+ vm.runInNewContext(compile('apps/delivery/src/components/AccessoryInspection.tsx'),context);
+ const render=()=>{cursor=0;tree=context.exports.default({item:{id:'remote',title:'リモコン',accessory_inspection:state},onChanged:async()=>{changes++;},onError:error=>{if(error)throw Error(error);}});};
+ render();const button=all(tree).find(n=>n.type==='button');
+ if(expected===undefined){assert(!tree,'No accessory button for '+state);return;}
+ button.props.onClick();render();assert.equal(calls.length,0);
+ const popup=all(tree).find(n=>n.type===confirmation);assert(popup.props.button.label.includes('リモコン'));popup.props.onConfirm();popup.props.onConfirm();
+ for(let i=0;i<10;i++)await Promise.resolve();render();
+ assert.deepEqual(JSON.parse(JSON.stringify(calls)),[['remote',expected]]);assert.equal(changes,1);assert(!all(tree).some(n=>n.type===confirmation));
+}
+(async()=>{await checkAccessory('pending',true);await checkAccessory('done',false);await checkAccessory(null);await checkAccessory(undefined);await check('商品登録前','inspection_cancel',{},true);for(const entry of cases)await check(...entry);console.log('PASS: all reversal and direct forward actions ask Yes/Cancel, cancel sends nothing, yes executes once with required note');})().catch(error=>{console.error(error);process.exitCode=1;});

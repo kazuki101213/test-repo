@@ -71,6 +71,14 @@ function inventoryLink(nodes,label,item){
  assert(accessoryNodes.some(n=>n.type==='strong'&&text(n)==='動作確認メルカリ(2日経過)※'));
  assert(accessoryNodes.some(n=>n.type==='small'&&text(n)==='リモコン、2500-ACCESSORY'));
  assert.equal(new URL(accessoryNodes.find(n=>n.type==='a'&&n.props.children==='確認').props.href).searchParams.get('itemId'),'body');
+ // 2026-12-31 本体とリモコンは別々の確認。片方が残っている間は、済んだ方も「検品済み」と付けて同じカードに出す。
+ const pairNodes=await render('apps/admin/src/components/ShippingReminderTasks.tsx',{admin_inspection_tasks:[
+  {id:'body',item_id:'body',action_item_id:'body',sku:'2681-BODY',lot_seq:2681,marketplace:'ヤフオク',purchase_account_label:'ヤフオク1',model_no:'BDZ-1',created_at:new Date(now-9*day).toISOString(),inspection_done:true,waiting_for_parts:true},
+  {id:'remote',item_id:'remote',action_item_id:'body',sku:'2681-REMOTE',lot_seq:2681,marketplace:'メルカリ',purchase_account_label:'メルカリ2',title:'リモコン',created_at:new Date(now-5*day).toISOString(),inspection_done:false,waiting_for_parts:false}]},[],{kind:'inspection'});
+ assert.deepEqual(pairNodes.filter(n=>n.type==='strong').map(text),['動作確認メルカリ2(4日経過)','動作確認ヤフオク1(検品済み)']);
+ assert.deepEqual(pairNodes.filter(n=>n.type==='small').map(text),['リモコン、2681-REMOTE（未検品）','BDZ-1、2681-BODY（検品済み）']);
+ assert.equal(pairNodes.filter(n=>n.type==='li').length,1,'Body and remote stay on one card');
+ assert.equal(new URL(pairNodes.find(n=>n.type==='a'&&n.props.children==='確認').props.href).searchParams.get('itemId'),'body');
  const itemId='22222222-2222-4222-8222-222222222222';
  const actionNodes=await render('apps/admin/src/components/MalfunctionTasks.tsx',{malfunctions:['動作不良','Amazon補填申請中'].map((status,n)=>({id:'report'+n,status,sku:(2400+n)+'b-REPORT',lot_seq:2400+n,title:'報告商品',asin:null,marketplace_item_id:'report-product-'+n,people:[],malfunction_reported_at:'2026-10-18T01:00:00Z',malfunction_comment:'報告内容'})),actions:[{id:'different-comment-id',item_id:itemId,task_kind:'SONY◯ヤフオク',sku:'auction',created_at:'2026-10-18'},{id:'supplier-task',item_id:'supplier-item',task_kind:'仕入先確認',lot_seq:2395,marketplace_item_id:'mSUPPLIER',sku:'2395b-SUPPLIER',created_at:'2026-10-18'}]});
  assert(!actionNodes.some(n=>n.props?.id==='admin-action-different-comment-id'),'Obsolete Yahoo sale card is hidden');

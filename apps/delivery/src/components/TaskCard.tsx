@@ -5,6 +5,7 @@ import type { DeliveryInventoryRow, DeliveryTask, Staff, ProductPanel, ItemCondi
 import TaskDetail from '../pages/TaskDetail';
 import AmazonSelfShipping from './AmazonSelfShipping';
 import WorkflowControls from './WorkflowControls';
+import AccessoryInspection from './AccessoryInspection';
 import {fetchTask,updateDeliveryFields} from '../api';
 import InlineFieldEditor from './InlineFieldEditor';
 import {canSelectFbaItem} from '../fbaSelection';
@@ -111,7 +112,8 @@ export default function TaskCard({ readOnly = false, showAssignee = false, task,
  // 2026-12-02 ユーザー指示：付属品の利用記録は別の行にせず、仕入担当者からのコメントと同じ1行にまとめる
  // （予備から作った付属品のコメントには「利用記録:〜」が入っているので、同じ内容は重ねて出さない）。
  const accessoryComment=(item:DeliveryInventoryRow)=>{const memo=item.memo?.trim()||'';const usage=item.accessory_usage_note?.trim()||'';const text=[memo,usage&&!memo.replace(/\s/g,'').includes(usage.replace(/\s/g,''))?'利用記録:'+usage:''].filter(Boolean).join(' ');return field('仕入担当者からのコメント',text||'—','purchaser-comment');};
- const controls=(item:DeliveryTask)=>operate(item)?<div className="delivery-record-actions" data-record-id={item.id}><WorkflowControls task={item} onChanged={()=>refreshAction(item)} onError={message=>setActionError(message?`${item.sku}：${message}`:null)} onPanel={mode=>openPanel(item,mode)} onClosePanel={expandedId===item.id&&detail?onClose:undefined}/></div>:<span className="muted task-read-only">閲覧のみ</span>;
+ const controls=(item:DeliveryTask)=>operate(item)?<div className="delivery-record-actions" data-record-id={item.id}><WorkflowControls task={item} inspectionNote={item.id===task.id&&bundled.some(part=>part.accessory_inspection==='pending')?'本体だけの検品です。付属品は、付属品の行の「検品完了」を押してください。':undefined} onChanged={async()=>{await refreshAction(item);if(item.id===task.id)for(const part of bundled)await refreshAction(part);}} onError={message=>setActionError(message?`${item.sku}：${message}`:null)} onPanel={mode=>openPanel(item,mode)} onClosePanel={expandedId===item.id&&detail?onClose:undefined}/></div>:<span className="muted task-read-only">閲覧のみ</span>;
+ const accessoryInspection=(item:DeliveryTask)=>operate(item)&&<AccessoryInspection item={item} onChanged={()=>refreshAction(item)} onError={message=>setActionError(message?`${item.sku}：${message}`:null)}/>;
  const accessoryInfo=(item:DeliveryInventoryRow,compact=false)=> <>
   <div className={`delivery-accessory-identity${independent(item)?' independent':''}`}>
    {independent(item)&&<span className="delivery-accessory-state">{status(item)}<b className="delivery-mobile-accessory-name">{item.title}</b></span>}
@@ -140,7 +142,7 @@ export default function TaskCard({ readOnly = false, showAssignee = false, task,
  }
  return <div id={`delivery-task-${task.id}`} className="card task-card approved-delivery-card" data-expanded={!!expandedId} data-item-status={task.status} style={{backgroundColor:inventoryBoxColor(task.status,task.purchased_at)}}>
   {members.some(member=>unreadItemIds.has(member.id))&&<span className="photo-approval-mark" role="img" aria-label="未確認のメッセージまたは写真承認があります"/>}
-  {mainAccessory?<section className="delivery-independent-record" data-item-id={task.id} data-item-status={task.status} style={{backgroundColor:inventoryBoxColor(task.status,task.purchased_at)}}>{accessoryInfo(task)}{controls(task)}</section>:<div className="approved-delivery-body">
+  {mainAccessory?<section className="delivery-independent-record" data-item-id={task.id} data-item-status={task.status} style={{backgroundColor:inventoryBoxColor(task.status,task.purchased_at)}}>{accessoryInfo(task)}{accessoryInspection(task)}{controls(task)}</section>:<div className="approved-delivery-body">
    <div className="delivery-main-info">
     <div className="delivery-main-identity"><button type="button" className="task-card-photo-button" disabled={!operate(task)} aria-label={expandedId===task.id&&panel==='photos'?'写真を閉じる':'写真を表示'} aria-expanded={expandedId===task.id} onClick={()=>expandedId===task.id&&panel==='photos'?onClose():openPanel(task,'photos')}>{amazonImageUrl?<img className="task-card-photo" src={amazonImageUrl} alt={`${task.title}の商品画像`} loading="lazy"/>:<span className="task-card-photo task-card-no-photo">写真なし</span>}</button>
      <div className="delivery-identity-text"><div className="delivery-serial-line">{selectItem(task)}{status(task)}<strong>{inventorySerial(task)}</strong>{badge(bundled.length?'付属品'+bundled.length+'点':'付属品同梱')}</div><div className="delivery-model-line"><b>{modelFor(task)}</b><span>{task.asin||'—'}{task.asin&&<a className="inventory-inline-link" href={`https://www.amazon.co.jp/dp/${encodeURIComponent(task.asin)}`} target="_blank" rel="noopener noreferrer" aria-label={`${task.asin}をAmazonで開く`}><span className="external-link-arrow" aria-hidden="true" /></a>}</span></div><div className="delivery-main-sku"><CopyableText label="SKU" value={task.sku}/></div><div className="delivery-tracking-id">{trackingCell(task)}{source(task)}</div></div>
@@ -149,7 +151,7 @@ export default function TaskCard({ readOnly = false, showAssignee = false, task,
     <div className="delivery-main-dates">{conditionCell(task)}{field('仕入日',jpDate(task.purchased_at))}{field('作業完了日',task.packed_on?jpDate(task.packed_on):'未登録')}
      {task.status==='返品処理'&&task.return_tracking_no&&field('返送の追跡番号',task.return_tracking_no)}{comments(task)}</div>
    </div>
-   <div className="delivery-bundled">{bundled.map(item=><section key={item.id} className="delivery-bundled-record" data-item-id={item.id} style={{backgroundColor:inventoryBoxColor(task.status,task.purchased_at)}}>{accessoryInfo(item,true)}</section>)}</div>
+   <div className="delivery-bundled">{bundled.map(item=><section key={item.id} className="delivery-bundled-record" data-item-id={item.id} style={{backgroundColor:inventoryBoxColor(task.status,task.purchased_at)}}>{accessoryInfo(item,true)}{accessoryInspection(item)}</section>)}</div>
    {controls(task)}
   </div>}
   {separate.map(item=><section key={item.id} className="delivery-independent-record" data-kind="separate" data-item-id={item.id} data-item-status={item.status} style={{backgroundColor:inventoryBoxColor(item.status,item.purchased_at)}}>{accessoryInfo(item)}{controls(item)}</section>)}

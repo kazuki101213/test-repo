@@ -1,4 +1,7 @@
 begin;
+-- ここは「本体の検品で付属品も済み」だった時期の商品の決まりを確かめる。付属品が別の確認になった後は accessory_inspection_separate.sql。
+create or replace function app.accessory_inspection_started_at() returns timestamptz
+language sql immutable parallel safe set search_path to '' as $$ select 'infinity'::timestamptz $$;
 set local request.jwt.claim.sub='11111111-1111-1111-1111-111111111111';
 
 insert into app.items(lot_seq,purchaser_id,deliverer_id,purchased_at,title,cost_amount,marketplace,sales_channel,tracking_no)
@@ -70,8 +73,12 @@ do $$declare payload jsonb; begin
     then raise exception 'Seven-day tracking rule or listing account coverage incorrect'; end if;
   payload := app.read_resource_snapshot('admin_inspection_tasks');
   if (select array_agg((r->>'lot_seq')::int) from jsonb_array_elements(payload->'rows') r
-    where (r->>'lot_seq')::int between 997610 and 997619) is distinct from array[997617]
+    where (r->>'lot_seq')::int between 997610 and 997619 and r->'inspection_done'='false'::jsonb) is distinct from array[997617]
     then raise exception 'Three-day inspection rule, missing tracking, or recorded inspection incorrect'; end if;
+  -- 付属品（997631）の確認が残っている間は、検品済みの本体（997613）も「検品済み」として一緒に出る
+  if (select array_agg((r->>'lot_seq')::int) from jsonb_array_elements(payload->'rows') r
+    where (r->>'lot_seq')::int between 997610 and 997634 and r->'inspection_done'='true'::jsonb) is distinct from array[997613]
+    then raise exception 'Inspected body does not stay beside its unconfirmed accessory'; end if;
   if (select array_agg((r->>'lot_seq')::int order by (r->>'lot_seq')::int)
     from jsonb_array_elements(payload->'rows') r where (r->>'lot_seq')::int between 997630 and 997634)
     is distinct from array[997630,997631,997634]
