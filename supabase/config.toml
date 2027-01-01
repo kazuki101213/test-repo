@@ -115,6 +115,10 @@ verify_jwt = false
 [functions.amazon-self-shipping]
 verify_jwt = false
 
+# The cron token gates this read-only Catalog Items lookup (accessories shown on the product page).
+[functions.amazon-box-contents]
+verify_jwt = false
+
 # Auth.getUser and staff role gate the read-only Amazon Product Fees API.
 [functions.amazon-catalog-estimate]
 verify_jwt = false
