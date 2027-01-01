@@ -22,7 +22,7 @@ export function pageTexts(item: Record<string, unknown> | null) {
     .filter(entry => !entry?.marketplace_id || entry.marketplace_id === marketplace)
     .map(entry => String(entry?.value ?? '').replace(/<[^>]*>/g, ' ').replace(/[ \t　]+/g, ' ').trim()).filter(Boolean);
   return {
-    name: texts('item_name')[0] ?? null,
+    name: (texts('item_name')[0] ?? null) as string | null,
     components: texts('included_components'),
     bullets: texts('bullet_point'),
     description: texts('product_description'),
