@@ -25,7 +25,7 @@ create table app.product_box_contents (
   sheet_text text not null generated always as (app.box_contents_text(status, accessories)) stored,
   source_kind text,                 -- 取扱説明書・仕様ページなど。メーカー公式でない時は「正規代理店」
   source_title text,
-  source_url text check (source_url ~ '^https://'),
+  source_url text check (source_url ~ '^https?://'),
   variant_note text,                -- 版・色・セットの違い
   note text,
   checked_on date not null,
