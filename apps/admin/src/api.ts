@@ -1117,7 +1117,9 @@ export async function updateProductShippingSettings(product: Product, input: { s
   if (input.shipping_category && !PRODUCT_SHIPPING_CATEGORIES.some(category => category.value === input.shipping_category)) throw new Error('サイズ区分を選択してください。');
   if (input.shipping_size && !PRODUCT_SHIPPING_SIZES.includes(input.shipping_size)) throw new Error('対応している配送サイズを選択してください。');
   const next = { shipping_category: input.shipping_category || null, shipping_size: input.shipping_size || null };
-  let query = getSupabase().from('products').update(next).eq('id', product.id);
+  // 2027-01-03 ユーザー指示：手入力でサイズ区分（ブルーレイ・モニター）を選んだ物は選んだ方で入札の区分を決める。人が選んだことを残す。
+  const byHand = next.shipping_category !== product.shipping_category ? { shipping_category_by_hand: true } : {};
+  let query = getSupabase().from('products').update({ ...next, ...byHand }).eq('id', product.id);
   query = product.shipping_category === null ? query.is('shipping_category', null) : query.eq('shipping_category', product.shipping_category);
   query = product.shipping_size === null ? query.is('shipping_size', null) : query.eq('shipping_size', product.shipping_size);
   const { data, error } = await query.select('id').maybeSingle();
@@ -1169,7 +1171,9 @@ export async function updateProductDetails(product: Product, input: ProductDetai
     list_price: listPrice, payout_estimate: payout, target_profit_rate: profitRate, target_cost: targetCost, has_sold_before: input.has_sold_before === 'true',
   };
   const previous = product as Product & Record<string, unknown>;
-  let query = getSupabase().from('products').update(next).eq('id', product.id);
+  // 2027-01-03 サイズ区分を変えた＝人が選んだ（入札の区分 bid_kind に使う）。
+  const byHand = next.shipping_category !== (product.shipping_category ?? null) ? { shipping_category_by_hand: true } : {};
+  let query = getSupabase().from('products').update({ ...next, ...byHand }).eq('id', product.id);
   for (const key of Object.keys(next) as (keyof typeof next)[]) {
     const value = previous[key] ?? null;
     query = value === null ? query.is(key, null) : query.eq(key, value as never);
@@ -1208,6 +1212,8 @@ export async function createProduct(input: ProductRegistrationInput): Promise<vo
     color: (input.color ?? '').trim() || null, variant_label: label || null,
     genre: input.genre || null, turnover: input.turnover || null, list_price: listPrice, target_profit_rate: profitRate,
     shipping_category: input.shipping_category || null, shipping_size: input.shipping_size || null, note: noteValue(input.note),
+    // 2027-01-03 管理画面の登録はサイズ区分を人が選ぶ（入札の区分 bid_kind に使う）。
+    shipping_category_by_hand: !!input.shipping_category,
     ...(listPrice !== null && listPrice > 0 ? await amazonProductAmounts(asin, listPrice, profitRate, input.turnover || null) : { payout_estimate: null, target_cost: null }),
   });
   if (error?.code === '23505') throw new Error(await duplicateProductMessage(asin));

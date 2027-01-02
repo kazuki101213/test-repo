@@ -49,6 +49,9 @@ export interface Product {
   asin: string;
   model_no: string | null;
   shipping_category: 'モ' | 'ブ' | '小' | null;
+  shipping_category_by_hand?: boolean | null;  // 2027-01-03 サイズ区分を人が選んだか
+  bid_kind?: 'ブルーレイ' | 'モニター' | 'それ以外' | null;  // 2027-01-03 入札の区分（DBのトリガーが決める）
+  bid_kind_source?: string | null;
   // 2026-12-18：Amazonのサイズ区分（梱包の大きさ・重さから DB が決める）
   amazon_size_tier?: '小型' | '標準' | '大型' | '特大型' | null;
   // 2026-12-18：作業ラインの指定（空ならサイズ区分で決める）
