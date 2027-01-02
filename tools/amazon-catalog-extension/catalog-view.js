@@ -828,6 +828,7 @@ export function mountCatalogView(root, priceRoot = null) {
         asin: product.asin, userId, ownerId, product: {
           ...formValues(form),
           shipping_size: catalogShippingSize(fields.shipping_category.value, packageInfo),
+          shipping_category_by_hand: shippingCategoryEdited,  // 2027-01-03 人がサイズ区分を選んだか（入札の区分 bid_kind に使う）
           package_info: amazonPackage ?? null,
           battery: $('#battery-row').dataset.edited === '1' ? { count: fields.battery_count.value, weightGrams: fields.battery_weight.value } : null,
         },

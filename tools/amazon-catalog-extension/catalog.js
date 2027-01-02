@@ -357,6 +357,9 @@ export function productRow(asin, input) {
     color: String(input.color ?? '').trim().slice(0, 40) || null,
     variant_label: String(input.variant_label ?? '').trim().slice(0, 80) || null,
     shipping_category: optionalChoice(input.shipping_category, PRODUCT_SHIPPING_CATEGORIES.map(option => option.value), 'サイズ区分'),
+    // 2027-01-03 ユーザー指示：手入力でサイズ区分（ブルーレイ・モニター）を選んだ物は選んだ方で入札の区分を決める（DBの bid_kind）。
+    // 人が選んだか（Amazonのカテゴリからの自動入力のままか）を残す。
+    shipping_category_by_hand: input.shipping_category_by_hand === true,
     shipping_size: optionalChoice(input.shipping_size, PRODUCT_SHIPPING_SIZES, '配送サイズ'),
     note: noteOf(input.note),
     ...packageColumns(input.package_info),
@@ -507,6 +510,7 @@ export function productChanges(changes) {
   if ('genre' in changes) out.genre = optionalChoice(changes.genre || '', PRODUCT_GENRES, 'ジャンル');
   if ('shipping_category' in changes) {
     out.shipping_category = optionalChoice(changes.shipping_category || '', PRODUCT_SHIPPING_CATEGORIES.map(option => option.value), 'サイズ区分');
+    out.shipping_category_by_hand = true;  // 2027-01-03 登録済みの商品でサイズ区分を変えた＝人が選んだ
     if (changes.shipping_size) out.shipping_size = optionalChoice(changes.shipping_size, PRODUCT_SHIPPING_SIZES, '配送サイズ');
   }
   if ('variant_label' in changes) out.variant_label = textOrNull(changes.variant_label, 80, '付属品・状態');

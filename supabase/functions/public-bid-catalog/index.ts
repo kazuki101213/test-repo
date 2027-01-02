@@ -8,7 +8,10 @@ const CORS = {
   "Cache-Control": "no-store, max-age=0",
   "Content-Type": "application/json; charset=utf-8",
 };
-const BD_MAKERS = ["Panasonic", "SONY", "SHARP", "TOSHIBA", "Panasonic リモコン有", "TOSHIBA リモコン有"];
+// 2027-01-03 ユーザー指示（通話）「メーカー名…ルール違反」「前さ、分けたじゃん」「商品リストに入れた時に、一緒にこれはブルーレイですねとかやったじゃん」：
+// ブルーレイ・モニター・それ以外は、商品リストに付けてある区分どおり（DBの app.product_work_stream と同じ：work_stream が先、
+// 空なら送料区分 ブ＝ブルーレイ、モ＝テレビ（モニター）、ほかはそれ以外）。メーカー名・ジャンルでは分けない。
+// MONITOR_MAKERS は、モニターの行の表示用の maker（ブランド名）と付属品の語（accessories）を maker の文字から取り出すためだけに使う。
 const MONITOR_MAKERS = ["ASUS", "BenQ", "DELL", "LG"];
 const ROTATIONS = new Set(["低", "中", "高", "低回転", "中回転", "高回転"]);
 // 2026-11-26 ユーザー指定：商品リストの仕入れ目標金額が8万円以上の商品は在庫2個以上で入札NG。
@@ -28,6 +31,19 @@ function stockLimit(kind: "bd" | "monitor", rotation: string, highTargetCost: bo
   const base = STOCK_LIMITS[kind][rotation.charAt(0)];
   if (!base) return null;
   return highTargetCost ? Math.min(base, HIGH_TARGET_STOCK_LIMIT) : base;
+}
+function workStream(product: Record<string, unknown>): string {
+  // 2027-01-03 追加：DBの bid_kind（今ある商品は下と同じ区分、これから入る商品はAmazonのカテゴリ／手入力で選んだ方）があればそれを使う。
+  const bidKind = String(product.bid_kind ?? "").trim();
+  if (bidKind === "ブルーレイ") return "ブルーレイ";
+  if (bidKind === "モニター") return "テレビ";
+  if (bidKind === "それ以外") return "";
+  const ws = String(product.work_stream ?? "").trim();
+  if (ws) return ws;
+  const shipping = String(product.shipping_category ?? "").trim();
+  if (shipping === "ブ") return "ブルーレイ";
+  if (shipping === "モ") return "テレビ";
+  return "";
 }
 
 function reply(body: unknown, status = 200) {
@@ -68,7 +84,7 @@ Deno.serve(async (req: Request) => {
 
     stage = "products";
     const products = await readAll((start, end) =>
-      db.from("products").select("id,product_no,asin,model_no,maker,genre,list_price,turnover,target_cost,owner_staff_id")
+      db.from("products").select("id,product_no,asin,model_no,maker,genre,list_price,turnover,target_cost,owner_staff_id,work_stream,shipping_category,bid_kind")
         .eq("is_active", true).order("product_no").order("id").range(start, end)
     );
     // 2026-12-05 同じASINを管理者ごとに持てるようになった。入札計算ツール（ヤフオク案件リスト）は長部一輝（AA）の商品を使い、
@@ -132,17 +148,10 @@ Deno.serve(async (req: Request) => {
       const maker = String(product.maker ?? "").trim();
       const model = String(product.model_no ?? "").trim();
       const asin = String(product.asin ?? "").trim();
-      // 2026-11-27 ユーザー指定：LG UBK90（ジャンル「家電＆カメラ」）はモニターではなくブルーレイ分類。
-      // モニターのメーカーでも、ジャンルが「家電＆カメラ」ならブルーレイ側に入れる（モニターはパソコン・周辺機器）。
-      const genre = String(product.genre ?? "").trim();
-      const avGenre = genre === "家電＆カメラ";
-      const monitorMakerRaw = MONITOR_MAKERS.find((value) => maker.includes(value));
-      const monitorMaker = avGenre ? undefined : monitorMakerRaw;
-      const isBd = BD_MAKERS.includes(maker) || (!!monitorMakerRaw && avGenre);
-      if (!isBd && !monitorMaker) {
-        if (!maker) catalog.issues.push("品番 " + String(product.product_no ?? product.id) + "：メーカーが未設定（分類できません）。");
-        continue;
-      }
+      const ws = workStream(product);
+      const isBd = ws === "ブルーレイ";
+      const isMonitor = ws === "テレビ";
+      if (!isBd && !isMonitor) continue;
       const errors: string[] = [];
       if (!model) errors.push("型番未設定");
       if (!asin) errors.push("ASIN未設定（在庫照合不可）");
@@ -165,10 +174,12 @@ Deno.serve(async (req: Request) => {
       };
       if (errors.length) catalog.issues.push(selection + "：" + errors.join("、"));
       if (isBd) catalog.bd.push({ ...item, stockLimit: stockLimit("bd", rotation, highTargetCost) });
-      if (monitorMaker) {
-        const extra = maker.replace(monitorMaker, "").trim();
+      if (isMonitor) {
+        // 表示用：maker の文字からブランド名と付属品の語（「スタンドなし」など）を分ける（分類には使わない）
+        const brand = MONITOR_MAKERS.find((value) => maker.includes(value));
+        const extra = brand ? maker.replace(brand, "").trim() : "";
         catalog.monitor.push({
-          ...item, maker: monitorMaker, makerFull: maker, stockLimit: stockLimit("monitor", rotation, highTargetCost),
+          ...item, maker: brand ?? maker, makerFull: maker, stockLimit: stockLimit("monitor", rotation, highTargetCost),
           accessories: extra ? extra.split(/\s+/) : [],
           noStand: maker.includes("スタンドなし") || model.includes("スタンドなし"),
         });
